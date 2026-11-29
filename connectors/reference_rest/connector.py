@@ -22,8 +22,18 @@ PAGE_LIMIT = 100
 MAX_PAGES = 1000
 MAX_RETRIES = 3
 MANIFEST = load_manifest(Path(__file__).with_name("manifest.json"))
-EVENT_TYPES = {"DOOR_OPENED": "door_opened", "ACCESS_GRANTED": "access_granted",
-               "OFFLINE_START": "offline_start", "OFFLINE_END": "offline_end"}
+EVENT_TYPES = {
+    "DOOR_OPENED": "door_opened",
+    "ACCESS_GRANTED": "access_granted",
+    # Generic offline transitions are retained as unclassified evidence. They are
+    # deliberately not inferred to be camera or networking outages.
+    "OFFLINE_START": "offline_start",
+    "OFFLINE_END": "offline_end",
+    "CAMERA_OFFLINE": "camera_offline",
+    "CAMERA_ONLINE": "camera_online",
+    "LINK_DOWN": "link_down",
+    "LINK_UP": "link_up",
+}
 
 
 class ConnectorError(RuntimeError):

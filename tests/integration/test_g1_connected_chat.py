@@ -52,9 +52,12 @@ class G1ConnectedChatAcceptance(unittest.TestCase):
         self.assertEqual(analytic_ids, expected_ids)
         self.assertEqual(chat["result"]["total_rows"], analytic["total_rows"])
         self.assertEqual(chat_ids, analytic_ids)
+        self.assertEqual(chat["result"]["status"], analytic["status"])
+        self.assertEqual(chat["result"]["canonical_query_version"], analytic["canonical_query_version"])
         self.assertTrue(all(row["observed_at_local"] >= "2026-11-01T20:00:00" for row in analytic["rows"]))
         self.assertEqual(chat["result"]["completeness"], "UNKNOWN")
-        self.assertFalse(chat["data_sufficient"])
+        self.assertIs(chat["grounding"]["passed"], True)  # bounded answer matches the partial stored-record result
+        self.assertIs(chat["data_sufficient"], False)
 
     def test_offline_ranking_counts_outages_once_and_cites_start_events(self):
         request = {"analysis": "devices.offline_frequency", "start_date": "2026-11-01",
@@ -65,17 +68,19 @@ class G1ConnectedChatAcceptance(unittest.TestCase):
             "Which devices had the highest number of offline incidents from 2026-11-01 through 2026-11-07?",
             "use_llm": False})
         self.assertEqual(status, 200, chat)
-        expected = {"HVAC-AHU-01": (1, "evt-offline-001"), "NET-SW-01": (1, "evt-offline-004")}
+        expected = {"CCTV-CAM-02": (1, "evt-offline-001"), "NET-SW-01": (1, "evt-offline-004")}
         actual = {row["asset_code"]: (row["offline_incidents"],
                    row["evidence_refs"][0]["source_event_id"]) for row in analytic["rows"]}
         chat_actual = {row["asset_code"]: (row["offline_incidents"],
                          row["evidence_refs"][0]["source_event_id"]) for row in chat["result"]["rows"]}
         self.assertEqual(actual, expected)
         self.assertEqual(chat_actual, actual)
+        self.assertEqual(chat["result"]["status"], analytic["status"])
         all_refs = {ref["source_event_id"] for row in chat["result"]["rows"] for ref in row["evidence_refs"]}
         self.assertNotIn("evt-offline-002", all_refs)
         self.assertEqual(chat["result"]["completeness"], "UNKNOWN")
-        self.assertFalse(chat["data_sufficient"])
+        self.assertIs(chat["grounding"]["passed"], True)
+        self.assertIs(chat["data_sufficient"], False)
 
 
 if __name__ == "__main__":

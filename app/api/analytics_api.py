@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.services.analytics import operational
+from app.services.analytics.canonical import execute_operational_analysis
 
 
 class AnalyticsRequest(BaseModel):
@@ -29,11 +29,8 @@ def create_router(day2_connect, db_errors=()):
         try:
             with day2_connect() as conn:
                 with conn.cursor() as cur:
-                    if body.analysis == "doors.after_hours":
-                        return operational.doors_after_hours(cur, body.start_date, body.end_date,
-                            building_code=body.building_code, after_local=body.after_local)
-                    return operational.offline_frequency(cur, body.start_date, body.end_date,
-                        building_code=body.building_code)
+                    return execute_operational_analysis(cur, body.analysis, body.start_date, body.end_date,
+                        building_code=body.building_code, after_local=body.after_local)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except db_errors as exc:

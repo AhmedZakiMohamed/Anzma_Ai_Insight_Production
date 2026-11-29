@@ -36,7 +36,7 @@ class ReferenceRESTHTTPTests(unittest.TestCase):
             events, complete = connector.fetch_events(
                 self.base_url, "local-test-secret", "2026-11-01T00:00:00Z", "2026-11-07T00:00:00Z")
         self.assertTrue(complete)
-        self.assertEqual(len(events), 8)
+        self.assertEqual(len(events), 11)
         self.assertEqual(events[0].external_event_id, "evt-door-001")
         self.assertEqual(events[-1].external_event_id, "evt-offline-005")
 
@@ -61,6 +61,12 @@ class ReferenceRESTHTTPTests(unittest.TestCase):
         self.assertEqual(batch["contract_version"], "1.0")
         self.assertEqual(batch["records"][0]["source_event_id"], "evt-door-001")
         self.assertEqual(batch["records"][0]["event_type"], "door_opened")
+        mapped = {record["source_event_id"]: record["event_type"] for record in batch["records"]}
+        self.assertEqual(mapped["evt-offline-001"], "camera_offline")
+        self.assertEqual(mapped["evt-offline-003"], "camera_online")
+        self.assertEqual(mapped["evt-offline-004"], "link_down")
+        self.assertEqual(mapped["evt-offline-005"], "link_up")
+        self.assertEqual(mapped["evt-generic-001"], "offline_start")
 
     def test_incomplete_intermediate_page_keeps_entire_history_incomplete(self):
         first = {"id": "evt-1", "asset_external_id": "door-1", "event_type": "DOOR_OPENED",
@@ -95,6 +101,34 @@ class ConnectorMappingTests(unittest.TestCase):
         batch = connector.canonical_batch(events, "reference", "HQ")
         self.assertEqual([row["event_type"] for row in batch["records"]], ["door_opened", "access_granted"])
         self.assertNotEqual(batch["records"][0]["event_type"], batch["records"][1]["event_type"])
+
+    def test_explicit_camera_and_network_outages_map_to_catalogue_events(self):
+        events = [
+            {"id": "cam-down", "asset_external_id": "camera-02", "event_type": "CAMERA_OFFLINE",
+             "observed_at": "2026-11-02T10:00:00Z", "details": {}},
+            {"id": "cam-up", "asset_external_id": "camera-02", "event_type": "CAMERA_ONLINE",
+             "observed_at": "2026-11-02T10:10:00Z", "details": {}},
+            {"id": "link-down", "asset_external_id": "switch-02", "event_type": "LINK_DOWN",
+             "observed_at": "2026-11-02T11:00:00Z", "details": {}},
+            {"id": "link-up", "asset_external_id": "switch-02", "event_type": "LINK_UP",
+             "observed_at": "2026-11-02T11:10:00Z", "details": {}},
+        ]
+        batch = connector.canonical_batch(events, "reference", "HQ")
+        self.assertEqual([row["event_type"] for row in batch["records"]],
+                         ["camera_offline", "camera_online", "link_down", "link_up"])
+        self.assertEqual([row["source_event_id"] for row in batch["records"]],
+                         ["cam-down", "cam-up", "link-down", "link-up"])
+
+    def test_generic_offline_events_are_retained_but_not_guessed(self):
+        event = {"id": "generic-1", "asset_external_id": "ahu-03", "event_type": "OFFLINE_START",
+                 "observed_at": "2026-11-02T10:00:00Z", "details": {"origin": "synthetic_reference"}}
+        batch = connector.canonical_batch([event], "reference", "HQ")
+        record = batch["records"][0]
+        self.assertEqual(record["event_type"], "offline_start")
+        self.assertEqual(record["source_event_id"], "generic-1")
+        self.assertEqual(record["details"], event["details"])
+        self.assertEqual(record["source_metadata"]["upstream_event_type"], "OFFLINE_START")
+        self.assertNotIn(record["event_type"], {"camera_offline", "link_down"})
 
     def test_unknown_type_fails_instead_of_silently_dropping_source_data(self):
         with self.assertRaises(connector.ConnectorError):
@@ -227,10 +261,11 @@ class CheckpointedSyncTests(unittest.TestCase):
         self.assertIn("evt-door-002", expected["doors_after_hours"]["excluded_event_ids"])
 
         active, counts = {}, {}
-        for event in sorted((event for event in events if event["event_type"] in {"OFFLINE_START", "OFFLINE_END"}),
+        starts, ends = {"CAMERA_OFFLINE", "LINK_DOWN"}, {"CAMERA_ONLINE", "LINK_UP"}
+        for event in sorted((event for event in events if event["event_type"] in starts | ends),
                             key=lambda item: (item["asset_external_id"], item["observed_at"], item["id"])):
             asset = event["asset_external_id"]
-            if event["event_type"] == "OFFLINE_START":
+            if event["event_type"] in starts:
                 if not active.get(asset, False):
                     counts.setdefault(asset, []).append(event["id"])
                     active[asset] = True
@@ -239,6 +274,8 @@ class CheckpointedSyncTests(unittest.TestCase):
         actual_rank = [{"asset_external_id": asset, "offline_incidents": len(ids), "offline_start_ids": ids}
                        for asset, ids in sorted(counts.items(), key=lambda item: (-len(item[1]), item[0]))]
         self.assertEqual(actual_rank, expected["offline_frequency"]["ranked_assets"])
+        generic_ids = {event["id"] for event in events if event["event_type"] in {"OFFLINE_START", "OFFLINE_END"}}
+        self.assertEqual(generic_ids, set(expected["offline_frequency"]["unclassified_ids_not_counted"]))
 
 
 class FakeCursor:

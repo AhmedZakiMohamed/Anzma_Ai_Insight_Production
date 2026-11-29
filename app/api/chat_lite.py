@@ -566,7 +566,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
     """Route the two G1 questions through bounded tools and deterministic analytics."""
     from datetime import date, time
     from collections import Counter
-    from app.services.analytics import operational
+    from app.services.analytics.canonical import execute_operational_analysis
 
     low = text.lower()
     door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
@@ -652,7 +652,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
         if door_intent:
-            result = operational.doors_after_hours(cur, start_date, end_date,
+            result = execute_operational_analysis(cur, "doors.after_hours", start_date, end_date,
                 building_code=building_code, after_local=after_local)
             counts = Counter((row["building_code"], row["asset_code"], row["door"]) for row in result["rows"])
             summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or "no matching stored events"
@@ -661,7 +661,8 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                       "Upstream history completeness is unverified.")
             refs = [ev for row in result["rows"] for ev in row["evidence_refs"]]
         else:
-            result = operational.offline_frequency(cur, start_date, end_date, building_code=building_code)
+            result = execute_operational_analysis(cur, "devices.offline_frequency", start_date, end_date,
+                                                 building_code=building_code)
             rows = result["rows"]
             if rows:
                 top = rows[0]["offline_incidents"]
@@ -674,17 +675,35 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                 answer = (f"No explicit offline-start transitions were found in the Core records from {start_date} "
                           f"through {end_date}. Upstream history completeness is unverified.")
             refs = [ev for row in rows for ev in row["evidence_refs"]]
+        missing_row_evidence = any(not row.get("evidence_refs") for row in result.get("rows", []))
+        if result.get("status") not in {"COMPLETE", "PARTIAL"} or missing_row_evidence:
+            reason = ("A result row is missing its source evidence references." if missing_row_evidence else
+                      (result.get("limitations") or ["The available data cannot support this analysis."])[0])
+            answer = (f"I cannot compute this analysis: {reason}" if lang == "en" else
+                      f"لا أستطيع حساب هذا التحليل: {reason}")
+            limitations = list(result["limitations"])
+            if missing_row_evidence:
+                limitations.append(reason)
+            return _reply(answer, lang, "DETERMINISTIC_ANALYTICS", False, [], sufficient=False,
+                          extra={"result": result, "limitations": limitations,
+                                 "data_as_of": result["data_as_of"],
+                                 "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
         source_rows = [{"ref": f"E{i + 1}", "text": f"Core event_id={item['event_id']}; source_event_id={item['source_event_id']}; source={item['source_code']}"}
                        for i, item in enumerate(refs[:50])]
         if len(result["rows"]) > 200:
             result["rows"] = result["rows"][:200]
             result["truncated"] = True
+            result["status"] = "PARTIAL"
+            result["canonical_complete"] = False
+            result["limitation_codes"].append("ROWS_TRUNCATED")
+            result["limitation_details"].append({"code": "ROWS_TRUNCATED",
+                "message": "Chat response shows only the first 200 result rows."})
             result["limitations"].append("Chat response shows the first 200 result rows; aggregate counts use the full query result.")
         if len(refs) > 50:
             result["limitations"].append("Chat citation list shows the first 50 event references; row-level evidence_refs remain in the result.")
         return _reply(answer, lang, "DETERMINISTIC_ANALYTICS", True, source_rows,
-                      sufficient=False, extra={"result": result,
-                          "limitations": result["limitations"], "data_as_of": result["generated_at"],
+                          sufficient=result.get("complete") is True, extra={"result": result,
+                          "limitations": result["limitations"], "data_as_of": result["data_as_of"],
                           "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
     except ValueError as exc:
         return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {exc}.",
