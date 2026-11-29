@@ -120,6 +120,10 @@ class DevicesOfflineFrequencySqlTests(unittest.TestCase):
         # AHU-1: fault pair, never an outage
         event("IT-AHU-1", "hvac_fault", "2026-11-02T07:00:00Z", "G1", "SRC-IT-HVAC")
         event("IT-AHU-1", "hvac_recovered", "2026-11-02T07:45:00Z", "G2", "SRC-IT-HVAC")
+        # Generic outage labels are retained in Core but have no canonical outage
+        # class, so they cannot make HVAC eligible for offline-frequency analysis.
+        event("IT-AHU-1", "offline_start", "2026-11-02T08:00:00Z", "G3", "SRC-IT-HVAC")
+        event("IT-AHU-1", "offline_end", "2026-11-02T08:15:00Z", "G4", "SRC-IT-HVAC")
         # other building
         event("IT-CAM-OTHER", off, "2026-11-02T11:00:00Z", "H1", "SRC-IT-ANNEX")
 
