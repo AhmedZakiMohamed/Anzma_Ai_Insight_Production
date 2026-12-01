@@ -1,0 +1,15 @@
+test_freshness_filters_pagination_and_external_identifiers_only (tests.integration.test_freshness_api.FreshnessApiTests.test_freshness_filters_pagination_and_external_identifiers_only) ... ok
+test_gap_status_filters_cause_history_and_timezone_format (tests.integration.test_freshness_api.FreshnessApiTests.test_gap_status_filters_cause_history_and_timezone_format) ... ok
+test_liveness_separates_operational_state_from_quality_evidence (tests.integration.test_freshness_api.FreshnessApiTests.test_liveness_separates_operational_state_from_quality_evidence) ... Omitting oversized connector_status from freshness response.
+ok
+test_operator_auth_all_routes_and_source_key_is_not_operator_auth (tests.integration.test_freshness_api.FreshnessApiTests.test_operator_auth_all_routes_and_source_key_is_not_operator_auth) ... Omitting oversized connector_status from freshness response.
+ok
+test_retired_asset_omitted_snapshot_metadata_and_post_rejected (tests.integration.test_freshness_api.FreshnessApiTests.test_retired_asset_omitted_snapshot_metadata_and_post_rejected) ... Omitting oversized connector_status from freshness response.
+ok
+test_snapshot_age_and_empty_snapshot_are_explicit (tests.integration.test_freshness_api.FreshnessApiTests.test_snapshot_age_and_empty_snapshot_are_explicit) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.566s
+
+OK
+TEST_EXIT_CODE=0

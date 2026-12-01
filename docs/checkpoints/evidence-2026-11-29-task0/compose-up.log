@@ -1,0 +1,9 @@
+ Network anzma-task0-isolated_default  Creating
+ Network anzma-task0-isolated_default  Created
+ Volume "anzma-task0-isolated_pgdata"  Creating
+ Volume "anzma-task0-isolated_pgdata"  Created
+ Container anzma-task0-isolated-db-1  Creating
+ Container anzma-task0-isolated-db-1  Created
+ Container anzma-task0-isolated-db-1  Starting
+ Container anzma-task0-isolated-db-1  Started
+COMPOSE_UP_EXIT=0

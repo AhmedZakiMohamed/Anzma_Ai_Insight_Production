@@ -1,0 +1,22 @@
+test_after_hours_chat_matches_typed_result_and_fixture (tests.integration.test_g1_connected_chat.G1ConnectedChatAcceptance.test_after_hours_chat_matches_typed_result_and_fixture) ... ok
+test_offline_ranking_counts_outages_once_and_cites_start_events (tests.integration.test_g1_connected_chat.G1ConnectedChatAcceptance.test_offline_ranking_counts_outages_once_and_cites_start_events) ... FAIL
+test_operator_authentication_is_required (tests.integration.test_g1_connected_chat.G1ConnectedChatAcceptance.test_operator_authentication_is_required) ... ok
+
+======================================================================
+FAIL: test_offline_ranking_counts_outages_once_and_cites_start_events (tests.integration.test_g1_connected_chat.G1ConnectedChatAcceptance.test_offline_ranking_counts_outages_once_and_cites_start_events)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/app/tests/integration/test_g1_connected_chat.py", line 76, in test_offline_ranking_counts_outages_once_and_cites_start_events
+    self.assertEqual(actual, expected)
+AssertionError: {'CCTV-CAM-01': (1, 'evt-offline-001'), 'NET-SW-01': (1, 'evt-offline-004')} != {'CCTV-CAM-02': (1, 'evt-offline-001'), 'NET-SW-01': (1, 'evt-offline-004')}
+- {'CCTV-CAM-01': (1, 'evt-offline-001'), 'NET-SW-01': (1, 'evt-offline-004')}
+?             ^
+
++ {'CCTV-CAM-02': (1, 'evt-offline-001'), 'NET-SW-01': (1, 'evt-offline-004')}
+?             ^
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.060s
+
+FAILED (failures=1)

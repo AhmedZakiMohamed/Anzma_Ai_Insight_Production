@@ -1,0 +1,17 @@
+test_013_enforces_required_unique_building_code (tests.integration.test_multibuilding_g4.MultiBuildingG4Tests.test_013_enforces_required_unique_building_code) ... ok
+test_second_building_isolated_through_contract_and_evaluators (tests.integration.test_multibuilding_g4.MultiBuildingG4Tests.test_second_building_isolated_through_contract_and_evaluators) ... FAIL
+
+======================================================================
+FAIL: test_second_building_isolated_through_contract_and_evaluators (tests.integration.test_multibuilding_g4.MultiBuildingG4Tests.test_second_building_isolated_through_contract_and_evaluators)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/app/tests/integration/test_multibuilding_g4.py", line 119, in test_second_building_isolated_through_contract_and_evaluators
+    self.assertEqual(self._hashes(before_all), legacy_hashes,
+AssertionError: {'overview': '8b64fa186938e1e7f54982917a1856b5e0cf5e0c9[582 chars]7fa'} != {'overview': '27c928ddd0a5d973c28615bfa0bd7ac87acdb0357[582 chars]7fa'}
+Diff is 1086 characters long. Set self.maxDiff to None to see it. : omitted building filter must preserve pre-change public responses
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.114s
+
+FAILED (failures=1)
+

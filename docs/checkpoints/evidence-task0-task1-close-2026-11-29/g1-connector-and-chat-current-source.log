@@ -1,0 +1,21 @@
+  WARNING: The script pygmentize is installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The scripts py.test and pytest are installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+
+[notice] A new release of pip is available: 24.0 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Traceback (most recent call last):
+  File "/app/scripts/ingestion_admin.py", line 202, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/app/scripts/ingestion_admin.py", line 181, in main
+    result = IdentityMappings(IdentityPostgresStore(cur)).map_asset(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/domain/identity/__init__.py", line 131, in map_asset
+    return self._map(source_code=source_code, external_id=external_id, asset_code=asset_code)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/domain/identity/__init__.py", line 209, in _map
+    raise IdentityNotFound("Unknown asset code in the source's building.")
+app.domain.identity.IdentityNotFound: Unknown asset code in the source's building.
+

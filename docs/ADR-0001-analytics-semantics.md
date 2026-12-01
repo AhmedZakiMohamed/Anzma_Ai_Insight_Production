@@ -3,9 +3,10 @@
 - **File:** docs/ADR-0001-analytics-semantics.md
 - **Status:** Accepted (team decision, recorded on the date of writing, 2026-11-24)
 - **Authors:** Ahmed Zaki (decisions); Amr Eldesouky (reviewer)
-- **Amendment A1 (2026-11-26):** aligns D-01, D-04, D-09, D-10, the glossary, the result schema and the open questions with migration 014 and the implemented tools; adds D-13 and section 7 (readiness levels). Evidence and per-item status: `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md`. Anything marked **NEEDS_DECISION** is not decided.
+- **Amendment A1 (2026-11-26):** aligns D-01, D-04, D-09, D-10, the glossary, the result schema and the open questions with migration 014 and the implemented tools; adds D-13 and section 7 (readiness levels). Evidence and per-item status: `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md`.
+- **Amendment A2 (2026-11-30):** closes the seven items that A1 left undecided and adds D-14 to D-21 (section 2, after D-13). The numbered items D5 to D10 of the Task 2 brief map to D-14 to D-19; D-20 and D-21 close the two remaining items on the basis of current behaviour. No item is open. Per-item ledger: `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md` section 5.
 - **Related documents:** INGESTION_CONTRACT.md (contract 1.0); CANONICAL_DATA_MODEL.md; CEO's v0.2 specification
-- **Convention:** Everything in D-01 to D-13 is **decided** (D-13 and the amendments carry the caveats stated in them). Anything else in this document is labelled **Proposed** or **Open question**.
+- **Convention:** Everything in D-01 to D-21 is **decided** (D-13 and the amendments carry the caveats stated in them). Anything else in this document is labelled **Proposed** or **Open question**.
 
 ---
 
@@ -27,7 +28,7 @@ These semantics must be fixed before code. Otherwise the same question can retur
 ### D-01: What counts as a door-opening event
 **Decision.**
 - `DOOR_OPENED` is counted when there is reliable evidence the door physically opened, from a door contact sensor or an explicit vendor event confirming physical opening.
-- `DOOR_FORCED_OPEN` (catalogue type `door_forced`, class ACTIVITY) is **not** counted as a normal opening and is never added to `opening_count`. It is an alarm, and contract 1.0 cannot express that it confirms a physical opening. It is reported separately (`uncounted_door_forced_events`). *(A1: supersedes the earlier text that counted it when the source confirmed a physical opening. Counting forced openings in their own metric needs a contract field and is **NEEDS_DECISION**, see section 6 b.)*
+- `DOOR_FORCED_OPEN` (catalogue type `door_forced`, class ACTIVITY) is **not** counted as a normal opening and is never added to `opening_count`. It is an alarm, and contract 1.0 cannot express that it confirms a physical opening. It is reported separately (`uncounted_door_forced_events`). *(A1: supersedes the earlier text that counted it when the source confirmed a physical opening. Counting forced openings in their own metric needs a contract field; decided in A2 as D-17: no such metric until the contract carries one.)*
 - `ACCESS_GRANTED` is not counted: it means access was authorised, not that the door opened.
 - `UNLOCK_COMMAND` is not counted by itself: it is an instruction, not proof of opening.
 - `DOOR_OPENED` and `DOOR_FORCED_OPEN` are never linked, because contract 1.0 has no correlation identifier or other reliable link. When a forced event occurs in the after-hours windows the opening count may be an underestimate, so the result is `PARTIAL` with `CORRELATION_UNAVAILABLE` (never `COMPLETE`). If a reliable link is added to the contract, a linked pair may be treated as one opening; until then no link is assumed.
@@ -155,7 +156,7 @@ OFFLINE_END: OFFLINE -> ONLINE (close session); ONLINE|UNKNOWN -> record orphan,
 **Period completeness (A1, H1).**
 - A period is complete only when trusted coverage reaches the requested period end. The query execution time is never evidence of coverage.
 - `state_at_period_end` (OFFLINE | ONLINE | UNKNOWN) is known only when coverage is confirmed for the whole period **and** the duration cutoff is the period end itself. If coverage or `data_as_of` ends earlier, the period is `PARTIAL` and the state at period end is `UNKNOWN`, even if the device was OFFLINE at the last observation.
-- `open_at_period_end` is kept for compatibility and means only "no recovery event was observed up to the cutoff". It is not a claim about the state at the period end; read `state_at_period_end`. Renaming it is **NEEDS_DECISION**.
+- `open_at_period_end` is kept for compatibility and means only "no recovery event was observed up to the cutoff". It is not a claim about the state at the period end; read `state_at_period_end`. It is **deprecated** (A2, D-16): kept and unchanged for compatibility, not renamed, and not to be used by new consumers.
 **Consequences.** Result needs `open_at_period_end`, `state_at_period_end` and `duration_is_lower_bound`.
 **How it is verified.**
 - **G-OFF-10:** an open outage with `data_as_of` before the period end has duration measured to `data_as_of`, lower bound = true.
@@ -219,9 +220,52 @@ OFFLINE_END: OFFLINE -> ONLINE (close session); ONLINE|UNKNOWN -> record orphan,
 
 ### D-13: Outage ranking metric (A1)
 **Decision.** Rows are ordered by `outages_started_in_period` (sessions that began inside `[start, end)`), then building, source, external id, asset code. This was fixed as "team confirmation" in fixture revision 0.2 and is now recorded here; the ADR owner should re-confirm it at sign-off. `downtime_seconds_in_period` is a separate, explicitly selectable metric (`rank_by=downtime_seconds`) and is never substituted silently.
-- Outages that started before the period and continue into it are reported in `outages_ongoing_at_period_start` and do **not** count as started, so a device down for the whole period ranks below a device with one short outage under the default metric. How they should rank is **NEEDS_DECISION**.
+- Outages that started before the period and continue into it are reported in `outages_ongoing_at_period_start` and do **not** count as started, so a device down for the whole period ranks below a device with one short outage under the default metric. A2 (D-15) confirms D-13 and keeps this ranking unchanged: such devices are identified by the row field `ongoing_at_start`, not by a different rank.
 - Outages still open at the end are reported through `open_at_period_end` and `state_at_period_end`, not through the ranking metric.
 **How it is verified.** `RankingMetricTests` in `tests/unit/test_devices_offline_frequency.py`; fixtures S-M, S-R.
+
+### D-14: Vocabulary translation between migration 014 and `integrity_rules` (A2)
+
+**Decision.** Two event vocabularies coexist and neither is changed. Migration 014 (`event_types`, `event_class` ACTIVITY / FAULT_OPEN / FAULT_CLOSE / HEARTBEAT / STATE_REPORT) is the authority for analytics. The alert engine keeps `integrity_rules.EVENT_CATALOG` (FAULT / STATE_OPEN / STATE_CLOSE / ...), reached through `db_adapter.EVENT_MAP`. The documented translation is `app/domain/operations/event_vocabulary.py`:
+
+| 014 `event_types.name` | 014 `event_class` | Engine type (`EVENT_MAP`) | Engine class |
+|---|---|---|---|
+| `link_down` / `link_up` | FAULT_OPEN / FAULT_CLOSE | `LINK_DOWN` / `LINK_UP` | STATE_OPEN / STATE_CLOSE |
+| `camera_offline` / `camera_online` | FAULT_OPEN / FAULT_CLOSE | `CAMERA_OFFLINE` / `CAMERA_ONLINE` | STATE_OPEN / STATE_CLOSE |
+| `fire_alarm_triggered` / `alarm_cleared` | FAULT_OPEN / FAULT_CLOSE | `SMOKE_DETECTED` / `ALARM_RESET` | STATE_OPEN / STATE_CLOSE |
+| `access_denied` | ACTIVITY | `ACCESS_DENIED` | ACTIVITY |
+| `door_forced`, `door_held_open` | ACTIVITY | `DOOR_FORCED`, `DOOR_HELD_OPEN` | FAULT (**declared divergence**) |
+| `hvac_fault` / `hvac_recovered`, `heartbeat`, `door_opened`, `access_granted` | per 014 | not read by the engine | n/a |
+
+The class translation is FAULT_OPEN to STATE_OPEN, FAULT_CLOSE to STATE_CLOSE, ACTIVITY to ACTIVITY, HEARTBEAT to HEARTBEAT. The only disagreement is `door_forced` and `door_held_open`: the engine calls them FAULT, 014 calls them ACTIVITY, and analytics follows 014 (D-01). **Consequences.** `tests/unit/test_event_vocabulary_translation.py` fails if the table, the 014 fixture, `EVENT_MAP` or `integrity_rules` drift, or if a divergence other than these two appears.
+
+### D-15: `ongoing_at_start` and ranking of ongoing outages (A2)
+
+**Decision.** `devices.offline_frequency` rows carry a new boolean `ongoing_at_start`, derived from the count: true when `outages_ongoing_at_period_start` > 0 (the device was in an outage when the period began). The count field `outages_ongoing_at_period_start` is kept unchanged, and no existing field is renamed, removed or moved: `ongoing_at_start` is appended as the last entry of `COLUMNS` (the `columns` list is exposed to consumers, e.g. `canonical_columns`), so every existing column keeps its position. Reordering would need a clear compatibility reason and a later contract version. D-13 is confirmed as approved (default `outages_started_in_period`, downtime selectable). Ranking is **not** changed by ongoing outages: a device down for the whole period is flagged by `ongoing_at_start` and by `downtime_seconds_in_period`, and ranks by the chosen metric like any other. `expectations.json` rows and the golden tests assert the field.
+
+### D-16: `open_at_period_end` is deprecated (A2)
+
+**Decision.** `open_at_period_end` is deprecated in favour of `state_at_period_end`. It stays in the result unchanged (name and meaning, "no recovery event was observed up to the cutoff") so no existing consumer or assertion breaks. New consumers must not read it as a period-end state. It is not renamed, and removal needs a later contract version.
+
+### D-17: Forced openings stay PARTIAL (A2)
+
+**Decision.** Until contract 1.0 carries a correlation or physical-open field (follow-up 4), `door_forced` is never counted as an opening and never linked to `door_opened`. A result in which a forced event falls in the window is `PARTIAL` with limitation `CORRELATION_UNAVAILABLE` and reports `uncounted_door_forced_events`. No separate forced-opening metric is added.
+
+### D-18: The tools are single-building (A2)
+
+**Decision.** `devices.offline_frequency` and `doors.after_hours` take exactly one `building` and rank within it. There is no cross-building ranking. A multi-building question is answered by one call per building. Fixture S-M is evaluated per building (same order as the oracle within each building).
+
+### D-19: S-T2 renamed and tzdb 2026f verification (A2)
+
+**Decision.** Scenario S-T2 is renamed `S-T2-HAVANA-2026F`: under IANA tzdb 2026f Cuba does not fall back on 2026-11-01, so local midnight is not repeated and the day is 24 hours. The tz rules themselves (D-10) are unchanged. The rename is decided; the tzdb 2026f fact is **not** accepted as verified yet. It is recorded as verification item **V-01**, status **OPEN**, owner Ahmed (data/analytics owner); Claude prepared the change and read the IANA release notes but is the preparer, not the owner or the approver. V-01 closes only when (1) the two Havana tests that read the host tzdb run, not skipped, on a host with tzdata 2026f, and (2) an independent human reviewer, who is neither the owner nor Claude, confirms the IANA source. Until then fixture S-T2-HAVANA-2026F is a documented expectation, not a verified fact. Status and evidence: `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md` section 7.
+
+### D-20: S-I initial-state evidence (A2, basis: current behaviour)
+
+**Decision.** Initial-state evidence is the earlier transition that proves the state at period start (S-I: the recovery EV-I-002), not every earlier event of the same outage. Fixture 0.4 follows the implementation. **Invariant.** A device is reported `ONLINE` (`initial_state` or `state_at_period_end`) only when a valid recovery event (`event_class` FAULT_CLOSE: `camera_online`, `link_up`) is among its evidence. An earlier offline event, silence or an empty history never yields `ONLINE`: the state is `OFFLINE` while an outage is open and `UNKNOWN` otherwise. Verified by `OnlineNeedsRecoveryEvidenceTests` and `test_I_orphan_end_bounded_lookback_evidence`.
+
+### D-21: Early-hours note (A2, basis: current behaviour)
+
+**Decision.** Section 6 a option (1) is adopted: v0.2 adds **no** early-hours limitation note (the fixtures carry `limitations: []`). When the evidence does not suffice, the tools say so through the status and the existing limitation codes, never through a guessed value: `PARTIAL` (for example `COMPLETION_NOT_CONFIRMED`, `CORRELATION_UNAVAILABLE`) or `CANNOT_COMPUTE` (for example `TIMEZONE_UNAVAILABLE`, `INVALID_PARAMETER`). Revisiting needs a new amendment.
 
 ---
 
@@ -268,13 +312,14 @@ All fields sit inside the common envelope (`rows[].evidence_refs`, `limitations`
 | `outages_started_in_period` | Sessions starting in `[start, end)` |
 | `outages_ongoing_at_period_start` | Sessions started earlier and still open at `start` (D-08) |
 | `downtime_seconds_in_period` | Overlap only (D-08) |
-| `open_at_period_end` | No recovery observed up to the cutoff (D-09); not a claim about the period-end state |
+| `open_at_period_end` | **Deprecated (D-16).** No recovery observed up to the cutoff (D-09); not a claim about the period-end state. Use `state_at_period_end` |
 | `state_at_period_end` | OFFLINE / ONLINE / UNKNOWN; known only when coverage reaches the period end (D-09, H1) |
 | `duration_is_lower_bound` | True if any session is open (D-09) |
 | `flapping` | true / false / `not_evaluated` (D-07) |
 | `orphan_offline_end_count` | Ends without a known start (D-06) |
 | `initial_state` | OFFLINE / ONLINE / UNKNOWN (D-06, D-08) |
 | `sessions[]` | Per session: start, end (nullable), overlap seconds, `evidence_refs` |
+| `ongoing_at_start` | Boolean derived from `outages_ongoing_at_period_start` > 0: the device was in an outage at `start`. Last column; existing columns keep their position (A2, D-15) |
 
 **`doors.after_hours`, one row per door (Proposed)**
 
@@ -312,15 +357,16 @@ For each, the recommended default is **Proposed**, not decided.
 **a. After-hours window end.** D-02 and A define the start and the next-midnight end for v0.2. Open: are hours between local midnight and opening (early morning) after-hours?
 - Options: (1) 20:00 to midnight only, as decided; (2) add an optional `before_local` end for a window crossing midnight, and treat early-morning hours as after-hours when it is set.
 - Recommended (Proposed): (1) for v0.2, with a limitation note in results; introduce `before_local` as a separate parameter later, as A allows.
+- **A2 (D-21):** decided as (1) with no limitation note in v0.2; the code `EARLY_HOURS_NOT_COVERED` stays unused.
 
 **b. Contract expression of a confirmed forced opening.**
 - Options: (1) a flag in the `door_forced` `details`; (2) a separate `DOOR_OPENED` event linked by correlation ID.
 - Recommended (Proposed): (2) where the source supports it, since the link is explicit, with (1) only if the source states physical opening explicitly. No time-window matching is introduced.
-- **A1:** until the contract carries such a link or flag, `DOOR_FORCED_OPEN` is not counted and no link is assumed (D-01). Whether a confirmed forced opening should be counted in its own metric is **NEEDS_DECISION**.
+- **A1:** until the contract carries such a link or flag, `DOOR_FORCED_OPEN` is not counted and no link is assumed (D-01). Decided in A2 (D-17): it is not counted in its own metric until the contract carries a correlation or physical-open field.
 
 **c. Ranking.** Tie-break order is decided (C). Open: the default metric.
 - Options: outages started, or overlapped downtime. Note C ranks by outage-session count.
-- **A1:** resolved by D-13 (default `outages_started_in_period`, downtime selectable). How ongoing-at-start sessions rank remains **NEEDS_DECISION**.
+- **A1:** resolved by D-13 (default `outages_started_in_period`, downtime selectable). Decided in A2 (D-15): ranking unchanged, ongoing-at-start devices are flagged by `ongoing_at_start`.
 
 **d. Look-back horizon.**
 - Options: (1) unbounded: read the last reliable transition per device; (2) a bounded horizon.

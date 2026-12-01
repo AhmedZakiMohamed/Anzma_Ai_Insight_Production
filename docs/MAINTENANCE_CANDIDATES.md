@@ -181,3 +181,13 @@ the standalone asset-state grounding regression also passed 3 tests. These runs 
 Further improvement should follow human approval: persist auditable source coverage if a real connector can attest it,
 measure query cost on representative ≥1M-row history before adding an index, and only then consider additional metrics,
 maintenance context, or runtime registration.
+
+## Approval gate (Task 4 / D4)
+
+The scoring policy is a proposal until its owner approves it. `ScoringPolicy.approved` is true only when a recorded
+`ScoreApproval` (approver, time, reference) names this policy version **and** its current fingerprint. Without it:
+`score = null`, `priority = "SCORE_LOCKED"`, `rank_within_profile = null`, status `PARTIAL` with limitation
+`POLICY_NOT_APPROVED`. The evidence-based factors and the evidence references are still returned. Coverage withholding
+(`INSUFFICIENT_DATA`) applies on top once the policy is approved. `priority` therefore has the values
+`HIGH | MEDIUM | LOW | INSUFFICIENT_DATA | SCORE_LOCKED`.
+

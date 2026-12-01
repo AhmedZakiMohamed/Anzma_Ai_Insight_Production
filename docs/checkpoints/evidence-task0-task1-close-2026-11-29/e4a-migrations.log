@@ -1,0 +1,4 @@
+usage: apply_migrations.py [-h] [--allow-host-target DBNAME] [--yes]
+                           [--dry-run]
+apply_migrations.py: error: Refusing local host target '127.0.0.1'; pass --allow-host-target anzma_e4a_task0 only after verifying the intended database.
+

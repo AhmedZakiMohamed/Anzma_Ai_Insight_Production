@@ -19,8 +19,11 @@ from app.config.freshness_defaults import BUILDING_TIMEZONE, NON_WORKING_WEEKDAY
 
 T = cfg.T
 TEMP_TYPES = ("TEMPERATURE_READING", "HIGH_TEMPERATURE")
+# Detail keys copied into stored alert evidence (served by GET /alerts/{id}). ``card_id`` is deliberately NOT here
+# (ADR D11, privacy): a card identifier is personal data and must not reach stored evidence. The rules still read it
+# from the raw events to compute ``distinct_cards``; only its copy into the evidence is dropped.
 SAFE_DETAIL_KEYS = {"humidity", "setpoint", "fan_on", "mains_ok", "battery_pct", "packet_loss_pct",
-                    "port", "downtime_sec", "card_id", "direction", "reason", "after_hours",
+                    "port", "downtime_sec", "direction", "reason", "after_hours",
                     "detector", "note", "alarm", "zone"}
 
 

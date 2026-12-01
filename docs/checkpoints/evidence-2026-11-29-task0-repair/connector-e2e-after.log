@@ -1,0 +1,8 @@
+test_lost_core_response_replays_same_batch_once_and_completes_checkpoint (tests.integration.test_connector_checkpoint_e2e.ConnectorCheckpointCoreE2E.test_lost_core_response_replays_same_batch_once_and_completes_checkpoint) ... reference-rest "GET /v1/events?from=2026-11-01T00%3A00%3A00Z&to=2026-11-07T00%3A00%3A00Z&limit=100 HTTP/1.1" 200 -
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.531s
+
+OK
+TEST_EXIT_CODE=0

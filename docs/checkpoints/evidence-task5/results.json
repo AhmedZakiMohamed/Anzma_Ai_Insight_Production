@@ -1,0 +1,506 @@
+{
+  "meta": {
+    "generated_at_utc": "2026-11-30T20:49:26.960789+00:00",
+    "register_problems": [],
+    "parameters": {
+      "static_only": false,
+      "building": "MAIN-TOWER",
+      "start": "2026-11-01",
+      "end": "2026-11-07",
+      "hours": 168,
+      "oracle": "connectors/reference_rest/fixture/expectations.json",
+      "out": "docs/checkpoints/evidence-task5"
+    },
+    "target": "host=anzma-task2-sql-20261130-db-v2 port=5432 dbname=anzma_day2_test (read-only session)"
+  },
+  "results": [
+    {
+      "id": "C1",
+      "title": "Critical alerts, last 168 h",
+      "checks": [
+        {
+          "a": "dashboard._alert_counts",
+          "b": "chat_facts",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": 4,
+          "b_value": 4
+        },
+        {
+          "a": "dashboard._alert_counts",
+          "b": "dashboard.get_dashboard_summary",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": 4,
+          "b_value": 4
+        },
+        {
+          "a": "dashboard._alert_counts",
+          "b": "run_sql reference (event_records, fixed window)",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": 4,
+          "b_value": 4
+        },
+        {
+          "a": "dashboard._alert_counts",
+          "b": "run_sql model-style (event_records, now()-interval)",
+          "expected": "MAY_DIFFER",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": 4,
+          "b_value": 4
+        },
+        {
+          "a": "dashboard._alert_counts",
+          "b": "chat_lite._count_alerts (alerts table, now()-interval)",
+          "expected": "MAY_DIFFER",
+          "verdict": "DIFFERS",
+          "detail": {},
+          "a_value": 4,
+          "b_value": 5
+        }
+      ],
+      "window": {
+        "start": "2026-11-23T09:00:00+00:00",
+        "end_exclusive": "2026-11-30T09:00:01+00:00",
+        "latest_record": "2026-11-30T09:00:00+00:00"
+      },
+      "overall": "MATCH"
+    },
+    {
+      "id": "C2",
+      "title": "Status counts per system [assets, ok, warning, critical, no_data, unknown], last 168 h",
+      "checks": [
+        {
+          "a": "dashboard (_monitored_assets/_asset_status_counts)",
+          "b": "chat_facts._status",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {
+            "HVAC": [
+              3,
+              2,
+              0,
+              1,
+              0,
+              0
+            ],
+            "NETWORKING": [
+              3,
+              2,
+              0,
+              1,
+              0,
+              0
+            ],
+            "ACCESS_CONTROL": [
+              2,
+              0,
+              1,
+              1,
+              0,
+              0
+            ],
+            "CCTV": [
+              2,
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "FIRE_ALARM": [
+              2,
+              1,
+              0,
+              1,
+              0,
+              0
+            ]
+          },
+          "b_value": {
+            "HVAC": [
+              3,
+              2,
+              0,
+              1,
+              0,
+              0
+            ],
+            "NETWORKING": [
+              3,
+              2,
+              0,
+              1,
+              0,
+              0
+            ],
+            "ACCESS_CONTROL": [
+              2,
+              0,
+              1,
+              1,
+              0,
+              0
+            ],
+            "CCTV": [
+              2,
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "FIRE_ALARM": [
+              2,
+              1,
+              0,
+              1,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "overall": "MATCH"
+    },
+    {
+      "id": "C3",
+      "title": "ACTIVE fault per (asset_id, fault type) at window end",
+      "checks": [
+        {
+          "a": "chat_facts._conditions (names mapped to asset_id)",
+          "b": "reference: same pairs, event_id tie-break",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {
+            "9:camera_offline": true,
+            "11:fire_alarm_triggered": false,
+            "2:hvac_fault": false,
+            "4:link_down": false
+          },
+          "b_value": {
+            "2:hvac_fault": false,
+            "4:link_down": false,
+            "9:camera_offline": true,
+            "11:fire_alarm_triggered": false
+          }
+        },
+        {
+          "a": "chat_facts._conditions (names mapped to asset_id)",
+          "b": "reference: dashboard semantics (tie-break + resolved-alert retirement)",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {
+            "9:camera_offline": true,
+            "11:fire_alarm_triggered": false,
+            "2:hvac_fault": false,
+            "4:link_down": false
+          },
+          "b_value": {
+            "2:hvac_fault": false,
+            "4:link_down": false,
+            "9:camera_offline": true,
+            "11:fire_alarm_triggered": false
+          }
+        }
+      ],
+      "ambiguous_names": [],
+      "overall": "MATCH"
+    },
+    {
+      "id": "C4",
+      "title": "Cameras currently offline (asset_id sets)",
+      "checks": [
+        {
+          "a": "chat_facts._cctv offline list (names->asset_id)",
+          "b": "reference: CCTV, latest event before window end",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": [
+            9
+          ],
+          "b_value": [
+            9
+          ]
+        },
+        {
+          "a": "chat_lite._camera_question (names->asset_id)",
+          "b": "reference: all assets, all time",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": [
+            9
+          ],
+          "b_value": [
+            9
+          ]
+        },
+        {
+          "a": "chat_facts._cctv offline list",
+          "b": "chat_lite._camera_question",
+          "expected": "MAY_DIFFER",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": [
+            9
+          ],
+          "b_value": [
+            9
+          ]
+        }
+      ],
+      "chat_facts_availability": {
+        "percent": 50.0,
+        "available": 1,
+        "total": 2
+      },
+      "ambiguous_names": [],
+      "overall": "MATCH"
+    },
+    {
+      "id": "C5",
+      "title": "Offline incidents per asset_code, 2026-11-01..2026-11-07, MAIN-TOWER",
+      "checks": [
+        {
+          "a": "tool devices.offline_frequency",
+          "b": "canonical facade",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {},
+          "b_value": {}
+        },
+        {
+          "a": "tool devices.offline_frequency",
+          "b": "legacy operational.offline_frequency",
+          "expected": "MAY_DIFFER",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {},
+          "b_value": {}
+        },
+        {
+          "a": "tool devices.offline_frequency",
+          "b": "fixture oracle (expectations.json)",
+          "expected": "MATCH",
+          "verdict": "DIFFERS",
+          "detail": {
+            "only_in_a": [],
+            "only_in_b": [
+              "ext:camera-02",
+              "ext:switch-02"
+            ],
+            "value_diffs": {}
+          },
+          "a_value": {},
+          "b_value": {
+            "ext:camera-02": 1,
+            "ext:switch-02": 1
+          }
+        },
+        {
+          "a": "legacy operational.offline_frequency",
+          "b": "fixture oracle (expectations.json)",
+          "expected": "MAY_DIFFER",
+          "verdict": "DIFFERS",
+          "detail": {
+            "only_in_a": [],
+            "only_in_b": [
+              "ext:camera-02",
+              "ext:switch-02"
+            ],
+            "value_diffs": {}
+          },
+          "a_value": {},
+          "b_value": {
+            "ext:camera-02": 1,
+            "ext:switch-02": 1
+          }
+        }
+      ],
+      "tool_status": "PARTIAL",
+      "tool_limitation_codes": [
+        "COMPLETION_NOT_CONFIRMED",
+        "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "DATA_AS_OF_UNKNOWN"
+      ],
+      "overall": "DIFFERS"
+    },
+    {
+      "id": "C6",
+      "title": "Door openings after 20:00 per asset_code, 2026-11-01..2026-11-07, MAIN-TOWER",
+      "checks": [
+        {
+          "a": "tool doors.after_hours",
+          "b": "canonical facade",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {},
+          "b_value": {}
+        },
+        {
+          "a": "tool doors.after_hours",
+          "b": "legacy operational.doors_after_hours",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {},
+          "b_value": {}
+        },
+        {
+          "a": "tool doors.after_hours",
+          "b": "fixture oracle (expectations.json)",
+          "expected": "MATCH",
+          "verdict": "DIFFERS",
+          "detail": {
+            "only_in_a": [],
+            "only_in_b": [
+              "ext:door-north-01",
+              "ext:door-south-01"
+            ],
+            "value_diffs": {}
+          },
+          "a_value": {},
+          "b_value": {
+            "ext:door-north-01": 1,
+            "ext:door-south-01": 1
+          }
+        }
+      ],
+      "tool_status": "PARTIAL",
+      "tool_limitation_codes": [
+        "COMPLETION_NOT_CONFIRMED",
+        "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "DATA_AS_OF_UNKNOWN"
+      ],
+      "overall": "DIFFERS"
+    },
+    {
+      "id": "C7",
+      "title": "Name-keyed lookups: ambiguity present in this dataset",
+      "checks": [
+        {
+          "a": "name-keyed lookups (chat_lite._lookup_*, last_assets, chat_facts output)",
+          "b": "dataset (zero ambiguity expected for name use to be safe)",
+          "expected": "MATCH",
+          "verdict": "MATCH",
+          "detail": {},
+          "a_value": {
+            "duplicate_asset_names": [],
+            "duplicate_location_names": [],
+            "asset_names_that_are_substrings_of_other_names": []
+          },
+          "b_value": {
+            "duplicate_asset_names": [],
+            "duplicate_location_names": [],
+            "asset_names_that_are_substrings_of_other_names": []
+          }
+        }
+      ],
+      "overall": "MATCH"
+    },
+    {
+      "id": "C8",
+      "title": "Typed-tool questions answered first by chat_facts (routing precedence)",
+      "checks": [
+        {
+          "a": "expected: none shadowed",
+          "b": "observed chat_facts._intent hits",
+          "expected": "MATCH",
+          "verdict": "DIFFERS",
+          "detail": {
+            "only_in_a": [],
+            "only_in_b": [
+              "Show access control door openings after 8 pm from 2026-11-01 to 2026-11-07",
+              "Which doors were accessed after 20:00 between 2026-11-01 and 2026-11-07?",
+              "Which network devices went offline the most from 2026-11-01 to 2026-11-07?",
+              "اكسيس كونترول: الأبواب المفتوحة بعد 8 مساء بين 2026-11-01 و 2026-11-07"
+            ],
+            "value_diffs": {}
+          },
+          "a_value": {},
+          "b_value": {
+            "Which doors were accessed after 20:00 between 2026-11-01 and 2026-11-07?": "system:ACCESS_CONTROL",
+            "Show access control door openings after 8 pm from 2026-11-01 to 2026-11-07": "system:ACCESS_CONTROL",
+            "اكسيس كونترول: الأبواب المفتوحة بعد 8 مساء بين 2026-11-01 و 2026-11-07": "system:ACCESS_CONTROL",
+            "Which network devices went offline the most from 2026-11-01 to 2026-11-07?": "system:NETWORKING"
+          }
+        }
+      ],
+      "probes": [
+        {
+          "question": "How many times were doors opened after 8 pm between 2026-11-01 and 2026-11-07?",
+          "intended": "doors.after_hours",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        },
+        {
+          "question": "Which doors were accessed after 20:00 between 2026-11-01 and 2026-11-07?",
+          "intended": "doors.after_hours",
+          "chat_facts_intent": "system:ACCESS_CONTROL",
+          "shadowed_by_chat_facts": true
+        },
+        {
+          "question": "Show access control door openings after 8 pm from 2026-11-01 to 2026-11-07",
+          "intended": "doors.after_hours",
+          "chat_facts_intent": "system:ACCESS_CONTROL",
+          "shadowed_by_chat_facts": true
+        },
+        {
+          "question": "كم مرة فتح الباب بعد 8 مساء بين 2026-11-01 و 2026-11-07",
+          "intended": "doors.after_hours",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        },
+        {
+          "question": "اكسيس كونترول: الأبواب المفتوحة بعد 8 مساء بين 2026-11-01 و 2026-11-07",
+          "intended": "doors.after_hours",
+          "chat_facts_intent": "system:ACCESS_CONTROL",
+          "shadowed_by_chat_facts": true
+        },
+        {
+          "question": "Which devices were offline most often between 2026-11-01 and 2026-11-07?",
+          "intended": "devices.offline_frequency",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        },
+        {
+          "question": "Which cameras were offline the most between 2026-11-01 and 2026-11-07?",
+          "intended": "devices.offline_frequency",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        },
+        {
+          "question": "Which network devices went offline the most from 2026-11-01 to 2026-11-07?",
+          "intended": "devices.offline_frequency",
+          "chat_facts_intent": "system:NETWORKING",
+          "shadowed_by_chat_facts": true
+        },
+        {
+          "question": "which switch had the most link down incidents between 2026-11-01 and 2026-11-07",
+          "intended": "devices.offline_frequency",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        },
+        {
+          "question": "أكثر الأجهزة انقطاعا بين 2026-11-01 و 2026-11-07",
+          "intended": "devices.offline_frequency",
+          "chat_facts_intent": null,
+          "shadowed_by_chat_facts": false
+        }
+      ],
+      "overall": "DIFFERS"
+    }
+  ]
+}

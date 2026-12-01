@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+plugins: anyio-4.16.0
+collected 22 items
+
+tests/integration/test_tool_runner_sql.py .............                  [ 59%]
+tests/integration/test_maintenance_candidates_sql.py .........           [100%]
+
+============================= 22 passed in 16.30s ==============================

@@ -1,0 +1,6 @@
+NAME                        IMAGE         COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+anzma-task0-isolated-db-1   postgres:16   "docker-entrypoint.s…"   db        19 seconds ago   Up 18 seconds (healthy)   127.0.0.1:25450->5432/tcp
+127.0.0.1:25450
+container=/anzma-task0-isolated-db-1 project=anzma-task0-isolated service=db mounts=:/docker-entrypoint-initdb.d/04-005.sql:rw=false;anzma-task0-isolated_pgdata:/var/lib/postgresql/data:rw=true;:/docker-entrypoint-initdb.d/01-schema.sql:rw=false;:/docker-entrypoint-initdb.d/02-003.sql:rw=false;:/docker-entrypoint-initdb.d/03-004.sql:rw=false;
+/var/run/postgresql:5432 - accepting connections
+anzma_task0|task0||

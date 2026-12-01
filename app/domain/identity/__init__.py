@@ -5,8 +5,8 @@ the current schema has no person identity table and no personnel authorization m
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, replace
+from typing import ContextManager, Protocol
 
 
 class IdentityNotFound(ValueError):
@@ -56,6 +56,7 @@ class ExternalAssetMapping:
     system_code: str
     building_id: int
     building_code: str
+    system_type_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,34 @@ class MappingResult:
     mapping: ExternalAssetMapping
     created: bool
 
+
+@dataclass(frozen=True)
+class MapRequest:
+    source_code: str
+    external_id: str
+    asset_code: str
+    door: bool = False          # True => target must be an ACCESS_CONTROL asset
+
+
+@dataclass(frozen=True)
+class MapItemResult:
+    index: int
+    request: MapRequest
+    # WOULD_CREATE | CREATED | EXISTS | DUPLICATE_INPUT | INVALID | NOT_FOUND | CONFLICT
+    status: str
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class MapManyResult:
+    dry_run: bool
+    ok: bool            # every item is acceptable
+    applied: bool       # True only when rows were written (and kept)
+    items: tuple[MapItemResult, ...]
+    error: str | None = None
+
+
+_MAP_OK = {"WOULD_CREATE", "CREATED", "EXISTS", "DUPLICATE_INPUT"}
 
 class IdentityStore(Protocol):
     """Persistence operations required by the identity service; implementations must not reassign mappings."""
@@ -113,6 +142,62 @@ class IdentityMappings:
     def resolve_door(self, *, source_code: str, external_id: str) -> ExternalAssetMapping | None:
         mapping = self.resolve_asset(source_code=source_code, external_id=external_id)
         return mapping if mapping is None or mapping.system_code == "ACCESS_CONTROL" else None
+
+    def map_many(self, requests, *, dry_run: bool = True) -> MapManyResult:
+        """All-or-nothing batch mapping. Planning is read-only; writes happen only when dry_run=False and every
+        item is acceptable, inside store.atomic() (a SAVEPOINT) so the caller's transaction is never committed."""
+        seen: dict[tuple[int, str], int] = {}
+        items = [self._plan(i, req, seen) for i, req in enumerate(requests)]
+        ok = all(item.status in _MAP_OK for item in items)
+        if dry_run or not ok:
+            return MapManyResult(dry_run, ok, False, tuple(items))
+        atomic = getattr(self._store, "atomic", None)
+        if atomic is None:
+            raise TypeError("map_many(dry_run=False) requires a store that provides atomic().")
+        applied: list[MapItemResult] = []
+        try:
+            with atomic():
+                for item in items:
+                    if item.status != "WOULD_CREATE":
+                        applied.append(item)
+                        continue
+                    req = item.request
+                    result = self._map(source_code=req.source_code, external_id=req.external_id,
+                                       asset_code=req.asset_code,
+                                       required_system_code="ACCESS_CONTROL" if req.door else None)
+                    applied.append(replace(item, status="CREATED" if result.created else "EXISTS"))
+        except (IdentityConflict, IdentityNotFound, InvalidExternalId) as exc:  # e.g. lost a concurrent race
+            return MapManyResult(False, False, False, tuple(items), error=str(exc))
+        return MapManyResult(False, True, True, tuple(applied))
+
+    def _plan(self, index: int, req: MapRequest, seen: dict) -> MapItemResult:
+        def out(status, error=None):
+            return MapItemResult(index, req, status, error)
+        try:
+            if not isinstance(req.external_id, str) or not req.external_id.strip() or len(req.external_id) > 128:
+                raise InvalidExternalId("external_id must contain 1 through 128 non-whitespace characters.")
+            source = self.source(req.source_code)
+            asset = self._store.get_asset_in_building(req.asset_code, source.building_id)
+            if asset is None:
+                return out("NOT_FOUND", "Unknown asset code in the source's building.")
+            if req.door and asset.system_code != "ACCESS_CONTROL":
+                return out("CONFLICT", "Door mapping requires a ACCESS_CONTROL asset.")
+            key = (source.source_id, req.external_id)
+            if key in seen:  # first occurrence wins; input order makes this deterministic
+                if seen[key] == asset.asset_id:
+                    return out("DUPLICATE_INPUT")
+                return out("CONFLICT", "External ID appears earlier in this batch with a different asset.")
+            seen[key] = asset.asset_id
+            current = self._store.get_external_mapping(*key)
+            if current is None:
+                return out("WOULD_CREATE")
+            if current.asset_id != asset.asset_id:
+                return out("CONFLICT", "External ID is already mapped to a different asset.")
+            return out("EXISTS")
+        except InvalidExternalId as exc:
+            return out("INVALID", str(exc))
+        except IdentityNotFound as exc:
+            return out("NOT_FOUND", str(exc))
 
     def _map(self, *, source_code: str, external_id: str, asset_code: str,
              required_system_code: str | None = None) -> MappingResult:

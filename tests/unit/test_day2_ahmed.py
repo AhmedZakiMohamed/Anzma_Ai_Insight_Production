@@ -404,6 +404,68 @@ def _():
     assert any("current only up to 2026-11-05 12:00" in x for x in out["limitations"]), out["limitations"]
 
 
+# ------------------------------------------------------------------ D11 (privacy): card_id never reaches stored evidence
+ACCESS_ASSET = {"id": 3, "name": "DOOR-LOBBY-01", "system_type": "ACCESS", "location_id": 2, "zone": "Lobby"}
+CCTV_ASSET = {"id": 4, "name": "CAM-LOBBY-01", "system_type": "CCTV", "location_id": 2, "zone": "Lobby"}
+AFTER_HOURS = datetime(2026, 11, 5, 22, 0, tzinfo=UTC)          # 00:00 local the next day: outside working hours
+
+
+def _ev(i, aid, minute, etype, details, value=None):
+    return {"id": i, "asset_id": aid, "ts": AFTER_HOURS + timedelta(minutes=minute), "event_type": etype,
+            "severity": "WARNING", "value": value, "unit": None, "details": details}
+
+
+def _stored_details(alert):
+    return [e["details"] for e in alert["evidence"]["events"]]
+
+
+@check_case("D11: card_id is not a safe detail key, so evidence_event() drops it and keeps the other safe keys")
+def _():
+    assert "card_id" not in alert_engine.SAFE_DETAIL_KEYS
+    item = alert_engine.evidence_event(_ev(1, 3, 0, "ACCESS_DENIED", {"card_id": "CARD-SECRET-7", "reason": "UNKNOWN_CARD", "badge": "B-7"}))
+    assert item["details"] == {"reason": "UNKNOWN_CARD"}, item["details"]
+    assert "CARD-SECRET-7" not in str(item) and "B-7" not in str(item)
+
+
+@check_case("D11: ACC_DENIAL_SPIKE keeps distinct_cards correct while no card_id appears anywhere in the stored alert")
+def _():
+    cards = ["CARD-SECRET-1", "CARD-SECRET-1", "CARD-SECRET-2", "CARD-SECRET-3"]          # 3 distinct cards, 4 denials
+    events = [_ev(i + 1, 3, 2 * i, "ACCESS_DENIED", {"card_id": c, "reason": "UNKNOWN_CARD"}) for i, c in enumerate(cards)]
+    ctx = {"assets": {3: ACCESS_ASSET}, "ev": {3: events}, "end": AFTER_HOURS + timedelta(hours=1)}
+    (alert,) = [a for a in alert_engine.rule_access(ctx) if a["rule_id"] == "ACC_DENIAL_SPIKE"]
+    assert alert["evidence"]["facts"]["distinct_cards"] == 3, alert["evidence"]["facts"]
+    assert alert["evidence"]["facts"]["denied_count"] == 4
+    assert all("card_id" not in d for d in _stored_details(alert)), _stored_details(alert)
+    assert all(d.get("reason") == "UNKNOWN_CARD" for d in _stored_details(alert))           # other safe keys survive
+    assert "CARD-SECRET" not in str(alert), "a card identifier leaked into the alert"       # evidence, facts, summary, title
+
+
+@check_case("D11: SEC_BLIND_SPOT_ACCESS keeps distinct_cards correct and stores no card_id")
+def _():
+    access = [_ev(10, 3, 10, "ACCESS_DENIED", {"card_id": "CARD-SECRET-A", "reason": "NO_PERMISSION"}),
+              _ev(11, 3, 12, "ACCESS_GRANTED", {"card_id": "CARD-SECRET-B"}),
+              _ev(12, 3, 14, "ACCESS_GRANTED", {"card_id": "CARD-SECRET-B"}),
+              _ev(13, 3, 16, "DOOR_FORCED", {})]                                             # no card on this one
+    cctv = [_ev(20, 4, 0, "CAMERA_OFFLINE", {"reason": "POWER"}), _ev(21, 4, 30, "CAMERA_ONLINE", {})]
+    ctx = {"assets": {3: ACCESS_ASSET, 4: CCTV_ASSET}, "ev": {3: access, 4: cctv}, "end": AFTER_HOURS + timedelta(hours=1)}
+    (alert,) = [a for a in alert_engine.rule_cctv(ctx) if a["rule_id"] == "SEC_BLIND_SPOT_ACCESS"]
+    assert alert["evidence"]["facts"]["distinct_cards"] == 2, alert["evidence"]["facts"]
+    assert alert["evidence"]["facts"]["access_events"] == 4
+    assert all("card_id" not in d for d in _stored_details(alert)), _stored_details(alert)
+    assert "CARD-SECRET" not in str(alert), "a card identifier leaked into the alert"
+
+
+@check_case("D11: the DENIAL_SUSPEND playbook condition still sees the true distinct_cards after the change")
+def _():
+    events = [_ev(i + 1, 3, 2 * i, "ACCESS_DENIED", {"card_id": f"CARD-SECRET-{i}", "reason": "NO_PERMISSION"}) for i in range(3)]
+    ctx = {"assets": {3: ACCESS_ASSET}, "ev": {3: events}, "end": AFTER_HOURS + timedelta(hours=1)}
+    (alert,) = [a for a in alert_engine.rule_access(ctx) if a["rule_id"] == "ACC_DENIAL_SPIKE"]
+    assert alert["evidence"]["facts"]["distinct_cards"] == 3
+    alert = dict(alert, id=77)
+    ids = {x["action_id"] for x in recs.recommend(alert)["recommendations"]}
+    assert "DENIAL_SUSPEND" in ids, ids                      # needs distinct_cards <= 3 in the stored facts
+
+
 if __name__ == "__main__":
     width = max(len(n) for n, _, _ in RESULTS)
     for name, ok, msg in RESULTS:

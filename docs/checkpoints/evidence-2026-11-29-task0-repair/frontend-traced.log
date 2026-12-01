@@ -1,0 +1,46 @@
+PASS user API auth: missing, invalid, and valid credentials; health remains public
+PASS v1 ingestion: auth, per-record partial commit, replay, audit retrieval and immutable conflict
+PASS fresh database: no alerts and no incidents before detection (nothing pre-seeded, no demo fire)
+PASS POST /alerts/run detects the seeded faults; running it again creates nothing new
+PASS GET /dashboard/overview: window, five system tiles and KPI cards in the shape the page reads
+PASS overview: KPI numbers equal the same counts computed straight from the tables
+PASS system_type accepts the page names (NETWORK, ACCESS) and the database codes; unknown value -> 400
+PASS GET /dashboard/trends: aligned series, heartbeats not counted, access_granted is null (not stored), denied matches the table
+PASS trends: the S1 CRAC fault is visible as a temperature rise in the telemetry the chart is drawn from
+PASS GET /dashboard/equipment-health: recovered history stays visible without an active critical; active alerts stay critical
+PASS status semantics: never-reported assets are Unknown; stale previously reported assets are Warning
+PASS GET /alerts: stored alerts, newest first, UI names and upper-case enums; filters work
+PASS GET /alerts/{id}: evidence rows carry source references; unknown id -> 404
+PASS incidents: list, evidence verified, explanation grounded; the page's three calls work together
+PASS incident lifecycle over HTTP: open -> acknowledged -> resolved; resolved is final (409); unknown -> 404
+PASS alerts and tampered evidence: a changed fact row is reported as unverified by the explain call
+PASS chat widget: suggested questions; HVAC question answered from evidence; incident list; unsupported topic is said plainly
+PASS pages: / and /dashboard serve the dashboard; /static files are served; /health answers
+PASS database down: every page endpoint answers 503 with a message instead of crashing
+readiness check failed: connection to server at "db" (192.168.208.2), port 1 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+PASS readiness: /ready is 200 while the database answers and 503 when it is unreachable; /health stays liveness-only
+PASS legacy POST /events and POST /alerts remain available alongside v1 ingestion
+PASS Vector 1: valid envelope accepts three records
+PASS Vector 2: exact batch replay returns stored result
+PASS Vector 3: changed payload reusing batch_id returns 409 BATCH_ID_REUSED
+PASS Vector 4: same telemetry key and value in a new batch is a duplicate
+PASS Vector 5: conflicting telemetry preserves the first value
+PASS Vector 6: timestamp with a non-UTC offset is INVALID_TIMESTAMP
+PASS Vector 7: timestamp ten minutes in the future is FUTURE_TIMESTAMP
+PASS Vector 8: door_forced on a camera is EVENT_NOT_COMPATIBLE
+PASS Vector 9: Fahrenheit telemetry is rejected with UNIT_MISMATCH
+PASS Vector 10: unmapped external ID is rejected and audited
+PASS Vector 11: quality MISSING is SCHEMA_INVALID
+PASS Vector 12: state with only communication_status is SCHEMA_INVALID
+PASS Vector 13: 1000 records with ten invalid records return PARTIAL
+PASS Vector 14: 5001 records return 413 BATCH_TOO_LARGE
+PASS Vector 15: wrong source_code for key returns 403 SOURCE_MISMATCH
+PASS Vector 16: empty valid batch returns 200 and updates source liveness
+PASS Step 0.4: auth, scopes, reason codes, back-date, diagnostics, and plausibility
+PASS source health: received always advances; only success/duplicate/empty advances success; first error is capped
+PASS ingestion request validation: key shape gates errors, field path only, other routes keep default envelope
+PASS ingestion rate limit: auth-scoped buckets, retry without batch consumption, and no rejected writes
+PASS ingestion admin audit: JSON lifecycle events, not-found/failure outcomes, and no key/hash disclosure
+
+42/42 passed

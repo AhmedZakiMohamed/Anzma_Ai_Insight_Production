@@ -1,0 +1,41 @@
+  WARNING: The script pygmentize is installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The scripts py.test and pytest are installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+
+[notice] A new release of pip is available: 24.0 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+.........F                                                               [100%]
+=================================== FAILURES ===================================
+_ EventCatalogueMigrationTests.test_seed_database_gets_the_expected_catalogue __
+
+self = <test_event_catalogue_migration.EventCatalogueMigrationTests testMethod=test_seed_database_gets_the_expected_catalogue>
+
+    def test_seed_database_gets_the_expected_catalogue(self):
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM event_types").fetchone()[0], 12)
+        compat_before = self.compat()
+        result = self.migrate()
+        self.assertIn("APPLIED 014_event_catalogue_pairing", result.stdout)
+        self.assertEqual(self.classified_catalogue(), CATALOGUE)
+        self.assert_generic_offline_events_remain_unclassified()
+        expected_new_compat = {(name, system) for name, systems in EXPECTED["new_event_types"].items()
+                               for system in systems}
+>       self.assertEqual(self.compat(), compat_before | expected_new_compat,
+                         "existing compatibility rows must be untouched; only the two new types are added")
+E       AssertionError: Items in the first set but not the second:
+E       ('offline_end', 'NETWORKING')
+E       ('offline_start', 'FIRE_ALARM')
+E       ('offline_end', 'CCTV')
+E       ('offline_start', 'NETWORKING')
+E       ('offline_start', 'ACCESS_CONTROL')
+E       ('offline_end', 'HVAC')
+E       ('offline_end', 'FIRE_ALARM')
+E       ('offline_start', 'CCTV')
+E       ('offline_start', 'HVAC')
+E       ('offline_end', 'ACCESS_CONTROL') : existing compatibility rows must be untouched; only the two new types are added
+
+tests/integration/test_event_catalogue_migration.py:106: AssertionError
+=========================== short test summary info ============================
+FAILED tests/integration/test_event_catalogue_migration.py::EventCatalogueMigrationTests::test_seed_database_gets_the_expected_catalogue
+1 failed, 9 passed in 7.66s
+

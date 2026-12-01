@@ -1,0 +1,26 @@
+PASS  clean install: sequence applied, 26 tables including E4b liveness and 8 views exist
+PASS  views: all eight exist, are queryable and have exactly the documented columns
+PASS  006 is additive: existing facts remain and new provenance fields stay NULL
+PASS  008 is additive: per-source, batch, rejection and plausibility fields preserve legacy facts
+PASS  006 credentials and source-scoped mapping constraints reject invalid rows
+PASS  006 valid telemetry view excludes BAD quality and retains legacy NULL quality
+PASS  check: telemetry NaN / Infinity / -Infinity are rejected
+PASS  check: invalid severity is rejected (event_records, alerts, incidents)
+PASS  check: invalid detection_method / status / explanation_source are rejected
+PASS  check: alert with last_ts < first_ts is rejected
+PASS  check: status=resolved without resolved_ts (and resolved_ts without resolved) is rejected
+PASS  check: incident last_ts < first_ts and resolved without resolved_ts are rejected
+PASS  check: scenario_runs end_ts < start_ts is rejected
+PASS  check: system_types.code outside the five allowed codes is rejected
+PASS  foreign key: unknown asset / metric / event type are rejected
+PASS  not null: alert without evidence / rule_id is rejected
+PASS  unique: duplicate telemetry (asset, metric, ts) and duplicate event (asset, event_type, ts) are rejected
+PASS  007 event identity: source IDs may differ at one instant; legacy rows keep their natural key
+PASS  C1 migration 005: the unique index exists and a direct duplicate alert insert is rejected
+PASS  C1 store_alerts: second call with the same alert returns no new id and leaves one row
+PASS  C1 concurrency: two connections storing the same alert at the same time create exactly one row
+PASS  C1 migration 005 refuses to apply (clear error) when duplicates already exist
+PASS  compat tables (CURRENT BEHAVIOUR): the database does NOT enforce metric/event <-> system compatibility
+
+23/23 passed
+TEST_EXIT_CODE=0

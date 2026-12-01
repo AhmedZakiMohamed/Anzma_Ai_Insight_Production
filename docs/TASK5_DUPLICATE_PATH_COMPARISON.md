@@ -1,0 +1,102 @@
+# Task 5 - Duplicate path comparison
+
+**Status: static comparison DONE; runtime comparison on fixtures PENDING (needs a disposable PostgreSQL).**
+**No path was deleted, renamed or edited by Task 5.** Retirement of any path is a separate, human-approved step.
+
+## 1. Evidence levels
+
+| Tag | Meaning |
+|---|---|
+| `S` | Static: read from the code (file/function named). |
+| `X` | Executed in the authoring session without a database: `tests/unit/test_task5_static_parity.py` (23 tests) and the real `chat_facts._intent` routing probe. |
+| `R` | Runtime on fixtures: produced by `scripts/task5_parity_compare.py` on a disposable database. **Not executed when this document was written** (no PostgreSQL/psycopg in the session). Every `R` cell below is `PENDING`. |
+
+Verdicts: `MATCH` (same code or provably same semantics), `DIFFERS`, `DISJOINT` (different event vocabulary, answers different data),
+`NOT COMPARABLE` (model-written SQL). A verdict marked `S` is a prediction from the code until its `R` cell is filled.
+
+## 2. Path register (nothing here is deleted)
+
+| ID | Path | Role | Production caller | Retire only when |
+|---|---|---|---|---|
+| P1 | `app/api/chat_facts.py` | six fixed chat answers | first step of `POST /chat` | its numbers equal the dashboard/tool numbers (section 4) and routing shadowing (F-1) is fixed |
+| P2 | `app/api/chat_lite.py` `run_sql` agent (`_agent_answer`, `_safe_sql`, `_run_readonly_sql`) | model-written SQL | `POST /chat` when a model is available | n/a - kept as the open-ended path |
+| P2b | `chat_lite` fixed helpers (`_camera_question`, `_alert_count_answer`, `_count_alerts`, `_incident_list`, `_metric_*`, `_hvac_temp_higher_fallback`) | non-model fallbacks | `POST /chat` | each has an equal typed/dashboard answer |
+| P3 | `app/services/analytics/canonical.py` | legacy-shaped facade over the tools | `POST /api/v1/analytics/execute`, `chat_lite._operational_query` | n/a - canonical |
+| P5/P6 | `app/domain/tools/doors_after_hours.py`, `devices_offline_frequency.py` | typed deterministic tools | via P3 only (registry is empty) | n/a - canonical |
+| P7 | `app/domain/tools/maintenance_candidates.py` | typed tool | registered by `register_default_tools()` (Task 4); not called at app startup yet, so no live caller | n/a |
+| P8 | `app/services/analytics/operational.py` | first G1 service | **none in `app/`**; one unit test (`tests/unit/test_reference_rest_g1.py`) | F-2 resolved + section 4 C5/C6 `R` = MATCH + approval |
+| P9/P10 | `dashboard_core_pg.py`, `frontend_api.py` | dashboard KPIs | dashboard UI, shared by P1 | n/a - authoritative for KPIs |
+| P11-P13 | `legacy/*` | old schema chat/dashboard | none (not mounted, not imported) | separate review, see `CORE_DATA_ARCHITECTURE.md` F-18 |
+| P14-P18 | `integrity_rules.CLOSERS`, `event_vocabulary.py`, view `v_camera_status`, migrations 014 | fault/recovery vocab copies | alert engine, DB | covered by `test_event_catalog_parity.py` |
+
+`scripts/task5_parity_compare.PATH_REGISTER` holds the same list; `NoPathDeletedTests` fails if any listed file or symbol disappears.
+
+## 3. asset_id or names? (identity basis)
+
+| Query site | Joins/filters on | Returns | Name-keyed? |
+|---|---|---|---|
+| `dashboard_core_pg` (`SCOPE_CTE`, `_asset_status_rows`, `_alert_counts`, ...) | `asset_id`, system `code`, `building_id` | counts | **No** (S, X) |
+| `frontend_api` | `asset_id`, system code, `building_code` -> `building_id` | rows with `asset_id` + `asset_name` | No |
+| `chat_facts` SQL | `asset_id` joins, `st.code`, event type **names** (vocabulary, not assets) | text with asset **names**; `_conditions` returns `a.name AS asset` only | Input no; **output by name** |
+| `chat_lite._lookup_asset_name/_lookup_location_name/_metric_latest` | substring match / `a.name = %s` / `a.name ILIKE` | values | **Yes** |
+| `chat_lite._hvac_temp_higher_fallback` | `a.name ILIKE '%crac%'` | latest temperature | **Yes** |
+| `chat_lite._camera_question` | `asset_id` group | `session_state.last_assets` = **names** (follow-ups would resolve by name) | Output by name |
+| `run_sql` agent | whatever the model writes; schema text exposes names and ids | free | unknowable |
+| tools / facade / `operational.py` | `asset_id` (+ `source_id`), evidence by `event_id` | `asset_code`, names for display | No |
+
+Conclusion: the KPI paths are `asset_id`-based. The chat layer is `asset_id`-based in its SQL but **names cross the boundary** in outputs and in `chat_lite`
+lookups. If two assets share a name (or one name is a substring of another) those chat paths become ambiguous. `C7` of the script measures this on the dataset.
+Also: `chat_facts`/dashboard use psycopg 3 (`open_readonly`), `POST /chat` uses psycopg2 (`day2_connect`) - two drivers, two sessions, no shared snapshot.
+
+## 4. Comparison table
+
+| ID | Question | Paths | Static verdict | `R` (fixtures) |
+|---|---|---|---|---|
+| C1 | Critical alerts, last N h | dashboard `_alert_counts` vs `chat_facts._critical_alerts` | **MATCH** by construction: the chat calls the same function (S, X). Windows equal only if the dashboard is given the chat window (chat default 24 h, dashboard default = whole dataset). | PENDING |
+| C1 | same | vs `run_sql` reference (`event_records`, fixed window) | MATCH if the model follows the prompt rule (S) | PENDING |
+| C1 | same | vs `run_sql` model-style `now()-interval`, and `_count_alerts` (`alerts` table, `NOW()`) | **DIFFERS** (F-4, F-5): wall-clock anchor and a different table | PENDING |
+| C2 | Status counts per system | dashboard vs `chat_facts._status/_system` | **MATCH** by construction (same two functions) (S, X) | PENDING |
+| C2 | same | vs `run_sql` | **NOT COMPARABLE**: the six-level status rule is not in the agent prompt | n/a |
+| C3 | ACTIVE faults | `chat_facts._conditions` vs dashboard `latest_fault_state/active_fault_stats` | **DIFFERS** (F-6): no `event_id` tie-break; no retirement by resolved alerts | PENDING |
+| C4 | Cameras offline now | `chat_facts._cctv` vs `chat_lite._camera_question` vs by-id reference | **DIFFERS** in scope: `_cctv` = CCTV only, before window end, plus "no data"; `_camera_question` = any asset, all time (S) | PENDING |
+| C5 | Offline incidents per asset | tool vs facade | **MATCH** (facade wraps the tool; keeps only `outages_started_in_period > 0`) (S) | PENDING |
+| C5 | same | tool vs `operational.offline_frequency` | **DISJOINT** (F-2) | PENDING |
+| C5 | same | tool vs fixture oracle `connectors/reference_rest/fixture/expectations.json` | expected MATCH (camera-02 = 1, switch-02 = 1; generic `offline_start` not counted) | PENDING |
+| C6 | Door openings after hours | tool vs facade vs `operational.doors_after_hours` | MATCH on well-formed data (S). Legacy lacks the `ACCESS_CONTROL` filter, `source_event_id` de-duplication, `door_forced` disclosure and coverage/timezone-provenance limits | PENDING |
+| C6 | same | vs `chat_facts._system("ACCESS_CONTROL")` | **NOT COMPARABLE**: counts `door_opened` by type over a UTC window, all hours | n/a |
+| C7 | Name ambiguity | name-keyed chat sites vs dataset | HAZARD only if duplicates exist | PENDING |
+| C8 | Routing precedence | `chat_facts._intent` on typed-tool questions | **4 of 10 shadowed** (X, F-1) | n/a (executed) |
+
+## 5. Findings
+
+| # | Finding | Evidence | Needs |
+|---|---|---|---|
+| F-1 | `chat_facts` runs before the typed tools and matches by substring. "accessed", "access control" and any text containing "network" return a system status instead of the after-hours / offline analysis. Probes: "Which doors were accessed after 20:00 ..." -> `system:ACCESS_CONTROL`; "Which network devices went offline the most ..." -> `system:NETWORKING`; Arabic "اكسيس كونترول ..." -> `system:ACCESS_CONTROL`. | X: `test_routing_precedence_probe_matches_the_document` | behaviour change - needs approval |
+| F-2 | Offline vocabularies are disjoint. Tool/facade read `event_class` FAULT_OPEN/CLOSE with `outage_class='AVAILABILITY'` (`camera_offline/online`, `link_down/up`). `operational.py` reads only `offline_start/offline_end`, which migration 014 leaves unclassified. On the reference fixture the oracle counts camera-02 and switch-02 and explicitly does not count the generic events; `operational.py` would do the opposite (ahu-03 yes, camera-02/switch-02 no). | S, X | confirm with `R` C5; then decide retirement |
+| F-3 | `operational.py` has no caller in `app/`; its only user is one pure-logic unit test. Not deleted. | X | approval to retire after F-2 |
+| F-4 | Window anchor differs: dashboard and `chat_facts` use the latest stored record; the agent prompt gives wall-clock time; `_count_alerts` uses `NOW()`. On historical fixtures (Nov 1-7 data) wall-clock answers are near zero. | S, X | policy decision |
+| F-5 | "Alerts" means two things: `event_records` severity (dashboard, `chat_facts`) vs the `alerts` table (`_alert_count_answer`, status fallback). The prompt warns about it; the fallback does not. | S, X | label or unify |
+| F-6 | `chat_facts._conditions` omits `er.event_id DESC` and the resolved-alert retirement used by the dashboard, so chat ACTIVE can exceed dashboard critical/warning. | S | confirm with `R` C3 |
+| F-7 | Names cross the boundary (section 3). | S, X | `R` C7 |
+| F-8 | Fault/recovery pairs are hand-copied (`chat_facts.PAIRS`, dashboard, SQL `CASE` in `_faults`, `CLOSERS`, view). `PAIRS` equals `FAULT_RECOVERY_PAIRS` (X); DB parity is already tested elsewhere. | X | - |
+| F-9 | Script caveat: `core.format_ts` truncates sub-second timestamps, so a window passed as strings may differ from the exact datetimes by <1 s. | S | none for whole-second fixtures |
+
+## 6. Running the runtime comparison (the `R` column)
+
+Use a disposable Compose project only (`docs/CHANGE_COORDINATION.md`, database safety rules). Load the dataset the way Task 0 did (seed + migrations + the G1 reference fixture).
+
+```sh
+# inside the disposable project's api/runner container; state target, port and database first
+python scripts/task5_parity_compare.py --static-only
+python scripts/task5_parity_compare.py --confirm-disposable "$PGDATABASE" --building MAIN-TOWER \
+  --start 2026-11-01 --end 2026-11-07 --hours 168 \
+  --oracle connectors/reference_rest/fixture/expectations.json \
+  --out docs/checkpoints/evidence-task5
+```
+
+It refuses to run unless `--confirm-disposable` equals `PGDATABASE`, forces read-only sessions, and writes `results.json` and `comparison_table.md`.
+Optional live-model audit: ask the six demo questions through `POST /chat` with `use_llm` true and false and compare `source` and the SQL in `sources[].text`.
+
+## 7. Closing Task 5
+
+Done when: (1) the `R` column above is filled from `comparison_table.md`, each DIFFERS has an owner or a decision; (2) `python -m unittest tests.unit.test_task5_static_parity` passes; (3) `git status` shows no deleted file apart from earlier tasks' own changes.

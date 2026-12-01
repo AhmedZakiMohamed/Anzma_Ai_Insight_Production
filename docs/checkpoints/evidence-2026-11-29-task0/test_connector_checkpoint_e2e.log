@@ -1,0 +1,22 @@
+test_lost_core_response_replays_same_batch_once_and_completes_checkpoint (tests.integration.test_connector_checkpoint_e2e.ConnectorCheckpointCoreE2E.test_lost_core_response_replays_same_batch_once_and_completes_checkpoint) ... reference-rest "GET /v1/events?from=2026-11-01T00%3A00%3A00Z&to=2026-11-07T00%3A00%3A00Z&limit=100 HTTP/1.1" 200 -
+FAIL
+
+======================================================================
+FAIL: test_lost_core_response_replays_same_batch_once_and_completes_checkpoint (tests.integration.test_connector_checkpoint_e2e.ConnectorCheckpointCoreE2E.test_lost_core_response_replays_same_batch_once_and_completes_checkpoint)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/app/tests/integration/test_connector_checkpoint_e2e.py", line 77, in test_lost_core_response_replays_same_batch_once_and_completes_checkpoint
+    self.assertEqual(result["core_results"][0]["counts"],
+AssertionError: {'accepted': 11, 'received': 11, 'rejected': 0, 'duplicate': 0} != {'received': 8, 'accepted': 8, 'duplicate': 0, 'rejected': 0}
+- {'accepted': 11, 'duplicate': 0, 'received': 11, 'rejected': 0}
+?              ^^                              ^^
+
++ {'accepted': 8, 'duplicate': 0, 'received': 8, 'rejected': 0}
+?              ^                              ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 2.536s
+
+FAILED (failures=1)
+TEST_EXIT_CODE=1

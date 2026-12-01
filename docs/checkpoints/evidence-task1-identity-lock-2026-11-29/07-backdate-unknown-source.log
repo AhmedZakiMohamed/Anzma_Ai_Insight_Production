@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/app/scripts/ingestion_admin.py", line 202, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/app/scripts/ingestion_admin.py", line 176, in main
+    raise ValueError("Unknown source code.")
+ValueError: Unknown source code.

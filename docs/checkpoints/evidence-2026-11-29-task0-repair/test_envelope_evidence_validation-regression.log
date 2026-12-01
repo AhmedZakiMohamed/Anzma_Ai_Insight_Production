@@ -1,0 +1,10 @@
+test_alert_evidence_allows_cross_asset_reference_inside_same_building (tests.integration.test_envelope_evidence_validation.EnvelopeEvidencePostgresTests.test_alert_evidence_allows_cross_asset_reference_inside_same_building) ... ok
+test_alert_evidence_rejects_reference_from_another_building (tests.integration.test_envelope_evidence_validation.EnvelopeEvidencePostgresTests.test_alert_evidence_rejects_reference_from_another_building) ... ok
+test_building_must_be_in_trusted_server_authorization (tests.integration.test_envelope_evidence_validation.EnvelopeEvidencePostgresTests.test_building_must_be_in_trusted_server_authorization) ... ok
+test_cross_building_reference_is_rejected (tests.integration.test_envelope_evidence_validation.EnvelopeEvidencePostgresTests.test_cross_building_reference_is_rejected) ... ok
+test_two_assets_in_same_building_are_valid_compound_evidence (tests.integration.test_envelope_evidence_validation.EnvelopeEvidencePostgresTests.test_two_assets_in_same_building_are_valid_compound_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.621s
+
+OK

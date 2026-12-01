@@ -12,6 +12,9 @@ from uuid import UUID
 
 from app.adapters.database import db_adapter as da
 
+from app.domain.identity import IdentityMappings, IdentityNotFound
+from app.repositories.identity_pg import IdentityPostgresStore
+
 
 CONTRACT_VERSION = "1.0"
 MAX_RECORDS = 5000
@@ -137,26 +140,21 @@ def _resolve_asset(cur, source: dict[str, Any], building_code: str, asset: Any) 
             if other_building:
                 raise RecordRejected("ASSET_NOT_PERMITTED", "Asset is outside this source's building scope.")
             raise RecordRejected("ASSET_UNRESOLVED", "Asset is not registered or mapped within this source's building.")
-    else:
-        external_id = asset["external_id"]
-        if not isinstance(external_id, str) or not 1 <= len(external_id) <= 128:
-            raise RecordRejected("SCHEMA_INVALID", "external_id must contain 1 to 128 characters.")
-        cur.execute(
-            """SELECT a.asset_id, a.system_type_id FROM asset_external_ids x
-               JOIN assets a USING (asset_id) JOIN locations l USING (location_id)
-               WHERE x.source_id=%s AND x.external_id=%s AND l.building_id=%s""",
-            (source["source_id"], external_id, source["building_id"]),
-        )
-        row = cur.fetchone()
-        if not row:
-            cur.execute("""SELECT bool_and(l.building_id<>%s) AS outside_scope FROM asset_external_ids x
-                           JOIN assets a USING(asset_id) JOIN locations l USING(location_id)
-                           WHERE x.external_id=%s""", (source["building_id"], external_id))
-            mapped = cur.fetchone()
-            if mapped and mapped["outside_scope"]:
-                raise RecordRejected("ASSET_NOT_PERMITTED", "Mapped asset is outside this source's building scope.")
-            raise RecordRejected("ASSET_UNRESOLVED", "Asset is not registered or mapped within this source's building.")
-    return dict(row)
+        return {**dict(row), "external_id": None}
+
+    external_id = asset["external_id"]
+    if not isinstance(external_id, str) or not 1 <= len(external_id) <= 128:
+        raise RecordRejected("SCHEMA_INVALID", "external_id must contain 1 to 128 characters.")
+    try:
+        mapping = IdentityMappings(IdentityPostgresStore(cur)).resolve_asset(
+            source_code=source["source_code"], external_id=external_id)
+    except IdentityNotFound:
+        mapping = None
+    # Lookup is scoped to (source_id, external_id). An ID mapped only under another source is simply unresolved;
+    # never probe other sources (that leaked identity across sources/buildings).
+    if mapping is None or mapping.building_id != source["building_id"]:
+        raise RecordRejected("ASSET_UNRESOLVED", "Asset is not registered or mapped within this source's building.")
+    return {"asset_id": mapping.asset_id, "system_type_id": mapping.system_type_id, "external_id": external_id}
 
 
 def _validate_record(cur, source: dict[str, Any], building_code: str, record: Any,
@@ -234,7 +232,8 @@ def _validate_record(cur, source: dict[str, Any], building_code: str, record: An
         observed_at = _observed_at(record, source, received_at)
         return kind, {"asset_id": asset["asset_id"], "event_type_id": event["event_type_id"],
                       "source_event_id": event_id, "severity": severity.lower(), "details": details,
-                      "observed_at": observed_at, "source_metadata": metadata}, warnings
+                      "observed_at": observed_at, "source_metadata": metadata,
+                      "external_id": asset["external_id"]}, warnings
 
     state_value = record.get("reported_state")
     availability = record.get("availability")
@@ -255,7 +254,7 @@ def _validate_record(cur, source: dict[str, Any], building_code: str, record: An
     observed_at = _observed_at(record, source, received_at)
     return kind, {"asset_id": asset["asset_id"], "reported_state": state_value, "availability": availability,
                   "reason_code": reason_code, "message": message, "observed_at": observed_at,
-                  "source_metadata": metadata}, warnings
+                  "source_metadata": metadata, "external_id": asset["external_id"]}, warnings
 
 
 def _allowed_fields(kind: str) -> set[str]:
@@ -279,10 +278,10 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
     if kind == "telemetry":
         cur.execute(
             """INSERT INTO telemetry_records
-                   (asset_id, metric_id, ts, value, source_id, received_at, quality,
-                    ingestion_batch_id, contract_version, source_metadata)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-               ON CONFLICT DO NOTHING RETURNING telemetry_id""",
+                  (asset_id, metric_id, ts, value, source_id, received_at, quality,
+                  ingestion_batch_id, contract_version, source_metadata)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING RETURNING telemetry_id""",
             (value["asset_id"], value["metric_id"], value["observed_at"], value["value"], source["source_id"],
              received_at, value["quality"], batch_pk, contract_version,
              da.Json(cur, value["source_metadata"]) if value["source_metadata"] is not None else None),
@@ -301,13 +300,15 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
         cur.execute(
             """INSERT INTO event_records
                    (asset_id,event_type_id,ts,severity,details,source_id,received_at,source_event_id,
-                    ingestion_batch_id,contract_version,source_metadata)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ingestion_batch_id,contract_version,source_metadata,external_id)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT DO NOTHING RETURNING event_id""",
             (value["asset_id"], value["event_type_id"], value["observed_at"], value["severity"],
              da.Json(cur, value["details"]), source["source_id"], received_at, value["source_event_id"],
-             batch_pk, contract_version, da.Json(cur, value["source_metadata"])
-             if value["source_metadata"] is not None else None),
+             batch_pk, contract_version,
+             da.Json(cur, value["source_metadata"])
+             if value["source_metadata"] is not None else None,
+             value["external_id"]),
         )
         row = cur.fetchone()
         if row:
@@ -326,13 +327,13 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
     cur.execute(
         """INSERT INTO equipment_state_records
                (source_id,asset_id,observed_at,received_at,reported_state,availability,reason_code,message,
-                source_metadata,contract_version,ingestion_batch_id)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                source_metadata,contract_version,ingestion_batch_id,external_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            ON CONFLICT DO NOTHING RETURNING state_id""",
         (source["source_id"], value["asset_id"], value["observed_at"], received_at, value["reported_state"],
          value["availability"], value["reason_code"], value["message"],
          da.Json(cur, value["source_metadata"]) if value["source_metadata"] is not None else None,
-         contract_version, batch_pk),
+         contract_version, batch_pk, value["external_id"])
     )
     row = cur.fetchone()
     if row:

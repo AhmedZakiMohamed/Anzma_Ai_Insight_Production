@@ -13,7 +13,9 @@ from app.services.freshness import run_once
 
 
 DATABASE = os.environ.get("ANZMA_E4A_TEST_DATABASE", "")
-NOW = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=5)
+# 02:00 in Africa/Cairo on this Wednesday, deliberately outside 08:00-18:00.
+# The fixed instant preserves the work-hours assertion independently of run time.
+NOW = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
 
 
 class FreshnessGapLifecycleTests(unittest.TestCase):

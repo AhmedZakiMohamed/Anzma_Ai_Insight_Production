@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/app/scripts/ingestion_admin.py", line 202, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/app/scripts/ingestion_admin.py", line 135, in main
+    raise ValueError("Building not found or already has a different building_code; no change made.")
+ValueError: Building not found or already has a different building_code; no change made.

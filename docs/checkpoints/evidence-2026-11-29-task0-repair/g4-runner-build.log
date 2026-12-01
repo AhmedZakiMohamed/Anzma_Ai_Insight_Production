@@ -1,0 +1,56 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.19kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 1.6s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 done
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.11-slim
+#4 DONE 1.4s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 134B done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#6 resolve docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 61.35kB 0.0s done
+#7 DONE 0.0s
+
+#8 [2/6] WORKDIR /app
+#8 CACHED
+
+#9 [3/6] COPY requirements.txt .
+#9 CACHED
+
+#10 [4/6] RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
+#10 CACHED
+
+#11 [5/6] COPY . .
+#11 DONE 0.0s
+
+#12 [6/6] RUN useradd --create-home appuser && chown -R appuser /app
+#12 DONE 0.3s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.2s done
+#13 exporting manifest sha256:d0f5ea0c4fd9ea7be8220da82fffb12550b1c64e4f095dc73134f8e3da73925c
+#13 exporting manifest sha256:d0f5ea0c4fd9ea7be8220da82fffb12550b1c64e4f095dc73134f8e3da73925c done
+#13 exporting config sha256:e8aaf507dfa5f265371cbbb584c69d227024f9d818d9d35198ea70ee58f72d01 done
+#13 exporting attestation manifest sha256:9a09d9d85ca92e052c416d88acec6fc5856d37c89870171c88b0258b5dd4acad done
+#13 exporting manifest list sha256:80482a54a11c86118ac76f15c6f930ab3961f9da44a5b1514d7c802f83cd235b done
+#13 naming to docker.io/library/anzma-task0-g4-runner:20261129 done
+#13 unpacking to docker.io/library/anzma-task0-g4-runner:20261129 0.1s done
+#13 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/bs57r7f43829sb0v5y9na2blj
