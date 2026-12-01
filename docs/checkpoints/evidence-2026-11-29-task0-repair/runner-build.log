@@ -1,0 +1,56 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.19kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 1.3s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 done
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.11-slim
+#4 DONE 1.2s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 134B done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#6 resolve docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 79.54kB 0.0s done
+#7 DONE 0.0s
+
+#8 [2/6] WORKDIR /app
+#8 CACHED
+
+#9 [3/6] COPY requirements.txt .
+#9 CACHED
+
+#10 [4/6] RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
+#10 CACHED
+
+#11 [5/6] COPY . .
+#11 DONE 0.0s
+
+#12 [6/6] RUN useradd --create-home appuser && chown -R appuser /app
+#12 DONE 0.4s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.2s done
+#13 exporting manifest sha256:17027e2d3b590b5326c903030ab323c3e18c8bd734a5a3c6d951e27fa9294c7f
+#13 exporting manifest sha256:17027e2d3b590b5326c903030ab323c3e18c8bd734a5a3c6d951e27fa9294c7f done
+#13 exporting config sha256:1154e018f422e7b2376cf495b992c7a88eb78bcab6d50013327e4683298468d3 done
+#13 exporting attestation manifest sha256:6a10e2eb687fa93675d7b402ca64e4e8c0213dabe6950c19af34b66de845d162 done
+#13 exporting manifest list sha256:87cdce3aacd1887e592c9b8c65fe650d87301db14ed756027d8020d32c88f949 done
+#13 naming to docker.io/library/anzma-task0-repair-runner:20261129 done
+#13 unpacking to docker.io/library/anzma-task0-repair-runner:20261129 0.1s done
+#13 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/231xvlaoftce0m7yp3sv67r2h

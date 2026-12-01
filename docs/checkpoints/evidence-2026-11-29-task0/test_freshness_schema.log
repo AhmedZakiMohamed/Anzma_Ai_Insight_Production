@@ -1,0 +1,13 @@
+test_duplicate_gap_series_and_start_is_rejected (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_duplicate_gap_series_and_start_is_rejected) ... ok
+test_equal_priority_expectations_cannot_be_ambiguous (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_equal_priority_expectations_cannot_be_ambiguous) ... ok
+test_global_defaults_and_existing_building_backfill (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_global_defaults_and_existing_building_backfill) ... ok
+test_missing_multiplier_must_exceed_stale_multiplier (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_missing_multiplier_must_exceed_stale_multiplier) ... ok
+test_non_working_weekdays_are_iso_1_through_7 (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_non_working_weekdays_are_iso_1_through_7) ... ok
+test_scope_keys_are_exact (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_scope_keys_are_exact) ... ok
+test_work_start_must_precede_work_end (tests.integration.test_freshness_schema.FreshnessSchemaTests.test_work_start_must_precede_work_end) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.026s
+
+OK
+TEST_EXIT_CODE=0

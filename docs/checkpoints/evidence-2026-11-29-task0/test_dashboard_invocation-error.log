@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/app/tests/integration/test_dashboard.py", line 1, in <module>
+    from app.repositories.dashboard_core_pg import open_readonly, get_dashboard_summary
+ModuleNotFoundError: No module named 'app'
+TEST_EXIT_CODE=1

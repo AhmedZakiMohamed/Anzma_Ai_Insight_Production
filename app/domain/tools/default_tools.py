@@ -1,0 +1,69 @@
+"""``register_default_tools``: the one place the three analytics tools are put into a registry (Task 4 / D12).
+
+    from app.domain.tools.default_tools import register_default_tools
+    register_default_tools()            # production: DEFAULT_REGISTRY, read-only DB, attested coverage, locked score
+
+Registered, each built exactly once from the same trusted wiring:
+
+* ``doors.after_hours``
+* ``devices.offline_frequency``
+* ``maintenance.candidates``  (score locked until ``scoring_policy`` carries a recorded approval)
+
+Coverage, timezone provenance, the scoring policy and the database cursor are *server wiring*, never tool arguments.
+Importing this module registers nothing and opens no connection; the call does the registering. Nothing here is a
+route: Chat consumes the registry through ``app.services.tool_runner.run_tool``.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from contextlib import AbstractContextManager
+from typing import Callable
+
+from app.domain.tools.coverage import CoverageProvider
+from app.domain.tools.devices_offline_frequency import TOOL_NAME as DEVICES_TOOL, build_devices_offline_frequency_spec
+from app.domain.tools.doors_after_hours import TOOL_NAME as DOORS_TOOL, build_doors_after_hours_spec
+from app.domain.tools.maintenance_candidates import (DEFAULT_SCORING_POLICY, TOOL_NAME as MAINTENANCE_TOOL,
+                                                     ScoringPolicy, build_maintenance_candidates_spec)
+from app.domain.tools.production_coverage import coverage_provider_from_environment
+from app.domain.tools.registry import DEFAULT_REGISTRY, ToolRegistry, ToolRegistryError
+from app.domain.tools.spec import ToolSpec
+
+DEFAULT_TOOL_NAMES = (DOORS_TOOL, DEVICES_TOOL, MAINTENANCE_TOOL)
+
+
+def register_default_tools(registry: ToolRegistry | None = None, *,
+                           cursor_factory: Callable[[], AbstractContextManager] | None = None,
+                           coverage_provider: CoverageProvider | None = None,
+                           confirmed_timezone_buildings: frozenset[str] = frozenset(),
+                           scoring_policy: ScoringPolicy = DEFAULT_SCORING_POLICY,
+                           clock: Callable[[], datetime] | None = None) -> tuple[ToolSpec, ...]:
+    """Register the three tools and return their specs.
+
+    registry: defaults to ``DEFAULT_REGISTRY``.
+    cursor_factory: context manager yielding a dict-row cursor in a READ ONLY transaction. Default: the production
+        factory in ``app.repositories.tool_readonly_pg`` (opened lazily, per call).
+    coverage_provider: default is the production attested provider (an empty attestation store confirms nothing).
+    scoring_policy: default is the shipped proposal, which has no approval, so maintenance scores stay locked.
+
+    All-or-nothing: if any of the three names is already registered nothing is added and ``ToolRegistryError`` is
+    raised, so a second call can never leave the registry half-populated.
+    """
+    target = DEFAULT_REGISTRY if registry is None else registry          # an empty registry is falsy: compare to None
+    taken = [name for name in DEFAULT_TOOL_NAMES if name in target]
+    if taken:
+        raise ToolRegistryError(f"default tools already registered: {taken}")
+    if cursor_factory is None:
+        from app.repositories.tool_readonly_pg import default_readonly_cursor_factory
+        cursor_factory = default_readonly_cursor_factory()
+    if coverage_provider is None:
+        coverage_provider = coverage_provider_from_environment(clock=clock)
+    specs = (
+        build_doors_after_hours_spec(cursor_factory, coverage_provider=coverage_provider,
+                                     confirmed_timezone_buildings=confirmed_timezone_buildings),
+        build_devices_offline_frequency_spec(cursor_factory, coverage_provider=coverage_provider,
+                                             confirmed_timezone_buildings=confirmed_timezone_buildings, clock=clock),
+        build_maintenance_candidates_spec(cursor_factory, coverage_provider=coverage_provider,
+                                          confirmed_timezone_buildings=confirmed_timezone_buildings,
+                                          clock=clock, scoring_policy=scoring_policy),
+    )
+    return tuple(target.register(spec) for spec in specs)

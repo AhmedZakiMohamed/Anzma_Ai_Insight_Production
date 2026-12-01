@@ -1,0 +1,14 @@
+Migration target: host=127.0.0.1 port=25443 database=anzma_e4a_task0
+schema_migrations rows: 0
+No schema_migrations ledger yet; applying additive migration 006 to create it.
+APPLIED 006_ingestion_foundation
+APPLIED 007_event_source_identity
+APPLIED 008_ingestion_contract_conformance
+APPLIED 009_freshness_expectations
+APPLIED 010_data_gap_lifecycle
+APPLIED 011_source_liveness
+APPLIED 012_asset_state_shadow
+REGISTERED 2 seeded building code(s)
+APPLIED 013_building_code_required
+APPLIED 014_event_catalogue_pairing
+APPLIED 014_operational_analysis_events

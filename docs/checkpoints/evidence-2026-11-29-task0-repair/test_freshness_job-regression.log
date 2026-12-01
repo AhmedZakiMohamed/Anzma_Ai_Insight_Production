@@ -1,0 +1,12 @@
+test_age_uses_max_observed_excludes_bad_and_ignores_backfill_arrival_time (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_age_uses_max_observed_excludes_bad_and_ignores_backfill_arrival_time) ... ok
+test_failed_page_rolls_back_while_prior_pages_remain_committed (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_failed_page_rolls_back_while_prior_pages_remain_committed) ... ok
+test_legacy_null_source_rows_are_persisted_with_null_identity (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_legacy_null_source_rows_are_persisted_with_null_identity) ... ok
+test_missing_gap_is_idempotent_backfill_does_not_close_and_newer_observation_closes (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_missing_gap_is_idempotent_backfill_does_not_close_and_newer_observation_closes) ... ok
+test_once_entry_point_emits_real_json_summary (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_once_entry_point_emits_real_json_summary) ... ok
+test_same_clock_rerun_does_not_change_current_rows_or_gaps (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_same_clock_rerun_does_not_change_current_rows_or_gaps) ... ok
+test_unknown_and_not_applicable_are_distinct_and_heartbeat_can_appear_later (tests.integration.test_freshness_job.FreshnessJobIntegrationTests.test_unknown_and_not_applicable_are_distinct_and_heartbeat_can_appear_later) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.201s
+
+OK

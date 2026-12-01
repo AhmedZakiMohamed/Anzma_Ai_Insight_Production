@@ -9,7 +9,8 @@
       "0.2: added S-P1, S-P2, S-Q1, S-Q2, S-R, S-T1, S-T2 (missing/invalid timezone, offset-less timestamp, explicit offset, truncation, DST missing and repeated local midnight).",
       "0.2: ranking metric fixed as outages_started_in_period (team confirmation); RANKING_METRIC_PROPOSED dependency removed. The ADR text still lists it as Proposed and should be updated separately.",
       "0.3: repository inspected (docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md). Migration 014 added door_opened/access_granted, so CATALOGUE_NO_DOOR_OPENED / CATALOGUE_NO_ACCESS_GRANTED are resolved and the door mappings now name the catalogue types. DOOR_FORCED_OPEN maps to door_forced and is never counted as a normal opening (see expectations S-E1/S-E2).",
-      "0.3: READY_FOR_CORE and CONTRACT_SHAPE_ONLY_REPO_UNVERIFIED replaced by PROTOTYPE_REPLAY_VERIFIED / NEEDS_DECISION / BLOCKED_*. PROTOTYPE_REPLAY_VERIFIED is test readiness on synthetic data only, NOT real vendor connector readiness (none exists in the repository)."
+      "0.3: READY_FOR_CORE and CONTRACT_SHAPE_ONLY_REPO_UNVERIFIED replaced by PROTOTYPE_REPLAY_VERIFIED / NEEDS_DECISION / BLOCKED_*. PROTOTYPE_REPLAY_VERIFIED is test readiness on synthetic data only, NOT real vendor connector readiness (none exists in the repository).",
+      "0.4 (Task 2, ADR A2): S-T2 renamed S-T2-HAVANA-2026F (under tzdb 2026f Havana does not repeat local midnight; verification item V-01 in docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md, still OPEN: owner Ahmed, host tzdata 2026f test and independent human review pending). S-I and S-M no longer NEEDS_DECISION: S-I initial-state evidence is the recovery that proves the state (EV-I-002), S-M is evaluated per building because the tool is single-building (ADR D-18, D-20). Row field ongoing_at_start added to every devices.offline_frequency oracle row (ADR D-15)."
     ],
     "path": "tests/fixtures/analytics/events.json",
     "paired_file": "tests/fixtures/analytics/expectations.json",
@@ -26,7 +27,7 @@
     },
     "status_values": {
       "PROTOTYPE_REPLAY_VERIFIED": "The scenario is replayed by unit tests against the implemented tool on synthetic data with an injected coverage provider and matches this oracle. NOT a claim that a real vendor connector, vendor-to-catalogue mapping, retrieval-completion reporting or production CoverageProvider exists: none does (only connectors/reference_simulator).",
-      "NEEDS_DECISION": "Fixture and implementation differ on a point the approved rules do not settle; see docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md.",
+      "NEEDS_DECISION": "Fixture and implementation differ on a point the approved rules do not settle; see docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md. Unused since 0.4 (all seven items closed by ADR amendment A2).",
       "CONTRACT_SHAPE_ONLY_REPO_UNVERIFIED": "Ingestion records use existing catalogue types and the contract 1.0 shape as stated in the brief, but the repository was not inspected: asset/system compatibility is assumed from event names and runnability in the current project is NOT established.",
       "BLOCKED_BY_TOOL_CONTRACT": "Needs a tool parameter or result rule that is not defined in the tool signatures or the ADR.",
       "BLOCKED_BY_CATALOGUE": "Needs an event type that does not exist in the Core catalogue (unused since migration 014; only unlock_command is still absent).",
@@ -309,7 +310,7 @@
       "scenario_id": "S-I-ORPHAN-OFFLINE-END",
       "adr_golden_ids": ["G-OFF-04"],
       "tool": "devices.offline_frequency",
-      "status": "NEEDS_DECISION",
+      "status": "PROTOTYPE_REPLAY_VERIFIED",
       "dependencies": ["ASSET_SYSTEM_COMPATIBILITY_UNVERIFIED", "LOOKBACK_HORIZON_OPEN_QUESTION_D", "ROW_EMISSION_RULE_ASSUMED", "RESULT_STATUS_ENUM_PROPOSED"],
       "building": {"building_code": "BLD-BRAVO", "timezone": "Africa/Cairo", "timezone_note": "fixture timezone; assumed UTC+02:00"},
       "source": {"source_code": "SRC-CCTV-I", "capabilities_declared": ["history.events"]},
@@ -398,7 +399,7 @@
       "scenario_id": "S-M-RANKING-TIES",
       "adr_golden_ids": [],
       "tool": "devices.offline_frequency",
-      "status": "NEEDS_DECISION",
+      "status": "PROTOTYPE_REPLAY_VERIFIED",
       "dependencies": ["ASSET_SYSTEM_COMPATIBILITY_UNVERIFIED", "LOOKBACK_HORIZON_OPEN_QUESTION_D", "RESULT_STATUS_ENUM_PROPOSED"],
       "building": {"building_code": "BLD-ALPHA and BLD-BRAVO", "timezone": "Africa/Cairo", "timezone_note": "both buildings use the fixture timezone; assumed UTC+02:00"},
       "source": {"source_code": "SRC-M-1 / SRC-M-2", "capabilities_declared": ["history.events"]},
@@ -640,7 +641,7 @@
       ]
     },
     {
-      "scenario_id": "S-T2-DST-MIDNIGHT-REPEATED",
+      "scenario_id": "S-T2-HAVANA-2026F",
       "adr_golden_ids": ["G-PER-03"],
       "tool": "devices.offline_frequency",
       "status": "PROTOTYPE_REPLAY_VERIFIED",

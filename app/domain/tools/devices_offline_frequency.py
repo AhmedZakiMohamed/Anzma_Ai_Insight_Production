@@ -16,13 +16,15 @@ docs/DEVICES_OFFLINE_FREQUENCY.md)
 * The state at period start comes from an unbounded look-back to the last reliable earlier transition (D-08, open
   question d). With none, the state is UNKNOWN: neither an outage nor its absence is assumed.
 * Only the overlap with ``[start, end)`` is counted; a session that started earlier is ``ongoing_at_period_start``
-  and is not counted as started in the period.
+  and is not counted as started in the period. ``ongoing_at_start`` (bool, ADR D-15) is true when the device had such a session,
+  so a consumer can tell "down for the whole period" from "no outage" without reading ``sessions``. It never changes
+  ranking (D-13 stays ``outages_started_in_period``).
 * A session without a recovery event stays open and no recovery time is invented (D-09). Its duration is measured to
   the earliest of the period end, the source's ``data_as_of`` (when a coverage provider reports it) and the query
   time, and is flagged as a lower bound.
 * ``state_at_period_end`` (OFFLINE | ONLINE | UNKNOWN) is known only when trusted coverage is confirmed for the whole period
-  and the cutoff is the period end itself; otherwise UNKNOWN (H1). ``open_at_period_end`` is kept for compatibility and
-  means only "no recovery observed up to the cutoff".
+  and the cutoff is the period end itself; otherwise UNKNOWN (H1). ``open_at_period_end`` is DEPRECATED (ADR D-16): it is kept
+  unchanged for compatibility and means only "no recovery observed up to the cutoff"; new consumers read ``state_at_period_end``.
 * Duplicate deliveries (same ``source_id`` + ``source_event_id``) collapse to one; events without identity are kept
   individually and flagged ``MISSING_EVENT_IDENTITY`` (D-04).
 * COMPLETE only when a trusted coverage provider confirms the whole period, the building timezone is explicit and
@@ -49,7 +51,8 @@ COLUMNS = ("building_code", "source_code", "asset_external_id", "asset_code", "a
            "initial_state", "outages_started_in_period", "outages_ongoing_at_period_start",
            "downtime_seconds_in_period", "open_at_period_end", "state_at_period_end", "duration_is_lower_bound", "flapping",
            "orphan_offline_end_count", "orphan_offline_end_refs", "duplicate_events_ignored",
-           "initial_state_evidence_refs", "sessions")
+           "initial_state_evidence_refs", "sessions",
+           "ongoing_at_start")      # ADR D-15: appended last so no existing column changes position
 EVIDENCE_KIND = "event_record"
 OPEN_CLASS, CLOSE_CLASS = "FAULT_OPEN", "FAULT_CLOSE"        # event_types.event_class (migration 014)
 ONLINE, OFFLINE, UNKNOWN = "ONLINE", "OFFLINE", "UNKNOWN"
@@ -339,6 +342,7 @@ def _row(dev: DeviceAnalysis, building_code: str, sessions: list[dict[str, Any]]
         "asset_external_id": ", ".join(dev.external_ids) or None, "asset_code": dev.asset_code,
         "asset_name": dev.asset_name, "system_type": dev.system_type, "initial_state": dev.initial_state,
         "outages_started_in_period": started, "outages_ongoing_at_period_start": ongoing,
+        "ongoing_at_start": ongoing > 0,
         "downtime_seconds_in_period": downtime, "open_at_period_end": any_open,
         "state_at_period_end": state_at_period_end(dev, coverage_reaches_period_end),
         "duration_is_lower_bound": any_open,

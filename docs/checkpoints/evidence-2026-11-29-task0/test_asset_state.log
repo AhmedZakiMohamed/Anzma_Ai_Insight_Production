@@ -1,0 +1,12 @@
+test_baseline_replay_and_semantic_transition (tests.integration.test_asset_state.AssetStatePersistenceTests.test_baseline_replay_and_semantic_transition) ... ok
+test_concurrent_replays_write_one_baseline (tests.integration.test_asset_state.AssetStatePersistenceTests.test_concurrent_replays_write_one_baseline) ... ok
+test_core_availability_events_only_and_quality_provenance (tests.integration.test_asset_state.AssetStatePersistenceTests.test_core_availability_events_only_and_quality_provenance) ... ok
+test_failed_evaluation_preserves_last_committed_snapshot (tests.integration.test_asset_state.AssetStatePersistenceTests.test_failed_evaluation_preserves_last_committed_snapshot) ... ok
+test_history_rows_reject_update_and_delete (tests.integration.test_asset_state.AssetStatePersistenceTests.test_history_rows_reject_update_and_delete) ... ok
+test_multisource_is_unknown_and_connector_availability_is_only_evidence (tests.integration.test_asset_state.AssetStatePersistenceTests.test_multisource_is_unknown_and_connector_availability_is_only_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.758s
+
+OK
+TEST_EXIT_CODE=0

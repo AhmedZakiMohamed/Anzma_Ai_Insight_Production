@@ -1,0 +1,18 @@
+test_gap_closes_only_on_newer_valid_observation_and_boundaries_stay_fixed (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_gap_closes_only_on_newer_valid_observation_and_boundaries_stay_fixed) ... ok
+test_gap_is_evidence_only_and_does_not_create_offline_asset_state (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_gap_is_evidence_only_and_does_not_create_offline_asset_state) ... ok
+test_missing_opens_once_stale_does_not_and_db_enforces_one_open (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_missing_opens_once_stale_does_not_and_db_enforces_one_open) ... FAIL
+test_open_gap_cause_is_mutable_and_closed_gap_cause_is_frozen (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_open_gap_cause_is_mutable_and_closed_gap_cause_is_frozen) ... ok
+test_stale_does_not_open_and_disabled_or_retired_series_do_not_open (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_stale_does_not_open_and_disabled_or_retired_series_do_not_open) ... ok
+
+======================================================================
+FAIL: test_missing_opens_once_stale_does_not_and_db_enforces_one_open (tests.integration.test_freshness_gaps.FreshnessGapLifecycleTests.test_missing_opens_once_stale_does_not_and_db_enforces_one_open)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/app/tests/integration/test_freshness_gaps.py", line 118, in test_missing_opens_once_stale_does_not_and_db_enforces_one_open
+    self.assertFalse(rows[0][5], "the fixed clock is outside this building's local work hours")
+AssertionError: True is not false : the fixed clock is outside this building's local work hours
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.566s
+
+FAILED (failures=1)

@@ -1,0 +1,15 @@
+  WARNING: The script pygmentize is installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The scripts py.test and pytest are installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+
+[notice] A new release of pip is available: 24.0 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+....                                                                     [100%]
+=============================== warnings summary ===============================
+../home/appuser/.local/lib/python3.11/site-packages/_pytest/cacheprovider.py:487
+  /home/appuser/.local/lib/python3.11/site-packages/_pytest/cacheprovider.py:487: PytestCacheWarning: cache could not write path /app/.pytest_cache/v/cache/nodeids: [Errno 30] Read-only file system: '/app/.pytest_cache/v/cache/nodeids'
+    config.cache.set("cache/nodeids", sorted(str(n) for n in self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 2.70s

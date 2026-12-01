@@ -1,0 +1,574 @@
+{
+  "dataset": {
+    "building_code": "MAIN-TOWER",
+    "database": "anzma_g1_task0",
+    "end": "2026-11-07",
+    "fixed_clock_utc": "2026-11-29T12:00:00+00:00",
+    "fixture_source": "connectors/reference_rest/fixture/events.json; ingested in disposable G1 DB",
+    "postgresql": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "schema": "public",
+    "start": "2026-11-01"
+  },
+  "results": {
+    "devices.offline_frequency": {
+      "columns": [
+        "building_code",
+        "source_code",
+        "asset_external_id",
+        "asset_code",
+        "asset_name",
+        "system_type",
+        "initial_state",
+        "outages_started_in_period",
+        "outages_ongoing_at_period_start",
+        "downtime_seconds_in_period",
+        "open_at_period_end",
+        "state_at_period_end",
+        "duration_is_lower_bound",
+        "flapping",
+        "orphan_offline_end_count",
+        "orphan_offline_end_refs",
+        "duplicate_events_ignored",
+        "initial_state_evidence_refs",
+        "sessions"
+      ],
+      "complete": false,
+      "data_as_of": null,
+      "generated_at": "2026-11-29T12:00:00Z",
+      "limitations": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "no coverage provider is configured",
+            "sources": [
+              "TASK0-G1-REFERENCE"
+            ]
+          },
+          "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so period boundaries may be wrong around DST changes."
+        },
+        {
+          "code": "INITIAL_STATE_UNKNOWN",
+          "details": {
+            "devices": 2
+          },
+          "message": "No earlier state was available; the device state at period start is UNKNOWN, so outages in progress at that time may be missing."
+        },
+        {
+          "code": "FLAPPING_NOT_EVALUATED",
+          "message": "No flapping window is configured, so flapping is not evaluated. Every confirmed offline-online-offline cycle is a separate session; sessions are never merged because they are close in time."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "parameters": {
+        "building": "MAIN-TOWER",
+        "end": "2026-11-07",
+        "end_utc_exclusive": "2026-11-07T22:00:00Z",
+        "rank_by": "outages_started",
+        "source": null,
+        "start": "2026-11-01",
+        "start_utc": "2026-10-31T22:00:00Z",
+        "systems": null,
+        "timezone": "Etc/GMT-2"
+      },
+      "quality": null,
+      "query_version": "1",
+      "result_id": "res_68a7c71a9c37fa1efa6ec405b758cde5",
+      "rows": [
+        {
+          "asset_code": "CCTV-CAM-01",
+          "asset_external_id": "camera-02",
+          "asset_name": "Lobby Camera",
+          "building_code": "MAIN-TOWER",
+          "downtime_seconds_in_period": 2700,
+          "duplicate_events_ignored": 0,
+          "duration_is_lower_bound": false,
+          "evidence_refs": [
+            {
+              "event_type": "camera_offline",
+              "id": "962",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:00:00Z"
+            },
+            {
+              "event_type": "camera_offline",
+              "id": "963",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:02:00Z"
+            },
+            {
+              "event_type": "camera_online",
+              "id": "964",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:45:00Z"
+            }
+          ],
+          "flapping": "not_evaluated",
+          "initial_state": "UNKNOWN",
+          "initial_state_evidence_refs": [],
+          "open_at_period_end": false,
+          "orphan_offline_end_count": 0,
+          "orphan_offline_end_refs": [],
+          "outages_ongoing_at_period_start": 0,
+          "outages_started_in_period": 1,
+          "sessions": [
+            {
+              "cutoff_reason": null,
+              "cutoff_utc": null,
+              "duration_is_lower_bound": false,
+              "duration_seconds": 2700,
+              "end_utc": "2026-11-03T09:45:00Z",
+              "evidence_refs": [
+                {
+                  "event_type": "camera_offline",
+                  "id": "962",
+                  "kind": "event_record",
+                  "observed_at": "2026-11-03T09:00:00Z"
+                },
+                {
+                  "event_type": "camera_offline",
+                  "id": "963",
+                  "kind": "event_record",
+                  "observed_at": "2026-11-03T09:02:00Z"
+                },
+                {
+                  "event_type": "camera_online",
+                  "id": "964",
+                  "kind": "event_record",
+                  "observed_at": "2026-11-03T09:45:00Z"
+                }
+              ],
+              "ongoing_at_period_start": false,
+              "open": false,
+              "overlap_end_utc": "2026-11-03T09:45:00Z",
+              "overlap_seconds": 2700,
+              "overlap_start_utc": "2026-11-03T09:00:00Z",
+              "recovery_observed": true,
+              "repeated_start_events": 1,
+              "start_utc": "2026-11-03T09:00:00Z",
+              "started_in_period": true
+            }
+          ],
+          "source_code": "TASK0-G1-REFERENCE",
+          "state_at_period_end": "UNKNOWN",
+          "system_type": "CCTV"
+        },
+        {
+          "asset_code": "NET-SW-01",
+          "asset_external_id": "switch-02",
+          "asset_name": "Core Switch 1",
+          "building_code": "MAIN-TOWER",
+          "downtime_seconds_in_period": 600,
+          "duplicate_events_ignored": 0,
+          "duration_is_lower_bound": false,
+          "evidence_refs": [
+            {
+              "event_type": "link_down",
+              "id": "965",
+              "kind": "event_record",
+              "observed_at": "2026-11-04T11:00:00Z"
+            },
+            {
+              "event_type": "link_up",
+              "id": "966",
+              "kind": "event_record",
+              "observed_at": "2026-11-04T11:10:00Z"
+            }
+          ],
+          "flapping": "not_evaluated",
+          "initial_state": "UNKNOWN",
+          "initial_state_evidence_refs": [],
+          "open_at_period_end": false,
+          "orphan_offline_end_count": 0,
+          "orphan_offline_end_refs": [],
+          "outages_ongoing_at_period_start": 0,
+          "outages_started_in_period": 1,
+          "sessions": [
+            {
+              "cutoff_reason": null,
+              "cutoff_utc": null,
+              "duration_is_lower_bound": false,
+              "duration_seconds": 600,
+              "end_utc": "2026-11-04T11:10:00Z",
+              "evidence_refs": [
+                {
+                  "event_type": "link_down",
+                  "id": "965",
+                  "kind": "event_record",
+                  "observed_at": "2026-11-04T11:00:00Z"
+                },
+                {
+                  "event_type": "link_up",
+                  "id": "966",
+                  "kind": "event_record",
+                  "observed_at": "2026-11-04T11:10:00Z"
+                }
+              ],
+              "ongoing_at_period_start": false,
+              "open": false,
+              "overlap_end_utc": "2026-11-04T11:10:00Z",
+              "overlap_seconds": 600,
+              "overlap_start_utc": "2026-11-04T11:00:00Z",
+              "recovery_observed": true,
+              "repeated_start_events": 0,
+              "start_utc": "2026-11-04T11:00:00Z",
+              "started_in_period": true
+            }
+          ],
+          "source_code": "TASK0-G1-REFERENCE",
+          "state_at_period_end": "UNKNOWN",
+          "system_type": "NETWORKING"
+        }
+      ],
+      "source_ids": [
+        "TASK0-G1-REFERENCE"
+      ],
+      "status": "PARTIAL",
+      "tool": "devices.offline_frequency",
+      "total_rows": 2,
+      "trace_id": "1ce8a1f7-c98f-4137-ad02-d5fe0452ea47",
+      "truncated": false
+    },
+    "doors.after_hours": {
+      "columns": [
+        "building_code",
+        "source_code",
+        "door_external_id",
+        "asset_code",
+        "asset_name",
+        "opening_count",
+        "uncounted_door_forced_events"
+      ],
+      "complete": false,
+      "data_as_of": null,
+      "generated_at": "2026-11-29T11:19:57.615053Z",
+      "limitations": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "no coverage provider is configured",
+            "sources": [
+              "TASK0-G1-REFERENCE"
+            ]
+          },
+          "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "parameters": {
+        "after_hours_windows_utc": [
+          [
+            "2026-11-01T18:00:00Z",
+            "2026-11-01T22:00:00Z"
+          ],
+          [
+            "2026-11-02T18:00:00Z",
+            "2026-11-02T22:00:00Z"
+          ],
+          [
+            "2026-11-03T18:00:00Z",
+            "2026-11-03T22:00:00Z"
+          ],
+          [
+            "2026-11-04T18:00:00Z",
+            "2026-11-04T22:00:00Z"
+          ],
+          [
+            "2026-11-05T18:00:00Z",
+            "2026-11-05T22:00:00Z"
+          ],
+          [
+            "2026-11-06T18:00:00Z",
+            "2026-11-06T22:00:00Z"
+          ],
+          [
+            "2026-11-07T18:00:00Z",
+            "2026-11-07T22:00:00Z"
+          ]
+        ],
+        "after_local": "20:00",
+        "building": "MAIN-TOWER",
+        "end": "2026-11-07",
+        "end_utc_exclusive": "2026-11-07T22:00:00Z",
+        "start": "2026-11-01",
+        "start_utc": "2026-10-31T22:00:00Z",
+        "timezone": "Etc/GMT-2",
+        "window_count": 7
+      },
+      "quality": null,
+      "query_version": "1",
+      "result_id": "res_7fcfcef86b5869770c0dd75f01706304",
+      "rows": [
+        {
+          "asset_code": "ACS-RDR-01",
+          "asset_name": "Main Door Reader",
+          "building_code": "MAIN-TOWER",
+          "door_external_id": "door-north-01",
+          "evidence_refs": [
+            {
+              "event_type": "door_opened",
+              "id": "956",
+              "kind": "event_record",
+              "observed_at": "2026-11-02T18:15:00Z"
+            }
+          ],
+          "opening_count": 1,
+          "source_code": "TASK0-G1-REFERENCE",
+          "uncounted_door_forced_events": 0
+        },
+        {
+          "asset_code": "ACS-RDR-02",
+          "asset_name": "Server Room Reader",
+          "building_code": "MAIN-TOWER",
+          "door_external_id": "door-south-01",
+          "evidence_refs": [
+            {
+              "event_type": "door_opened",
+              "id": "958",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T20:30:00Z"
+            }
+          ],
+          "opening_count": 1,
+          "source_code": "TASK0-G1-REFERENCE",
+          "uncounted_door_forced_events": 0
+        }
+      ],
+      "source_ids": [
+        "TASK0-G1-REFERENCE"
+      ],
+      "status": "PARTIAL",
+      "tool": "doors.after_hours",
+      "total_rows": 2,
+      "trace_id": "323e8e8b-4b55-4e8c-a31f-6a8e15b69f83",
+      "truncated": false
+    },
+    "maintenance.candidates": {
+      "columns": [
+        "building_code",
+        "asset_code",
+        "asset_name",
+        "system_type",
+        "source_code",
+        "source_codes",
+        "scoring_profile",
+        "priority",
+        "score",
+        "rank_within_profile",
+        "policy_version",
+        "fault_count",
+        "fault_score",
+        "fault_missing_identity_count",
+        "fault_identity_complete",
+        "downtime_seconds",
+        "downtime_score",
+        "condition_metric",
+        "condition_value",
+        "condition_unit",
+        "condition_score",
+        "condition_quality",
+        "data_sufficiency",
+        "maintenance_context",
+        "reasons"
+      ],
+      "complete": false,
+      "data_as_of": null,
+      "generated_at": "2026-11-29T12:00:00Z",
+      "limitations": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "no coverage provider is configured",
+            "sources": [
+              "TASK0-G1-REFERENCE"
+            ]
+          },
+          "message": "Event and telemetry retrieval completeness for the entire period is not confirmed; scores are withheld."
+        },
+        {
+          "code": "CAPABILITY_UNSUPPORTED",
+          "details": {
+            "assets": [
+              "CCTV-CAM-01"
+            ]
+          },
+          "message": "No approved condition thresholds are defined for these systems; their score is withheld."
+        },
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "assets": [
+              "NET-SW-01"
+            ]
+          },
+          "message": "No supported canonical condition measurement was observed for these candidates; no zero condition score was assumed."
+        },
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "assets": [
+              "CCTV-CAM-01",
+              "NET-SW-01"
+            ]
+          },
+          "message": "Complete non-lower-bound outage evidence was unavailable for these candidates; no zero downtime was assumed."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "Building timezone provenance is unconfirmed; local date boundaries may be wrong around DST."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "parameters": {
+        "building": "MAIN-TOWER",
+        "end": "2026-11-07",
+        "end_utc_exclusive": "2026-11-07T22:00:00Z",
+        "policy_version": "maintenance-priority-proposal-1",
+        "source": null,
+        "start": "2026-11-01",
+        "start_utc": "2026-10-31T22:00:00Z",
+        "systems": null,
+        "timezone": "Etc/GMT-2"
+      },
+      "quality": null,
+      "query_version": "1",
+      "result_id": "res_406505885bf656ab6176fd171972ea8c",
+      "rows": [
+        {
+          "asset_code": "CCTV-CAM-01",
+          "asset_name": "Lobby Camera",
+          "building_code": "MAIN-TOWER",
+          "condition_metric": null,
+          "condition_quality": null,
+          "condition_score": null,
+          "condition_unit": null,
+          "condition_value": null,
+          "data_sufficiency": "INSUFFICIENT",
+          "downtime_score": null,
+          "downtime_seconds": 2700,
+          "evidence_refs": [
+            {
+              "event_type": "camera_offline",
+              "id": "962",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:00:00Z"
+            },
+            {
+              "event_type": "camera_offline",
+              "id": "963",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:02:00Z"
+            },
+            {
+              "event_type": "camera_online",
+              "id": "964",
+              "kind": "event_record",
+              "observed_at": "2026-11-03T09:45:00Z"
+            }
+          ],
+          "fault_count": 0,
+          "fault_identity_complete": true,
+          "fault_missing_identity_count": 0,
+          "fault_score": 0.0,
+          "maintenance_context": "UNAVAILABLE: no maintenance history/work-order data is stored",
+          "policy_version": "maintenance-priority-proposal-1",
+          "priority": "INSUFFICIENT_DATA",
+          "rank_within_profile": 1,
+          "reasons": [
+            "downtime factor unavailable: complete non-lower-bound session evidence was not confirmed",
+            "2700 seconds of explicit offline sessions (context from devices.offline_frequency)",
+            "score withheld because source history completeness is unconfirmed"
+          ],
+          "score": null,
+          "scoring_profile": "availability-v1",
+          "source_code": null,
+          "source_codes": [
+            "TASK0-G1-REFERENCE"
+          ],
+          "system_type": "CCTV"
+        },
+        {
+          "asset_code": "NET-SW-01",
+          "asset_name": "Core Switch 1",
+          "building_code": "MAIN-TOWER",
+          "condition_metric": null,
+          "condition_quality": null,
+          "condition_score": null,
+          "condition_unit": null,
+          "condition_value": null,
+          "data_sufficiency": "INSUFFICIENT",
+          "downtime_score": null,
+          "downtime_seconds": 600,
+          "evidence_refs": [
+            {
+              "event_type": "link_down",
+              "id": "965",
+              "kind": "event_record",
+              "observed_at": "2026-11-04T11:00:00Z"
+            },
+            {
+              "event_type": "link_up",
+              "id": "966",
+              "kind": "event_record",
+              "observed_at": "2026-11-04T11:10:00Z"
+            }
+          ],
+          "fault_count": 0,
+          "fault_identity_complete": true,
+          "fault_missing_identity_count": 0,
+          "fault_score": 0.0,
+          "maintenance_context": "UNAVAILABLE: no maintenance history/work-order data is stored",
+          "policy_version": "maintenance-priority-proposal-1",
+          "priority": "INSUFFICIENT_DATA",
+          "rank_within_profile": 2,
+          "reasons": [
+            "condition factor unavailable: no supported canonical measurement was observed in the period",
+            "downtime factor unavailable: complete non-lower-bound session evidence was not confirmed",
+            "600 seconds of explicit offline sessions (context from devices.offline_frequency)",
+            "score withheld because source history completeness is unconfirmed"
+          ],
+          "score": null,
+          "scoring_profile": "availability-v1",
+          "source_code": null,
+          "source_codes": [
+            "TASK0-G1-REFERENCE"
+          ],
+          "system_type": "NETWORKING"
+        }
+      ],
+      "source_ids": [
+        "TASK0-G1-REFERENCE"
+      ],
+      "status": "PARTIAL",
+      "tool": "maintenance.candidates",
+      "total_rows": 2,
+      "trace_id": "0a40ec18-865f-4523-bf81-1e5f49cfc689",
+      "truncated": false
+    }
+  }
+}

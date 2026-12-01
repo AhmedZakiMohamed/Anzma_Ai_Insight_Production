@@ -1,0 +1,56 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.19kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 1.7s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.11-slim
+#4 DONE 1.6s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 134B done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#6 resolve docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 2.55MB 0.1s done
+#7 DONE 0.1s
+
+#8 [3/6] COPY requirements.txt .
+#8 CACHED
+
+#9 [2/6] WORKDIR /app
+#9 CACHED
+
+#10 [4/6] RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
+#10 CACHED
+
+#11 [5/6] COPY . .
+#11 DONE 0.1s
+
+#12 [6/6] RUN useradd --create-home appuser && chown -R appuser /app
+#12 DONE 0.4s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.2s done
+#13 exporting manifest sha256:efabf36d0099ab50d33454b668acf089d2bfefeb650c73f6cd7c6000f1e271fb done
+#13 exporting config sha256:b9d69b32b10e0410169fd030e12e2fc665c533cb0ecd3a1e5c7dc284b56c0bc6 done
+#13 exporting attestation manifest sha256:c8c3c916cb6bca95aa300128b010a695fc34705931037e1454c5ab67e3f2625f done
+#13 exporting manifest list sha256:2b88b802b11c0f89e8827d528ef7f17b5b5f728a8c1e8942beb29e3d83bad3be done
+#13 naming to docker.io/library/anzma-task0-runner:20261129 done
+#13 unpacking to docker.io/library/anzma-task0-runner:20261129 0.1s done
+#13 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/z3xyhuw15uhom85v0hyv0ajx4
+BUILD_EXIT=0

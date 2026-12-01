@@ -1,0 +1,28 @@
+ n  |                                          check_name                                           | expected | actual | status 
+----+-----------------------------------------------------------------------------------------------+----------+--------+--------
+  1 | tables missing                                                                                | 0        | 0      | OK
+  2 | unexpected extra tables (data-model.sql draft leaked in?)                                     | 0        | 0      | OK
+  3 | views missing                                                                                 | 0        | 0      | OK
+  4 | indexes missing                                                                               | 0        | 0      | OK
+  5 | key columns missing                                                                           | 0        | 0      | OK
+  6 | new constraints missing                                                                       | 0        | 0      | OK
+  7 | asset/building mapping trigger missing                                                        | 1        | 1      | OK
+  8 | legacy event natural key partial index missing/wrong                                          | 1        | 1      | OK
+  9 | obsolete full legacy event unique constraint remains                                          | 0        | 0      | OK
+ 10 | alerts unique index is UNIQUE on (rule_id, asset_id, first_ts)                                | 1        | 1      | OK
+ 11 | duplicate alerts on (rule_id, asset_id, first_ts)                                             | 0        | 0      | OK
+ 12 | CHECK constraints in public (base schema + incidents)                                         | >=14     | 93     | OK
+ 13 | UNIQUE constraints in public (telemetry/event/assets/etc.)                                    | >=8      | 16     | OK
+ 14 | FOREIGN KEY constraints in public                                                             | >=13     | 48     | OK
+ 15 | source/building mapping validation function missing                                           | 1        | 1      | OK
+ 16 | global freshness default expectations present                                                 | 3        | 3      | OK
+ 17 | data gap lifecycle trigger installed                                                          | 1        | 1      | OK
+ 18 | data gap lifecycle trigger function installed                                                 | 1        | 1      | OK
+ 19 | E4b audit and source liveness triggers/functions installed                                    | 2        | 2      | OK
+ 20 | G3 immutable asset-state history trigger/function and migration ledger installed              | 3        | 3      | OK
+ 21 | building_code is NOT NULL and migration 013 is recorded                                       | 2        | 2      | OK
+ 22 | event_types has event_class/outage_class/resolves_event_type_id and migration 014 is recorded | 4        | 4      | OK
+ 23 | event_types closers resolving a non-opener or a different outage_class                        | 0        | 0      | OK
+ 99 | OVERALL                                                                                       | all OK   |        | OK
+(24 rows)
+

@@ -68,7 +68,9 @@ class G1ConnectedChatAcceptance(unittest.TestCase):
             "Which devices had the highest number of offline incidents from 2026-11-01 through 2026-11-07?",
             "use_llm": False})
         self.assertEqual(status, 200, chat)
-        expected = {"CCTV-CAM-02": (1, "evt-offline-001"), "NET-SW-01": (1, "evt-offline-004")}
+        # In the MAIN-TOWER source mapping, camera-02 resolves to CCTV-CAM-01.
+        # The test checks the configured canonical identity, not the external-ID label.
+        expected = {"CCTV-CAM-01": (1, "evt-offline-001"), "NET-SW-01": (1, "evt-offline-004")}
         actual = {row["asset_code"]: (row["offline_incidents"],
                    row["evidence_refs"][0]["source_event_id"]) for row in analytic["rows"]}
         chat_actual = {row["asset_code"]: (row["offline_incidents"],

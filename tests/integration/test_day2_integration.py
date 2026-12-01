@@ -402,6 +402,18 @@ def _():
     assert out["validation"]["status"] == "grounding_supported"
 
 
+@test("D11 privacy: no stored alert carries card_id in its evidence, and the denial alert still counts distinct cards")
+def _():
+    CUR.execute("SELECT alert_id, rule_id, evidence FROM alerts")
+    rows = CUR.fetchall()
+    assert rows, "the engine produced no alerts"
+    for r in rows:
+        for e in r["evidence"]["events"]:
+            assert "card_id" not in e["details"], (r["rule_id"], r["alert_id"], e["details"])
+    a = stored("ACC_DENIAL_SPIKE")                         # what GET /alerts/{id} serves is this stored evidence
+    assert a["evidence"]["facts"]["distinct_cards"] >= 1, a["evidence"]["facts"]
+
+
 @test("data sufficiency: an alert without stored evidence is no_data, not_validated, nothing recommended")
 def _():
     a = dict(stored("HVAC_HIGH_TEMP"), evidence={"facts": {}, "events": [], "thresholds": {}, "event_count": 0})

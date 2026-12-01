@@ -1,0 +1,9 @@
+ Network anzma-g1-e2e-20261126_default  Creating
+ Network anzma-g1-e2e-20261126_default  Created
+ Volume "anzma-g1-e2e-20261126_pgdata_task0"  Creating
+ Volume "anzma-g1-e2e-20261126_pgdata_task0"  Created
+ Container anzma-g1-e2e-20261126-db-1  Creating
+ Container anzma-g1-e2e-20261126-db-1  Created
+ Container anzma-g1-e2e-20261126-db-1  Starting
+ Container anzma-g1-e2e-20261126-db-1  Started
+COMPOSE_UP_EXIT=0

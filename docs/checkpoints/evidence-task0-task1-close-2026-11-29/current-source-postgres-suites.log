@@ -1,0 +1,139 @@
+  WARNING: The script pygmentize is installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The scripts py.test and pytest are installed in '/home/appuser/.local/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+
+[notice] A new release of pip is available: 24.0 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+...............FF......F........EEEEE                                    [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of FreshnessGapLifecycleTests.test_gap_closes_only_on_newer_valid_observation_and_boundaries_stay_fixed _
+
+cls = <class 'test_freshness_gaps.FreshnessGapLifecycleTests'>
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE.startswith("anzma_e4a_"):
+>           raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
+E           RuntimeError: ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database
+
+tests/integration/test_freshness_gaps.py:23: RuntimeError
+_ ERROR at setup of FreshnessGapLifecycleTests.test_gap_is_evidence_only_and_does_not_create_offline_asset_state _
+
+cls = <class 'test_freshness_gaps.FreshnessGapLifecycleTests'>
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE.startswith("anzma_e4a_"):
+>           raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
+E           RuntimeError: ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database
+
+tests/integration/test_freshness_gaps.py:23: RuntimeError
+_ ERROR at setup of FreshnessGapLifecycleTests.test_missing_opens_once_stale_does_not_and_db_enforces_one_open _
+
+cls = <class 'test_freshness_gaps.FreshnessGapLifecycleTests'>
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE.startswith("anzma_e4a_"):
+>           raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
+E           RuntimeError: ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database
+
+tests/integration/test_freshness_gaps.py:23: RuntimeError
+_ ERROR at setup of FreshnessGapLifecycleTests.test_open_gap_cause_is_mutable_and_closed_gap_cause_is_frozen _
+
+cls = <class 'test_freshness_gaps.FreshnessGapLifecycleTests'>
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE.startswith("anzma_e4a_"):
+>           raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
+E           RuntimeError: ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database
+
+tests/integration/test_freshness_gaps.py:23: RuntimeError
+_ ERROR at setup of FreshnessGapLifecycleTests.test_stale_does_not_open_and_disabled_or_retired_series_do_not_open _
+
+cls = <class 'test_freshness_gaps.FreshnessGapLifecycleTests'>
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE.startswith("anzma_e4a_"):
+>           raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
+E           RuntimeError: ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database
+
+tests/integration/test_freshness_gaps.py:23: RuntimeError
+=================================== FAILURES ===================================
+_ EventCatalogueMigrationTests.test_catalogue_pair_invariants_hold_in_the_database _
+
+self = <test_event_catalogue_migration.EventCatalogueMigrationTests testMethod=test_catalogue_pair_invariants_hold_in_the_database>
+
+    def test_catalogue_pair_invariants_hold_in_the_database(self):
+        self.migrate()
+        violations = self.conn.execute(
+            """SELECT c.name FROM event_types c JOIN event_types o ON o.event_type_id = c.resolves_event_type_id
+                WHERE o.event_class IS DISTINCT FROM 'FAULT_OPEN' OR o.outage_class IS DISTINCT FROM c.outage_class"""
+        ).fetchall()
+        self.assertEqual(violations, [])
+>       self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM event_types WHERE event_class IS NULL").fetchone()[0], 0,
+            "every seed catalogue type must be classified")
+E       AssertionError: 2 != 0 : every seed catalogue type must be classified
+
+tests/integration/test_event_catalogue_migration.py:103: AssertionError
+_ EventCatalogueMigrationTests.test_constraints_reject_inconsistent_catalogue_rows _
+
+self = <test_event_catalogue_migration.EventCatalogueMigrationTests testMethod=test_constraints_reject_inconsistent_catalogue_rows>
+
+    def test_constraints_reject_inconsistent_catalogue_rows(self):
+        self.migrate()
+        self.assert_rejected("UPDATE event_types SET event_class='NOT_A_CLASS' WHERE name='door_forced'",
+                             errors.CheckViolation)
+        self.assert_rejected("UPDATE event_types SET outage_class='SOMETHING' WHERE name='link_down'",
+                             errors.CheckViolation)
+        # outage_class only on open/close classes
+        self.assert_rejected("UPDATE event_types SET outage_class='AVAILABILITY' WHERE name='door_forced'",
+                             errors.CheckViolation)
+        # a FAULT_CLOSE must name what it resolves
+        self.assert_rejected("UPDATE event_types SET event_class='FAULT_CLOSE', outage_class='FAULT' "
+                             "WHERE name='door_forced'", errors.CheckViolation)
+        # only a FAULT_CLOSE may resolve something
+        self.assert_rejected("UPDATE event_types SET resolves_event_type_id="
+                             "(SELECT event_type_id FROM event_types WHERE name='link_down') WHERE name='door_forced'",
+                             errors.CheckViolation)
+        # not itself
+        self.assert_rejected("UPDATE event_types SET resolves_event_type_id=event_type_id WHERE name='link_up'",
+                             errors.CheckViolation)
+        # one closer per opener
+        self.assert_rejected("UPDATE event_types SET resolves_event_type_id="
+                             "(SELECT event_type_id FROM event_types WHERE name='link_down') "
+                             "WHERE name='camera_online'", errors.UniqueViolation)
+>       self.assertEqual(self.catalogue(), CATALOGUE, "rejected statements must leave the catalogue unchanged")
+E       AssertionError: {'access_denied': {'event_class': 'ACTIVITY[1422 chars]one}} != {'door_forced': {'event_class': 'ACTIVITY',[1264 chars]lt'}}
+E       Diff is 2211 characters long. Set self.maxDiff to None to see it. : rejected statements must leave the catalogue unchanged
+
+tests/integration/test_event_catalogue_migration.py:199: AssertionError
+_ EventCatalogueMigrationTests.test_seed_database_gets_the_expected_catalogue __
+
+self = <test_event_catalogue_migration.EventCatalogueMigrationTests testMethod=test_seed_database_gets_the_expected_catalogue>
+
+    def test_seed_database_gets_the_expected_catalogue(self):
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM event_types").fetchone()[0], 12)
+        compat_before = self.compat()
+        result = self.migrate()
+        self.assertIn("APPLIED 014_event_catalogue_pairing", result.stdout)
+>       self.assertEqual(self.catalogue(), CATALOGUE)
+E       AssertionError: {'access_denied': {'event_class': 'ACTIVITY[1422 chars]one}} != {'door_forced': {'event_class': 'ACTIVITY',[1264 chars]lt'}}
+E       Diff is 2211 characters long. Set self.maxDiff to None to see it.
+
+tests/integration/test_event_catalogue_migration.py:88: AssertionError
+=========================== short test summary info ============================
+FAILED tests/integration/test_event_catalogue_migration.py::EventCatalogueMigrationTests::test_catalogue_pair_invariants_hold_in_the_database
+FAILED tests/integration/test_event_catalogue_migration.py::EventCatalogueMigrationTests::test_constraints_reject_inconsistent_catalogue_rows
+FAILED tests/integration/test_event_catalogue_migration.py::EventCatalogueMigrationTests::test_seed_database_gets_the_expected_catalogue
+ERROR tests/integration/test_freshness_gaps.py::FreshnessGapLifecycleTests::test_gap_closes_only_on_newer_valid_observation_and_boundaries_stay_fixed
+ERROR tests/integration/test_freshness_gaps.py::FreshnessGapLifecycleTests::test_gap_is_evidence_only_and_does_not_create_offline_asset_state
+ERROR tests/integration/test_freshness_gaps.py::FreshnessGapLifecycleTests::test_missing_opens_once_stale_does_not_and_db_enforces_one_open
+ERROR tests/integration/test_freshness_gaps.py::FreshnessGapLifecycleTests::test_open_gap_cause_is_mutable_and_closed_gap_cause_is_frozen
+ERROR tests/integration/test_freshness_gaps.py::FreshnessGapLifecycleTests::test_stale_does_not_open_and_disabled_or_retired_series_do_not_open
+3 failed, 29 passed, 5 errors in 17.97s
+

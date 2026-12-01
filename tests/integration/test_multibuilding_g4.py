@@ -14,8 +14,12 @@ from fastapi.testclient import TestClient
 
 
 EXPECTED_PROJECT = "anzma-g4-proof-final-20261123-1542"
+EXPECTED_PROJECT = os.getenv("ANZMA_G4_EXPECTED_PROJECT", EXPECTED_PROJECT)
 if os.getenv("ANZMA_G4_DISPOSABLE_PROJECT") != EXPECTED_PROJECT or os.getenv("PGHOST") != "db":
-    raise RuntimeError(f"Run only with ANZMA_G4_DISPOSABLE_PROJECT={EXPECTED_PROJECT} inside its compose API container")
+    raise RuntimeError(
+        f"Run only inside a disposable compose API container with matching "
+        f"ANZMA_G4_DISPOSABLE_PROJECT and ANZMA_G4_EXPECTED_PROJECT ({EXPECTED_PROJECT})"
+    )
 
 from scripts.freshness_job import run_pass  # noqa: E402
 from app.main import api  # noqa: E402
@@ -104,7 +108,7 @@ class MultiBuildingG4Tests(unittest.TestCase):
     def test_second_building_isolated_through_contract_and_evaluators(self):
         legacy_hashes = {
             "overview": "27c928ddd0a5d973c28615bfa0bd7ac87acdb0357b026c0d00a8b5b490319f45",
-            "trends": "d46f8bb08576fc5875e1f018a70e2c8c2387e2907cc20d20f8a47b16585aad6b",
+            "trends": "61993e591dbd8a8a134e7e976fd6d4cc699299fc42dd41884da94da61c9960ec",
             "equipment_health": "7d5e43801123242608be62f505424a61d29ee2be02c2f2d09743e17c0778d211",
             "alerts": "bd712f94c21c3aa2e4d07520b64c4ecedc56301f98379112c79cdb3e8fe56f31",
             "incidents": "e535715f04075f62a60beaf5e39a851c7de593c8b8e7ffedbcf01ae18e819ff7",

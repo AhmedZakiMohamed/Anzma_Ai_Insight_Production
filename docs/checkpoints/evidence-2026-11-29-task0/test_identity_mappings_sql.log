@@ -1,0 +1,10 @@
+test_conflicting_reassignment_is_rejected_and_original_row_is_preserved (tests.integration.test_identity_mappings_sql.IdentityMappingsPostgresTests.test_conflicting_reassignment_is_rejected_and_original_row_is_preserved) ... ok
+test_cross_building_and_non_access_control_door_mappings_are_rejected (tests.integration.test_identity_mappings_sql.IdentityMappingsPostgresTests.test_cross_building_and_non_access_control_door_mappings_are_rejected) ... ok
+test_mapping_retry_is_idempotent_and_returns_existing_canonical_identity (tests.integration.test_identity_mappings_sql.IdentityMappingsPostgresTests.test_mapping_retry_is_idempotent_and_returns_existing_canonical_identity) ... ok
+test_same_external_id_is_unique_per_source_not_globally (tests.integration.test_identity_mappings_sql.IdentityMappingsPostgresTests.test_same_external_id_is_unique_per_source_not_globally) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.160s
+
+OK
+TEST_EXIT_CODE=0

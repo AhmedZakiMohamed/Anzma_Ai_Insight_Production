@@ -49,6 +49,12 @@ class LimitationCode(str, Enum):
     ORPHAN_OFFLINE_END = "ORPHAN_OFFLINE_END"                # D-06 / G-OFF-04: recovery event with no known start
     SYSTEM_NOT_ELIGIBLE_FOR_OFFLINE = "SYSTEM_NOT_ELIGIBLE_FOR_OFFLINE"  # D-05 / G-OFF-01: fault-type or unmapped system
     CATALOGUE_NOT_MIGRATED = "CATALOGUE_NOT_MIGRATED"        # migration 014 (event_class / outage_class) not applied
+    # Task 4 (D4/D12): reasons a tool call is refused or a score is locked. Refusals are CANNOT_COMPUTE with no rows.
+    BUILDING_NOT_AUTHORIZED = "BUILDING_NOT_AUTHORIZED"      # run_tool authorization seam: caller may not read this building
+    EVIDENCE_MISSING = "EVIDENCE_MISSING"                    # a result row carries no evidence reference
+    EVIDENCE_NOT_VERIFIED = "EVIDENCE_NOT_VERIFIED"          # evidence references did not resolve against stored facts
+    TOOL_UNAVAILABLE = "TOOL_UNAVAILABLE"                    # unknown / non-building-scoped tool, or the tool failed to run
+    POLICY_NOT_APPROVED = "POLICY_NOT_APPROVED"              # maintenance.candidates: scoring policy has no recorded approval
     DATA_AS_OF_UNKNOWN = "DATA_AS_OF_UNKNOWN"
 
 

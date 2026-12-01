@@ -657,6 +657,8 @@ class GoldenFixtureTests(unittest.TestCase):
         for key in ("initial_state", "outages_started_in_period", "outages_ongoing_at_period_start", "downtime_seconds_in_period",
                     "open_at_period_end", "duration_is_lower_bound", "flapping", "orphan_offline_end_count"):
             self.assertEqual(got[key], exp[key], f"{exp['asset_external_id']}.{key}")
+        if "ongoing_at_start" in exp:
+            self.assertEqual(got["ongoing_at_start"], exp["ongoing_at_start"], f"{exp['asset_external_id']}.ongoing_at_start")
         if "state_at_period_end" in exp:
             self.assertEqual(got["state_at_period_end"], exp["state_at_period_end"], f"{exp['asset_external_id']}.state_at_period_end")
         self.assertEqual(len(got["sessions"]), len(exp["sessions"]))
@@ -769,11 +771,11 @@ class GoldenFixtureTests(unittest.TestCase):
         r, want = row(d), exp["rows"][0]
         for key in ("initial_state", "outages_started_in_period", "downtime_seconds_in_period", "orphan_offline_end_count", "sessions"):
             self.assertEqual(r[key], want[key], key)
-        self.assertEqual(self.evidence_of(r, ids), ["EV-I-002", "EV-I-003"])           # fixture lists EV-I-001 too: the look-back keeps
-        self.assertEqual(want["evidence_refs"], ["EV-I-001", "EV-I-002", "EV-I-003"])  # only the recovery that proves ONLINE
+        self.assertEqual(self.evidence_of(r, ids), want["evidence_refs"])               # D-20: the look-back keeps only the recovery
+        self.assertEqual(want["evidence_refs"], ["EV-I-002", "EV-I-003"])               # that proves ONLINE (fixture 0.4 follows it)
         self.assertEqual(self.core(d), {self.LIMITATION_LABELS.get(c, c) for c in exp["limitations"]})
 
-    def test_M_ranking_ties_per_building(self):                                          # fixture ranks across two buildings
+    def test_M_ranking_ties_per_building(self):                                          # D-18: the tool is single-building; oracle rows are per building
         exp = self.expect["S-M-RANKING-TIES"]["expected"]["rows"]
         order = []
         for bld in ("BLD-BRAVO", "BLD-ALPHA"):
@@ -829,7 +831,7 @@ class GoldenFixtureTests(unittest.TestCase):
 
     @unittest.skipUnless(HOST_TZDB_HAS_CUBA_2026F, SKIP_OLD_TZDB)
     def test_T2_havana_cancelled_fallback_2026f(self):                                   # S-T2 fixture, tzdb 2026f
-        d, ids, s = self.replay("S-T2-DST-MIDNIGHT-REPEATED")
+        d, ids, s = self.replay("S-T2-HAVANA-2026F")
         r = row(d)
         self.assertEqual((d["parameters"]["start_utc"], d["parameters"]["end_utc_exclusive"]), ("2026-11-01T04:00:00Z", "2026-11-02T04:00:00Z"))
         self.assertEqual((r["outages_started_in_period"], r["outages_ongoing_at_period_start"], r["downtime_seconds_in_period"], r["open_at_period_end"]),
@@ -875,6 +877,86 @@ class PeriodEndStateTests(unittest.TestCase):
     def test_no_evidence_at_all_stays_unknown_even_with_full_coverage(self):
         # started before the period, never any event: no row is emitted, so nothing is claimed
         self.assertEqual(run([], covered())["rows"], [])
+
+
+class OnlineNeedsRecoveryEvidenceTests(unittest.TestCase):
+    """ADR D-20 (decision 2, Task 2): a device is never reported ONLINE without valid recovery evidence, i.e. a
+    FAULT_CLOSE event (camera_online / link_up) that is itself listed as evidence. Not an offline event, not silence,
+    not an empty history. Cases the evidence cannot settle stay UNKNOWN (or OFFLINE when an outage is open)."""
+
+    def analyse(self, events, start=P0):
+        return dof.analyse_events(events, start)
+
+    def test_initial_online_has_a_recovery_among_its_initial_evidence(self):
+        cases = [
+            [ev(1, "2026-11-01T10:00:00Z", "off"), ev(2, "2026-11-01T11:00:00Z", "on"), ev(3, "2026-11-02T12:00:00Z", "on")],  # S-I shape
+            [ev(1, "2026-11-01T11:00:00Z", "on"), ev(2, "2026-11-02T05:00:00Z", "off")],                                    # recovery only
+        ]
+        for events in cases:
+            (dev,) = self.analyse(events)
+            self.assertEqual(dev.initial_state, ONLINE)
+            self.assertTrue(any(r.id and e["event_class"] == "FAULT_CLOSE" and str(e["event_id"]) == r.id
+                                for r in dev.initial_refs for e in events), "ONLINE without a recovery in the evidence")
+
+    def test_an_earlier_offline_without_recovery_is_never_online(self):
+        (dev,) = self.analyse([ev(1, "2026-11-01T20:00:00Z", "off"), ev(2, "2026-11-02T08:00:00Z", "off")])
+        self.assertEqual(dev.initial_state, OFFLINE)
+        self.assertNotEqual(dev.initial_state, ONLINE)
+
+    def test_no_earlier_event_is_unknown_never_online(self):
+        (dev,) = self.analyse([ev(1, "2026-11-02T05:00:00Z", "off")])
+        self.assertEqual((dev.initial_state, dev.initial_refs), (UNKNOWN, []))
+
+    def test_s_i_initial_evidence_is_the_recovery_that_proves_online(self):
+        # fixture S-I: EV-I-001 offline, EV-I-002 online (before the period); the reported evidence includes EV-I-002
+        d = run([ev(1, "2026-11-01T10:00:00Z", "off"), ev(2, "2026-11-01T11:00:00Z", "on"), ev(3, "2026-11-02T12:00:00Z", "on")],
+                covered())
+        r = row(d)
+        self.assertEqual(r["initial_state"], ONLINE)
+        ids = [x["id"] for x in r["initial_state_evidence_refs"]]
+        self.assertIn("2", ids)                                  # the recovery
+        self.assertEqual(r["state_at_period_end"], ONLINE)       # and the in-period recovery still proves it at the end
+
+    def test_state_at_period_end_online_requires_a_recovery_after_the_last_outage(self):
+        open_outage = row(run([ev(1, "2026-11-02T10:00:00Z", "off")], covered()))
+        self.assertEqual(open_outage["state_at_period_end"], OFFLINE)
+        silent = run([ev(1, "2026-11-02T10:00:00Z", "off")])      # no coverage provider: absence of a recovery proves nothing
+        self.assertEqual(row(silent)["state_at_period_end"], UNKNOWN)
+        recovered = row(run([ev(1, "2026-11-02T10:00:00Z", "off"), ev(2, "2026-11-02T11:00:00Z", "on")], covered()))
+        self.assertEqual(recovered["state_at_period_end"], ONLINE)
+
+    def test_no_row_and_no_online_claim_for_a_device_without_any_event(self):
+        self.assertEqual(run([], covered())["rows"], [])
+
+
+class OngoingAtStartTests(unittest.TestCase):
+    """ADR D-15 (decision 3, Task 2): boolean derived from the count, count kept, no existing column moves."""
+
+    BASELINE_COLUMNS = ("building_code", "source_code", "asset_external_id", "asset_code", "asset_name", "system_type",
+                        "initial_state", "outages_started_in_period", "outages_ongoing_at_period_start",
+                        "downtime_seconds_in_period", "open_at_period_end", "state_at_period_end", "duration_is_lower_bound",
+                        "flapping", "orphan_offline_end_count", "orphan_offline_end_refs", "duplicate_events_ignored",
+                        "initial_state_evidence_refs", "sessions")
+
+    def test_existing_columns_keep_their_order_and_the_new_one_is_last(self):
+        self.assertEqual(tuple(dof.COLUMNS[:len(self.BASELINE_COLUMNS)]), self.BASELINE_COLUMNS)
+        self.assertEqual(dof.COLUMNS[-1], "ongoing_at_start")
+        self.assertEqual(len(dof.COLUMNS), len(self.BASELINE_COLUMNS) + 1)
+
+    def test_boolean_follows_the_count_and_the_count_field_is_kept(self):
+        down_at_start = row(run([ev(1, "2026-11-01T20:00:00Z", "off"), ev(2, "2026-11-02T08:00:00Z", "on")], covered()))
+        self.assertEqual((down_at_start["outages_ongoing_at_period_start"], down_at_start["ongoing_at_start"]), (1, True))
+        started_inside = row(run([ev(1, "2026-11-02T08:00:00Z", "off"), ev(2, "2026-11-02T09:00:00Z", "on")], covered()))
+        self.assertEqual((started_inside["outages_ongoing_at_period_start"], started_inside["ongoing_at_start"]), (0, False))
+        for r in (down_at_start, started_inside):
+            self.assertIs(type(r["ongoing_at_start"]), bool)
+            self.assertEqual(r["ongoing_at_start"], r["outages_ongoing_at_period_start"] > 0)
+
+    def test_rows_expose_exactly_the_declared_columns(self):
+        d = run([ev(1, "2026-11-02T08:00:00Z", "off")], covered())
+        self.assertEqual(tuple(d["columns"]), dof.COLUMNS)
+        self.assertEqual(set(row(d)) - set(dof.COLUMNS), {"evidence_refs"})     # the envelope adds only evidence_refs
+        self.assertLessEqual(set(dof.COLUMNS), set(row(d)))
 
 
 class RankingMetricTests(unittest.TestCase):

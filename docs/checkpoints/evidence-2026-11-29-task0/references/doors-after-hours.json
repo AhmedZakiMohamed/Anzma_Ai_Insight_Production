@@ -1,0 +1,136 @@
+{
+  "dataset": {
+    "building_code": "MAIN-TOWER",
+    "database": "anzma_g1_task0",
+    "end": "2026-11-07",
+    "fixed_clock_utc": "2026-11-29T12:00:00+00:00",
+    "fixture_source": "connectors/reference_rest/fixture/events.json; ingested in disposable G1 DB",
+    "postgresql": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "schema": "public",
+    "start": "2026-11-01"
+  },
+  "result": {
+    "columns": [
+      "building_code",
+      "source_code",
+      "door_external_id",
+      "asset_code",
+      "asset_name",
+      "opening_count",
+      "uncounted_door_forced_events"
+    ],
+    "complete": false,
+    "data_as_of": null,
+    "generated_at": "2026-11-29T11:19:57.615053Z",
+    "limitations": [
+      {
+        "code": "COMPLETION_NOT_CONFIRMED",
+        "details": {
+          "reason": "no coverage provider is configured",
+          "sources": [
+            "TASK0-G1-REFERENCE"
+          ]
+        },
+        "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+      },
+      {
+        "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "details": {
+          "timezone": "Etc/GMT-2"
+        },
+        "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes."
+      },
+      {
+        "code": "DATA_AS_OF_UNKNOWN",
+        "message": "No reliable data timestamp was available for this result."
+      }
+    ],
+    "parameters": {
+      "after_hours_windows_utc": [
+        [
+          "2026-11-01T18:00:00Z",
+          "2026-11-01T22:00:00Z"
+        ],
+        [
+          "2026-11-02T18:00:00Z",
+          "2026-11-02T22:00:00Z"
+        ],
+        [
+          "2026-11-03T18:00:00Z",
+          "2026-11-03T22:00:00Z"
+        ],
+        [
+          "2026-11-04T18:00:00Z",
+          "2026-11-04T22:00:00Z"
+        ],
+        [
+          "2026-11-05T18:00:00Z",
+          "2026-11-05T22:00:00Z"
+        ],
+        [
+          "2026-11-06T18:00:00Z",
+          "2026-11-06T22:00:00Z"
+        ],
+        [
+          "2026-11-07T18:00:00Z",
+          "2026-11-07T22:00:00Z"
+        ]
+      ],
+      "after_local": "20:00",
+      "building": "MAIN-TOWER",
+      "end": "2026-11-07",
+      "end_utc_exclusive": "2026-11-07T22:00:00Z",
+      "start": "2026-11-01",
+      "start_utc": "2026-10-31T22:00:00Z",
+      "timezone": "Etc/GMT-2",
+      "window_count": 7
+    },
+    "quality": null,
+    "query_version": "1",
+    "result_id": "res_7fcfcef86b5869770c0dd75f01706304",
+    "rows": [
+      {
+        "asset_code": "ACS-RDR-01",
+        "asset_name": "Main Door Reader",
+        "building_code": "MAIN-TOWER",
+        "door_external_id": "door-north-01",
+        "evidence_refs": [
+          {
+            "event_type": "door_opened",
+            "id": "956",
+            "kind": "event_record",
+            "observed_at": "2026-11-02T18:15:00Z"
+          }
+        ],
+        "opening_count": 1,
+        "source_code": "TASK0-G1-REFERENCE",
+        "uncounted_door_forced_events": 0
+      },
+      {
+        "asset_code": "ACS-RDR-02",
+        "asset_name": "Server Room Reader",
+        "building_code": "MAIN-TOWER",
+        "door_external_id": "door-south-01",
+        "evidence_refs": [
+          {
+            "event_type": "door_opened",
+            "id": "958",
+            "kind": "event_record",
+            "observed_at": "2026-11-03T20:30:00Z"
+          }
+        ],
+        "opening_count": 1,
+        "source_code": "TASK0-G1-REFERENCE",
+        "uncounted_door_forced_events": 0
+      }
+    ],
+    "source_ids": [
+      "TASK0-G1-REFERENCE"
+    ],
+    "status": "PARTIAL",
+    "tool": "doors.after_hours",
+    "total_rows": 2,
+    "trace_id": "323e8e8b-4b55-4e8c-a31f-6a8e15b69f83",
+    "truncated": false
+  }
+}

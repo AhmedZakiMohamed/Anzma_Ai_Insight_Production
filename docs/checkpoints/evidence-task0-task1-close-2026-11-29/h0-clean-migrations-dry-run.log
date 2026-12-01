@@ -1,0 +1,14 @@
+Migration target: host=db port=5432 database=anzma_h0_g4_clean
+schema_migrations rows: 0
+Pending migrations:
+  006_ingestion_foundation
+  007_event_source_identity
+  008_ingestion_contract_conformance
+  009_freshness_expectations
+  010_data_gap_lifecycle
+  011_source_liveness
+  012_asset_state_shadow
+  013_building_code_required
+  014_event_catalogue_pairing
+  014_operational_analysis_events
+  015_identity_lock

@@ -73,6 +73,20 @@ class EventCatalogueMigrationTests(unittest.TestCase):
         return {name: {"event_class": cls, "outage_class": out, "resolves": res}
                 for name, cls, out, res in self.conn.execute(CATALOGUE_QUERY).fetchall()}
 
+    def classified_catalogue(self):
+        return {name: value for name, value in self.catalogue().items()
+                if value["event_class"] is not None}
+
+    def assert_generic_offline_events_remain_unclassified(self):
+        catalogue = self.catalogue()
+        for name in ("offline_start", "offline_end"):
+            self.assertEqual(catalogue[name], {"event_class": None, "outage_class": None, "resolves": None})
+        compatibility = self.compat()
+        systems = {row[0] for row in self.conn.execute("SELECT code FROM system_types").fetchall()}
+        self.assertEqual({(name, system) for name, system in compatibility
+                          if name in ("offline_start", "offline_end")},
+                         {(name, system) for name in ("offline_start", "offline_end") for system in systems})
+
     def compat(self):
         return set(self.conn.execute(
             """SELECT et.name, st.code FROM event_type_system_compat c
@@ -85,11 +99,15 @@ class EventCatalogueMigrationTests(unittest.TestCase):
         compat_before = self.compat()
         result = self.migrate()
         self.assertIn("APPLIED 014_event_catalogue_pairing", result.stdout)
-        self.assertEqual(self.catalogue(), CATALOGUE)
+        self.assertEqual(self.classified_catalogue(), CATALOGUE)
+        self.assert_generic_offline_events_remain_unclassified()
         expected_new_compat = {(name, system) for name, systems in EXPECTED["new_event_types"].items()
                                for system in systems}
-        self.assertEqual(self.compat(), compat_before | expected_new_compat,
-                         "existing compatibility rows must be untouched; only the two new types are added")
+        expected_generic_compat = {(name, system) for name in ("offline_start", "offline_end")
+                                   for system in {row[0] for row in self.conn.execute(
+                                       "SELECT code FROM system_types").fetchall()}}
+        self.assertEqual(self.compat(), compat_before | expected_new_compat | expected_generic_compat,
+                         "existing compatibility rows must be untouched; 014 adds only its documented rows")
         self.assertEqual(self.conn.execute(
             "SELECT count(*) FROM schema_migrations WHERE version='014_event_catalogue_pairing'").fetchone()[0], 1)
 
@@ -100,9 +118,8 @@ class EventCatalogueMigrationTests(unittest.TestCase):
                 WHERE o.event_class IS DISTINCT FROM 'FAULT_OPEN' OR o.outage_class IS DISTINCT FROM c.outage_class"""
         ).fetchall()
         self.assertEqual(violations, [])
-        self.assertEqual(self.conn.execute(
-            "SELECT count(*) FROM event_types WHERE event_class IS NULL").fetchone()[0], 0,
-            "every seed catalogue type must be classified")
+        self.assertEqual(self.classified_catalogue(), CATALOGUE)
+        self.assert_generic_offline_events_remain_unclassified()
 
     def test_db_pairs_match_the_view_and_the_legacy_lists(self):
         """DB pairs vs the third hand-maintained location (v_camera_status) and the legacy pair lists."""
@@ -175,6 +192,7 @@ class EventCatalogueMigrationTests(unittest.TestCase):
 
     def test_constraints_reject_inconsistent_catalogue_rows(self):
         self.migrate()
+        before = self.catalogue()
         self.assert_rejected("UPDATE event_types SET event_class='NOT_A_CLASS' WHERE name='door_forced'",
                              errors.CheckViolation)
         self.assert_rejected("UPDATE event_types SET outage_class='SOMETHING' WHERE name='link_down'",
@@ -196,7 +214,7 @@ class EventCatalogueMigrationTests(unittest.TestCase):
         self.assert_rejected("UPDATE event_types SET resolves_event_type_id="
                              "(SELECT event_type_id FROM event_types WHERE name='link_down') "
                              "WHERE name='camera_online'", errors.UniqueViolation)
-        self.assertEqual(self.catalogue(), CATALOGUE, "rejected statements must leave the catalogue unchanged")
+        self.assertEqual(self.catalogue(), before, "rejected statements must leave the catalogue unchanged")
 
 
 if __name__ == "__main__":

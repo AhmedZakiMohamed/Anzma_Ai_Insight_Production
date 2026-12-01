@@ -1,0 +1,8 @@
+test_fresh_seed_buildings_receive_deterministic_codes (tests.integration.test_building_code_migration.BuildingCodeMigrationTests.test_fresh_seed_buildings_receive_deterministic_codes) ... ok
+test_other_uncoded_building_keeps_actionable_migration_failure (tests.integration.test_building_code_migration.BuildingCodeMigrationTests.test_other_uncoded_building_keeps_actionable_migration_failure) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 1.747s
+
+OK
+TEST_EXIT_CODE=0

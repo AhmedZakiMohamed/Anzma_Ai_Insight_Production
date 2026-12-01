@@ -1,0 +1,10 @@
+test_expectation_upsert_increments_version_and_audits_commit (tests.integration.test_freshness_admin.FreshnessAdminTests.test_expectation_upsert_increments_version_and_audits_commit) ... ok
+test_invalid_timezone_does_not_change_schedule (tests.integration.test_freshness_admin.FreshnessAdminTests.test_invalid_timezone_does_not_change_schedule) ... ok
+test_list_returns_json (tests.integration.test_freshness_admin.FreshnessAdminTests.test_list_returns_json) ... ok
+test_schedule_update_commits_and_emits_json_audit (tests.integration.test_freshness_admin.FreshnessAdminTests.test_schedule_update_commits_and_emits_json_audit) ... ok
+test_unknown_building_is_failure_without_partial_change (tests.integration.test_freshness_admin.FreshnessAdminTests.test_unknown_building_is_failure_without_partial_change) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.049s
+
+OK

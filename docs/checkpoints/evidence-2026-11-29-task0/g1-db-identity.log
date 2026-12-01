@@ -1,0 +1,6 @@
+NAME                         IMAGE         COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+anzma-g1-e2e-20261126-db-1   postgres:16   "docker-entrypoint.s…"   db        14 seconds ago   Up 14 seconds (healthy)   127.0.0.1:25451->5432/tcp
+127.0.0.1:25451
+container=/anzma-g1-e2e-20261126-db-1 project=anzma-g1-e2e-20261126 volume=:/docker-entrypoint-initdb.d/04-005.sql;anzma-g1-e2e-20261126_pgdata_task0:/var/lib/postgresql/data;:/docker-entrypoint-initdb.d/01-schema.sql;:/docker-entrypoint-initdb.d/02-003.sql;:/docker-entrypoint-initdb.d/03-004.sql;
+/var/run/postgresql:5432 - accepting connections
+anzma_g1_task0|g1task0|

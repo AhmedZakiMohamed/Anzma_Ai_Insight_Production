@@ -5,10 +5,17 @@ import unittest
 from app.domain.identity import (AssetIdentity, BuildingIdentity, ExternalAssetMapping, IdentityConflict,
                                  IdentityMappings, IdentityNotFound, InvalidExternalId, SourceIdentity)
 
-
+from contextlib import contextmanager
 class InMemoryIdentityStore:
     """Tiny deterministic store double for identity policy; no database/schema setup is needed."""
-
+    @contextmanager
+    def atomic(self):
+        snapshot = dict(self.mappings)
+        try:
+            yield
+        except BaseException:
+            self.mappings = snapshot
+            raise
     def __init__(self):
         self.buildings = {
             "BLD-A": BuildingIdentity(1, "BLD-A"),

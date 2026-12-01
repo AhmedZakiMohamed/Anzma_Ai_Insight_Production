@@ -29,12 +29,12 @@ Parameters: `building`, `start`, `end` (required); `systems`, `source`, `rank_by
 ## Golden fixtures (fixture 0.3; see `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md`)
 
 1. **COMPLETE needs a coverage provider.** The replay injects a fixture-backed provider; without one the tool is `PARTIAL`.
-2. **S-H1 (resolved).** Coverage ends before the period end, so the expectation is now `PARTIAL`, `complete` false, `state_at_period_end` UNKNOWN. New row field `state_at_period_end`; `open_at_period_end` only means "no recovery observed up to the cutoff".
-3. **S-I (open, cosmetic).** The fixture lists EV-I-001 as evidence; the look-back keeps only the recovery that proves ONLINE (EV-I-002). Both sides asserted; **NEEDS_DECISION** (initial-state evidence granularity).
-4. **S-M (open).** The fixture ranks across two buildings; the tool takes one building and ranks per building (tested per building, same order). **NEEDS_DECISION** (cross-building ranking is a product scope question).
+2. **S-H1 (resolved).** Coverage ends before the period end, so the expectation is now `PARTIAL`, `complete` false, `state_at_period_end` UNKNOWN. New row field `state_at_period_end`; `open_at_period_end` is **deprecated** (ADR D-16) and only means "no recovery observed up to the cutoff". New row field `ongoing_at_start` (bool, ADR D-15) is true when the device was in an outage at the period start; it does not change ranking.
+3. **S-I (closed, ADR D-20).** The look-back keeps only the recovery that proves ONLINE (EV-I-002); fixture 0.4 follows it and the unit test asserts the oracle directly.
+4. **S-M (closed, ADR D-18).** The tool is single-building and ranks per building; there is no cross-building ranking. The oracle is tested per building, same order.
 5. **S-N (open, schema).** Contract 1.0 has no timestamp quality or quarantine path; the tool returns `COMPLETE` for the valid events where the fixture expects `PARTIAL`. `BLOCKED_BY_SCHEMA`.
 6. **S-J.** `uncovered_seconds_in_period` has no envelope field; the gap shows as `COMPLETION_NOT_CONFIRMED`.
-7. **S-P1/P2/Q1/Q2/R/T1/T2** have no entries in `expectations.json`; asserted from ADR rules. T2 (Havana, tzdb 2026f, fall-back cancelled, 24 h) is skipped on hosts whose tz database predates 2026f; `SyntheticTimezoneTests` cover the gap and overlap rules independently of the host.
+7. **S-P1/P2/Q1/Q2/R/T1/T2** have no entries in `expectations.json`; asserted from ADR rules. T2 (renamed `S-T2-HAVANA-2026F`, ADR D-19; Havana, tzdb 2026f, fall-back cancelled, 24 h; verification item V-01, still OPEN until a tzdata 2026f host run and an independent review) is skipped on hosts whose tz database predates 2026f; `SyntheticTimezoneTests` cover the gap and overlap rules independently of the host.
 8. Evidence ids are `event_records.event_id`, not fixture ids (naming only).
 
 ## Known limitations

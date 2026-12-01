@@ -37,7 +37,7 @@ DB = psycopg.connect(host=HOST, port=PORT, user=USER, password=PASSWORD, dbname=
 DB.execute(sql_file("db/init/anzma_schema_and_seed.sql"))
 for _m in ("003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation",
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
-           "010_data_gap_lifecycle", "011_source_liveness"):   # runtime sequence
+           "010_data_gap_lifecycle", "011_source_liveness", "015_identity_lock"):   # runtime sequence
     DB.execute(sql_file(f"db/migrations/{_m}.sql"))
 
 # Evidence validation requires a resolvable building scope. Assign the same
@@ -124,8 +124,8 @@ def _ingestion_setup():
                   JOIN system_types st USING(system_type_id) WHERE st.code='HVAC' ORDER BY a.asset_id LIMIT 1""")
     metric = one("""SELECT m.name, m.unit FROM metric_types m JOIN metric_type_system_compat c USING(metric_id)
                   WHERE c.system_type_id=%s ORDER BY m.metric_id LIMIT 1""", asset["system_type_id"])
-    building_code = "API-INGEST-TEST"
-    DB.execute("UPDATE buildings SET building_code=%s WHERE building_id=%s", (building_code, asset["building_id"]))
+    building_code = one("SELECT building_code FROM buildings WHERE building_id=%s",
+                        asset["building_id"])["building_code"]
     source_code = f"api-ingest-test-{uuid.uuid4().hex[:8]}"
     DB.execute("""INSERT INTO data_sources(source_code,building_id,connector_name,connector_version)
                    VALUES (%s,%s,'integration-test','1')""", (source_code, asset["building_id"]))
@@ -985,7 +985,9 @@ def _():
 
 @test("ingestion admin audit: JSON lifecycle events, not-found/failure outcomes, and no key/hash disclosure")
 def _():
-    building_code = "API-INGEST-TEST"
+    building_code = one("""SELECT b.building_code FROM buildings b JOIN locations l USING(building_id)
+                           JOIN assets a USING(location_id) JOIN system_types st USING(system_type_id)
+                           WHERE st.code='HVAC' ORDER BY a.asset_id LIMIT 1""")["building_code"]
     source_code = f"audit-test-{uuid.uuid4().hex[:10]}"
     env = os.environ.copy()
     env["ANZMA_AUDIT_ACTOR"] = "test-operator"

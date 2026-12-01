@@ -26,6 +26,9 @@ PRE_013 = ["003_incidents", "004_chat_views", "005_alert_uniqueness", "006_inges
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
            "010_data_gap_lifecycle", "011_source_liveness", "012_asset_state_shadow"]
 NOW = datetime(2026, 11, 26, tzinfo=timezone.utc)
+# Test-only approval; the shipped DEFAULT_SCORING_POLICY has none, so production scores stay locked (Task 4 / D4).
+APPROVED = mc.approve_policy(mc.DEFAULT_SCORING_POLICY, approved_by="Test owner",
+                             approved_at=datetime(2026, 11, 30, tzinfo=timezone.utc), reference="TEST-APPROVAL-1")
 
 
 class MaintenanceCandidatesPostgresTests(unittest.TestCase):
@@ -86,7 +89,8 @@ class MaintenanceCandidatesPostgresTests(unittest.TestCase):
 
     def run_tool(self, provider=None, **overrides):
         self.conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
-        arguments = {"building": "MAIN-TOWER", "start": "2026-11-25", "end": "2026-11-25", "systems": ["HVAC"]}
+        arguments = {"building": "MAIN-TOWER", "start": "2026-11-25", "end": "2026-11-25", "systems": ["HVAC"],
+                     "scoring_policy": APPROVED}
         arguments.update(overrides)
         return mc.run_maintenance_candidates(self.conn.cursor(), **arguments, coverage_provider=provider,
                                              confirmed_timezone_buildings=frozenset({"MAIN-TOWER"}),
@@ -143,6 +147,24 @@ class MaintenanceCandidatesPostgresTests(unittest.TestCase):
         self.assertEqual(row["data_sufficiency"], "INSUFFICIENT")
         self.assertEqual(row["fault_count"], 2)
         self.assertIn("score withheld because source history completeness is unconfirmed", row["reasons"])
+
+    def test_unapproved_policy_locks_score_priority_and_rank_but_keeps_verified_evidence(self):
+        result = self.run_tool(self.fully_covered, scoring_policy=mc.DEFAULT_SCORING_POLICY)
+        self.assertEqual(result["status"], "PARTIAL")
+        self.assertIn("POLICY_NOT_APPROVED", {lim["code"] for lim in result["limitations"]})
+        self.assertFalse(result["parameters"]["policy_approved"])
+        row = result["rows"][0]
+        self.assertEqual((row["fault_count"], row["condition_score"]), (2, 75.0))   # factors are still reported
+        self.assertIsNone(row["score"])
+        self.assertEqual(row["priority"], "SCORE_LOCKED")
+        self.assertIsNone(row["rank_within_profile"])
+        self.assertTrue(any("no recorded approval" in reason for reason in row["reasons"]))
+        validation = validate_envelope_evidence(self.conn.cursor(), result, require_read_only=True)
+        self.assertTrue(validation.ok, validation.errors)
+        approved = self.run_tool(self.fully_covered)
+        self.assertNotEqual(approved["result_id"], result["result_id"])
+        self.assertTrue(approved["parameters"]["policy_approved"])
+        self.assertEqual(approved["rows"][0]["score"], 60.0)
 
     def test_bad_quality_reading_is_not_condition_evidence(self):
         self.conn.execute("UPDATE telemetry_records SET quality='BAD' WHERE telemetry_id=%s", (self.telemetry_id,))

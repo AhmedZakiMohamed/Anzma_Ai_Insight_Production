@@ -1,0 +1,2 @@
+Revoked key prefix 29ee5a507db9 for CLI-TEST-1.
+{"timestamp":"2026-11-29T14:48:49Z","event":"KEY_REVOKED","source_code":"CLI-TEST-1","key_prefix":"29ee5a507db9","credential_id":1,"actor":"appuser","outcome":"SUCCESS","host":"40109d6aab7d"}

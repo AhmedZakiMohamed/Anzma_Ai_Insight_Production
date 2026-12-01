@@ -48,6 +48,35 @@ docker compose --env-file .env -p "$PROJECT" -f "$COMPOSE_FILE" exec -T api pyth
 
 Migration 013 was applied and rerun on disposable projects only. It raised an actionable `NotNullViolation` for null IDs `1, 2`; after codes were explicitly registered, it applied and the second runner invocation skipped it. A live/shared migration is **NOT TESTED** and was not attempted.
 
+## Stored alerts created before D11 still hold `card_id` — 2026-11-30
+
+Since Task 3 (D11) the alert engine no longer copies `card_id` into `alerts.evidence`. Alerts already stored by an earlier engine run keep the old evidence, so `GET /alerts/{id}` still returns `card_id` for them. `store_alerts` deletes and reinserts every alert in the window it is run for, so re-running the engine over that window regenerates the evidence without `card_id`; alerts outside any re-run window are not touched. No migration scrubs old rows. Check a database with:
+
+```sql
+SELECT count(*) FROM alerts, jsonb_array_elements(evidence->'events') e WHERE e->'details' ? 'card_id';
+```
+
+The raw `event_records.details` still hold the original `badge`/`card_id` value (the engine needs it to count distinct cards); only the copy in alert evidence was removed.
+
+## Duplicate analytics paths: routing shadowing and divergent semantics - 2026-11-30
+
+Task 5 compared the overlapping paths (details and evidence tags in [`docs/TASK5_DUPLICATE_PATH_COMPARISON.md`](docs/TASK5_DUPLICATE_PATH_COMPARISON.md)). Nothing was changed or deleted. Open items: `chat_facts` runs first and shadows typed-tool questions that contain "access" or "network"; `operational.py` (no production caller) reads `offline_start/offline_end`, which the canonical tool ignores; wall-clock vs latest-record window anchors; the word "alerts" means event_records in the dashboard and the `alerts` table in two chat fallbacks; `chat_facts._conditions` ignores resolved-alert retirement. Runtime parity was run on disposable DB `anzma_g1_task0` (2026-11-30): confirmed F-1, F-2 and F-5; F-4 and F-6 were not exercised by that data and remain **NOT TESTED**.
+
 ## Release boundary
 
 These issues describe known limitations; they are not authorization to expand architecture. The live/shared database remains unmigrated. See [`docs/RELEASE_CHECKLIST_v0.1.md`](docs/RELEASE_CHECKLIST_v0.1.md) for release gates and their current PASS/FAIL/NOT TESTED state.
+
+## Task 4 notes (chat tool readiness)
+
+- **Scores are locked in production until someone approves the policy.** Record the approval in trusted wiring:
+  `register_default_tools(scoring_policy=approve_policy(DEFAULT_SCORING_POLICY, approved_by=..., approved_at=..., reference=...))`.
+  Changing any weight, threshold, saturation constant or the alert thresholds the formula reads invalidates the approval
+  and locks the score again until it is re-approved.
+- **Coverage attestations have no automatic writer.** `AttestedCoverageProvider` only reads attestations; nothing in Core or
+  the connectors writes "retrieval complete" yet (ADR-0001 open question g). Until a connector sync can attest, results stay
+  `PARTIAL` unless a named person adds an entry to the file named by `ANZMA_COVERAGE_ATTESTATIONS_FILE`.
+- **Building authorization is deployment-level.** The app still has one shared bearer token and no per-user ACL (KI-005), so
+  `AuthContext.authorized_buildings` must be filled by trusted server code (e.g. the buildings the deployment serves). A
+  per-user ACL plugs in through `BuildingAuthorizer` without changing `run_tool`.
+- `run_tool` is not wired to Chat or any route; that is a separate step.
+

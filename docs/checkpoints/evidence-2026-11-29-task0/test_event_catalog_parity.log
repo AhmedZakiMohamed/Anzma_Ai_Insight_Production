@@ -1,0 +1,15 @@
+test_every_seed_type_is_classified_and_new_types_are_added (tests.unit.test_event_catalog_parity.CatalogueShapeTests.test_every_seed_type_is_classified_and_new_types_are_added) ... ok
+test_fixture_obeys_the_constraints_migration_014_adds (tests.unit.test_event_catalog_parity.CatalogueShapeTests.test_fixture_obeys_the_constraints_migration_014_adds) ... ok
+test_availability_pairs_are_exactly_the_cctv_and_network_pairs (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_availability_pairs_are_exactly_the_cctv_and_network_pairs) ... ok
+test_chat_facts_pairs_match (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_chat_facts_pairs_match) ... ok
+test_chat_facts_sql_hardcodes_the_same_openers_and_closers (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_chat_facts_sql_hardcodes_the_same_openers_and_closers) ... ok
+test_dashboard_fault_recovery_pairs_match (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_dashboard_fault_recovery_pairs_match) ... ok
+test_event_map_only_names_catalogue_types (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_event_map_only_names_catalogue_types) ... ok
+test_integrity_rule_closers_match_after_name_translation (tests.unit.test_event_catalog_parity.LegacyListParityTests.test_integrity_rule_closers_match_after_name_translation)
+CLOSERS uses engine names and omits hvac (the engine has no HVAC pair); translate through EVENT_MAP. ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+OK
+TEST_EXIT_CODE=0

@@ -1,14 +1,24 @@
 """maintenance.candidates: provisional, deterministic inspection prioritization.
 
-The tool never predicts failure. It ranks canonical evidence using a versioned, fixed policy. A score is withheld
-unless a trusted server-side coverage provider confirms both event and telemetry history for the whole window.
+The tool never predicts failure. It ranks canonical evidence using a versioned, fixed policy. Two server-side gates
+decide whether a score exists at all:
+
+1. **Approval gate (Task 4 / D4).** The score is LOCKED until the exact scoring policy has a recorded approval
+   (``ScoringPolicy.approval``: who, when, reference, and the policy's version + content fingerprint). The shipped
+   ``DEFAULT_SCORING_POLICY`` is a proposal and has no approval, so by default no score, priority or rank is emitted;
+   the evidence-based factors (fault count, downtime, condition reading) and the evidence references still are.
+2. **Coverage gate.** A score is withheld unless a trusted server-side coverage provider confirms both event and
+   telemetry history for the whole window.
+
 Downtime sessions are delegated to ``devices.offline_frequency``; this module contains no outage state machine.
 """
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import hashlib
+import json
 import math
 from typing import Any, Callable, Mapping, Sequence
 
@@ -35,6 +45,37 @@ FAULT_PER_EVENT = 25.0
 OUTAGE_SATURATION_SECONDS = 4 * 60 * 60
 
 
+PRIORITY_INSUFFICIENT_DATA = "INSUFFICIENT_DATA"   # policy approved, but the data for this row is not sufficient
+PRIORITY_SCORE_LOCKED = "SCORE_LOCKED"             # the policy itself has no recorded approval (Task 4 / D4)
+
+# alert_config.T keys the condition factor reads. They are part of the formula, so they are part of its fingerprint:
+# if an approved threshold is edited later, the approval stops matching and scores lock again (fail closed).
+_FORMULA_THRESHOLD_KEYS = (
+    "hvac_temp_warn", "hvac_temp_crit", "server_temp_warn", "server_temp_crit",
+    "bandwidth_warn_pct", "bandwidth_crit_mean_pct", "packet_loss_warn", "packet_loss_crit_mean",
+)
+
+
+@dataclass(frozen=True)
+class ScoreApproval:
+    """Recorded human approval of ONE exact policy. It names the approver and is bound to a fingerprint, so editing
+    a weight, threshold or saturation constant without a new approval locks the score again."""
+    approved_by: str
+    approved_at: datetime
+    reference: str                      # ticket / meeting-minute / ADR identifier that records the decision
+    policy_version: str
+    policy_fingerprint: str
+
+    def __post_init__(self):
+        for name in ("approved_by", "reference", "policy_version", "policy_fingerprint"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"score approval needs a non-empty {name}")
+        if (not isinstance(self.approved_at, datetime) or self.approved_at.tzinfo is None
+                or self.approved_at.utcoffset() is None):
+            raise ValueError("score approval needs a timezone-aware approved_at")
+
+
 @dataclass(frozen=True)
 class ScoringPolicy:
     """Server-owned immutable policy; never included in model-facing parameters."""
@@ -43,6 +84,7 @@ class ScoringPolicy:
     medium_threshold: float = MEDIUM_THRESHOLD
     availability_weights: tuple[float, float, float] = (0.40, 0.35, 0.25)
     fault_condition_weights: tuple[float, float] = (0.60, 0.40)
+    approval: ScoreApproval | None = None   # None = proposal only: the score gate stays locked
 
     def __post_init__(self):
         if not self.version.strip():
@@ -52,6 +94,31 @@ class ScoringPolicy:
         for weights in (self.availability_weights, self.fault_condition_weights):
             if any(weight < 0 for weight in weights) or not math.isclose(sum(weights), 1.0):
                 raise ValueError("scoring weights must be non-negative and sum to 1")
+
+    def fingerprint(self) -> str:
+        """Hash of everything that decides a score: weights, priority thresholds, saturation constants and the
+        alert thresholds the condition factor normalizes against. The approval itself is not part of it."""
+        payload = {
+            "version": self.version, "high": self.high_threshold, "medium": self.medium_threshold,
+            "availability_weights": list(self.availability_weights),
+            "fault_condition_weights": list(self.fault_condition_weights),
+            "fault_per_event": FAULT_PER_EVENT, "outage_saturation_seconds": OUTAGE_SATURATION_SECONDS,
+            "thresholds": {key: T[key] for key in _FORMULA_THRESHOLD_KEYS},
+        }
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:32]
+
+    @property
+    def approved(self) -> bool:
+        """True only when a recorded approval names THIS policy version and THIS exact formula."""
+        a = self.approval
+        return bool(a is not None and a.policy_version == self.version and a.policy_fingerprint == self.fingerprint())
+
+
+def approve_policy(policy: "ScoringPolicy", *, approved_by: str, approved_at: datetime, reference: str) -> "ScoringPolicy":
+    """Return ``policy`` with a recorded approval of its current content. Called only by trusted server wiring after
+    the named owner has approved the formula; the owner and reference are mandatory and end up in the audit trail."""
+    return replace(policy, approval=ScoreApproval(approved_by, approved_at, reference, policy.version,
+                                                  policy.fingerprint()))
 
 
 DEFAULT_SCORING_POLICY = ScoringPolicy()
@@ -286,11 +353,15 @@ def calculate_priority(*, fault_count: int, downtime_seconds: int | float | None
                        policy: ScoringPolicy = DEFAULT_SCORING_POLICY) -> tuple[float | None, str, str, float, float | None]:
     fault_score = normalize_count_faults(fault_count)
     downtime_score = normalize_downtime(downtime_seconds or 0) if availability_eligible and downtime_seconds is not None else None
+    if not policy.approved:
+        # Approval gate: an unapproved proposal never produces a score or a priority, whatever the data says.
+        return (None, PRIORITY_SCORE_LOCKED, ("availability-v1" if availability_eligible else "fault-condition-v1"),
+                fault_score, downtime_score)
     if (not coverage_complete or not condition_supported or not fault_identity_complete
             or (availability_eligible and downtime_seconds is None)):
-        return None, "INSUFFICIENT_DATA", ("availability-v1" if availability_eligible else "fault-condition-v1"), fault_score, downtime_score
+        return None, PRIORITY_INSUFFICIENT_DATA, ("availability-v1" if availability_eligible else "fault-condition-v1"), fault_score, downtime_score
     if condition_score is None:
-        return None, "INSUFFICIENT_DATA", ("availability-v1" if availability_eligible else "fault-condition-v1"), fault_score, downtime_score
+        return None, PRIORITY_INSUFFICIENT_DATA, ("availability-v1" if availability_eligible else "fault-condition-v1"), fault_score, downtime_score
     if availability_eligible:
         wf, wd, wc = policy.availability_weights
         score = wf * fault_score + wd * downtime_score + wc * condition_score
@@ -304,8 +375,11 @@ def calculate_priority(*, fault_count: int, downtime_seconds: int | float | None
     return score, priority, profile, fault_score, downtime_score
 
 
-def rank_within_profiles(rows: Sequence[Row]) -> list[Row]:
-    """Deterministic ordering; scores from different profiles are intentionally never compared."""
+def rank_within_profiles(rows: Sequence[Row], *, assign_ranks: bool = True) -> list[Row]:
+    """Deterministic ordering; scores from different profiles are intentionally never compared.
+
+    ``assign_ranks=False`` (policy not approved) keeps the same stable order but emits no rank: a rank is itself a
+    prioritization claim, and the approval gate says none may be made yet."""
     ordered = sorted(rows, key=lambda r: (r.values["scoring_profile"],
                                           -(r.values["score"] if r.values["score"] is not None else -1),
                                           r.values["building_code"], r.values["system_type"] or "",
@@ -315,13 +389,17 @@ def rank_within_profiles(rows: Sequence[Row]) -> list[Row]:
     for row in ordered:
         profile = row.values["scoring_profile"]
         ranks[profile] = ranks.get(profile, 0) + 1
-        ranked.append(Row({**row.values, "rank_within_profile": ranks[profile]}, row.evidence_refs))
+        ranked.append(Row({**row.values, "rank_within_profile": ranks[profile] if assign_ranks else None},
+                          row.evidence_refs))
     return ranked
 
 
-def _echo(building, start, end, systems, source, period: Period | None = None):
+def _echo(building, start, end, systems, source, period: Period | None = None,
+          policy: ScoringPolicy = DEFAULT_SCORING_POLICY):
+    # policy_approved is part of the echoed parameters, so it is part of result_id: a locked and an approved result
+    # for the same data never share an id.
     out = {"building": building, "start": start, "end": end, "systems": list(systems) if systems is not None else None,
-           "source": source, "policy_version": DEFAULT_SCORING_POLICY.version}
+           "source": source, "policy_version": policy.version, "policy_approved": policy.approved}
     if period:
         out.update({"timezone": period.timezone_name, "start_utc": period.start_utc,
                     "end_utc_exclusive": period.end_utc_exclusive})
@@ -355,8 +433,7 @@ def run_maintenance_candidates(cur, *, building: str, start: str, end: str,
                               "source must not be empty."), clock=clock)
     cur.execute(SQL_BUILDING, {"building": building})
     b = cur.fetchone()
-    params = _echo(building, start, end, systems, source)
-    params["policy_version"] = scoring_policy.version
+    params = _echo(building, start, end, systems, source, policy=scoring_policy)
     if not b:
         return cannot_compute(tool=TOOL_NAME, query_version=TOOL_VERSION, parameters=params, columns=COLUMNS,
                               limitation=Limitation(LimitationCode.INVALID_PARAMETER,
@@ -366,8 +443,7 @@ def run_maintenance_candidates(cur, *, building: str, start: str, end: str,
     except PeriodError as exc:
         return cannot_compute(tool=TOOL_NAME, query_version=TOOL_VERSION, parameters=params, columns=COLUMNS,
                               limitation=Limitation(LimitationCode(exc.code), str(exc)), clock=clock)
-    params = _echo(building, start, end, systems, source, period)
-    params["policy_version"] = scoring_policy.version
+    params = _echo(building, start, end, systems, source, period, scoring_policy)
     if (period.end_utc_exclusive - period.start_utc).total_seconds() > MAX_WINDOW_DAYS * 86400:
         return cannot_compute(tool=TOOL_NAME, query_version=TOOL_VERSION, parameters=params, columns=COLUMNS,
                               limitation=Limitation(LimitationCode.INVALID_PARAMETER,
@@ -537,6 +613,8 @@ def run_maintenance_candidates(cur, *, building: str, start: str, end: str,
                                and cond is not None, fault_identity_complete=fault_identity_complete,
             policy=scoring_policy)
         reasons = []
+        if not scoring_policy.approved:
+            reasons.append(f"score locked: scoring policy {scoring_policy.version} has no recorded approval")
         if fault_events:
             reasons.append(f"{len(fault_events)} independent FAULT-class open event(s) in the period")
         if fault_missing_identity_count:
@@ -575,8 +653,15 @@ def run_maintenance_candidates(cur, *, building: str, start: str, end: str,
             "reasons": reasons,
         }
         rows.append(Row(values, tuple(refs)))
-    rows = rank_within_profiles(rows)
-    limitations = list(coverage.limitations)
+    rows = rank_within_profiles(rows, assign_ranks=scoring_policy.approved)
+    limitations = []
+    if not scoring_policy.approved:
+        limitations.append(Limitation(
+            LimitationCode.POLICY_NOT_APPROVED,
+            "The maintenance scoring policy is a proposal without a recorded approval; scores, priorities and ranks are "
+            "locked. Evidence-based factors are shown for inspection planning only.",
+            {"policy_version": scoring_policy.version, "policy_fingerprint": scoring_policy.fingerprint()}))
+    limitations.extend(coverage.limitations)
     if data_limited_codes:
         limitations.append(Limitation(LimitationCode.CAPABILITY_UNSUPPORTED,
                                       "No approved condition thresholds are defined for these systems; their score is withheld.",

@@ -1,0 +1,6 @@
+  File "<string>", line 1
+    import socket,time;\nfor _ in range(50):\n try:\n  s=socket.create_connection(("127.0.0.1",25443),.1);s.close();break\n except OSError:time.sleep(.1)\nelse:raise SystemExit(2)
+                        ^
+SyntaxError: unexpected character after line continuation character
+/usr/local/bin/python: No module named pytest
+

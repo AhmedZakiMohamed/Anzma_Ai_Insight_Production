@@ -1,0 +1,2 @@
+status 200
+{"alerts_attached": 2, "as_of": "2026-11-29T19:45:00+00:00", "detected": 10, "incidents_created": 8, "limitations": ["Data is current only up to 2026-11-29 19:45 UTC (the latest stored record); later events are not reflected."], "new_alerts": 10, "window": {"from": "2026-10-30T19:45:00+00:00", "to": "2026-11-29T19:45:00+00:00"}}

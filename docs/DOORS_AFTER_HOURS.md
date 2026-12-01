@@ -23,9 +23,9 @@ opening, grouped by (asset, source), ordered by count desc then identity, each w
 
 ## Golden fixtures (resolved in fixture 0.3; see `docs/ADR_GOLDEN_FIXTURES_RESOLUTION.md`)
 
-1. **S-E1 / S-E2 (forced open).** ADR D-01 was amended: `DOOR_FORCED_OPEN` (`door_forced`) is not counted as a normal opening and is never linked (no correlation field in contract 1.0). The fixtures now expect E1 = 1 opening (ref V-E1-01), E2 = 1 opening, both `PARTIAL` with `CORRELATION_UNAVAILABLE` and `uncounted_door_forced_events` = 1. The unit tests assert the fixtures directly.
+1. **S-E1 / S-E2 (forced open).** ADR D-01 was amended: `DOOR_FORCED_OPEN` (`door_forced`) is not counted as a normal opening and is never linked (no correlation field in contract 1.0). The fixtures now expect E1 = 1 opening (ref V-E1-01), E2 = 1 opening, both `PARTIAL` with `CORRELATION_UNAVAILABLE` and `uncounted_door_forced_events` = 1 (decided, ADR D-17: stays PARTIAL until the contract carries a correlation field; no separate forced-opening metric). The tool is single-building (ADR D-18). The unit tests assert the fixtures directly.
 2. **`COMPLETE` expectations (S-A, S-B, S-D).** The replay now injects a fixture-backed `CoverageProvider`, so `COMPLETE` is reproduced and asserted. Without a provider the tool is still `PARTIAL` (tested separately).
-3. **Early-hours note.** ADR open question (a) recommends a limitation note about hours before opening; fixtures expect `limitations: []`; not emitted (`EARLY_HOURS_NOT_COVERED` is unused). Unchanged, **NEEDS_DECISION** in the ADR.
+3. **Early-hours note.** ADR open question (a) recommends a limitation note about hours before opening; fixtures expect `limitations: []`; not emitted (`EARLY_HOURS_NOT_COVERED` is unused). Closed in ADR D-21: no note in v0.2.
 4. **Evidence ids.** Fixtures use vendor fixture ids; the tool returns `event_records.event_id` (naming only).
 5. **`excluded_evidence_refs`** are not returned: excluded events are filtered in SQL.
 

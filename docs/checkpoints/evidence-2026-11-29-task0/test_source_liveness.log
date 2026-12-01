@@ -1,0 +1,13 @@
+test_fewer_than_three_active_series_is_not_mass_stale_and_retired_assets_excluded (tests.integration.test_source_liveness.SourceLivenessTests.test_fewer_than_three_active_series_is_not_mass_stale_and_retired_assets_excluded) ... Building schedule is incomplete; using E1 parity defaults for opened_in_work_hours.
+ok
+test_job_rerun_is_idempotent_and_never_creates_offline_or_alerts (tests.integration.test_source_liveness.SourceLivenessTests.test_job_rerun_is_idempotent_and_never_creates_offline_or_alerts) ... ok
+test_liveness_transitions_unknown_alive_silent_disabled_and_all_rejected_is_evidence (tests.integration.test_source_liveness.SourceLivenessTests.test_liveness_transitions_unknown_alive_silent_disabled_and_all_rejected_is_evidence) ... ok
+test_mass_stale_thresholds_and_sources_are_independent_in_same_building (tests.integration.test_source_liveness.SourceLivenessTests.test_mass_stale_thresholds_and_sources_are_independent_in_same_building) ... ok
+test_open_gap_reclassification_is_audited_recovery_reclassifies_and_closed_gap_freezes (tests.integration.test_source_liveness.SourceLivenessTests.test_open_gap_reclassification_is_audited_recovery_reclassifies_and_closed_gap_freezes) ... ok
+test_unknown_and_disabled_sources_leave_unknown_causes (tests.integration.test_source_liveness.SourceLivenessTests.test_unknown_and_disabled_sources_leave_unknown_causes) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.637s
+
+OK
+TEST_EXIT_CODE=0
