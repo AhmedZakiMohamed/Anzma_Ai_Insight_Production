@@ -24,7 +24,6 @@ Resolve decisions in dependency order. Hosting and the pilot determine network, 
 | ADR-10 | 10 | Product naming and visual/deployment claim | Open | CEO / brand owner | Blueprint language, UX, website, customer demonstrations |
 | ADR-11 | 11 | Sensitive-alert recommendation and AI authority | Open | CEO / product owner + operations/data owner | Recommendation display, model prompt/tool permissions, alert UI, approval policy, audit |
 | ADR-12 | 12 | Structured analytics only or add knowledge retrieval (RAG/GraphRAG) | Open | Product + AI/data architecture | AI scope, indexing pipeline, sources/permissions, token and storage budget, answer quality |
-| ADR-13 | 13 | Platform metrics/observability stack (including Graphite) | Open | Platform/operations owner | Host and service monitoring, metric retention, deployment footprint, support |
 
 ## Decision details
 
@@ -164,11 +163,6 @@ Capture these facts in [`PILOT_SYSTEM_QUALIFICATION_TEMPLATE.md`](PILOT_SYSTEM_Q
 
 **Evidence needed:** questions not served by current analytics; approved source-document set and permissions; Arabic/English retrieval evaluation; citation and version tests; indexing and query token cost; index storage, memory, rebuild and update process; behavior when a source is stale or unavailable.
 
-### ADR-13 — Platform metrics and Graphite
-
-**Question:** Which operational metrics and retention are required, and should the platform add Graphite or another metrics backend?
-
-**Working recommendation:** First define the signals needed for Core health: host/container CPU and RAM, disk, API/database health, connector sync status, model latency/queue and backup outcomes. Keep this observability data separate from building telemetry and from the PostgreSQL product historian. Graphite is an optional monitoring stack, not an AI model; it does not consume LLM tokens unless its values are explicitly included in prompts. It is not currently deployed in Compose.
 
 **Evidence needed:** required dashboards/alerts, metric names and cardinality, sampling interval, retention/downsampling, resource budget, deployment owner, access controls and support/restore plan. Compare candidate backends against these requirements before selecting one.
 

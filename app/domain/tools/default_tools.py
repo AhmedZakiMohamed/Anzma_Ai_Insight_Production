@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from contextlib import AbstractContextManager
+from threading import RLock
 from typing import Callable
 
 from app.domain.tools.coverage import CoverageProvider
@@ -29,6 +30,25 @@ from app.domain.tools.registry import DEFAULT_REGISTRY, ToolRegistry, ToolRegist
 from app.domain.tools.spec import ToolSpec
 
 DEFAULT_TOOL_NAMES = (DOORS_TOOL, DEVICES_TOOL, MAINTENANCE_TOOL)
+_DEFAULT_REGISTRATION_LOCK = RLock()
+
+
+def ensure_default_tools_registered(registry: ToolRegistry | None = None) -> tuple[ToolSpec, ...]:
+    """Ensure the production tool set is present exactly once.
+
+    Safe for application startup and concurrent first requests. A partially
+    populated default registry is treated as a configuration error rather than
+    silently leaving some analytics capabilities unavailable.
+    """
+    target = DEFAULT_REGISTRY if registry is None else registry
+    with _DEFAULT_REGISTRATION_LOCK:
+        present = tuple(name in target for name in DEFAULT_TOOL_NAMES)
+        if all(present):
+            return tuple(target.get(name) for name in DEFAULT_TOOL_NAMES)
+        if any(present):
+            missing = [name for name, exists in zip(DEFAULT_TOOL_NAMES, present) if not exists]
+            raise ToolRegistryError(f"default tool registry is incomplete; missing: {missing}")
+        return register_default_tools(target)
 
 
 def register_default_tools(registry: ToolRegistry | None = None, *,

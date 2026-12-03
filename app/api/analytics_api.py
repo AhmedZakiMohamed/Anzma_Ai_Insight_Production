@@ -6,9 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.config.reference_data import SYSTEM_CODES
-from app.domain.authorization import is_authorized, permitted_systems
-from app.services.analytics.canonical import execute_operational_analysis
+from app.services.analytics.use_case import AnalyticsAuthorizationError, AnalyticsUseCase
 
 
 class AnalyticsRequest(BaseModel):
@@ -20,8 +18,9 @@ class AnalyticsRequest(BaseModel):
     systems: list[str] | None = Field(default=None, max_length=16)
 
 
-def create_router(day2_connect, db_errors=()):
+def create_router(day2_connect, db_errors=(), analytics_use_case: AnalyticsUseCase | None = None):
     router = APIRouter(prefix="/api/v1/analytics", tags=["Analytics"])
+    use_case = analytics_use_case or AnalyticsUseCase(day2_connect)
 
     @router.post("/execute")
     def execute(body: AnalyticsRequest, request: Request):
@@ -30,35 +29,12 @@ def create_router(day2_connect, db_errors=()):
         if body.after_local.tzinfo is not None:
             raise HTTPException(422, "after_local must be a timezone-free local clock time")
         principal = getattr(request.state, "principal", None)
-        systems = body.systems
-        if principal is not None:
-            # A managed user must name one building and be allowed the requested
-            # analysis before execute_operational_analysis issues its data query.
-            if not body.building_code:
-                raise HTTPException(403, detail={"code": "BUILDING_SCOPE_REQUIRED",
-                    "message": "Select one building within your assigned access."})
-            if body.analysis == "doors.after_hours":
-                permission, system, category = "security.events.read", "ACCESS_CONTROL", "security"
-                if systems is not None:
-                    raise HTTPException(422, "systems does not apply to doors.after_hours")
-                if not is_authorized(principal.grants, permission, building_code=body.building_code,
-                                     system_code=system, data_category=category):
-                    raise HTTPException(403, detail={"code": "ANALYSIS_SCOPE_DENIED",
-                        "message": "Your role does not allow this analysis for the selected building."})
-            else:
-                permission, category = "operations.read", "operations"
-                permitted = permitted_systems(principal.grants, permission, building_code=body.building_code,
-                                               data_category=category, known_systems=SYSTEM_CODES)
-                requested = tuple(dict.fromkeys(code.strip().upper() for code in systems)) if systems is not None else permitted
-                if not requested or any(code not in permitted for code in requested):
-                    raise HTTPException(403, detail={"code": "ANALYSIS_SCOPE_DENIED",
-                        "message": "Your role does not allow this analysis for the selected building and systems."})
-                systems = list(requested)
         try:
-            with day2_connect() as conn:
-                with conn.cursor() as cur:
-                    return execute_operational_analysis(cur, body.analysis, body.start_date, body.end_date,
-                        building_code=body.building_code, after_local=body.after_local, systems=systems)
+            return use_case.execute(body.analysis, body.start_date, body.end_date,
+                                    building_code=body.building_code, after_local=body.after_local,
+                                    systems=body.systems, principal=principal)
+        except AnalyticsAuthorizationError as exc:
+            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except db_errors as exc:

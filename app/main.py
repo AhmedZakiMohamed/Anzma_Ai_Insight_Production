@@ -1,5 +1,4 @@
 import os
-import re
 import json
 from typing import Any
 from datetime import datetime, timedelta, timezone
@@ -9,7 +8,6 @@ from uuid import UUID
 import asyncio
 import logging
 import re
-from time import perf_counter
 
 import psycopg2
 import psycopg2.extras
@@ -43,7 +41,6 @@ from app.domain.incidents import incident_engine as inc
 from app.services import pipeline
 from app.services import ingestion
 from app.services import rate_limit
-from app.observability import graphite as graphite_metrics
 from app.api import connector_setup_api
 from app.api import connector_management_api
 from app.api import managed_auth_api
@@ -78,7 +75,8 @@ async def authenticate_user_api(request: Request, call_next):
         if MANAGED_AUTH_ENABLED:
             # Routes may pass only after their handler enforces a concrete scope
             # before querying product data. Do not let login imply global access.
-            if (path not in {"/auth/me", "/auth/logout", "/api/v1/users", "/api/v1/analytics/execute"}
+            if (path not in {"/auth/me", "/auth/logout", "/api/v1/users", "/api/v1/analytics/execute",
+                             "/chat", "/chat/", "/chat/questions"}
                     and not path.startswith("/api/v1/users/")
                     and not path.startswith("/api/v1/connectors/")):
                 return JSONResponse(status_code=503, content={"detail": {"code": "AUTHZ_POLICY_INCOMPLETE",
@@ -112,31 +110,6 @@ async def authenticate_user_api(request: Request, call_next):
                 "message": "Bearer credentials are invalid."}}, headers={"WWW-Authenticate": "Bearer"})
     return await call_next(request)
 
-
-def _metrics_route_name(request: Request) -> str:
-    """Use the matched route template, never a URL containing customer IDs."""
-    route = request.scope.get("route")
-    route_path = getattr(route, "path", "unmatched")
-    route_path = re.sub(r"\{[^{}]+\}", "param", route_path)
-    parts = [re.sub(r"[^A-Za-z0-9_-]", "_", part) for part in route_path.split("/") if part]
-    return ".".join(parts) or "root"
-
-
-@api.middleware("http")
-async def record_http_metrics(request: Request, call_next):
-    """Emit low-cardinality route counts and latency, omitting request data."""
-    started = perf_counter()
-    status = 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        method = re.sub(r"[^A-Za-z0-9_]", "_", request.method.upper())
-        route_name = _metrics_route_name(request)
-        prefix = f"anzma.api.http.{method}.{route_name}"
-        graphite_metrics.counter(f"{prefix}.status_{status // 100}xx")
-        graphite_metrics.timing_ms(f"{prefix}.duration_ms", (perf_counter() - started) * 1000)
 
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
 DB_ERRORS = (OperationalError, psycopg2.OperationalError, da.DatabaseUnavailable)
@@ -419,6 +392,9 @@ def ask(request: AskRequest) -> dict[str, Any]:
 # Dashboard page, assistant widget, detection and live alerts
 # ======================================================================================================
 from app.api import alert_stream_api, analytics_api, chat_lite, frontend_api, freshness_api  # noqa: E402
+from app.services.analytics.use_case import AnalyticsUseCase  # noqa: E402
+
+analytics_use_case = AnalyticsUseCase(day2_connect)
 
 api.include_router(frontend_api.create_router())
 api.include_router(connector_setup_api.create_router())
@@ -427,10 +403,11 @@ api.include_router(managed_auth_api.create_router(
     day2_connect, cookie_secure=os.getenv("ANZMA_COOKIE_SECURE", "false").lower() == "true"))
 api.include_router(freshness_api.create_router())
 api.include_router(alert_stream_api.create_router())
-api.include_router(analytics_api.create_router(day2_connect, db_errors=DB_ERRORS))
+api.include_router(analytics_api.create_router(day2_connect, db_errors=DB_ERRORS,
+                                               analytics_use_case=analytics_use_case))
 api.include_router(chat_lite.create_router(
     day2_connect, pipeline, inc, use_llm_default=os.getenv("CHAT_USE_LLM", "true").lower() == "true",
-    db_errors=DB_ERRORS, model_provider=model_provider))
+    db_errors=DB_ERRORS, model_provider=model_provider, analytics_use_case=analytics_use_case))
 
 
 class IngestionConnector(BaseModel):
@@ -560,13 +537,6 @@ def ingest_batch(body: IngestionBatch, request: Request,
                     conn.commit()  # retain last_used_at for a valid credential; no fact rows are written on envelope errors
                     raise
                 conn.commit()
-                if not replay:
-                    counts = result.get("counts") or {}
-                    graphite_metrics.counter("anzma.ingestion.batches.processed")
-                    for outcome in ("accepted", "duplicate", "rejected"):
-                        count = counts.get(outcome, 0)
-                        if isinstance(count, int) and count > 0:
-                            graphite_metrics.counter(f"anzma.ingestion.records.{outcome}", count)
                 headers = {"Idempotent-Replay": "true"} if replay else {}
                 status = 422 if result["status"] == "REJECTED" else 200
                 return JSONResponse(status_code=status, content=jsonable_encoder(result), headers=headers)
@@ -832,6 +802,8 @@ async def _alert_loop():
 async def _startup():
     if not AUTH_DISABLED and len(os.getenv("ANZMA_API_TOKEN", "")) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
+    from app.domain.tools.default_tools import ensure_default_tools_registered
+    ensure_default_tools_registered()
     _background.append(asyncio.create_task(_alert_loop()))
     _background.append(asyncio.create_task(connector_management_api.sync_worker(day2_connect)))
 

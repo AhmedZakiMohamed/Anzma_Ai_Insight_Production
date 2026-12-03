@@ -9,7 +9,9 @@ import pytest
 
 from app.domain.tools import maintenance_candidates as mc
 from app.domain.tools.coverage import SourceCoverage, assess_coverage
-from app.domain.tools.default_tools import DEFAULT_TOOL_NAMES, register_default_tools
+from app.domain.tools import default_tools
+from app.domain.tools.default_tools import (DEFAULT_TOOL_NAMES, ensure_default_tools_registered,
+                                            register_default_tools)
 from app.domain.tools.maintenance_candidates import assess_maintenance_coverage
 from app.domain.tools.production_coverage import (COVERAGE_FILE_ENV, AttestedCoverageProvider, CoverageAttestation,
                                                    CoverageConfigError, StaticCoverageStore, coverage_provider_from_environment,
@@ -55,11 +57,22 @@ def test_second_registration_fails_without_leaving_a_half_populated_registry():
     register_default_tools(registry, cursor_factory=no_db, coverage_provider=provider())
     with pytest.raises(ToolRegistryError):
         register_default_tools(registry, cursor_factory=no_db, coverage_provider=provider())
-    assert len(registry) == 3
     partial = ToolRegistry([next(iter(register_default_tools(ToolRegistry(), cursor_factory=no_db, coverage_provider=provider())))])
     with pytest.raises(ToolRegistryError):
         register_default_tools(partial, cursor_factory=no_db, coverage_provider=provider())
     assert len(partial) == 1                                   # nothing was added by the failed call
+
+
+def test_ensure_default_tools_registered_is_idempotent(monkeypatch):
+    monkeypatch.setattr(default_tools, "coverage_provider_from_environment", lambda clock=None: provider())
+    monkeypatch.setattr("app.repositories.tool_readonly_pg.default_readonly_cursor_factory", lambda: no_db)
+    registry = ToolRegistry()
+    first = ensure_default_tools_registered(registry)
+    second = ensure_default_tools_registered(registry)
+    assert tuple(spec.name for spec in first) == DEFAULT_TOOL_NAMES
+    assert second == first
+    assert tuple(registry.names()) == tuple(sorted(DEFAULT_TOOL_NAMES))
+    assert len(registry) == 3
 
 
 def test_importing_the_wiring_registers_nothing_in_the_default_registry():

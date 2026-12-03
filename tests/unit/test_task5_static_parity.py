@@ -181,7 +181,10 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertNotIn("offline_start", migration)       # never given an event_class by the pairing migration
 
     def test_chat_route_order_is_facts_then_typed_tools_then_run_sql(self):
-        route = read("app/api/chat_lite.py").split("def chat(body: ChatIn)", 1)[1]
+        route = read("app/api/chat_lite.py").split("def chat(body: ChatIn, request: Request)", 1)[1]
+        # Managed-auth chat dispatches only the scoped analytics use case before
+        # the legacy branch. Keep the deployment-token branch's old precedence.
+        route = route.split("with day2_connect() as conn:", 1)[1]
         first = [route.index(m) for m in ("chat_facts.try_answer(", "_operational_query(", "_agent_answer(")]
         self.assertEqual(first, sorted(first))
 

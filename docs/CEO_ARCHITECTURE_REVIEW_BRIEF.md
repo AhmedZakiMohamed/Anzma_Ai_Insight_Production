@@ -65,7 +65,7 @@ These numbers help compare deployment options; they are **planning assumptions, 
 
 **Scenario proposal:** S0 remains demo-only. S1 is the first live-site candidate at 16 cores / 64 GB / 2 TB NVMe; a 16–24 GB GPU is a candidate only if benchmarking supports it. S2 uses the same Core plus an OT-side gateway. S3 is a later private-cloud option. All performance, hardware and backup figures remain provisional. The supplied 20–60 second CPU and 3–8 second GPU answer times are unverified and must not be presented as service targets.
 
-**Optional technology distinction:** GraphRAG would index approved documents and relationships to provide extra AI context; it can add indexing work and prompt tokens. Graphite would store platform-health metrics and use its own RAM/storage; it is not an AI model. Neither is in the current deployment or selected for launch. See ADR-12 and ADR-13 in the [decision register](ARCHITECTURE_DECISION_REGISTER.md).
+**Optional technology:** GraphRAG could index approved documents and relationships to provide extra AI context; it adds indexing work and can increase prompt size. It is not in the current deployment or selected for launch. See ADR-12 in the [decision register](ARCHITECTURE_DECISION_REGISTER.md).
 
 ## Decisions to make first
 
@@ -77,7 +77,7 @@ These numbers help compare deployment options; they are **planning assumptions, 
 6. **Connector promise:** confirm certified self-service, configurable protocol/API, and custom integration support tiers.
 7. **Analytics ownership:** name the business and data approvers for formulas, prerequisites, evidence, thresholds and golden fixtures.
 8. **Service targets:** agree retention, alert latency, availability, backup destination, RPO/RTO and support window after pilot evidence.
-9. **Local AI and optional extensions:** decide whether inference must stay on site; then size CPU/GPU/memory against measured model and concurrency needs. Decide separately whether GraphRAG knowledge retrieval or Graphite platform monitoring has a first-release business/operations need.
+9. **Local AI and optional extensions:** decide whether inference must stay on site; then size CPU/GPU/memory against measured model and concurrency needs. Decide separately whether GraphRAG knowledge retrieval has a first-release business need.
 10. **Brand and claims:** approve the product name and correct visual statements that conflict with the selected deployment model.
 11. **Sensitive-alert action policy:** confirm that an approved deterministic playbook selects one concise next action and the model only explains evidence. This reflects the user's earlier product preference; the current explainer still lets the model select eligible actions, and the CEO materials do not settle that authority question.
 

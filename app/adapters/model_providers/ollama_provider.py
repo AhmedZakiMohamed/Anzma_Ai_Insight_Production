@@ -1,13 +1,11 @@
 """Ollama implementation of the provider-neutral chat completion contract."""
 import json
 import os
-from time import perf_counter
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
 from app.domain.ai.model_provider import ModelReply, ModelProvider, ToolCall
-from app.observability import graphite as graphite_metrics
 
 
 @dataclass(frozen=True)
@@ -27,7 +25,6 @@ class OllamaProvider:
     def complete(self, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
                  response_format: str | dict[str, Any] | None = None,
                  options: dict[str, Any] | None = None, keep_alive: str | None = None) -> ModelReply:
-        started = perf_counter()
         body: dict[str, Any] = {
             "model": self.model,
             "messages": [self._message_for_ollama(message) for message in messages],
@@ -45,24 +42,9 @@ class OllamaProvider:
             f"{self.host}/api/chat", data=json.dumps(body).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                payload = json.loads(response.read())
-        except Exception:
-            graphite_metrics.counter("anzma.ai.ollama.requests.failure")
-            graphite_metrics.timing_ms("anzma.ai.ollama.request_duration_ms",
-                                       (perf_counter() - started) * 1000)
-            raise
-
-        graphite_metrics.counter("anzma.ai.ollama.requests.success")
-        graphite_metrics.timing_ms("anzma.ai.ollama.request_duration_ms",
-                                   (perf_counter() - started) * 1000)
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            payload = json.loads(response.read())
         prompt_tokens = payload.get("prompt_eval_count")
-        completion_tokens = payload.get("eval_count")
-        if isinstance(prompt_tokens, int) and prompt_tokens >= 0:
-            graphite_metrics.counter("anzma.ai.ollama.prompt_tokens", prompt_tokens)
-        if isinstance(completion_tokens, int) and completion_tokens >= 0:
-            graphite_metrics.counter("anzma.ai.ollama.completion_tokens", completion_tokens)
 
         message = payload.get("message") or {}
         calls = []

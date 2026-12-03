@@ -10,10 +10,6 @@ from datetime import date, time
 from typing import Any
 import uuid
 
-from app.domain.tools.doors_after_hours import run_doors_after_hours
-from app.domain.tools.devices_offline_frequency import run_devices_offline_frequency
-
-
 def _event_metadata(cur, refs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     ids = sorted({int(ref["id"]) for ref in refs if ref.get("id") is not None})
     if not ids:
@@ -168,37 +164,23 @@ def _legacy_result(analysis: str, envelopes: list[dict[str, Any]], parameters: d
     }
 
 
+def legacy_result_from_envelopes(analysis: str, envelopes: list[dict[str, Any]],
+                                 parameters: dict[str, Any], cur) -> dict[str, Any]:
+    """Adapt guarded tool envelopes to the established v1 HTTP/chat result shape."""
+    return _legacy_result(analysis, envelopes, parameters, cur)
+
+
 def execute_operational_analysis(cur, analysis: str, start_date: date, end_date: date, *,
                                  building_code: str | None = None,
                                  after_local: time = time(20, 0),
                                  systems: list[str] | tuple[str, ...] | None = None) -> dict[str, Any]:
-    """Run one canonical tool per building; no calculations are performed here."""
-    if end_date < start_date:
-        raise ValueError("end_date must be on or after start_date")
-    cur.execute("SELECT building_code FROM buildings WHERE (%s::text IS NULL OR building_code = %s) ORDER BY building_code",
-                (building_code, building_code))
-    building_codes = [row["building_code"] for row in cur.fetchall()]
-    if building_code and not building_codes:
-        raise ValueError("building_code is not registered")
-    if not building_codes:
-        raise ValueError("no buildings are registered")
+    """Compatibility entry point; delegate to the shared guarded AnalyticsUseCase.
 
-    envelopes = []
-    for code in building_codes:
-        if analysis == "doors.after_hours":
-            envelope = run_doors_after_hours(cur, building=code, start=start_date.isoformat(), end=end_date.isoformat(),
-                                             after_local=after_local.isoformat(timespec="minutes"))
-        elif analysis == "devices.offline_frequency":
-            envelope = run_devices_offline_frequency(cur, building=code, start=start_date.isoformat(),
-                                                     end=end_date.isoformat(), systems=systems)
-        else:
-            raise ValueError(f"unsupported analysis: {analysis}")
-        envelopes.append(envelope.to_dict())
+    Production routes call the use case directly. This shim remains for registered
+    legacy callers and parity tooling, without restoring a direct tool-execution path.
+    """
+    from app.services.analytics.use_case import AnalyticsUseCase
 
-    parameters = {"start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
-                  "building_code": building_code}
-    if analysis == "doors.after_hours":
-        parameters["after_local"] = after_local.isoformat(timespec="minutes")
-    elif systems is not None:
-        parameters["systems"] = list(systems)
-    return _legacy_result(analysis, envelopes, parameters, cur)
+    return AnalyticsUseCase(connect=None).execute(
+        analysis, start_date, end_date, building_code=building_code,
+        after_local=after_local, systems=systems, cursor=cur)

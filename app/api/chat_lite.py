@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from app.api import chat_facts
 from pydantic import BaseModel, Field
 
@@ -539,6 +539,7 @@ def _explain_by_pipeline(cur, conn, alert_id, lang):
 
 class ChatIn(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
+    building_code: str | None = Field(default=None, min_length=1, max_length=64)
     hours: int | None = Field(default=None, ge=1, le=168)
     use_llm: bool | None = None
     history: list[dict[str, str]] = Field(default_factory=list)
@@ -562,11 +563,29 @@ def _reply(answer, lang, source, passed, sources=None, sufficient=True, hours=No
     }
 
 
-def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True):
+def _managed_chat_building_code(text: str, principal, requested: str | None) -> str | None:
+    if requested:
+        return requested
+    grants = getattr(principal, "grants", ())
+    granted_codes = {code for grant in grants for code in grant.building_codes if code != "*"}
+    for code in sorted(granted_codes, key=len, reverse=True):
+        if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(code)}(?![A-Za-z0-9_-])", text, re.IGNORECASE):
+            return code
+    explicit = re.search(r"\bbuilding(?:\s+code)?\s*[:=]?\s*([A-Za-z0-9][A-Za-z0-9_-]{0,63})", text, re.IGNORECASE)
+    return explicit.group(1).upper() if explicit else None
+
+
+def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True,
+                       analytics_use_case=None, principal=None, requested_building_code=None):
     """Route the two G1 questions through bounded tools and deterministic analytics."""
     from datetime import date, time
     from collections import Counter
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.services.analytics.use_case import AnalyticsAuthorizationError
+    if analytics_use_case is None:
+        raise RuntimeError("AnalyticsUseCase must be injected before operational analytics can run")
+
+    def execute_analysis(analysis, start, end, **kwargs):
+        return analytics_use_case.execute(analysis, start, end, principal=principal, cursor=cur, **kwargs)
 
     low = text.lower()
     door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
@@ -580,6 +599,14 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
         message = ("Please ask about door openings or offline devices separately so I can choose the right analysis."
                    if lang == "en" else "من فضلك اسأل عن فتح الأبواب أو الأجهزة غير المتصلة كلٌّ على حدة لاختيار التحليل الصحيح.")
         return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+
+    if principal is not None:
+        requested_building_code = _managed_chat_building_code(text, principal, requested_building_code)
+        if not requested_building_code:
+            message = ("Please include the building code you want me to analyze."
+                       if lang == "en" else "من فضلك أرسل كود المبنى المطلوب تحليله.")
+            return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False,
+                          extra={"error_code": "BUILDING_SCOPE_REQUIRED"})
 
     date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
     after_local = time(20, 0)
@@ -602,7 +629,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
 
     from_model = False
     start_date = end_date = None
-    building_code = None
+    building_code = requested_building_code
     if model_provider is not None and use_llm:
         try:
             prompt = (
@@ -627,14 +654,16 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                     if len(date_tokens) < 2 or args["start_date"] != date_tokens[0] or args["end_date"] != date_tokens[1]:
                         raise ValueError("tool dates must match the first explicit date range in the user's request")
                     start_date, end_date = date.fromisoformat(args["start_date"]), date.fromisoformat(args["end_date"])
-                    building_code = args.get("building_code")
-                    if building_code is not None and (not isinstance(building_code, str) or not 1 <= len(building_code) <= 64):
+                    model_building_code = args.get("building_code")
+                    if model_building_code is not None and (not isinstance(model_building_code, str) or not 1 <= len(model_building_code) <= 64):
                         raise ValueError("tool building_code is invalid")
+                    if principal is None and requested_building_code is None:
+                        building_code = model_building_code
                     from_model = True
         except Exception:
             # The bounded model path is optional; explicit-date deterministic routing remains available.
             start_date = end_date = None
-            building_code = None
+            building_code = requested_building_code
 
     if not from_model:
         date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
@@ -652,7 +681,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
         if door_intent:
-            result = execute_operational_analysis(cur, "doors.after_hours", start_date, end_date,
+            result = execute_analysis("doors.after_hours", start_date, end_date,
                 building_code=building_code, after_local=after_local)
             counts = Counter((row["building_code"], row["asset_code"], row["door"]) for row in result["rows"])
             summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or "no matching stored events"
@@ -661,8 +690,8 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                       "Upstream history completeness is unverified.")
             refs = [ev for row in result["rows"] for ev in row["evidence_refs"]]
         else:
-            result = execute_operational_analysis(cur, "devices.offline_frequency", start_date, end_date,
-                                                 building_code=building_code)
+            result = execute_analysis("devices.offline_frequency", start_date, end_date,
+                                      building_code=building_code)
             rows = result["rows"]
             if rows:
                 top = rows[0]["offline_incidents"]
@@ -705,6 +734,10 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                           sufficient=result.get("complete") is True, extra={"result": result,
                           "limitations": result["limitations"], "data_as_of": result["data_as_of"],
                           "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
+    except AnalyticsAuthorizationError as exc:
+        message = (str(exc) if lang == "en" else "لا تسمح صلاحياتك بهذا التحليل للمبنى المحدد.")
+        return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False,
+                      extra={"error_code": exc.code})
     except ValueError as exc:
         return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {exc}.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
@@ -902,11 +935,24 @@ def _alert_fix(cur, conn, body, lang, alert_id):
     return response
 
 
-def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), model_provider=None):
+def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), model_provider=None,
+                  analytics_use_case=None):
     router = APIRouter(prefix="/chat", tags=["Chat"])
+    if analytics_use_case is None:
+        from app.services.analytics.use_case import AnalyticsUseCase
+        analytics_use_case = AnalyticsUseCase(day2_connect)
 
     @router.get("/questions", summary="Suggested questions for the widget")
-    def questions():
+    def questions(request: Request):
+        if getattr(request.state, "principal", None) is not None:
+            return {
+                "questions": [
+                    "Which doors opened after 20:00 in building BUILDING_CODE from YYYY-MM-DD to YYYY-MM-DD?",
+                    "Which devices had the most offline incidents in building BUILDING_CODE from YYYY-MM-DD to YYYY-MM-DD?",
+                ],
+                "extra": [],
+                "intents": ["scoped_operational_analytics"],
+            }
         return {
             "questions": [
                 "What is the current building status?",
@@ -921,7 +967,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         }
 
     @router.post("", summary="Ask the building a question")
-    def chat(body: ChatIn):
+    def chat(body: ChatIn, request: Request):
         text = body.message.strip()
         if not text:
             raise HTTPException(400, "message is required")
@@ -929,6 +975,23 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         lang = _lang(text)
         history = body.history or []
         session_state = body.session_state or {}
+
+        principal = getattr(request.state, "principal", None)
+        if principal is not None:
+            # Managed-auth chat is limited to the two analytics actions whose
+            # building/system scopes are enforced by the shared use case.
+            try:
+                operational = _operational_query(
+                    None, text, lang, model_provider=model_provider,
+                    use_llm=use_llm_default if body.use_llm is None else body.use_llm,
+                    analytics_use_case=analytics_use_case, principal=principal,
+                    requested_building_code=body.building_code)
+            except db_errors as exc:
+                raise HTTPException(503, "Analytics data is temporarily unavailable") from exc
+            if operational is not None:
+                return operational
+            raise HTTPException(503, detail={"code": "AUTHZ_POLICY_INCOMPLETE",
+                "message": "This chat operation is not yet available under managed role authorization."})
 
         try:
             with day2_connect() as conn:
@@ -938,7 +1001,8 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                         return fixed
                     operational = _operational_query(
                         cur, text, lang, model_provider=model_provider,
-                        use_llm=use_llm_default if body.use_llm is None else body.use_llm)
+                        use_llm=use_llm_default if body.use_llm is None else body.use_llm,
+                        analytics_use_case=analytics_use_case, requested_building_code=body.building_code)
                     if operational is not None:
                         return operational
                     agent = _agent_answer(text, history, session_state, lang, cur, conn, body, pipeline,

@@ -67,20 +67,6 @@ services:
 
 
 
-  # Internal StatsD receiver and Graphite UI/storage. Only the UI is published,
-  # bound to loopback; app containers send metrics over the Compose network.
-  graphite:
-    image: ${GRAPHITE_IMAGE:-graphiteapp/graphite-statsd:1.1.10-5}
-    restart: unless-stopped
-    environment:
-      GRAPHITE_WSGI_PROCESSES: ${GRAPHITE_WSGI_PROCESSES:-1}
-      GRAPHITE_ALLOWED_HOSTS: ${GRAPHITE_ALLOWED_HOSTS:-127.0.0.1,localhost}
-    volumes:
-      - graphite_storage:/opt/graphite/storage
-      - ./graphite/storage-schemas.conf:/opt/graphite/conf/storage-schemas.conf:ro
-    ports:
-      - "${GRAPHITE_BIND_ADDRESS:-127.0.0.1}:${GRAPHITE_HOST_PORT:-8080}:80"
-
   api:
     build:
       context: ../..
@@ -108,8 +94,6 @@ services:
       ANZMA_INGEST_RATE_LIMIT_PER_MIN: ${ANZMA_INGEST_RATE_LIMIT_PER_MIN:-60}
       ANZMA_INGEST_RATE_LIMIT_BURST: ${ANZMA_INGEST_RATE_LIMIT_BURST:-10}
       ANZMA_CORS_ALLOWED_ORIGINS: ${ANZMA_CORS_ALLOWED_ORIGINS:-}
-      ANZMA_STATSD_HOST: graphite
-      ANZMA_STATSD_PORT: "8125"
     # Only the DB is a hard dependency. The app falls back gracefully when
     # Ollama is down or the model is still downloading.
     depends_on:
@@ -153,5 +137,4 @@ services:
 volumes:
   pgdata:
   ollama_models:
-  graphite_storage:
   connector_state:

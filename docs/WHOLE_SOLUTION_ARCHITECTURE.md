@@ -160,11 +160,11 @@ These are logical boundaries. They need not each be a microservice or container.
 - **User identity and authorization:** authenticated user, role, building/system/data-category scope and attributable audit. Separate user identity from connector identity.
 - **Operations:** health/readiness, structured logs without secrets, metrics, backup/restore, migrations, upgrade/rollback behavior and deployment diagnostics.
 - **Optional knowledge retrieval:** curated manuals, procedures and approved asset/vendor relationships may be indexed for contextual answers. This is separate from the PostgreSQL telemetry and deterministic analytics path. A GraphRAG-style index is only a candidate if tested questions show relationship/global-context retrieval adds value; it introduces indexing/storage work and can use LLM tokens for indexing and query context.
-- **Platform metrics/observability:** a Graphite-compatible metrics service is one candidate for host, container, API, database, connector and model health metrics. It is not the business telemetry historian and is not part of the current Compose stack. Its RAM and storage depend on metric count, sampling and retention; it does not use LLM tokens unless someone explicitly forwards metric values into a model prompt.
+- **Platform health:** the current deployment uses application liveness/readiness checks. It does not include a separate metrics collection or time-series storage service. Choose additional monitoring only if a documented operations need requires it.
 
 The proposed business-facing operation families and their prerequisites are detailed in [`ANALYTICS_CAPABILITY_CATALOG.md`](ANALYTICS_CAPABILITY_CATALOG.md). That catalog is deliberately separate from the chat parser: adding an approved analytic should register a capability, not create a new hard-coded chat branch.
 
-Keep the terms distinct in architecture and planning: **Graphite** is a metrics/monitoring stack; **GraphRAG** is a knowledge-indexing and retrieval approach for model context. Neither is installed in the current deployment. Keep operational facts and calculations in the authorized Core/analytics path even if a future retrieval or monitoring service is added.
+Keep operational facts and calculations in the authorized Core/analytics path even if a future knowledge-retrieval or monitoring capability is considered.
 
 ## 8. Customer and operator workflows
 

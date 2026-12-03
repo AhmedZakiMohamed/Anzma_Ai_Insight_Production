@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.services.analytics import canonical
 
@@ -20,14 +20,6 @@ class Cursor:
         return self.result_sets.pop(0)
 
 
-class EnvelopeResult:
-    def __init__(self, body):
-        self.body = body
-
-    def to_dict(self):
-        return self.body
-
-
 def body(tool, *, rows, status="PARTIAL", columns=None):
     return {
         "result_id": "canonical-1", "tool": tool,
@@ -41,7 +33,17 @@ def body(tool, *, rows, status="PARTIAL", columns=None):
 
 
 class CanonicalAnalyticsFacadeTests(unittest.TestCase):
-    def test_analytics_api_route_delegates_to_the_shared_canonical_facade(self):
+    def test_legacy_entry_point_delegates_to_guarded_use_case(self):
+        cursor = object()
+        expected = {"status": "PARTIAL"}
+        with patch("app.services.analytics.use_case.AnalyticsUseCase.execute", return_value=expected) as execute:
+            result = canonical.execute_operational_analysis(
+                cursor, "doors.after_hours", date(2026, 11, 2), date(2026, 11, 2), building_code="BLD-A")
+        self.assertEqual(result, expected)
+        execute.assert_called_once_with("doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
+            building_code="BLD-A", after_local=time(20, 0), systems=None, cursor=cursor)
+
+    def test_analytics_api_route_delegates_to_the_shared_analytics_use_case(self):
         from contextlib import contextmanager
         from app.api import analytics_api
 
@@ -56,20 +58,19 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         def connect():
             yield Connection()
 
-        route = next(route for route in analytics_api.create_router(connect).routes
-                     if route.path == "/api/v1/analytics/execute")
         request = analytics_api.AnalyticsRequest(analysis="doors.after_hours", start_date=date(2026, 11, 2),
                                                  end_date=date(2026, 11, 2), building_code="BLD-A")
         http_request = SimpleNamespace(state=SimpleNamespace(principal=None))
         expected = {"tool": "doors.after_hours", "status": "PARTIAL"}
-        with patch("app.api.analytics_api.execute_operational_analysis", return_value=expected) as execute:
-            self.assertEqual(route.endpoint(request, http_request), expected)
-        execute.assert_called_once_with(cursor, "doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
-                                        building_code="BLD-A", after_local=time(20, 0), systems=None)
+        use_case = SimpleNamespace(execute=Mock(return_value=expected))
+        route = next(route for route in analytics_api.create_router(
+            connect, analytics_use_case=use_case).routes if route.path == "/api/v1/analytics/execute")
+        self.assertEqual(route.endpoint(request, http_request), expected)
+        use_case.execute.assert_called_once_with("doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
+            building_code="BLD-A", after_local=time(20, 0), systems=None, principal=None)
 
     def test_door_api_presentation_uses_canonical_result_and_keeps_source_evidence(self):
         cursor = Cursor([
-            [{"building_code": "BLD-A"}],
             [{"event_id": "41", "source_event_id": "upstream-41", "ts": datetime(2026, 11, 2, 18, tzinfo=timezone.utc),
               "source_code": "SRC-A", "asset_code": "D-1", "asset_name": "North Door",
               "location_name": "Lobby", "building_code": "BLD-A", "building_name": "Building A",
@@ -78,11 +79,9 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         canonical_row = {"building_code": "BLD-A", "asset_code": "D-1", "asset_name": "North Door",
                          "opening_count": 1, "evidence_refs": [{"kind": "event_record", "id": "41",
                          "event_type": "door_opened", "observed_at": "2026-11-02T18:00:00Z"}]}
-        with patch.object(canonical, "run_doors_after_hours", return_value=EnvelopeResult(
-                body("doors.after_hours", rows=[canonical_row]))) as run:
-            result = canonical.execute_operational_analysis(cursor, "doors.after_hours", date(2026, 11, 2),
-                                                            date(2026, 11, 2), building_code="BLD-A")
-        run.assert_called_once()
+        result = canonical.legacy_result_from_envelopes("doors.after_hours",
+            [body("doors.after_hours", rows=[canonical_row])],
+            {"start_date": "2026-11-02", "end_date": "2026-11-02", "building_code": "BLD-A"}, cursor)
         self.assertEqual(result["status"], "PARTIAL")
         self.assertIsNone(result["complete"])
         self.assertFalse(result["canonical_complete"])
@@ -92,8 +91,8 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["canonical_values"], canonical_row)
         self.assertEqual(result["canonical_query_version"], "1")
 
-    def test_unscoped_request_runs_domain_tool_for_each_building(self):
-        cursor = Cursor([[{"building_code": "BLD-A"}, {"building_code": "BLD-B"}], []])
+    def test_adapter_combines_results_from_multiple_buildings(self):
+        cursor = Cursor([[]])
         a = body("devices.offline_frequency", rows=[{
             "building_code": "BLD-A", "asset_code": "CAM-A", "asset_name": "Camera A",
             "outages_started_in_period": 1, "sessions": [{"started_in_period": True,
@@ -101,12 +100,8 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
             "evidence_refs": [{"kind": "event_record", "id": "101", "event_type": "camera_offline"}],
         }])
         b = body("devices.offline_frequency", rows=[])
-        with patch.object(canonical, "run_devices_offline_frequency", side_effect=[EnvelopeResult(a), EnvelopeResult(b)]) as run:
-            result = canonical.execute_operational_analysis(cursor, "devices.offline_frequency", date(2026, 11, 2),
-                                                            date(2026, 11, 2))
-        self.assertEqual(run.call_count, 2)
-        self.assertEqual(run.call_args_list[0].kwargs["building"], "BLD-A")
-        self.assertEqual(run.call_args_list[1].kwargs["building"], "BLD-B")
+        result = canonical.legacy_result_from_envelopes("devices.offline_frequency", [a, b],
+            {"start_date": "2026-11-02", "end_date": "2026-11-02", "building_code": None}, cursor)
         self.assertEqual([(row["asset_code"], row["offline_incidents"]) for row in result["rows"]], [("CAM-A", 1)])
         self.assertEqual(result["status"], "PARTIAL")
 

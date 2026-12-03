@@ -72,7 +72,7 @@ The implementation and its tests are not committed at the recorded HEAD. Preserv
 
 - `WHOLE_SOLUTION_ARCHITECTURE.md` now contains the user's working workload profile, the conditional 77.76 million-row calculation, RAM planning arithmetic, S0–S3 sizing, and CPU/GPU comparison. Values remain assumptions; the 248-asset target, five user roles, and production connector are not established by the current prototype.
 - `PILOT_SYSTEM_QUALIFICATION_TEMPLATE.md` now asks for point-count scope, enforced user roles, AI concurrency, GPU/host sizing, and corresponding workload and AI acceptance evidence.
-- `ARCHITECTURE_DECISION_REGISTER.md` records ADR-12 for optional RAG/GraphRAG retrieval and ADR-13 for platform metrics monitoring such as Graphite. Both remain open and neither is in the current deployment.
+- `ARCHITECTURE_DECISION_REGISTER.md` records ADR-12 for optional RAG/GraphRAG retrieval. It remains open and neither capability is part of the current deployment.
 - `CEO_ARCHITECTURE_REVIEW_BRIEF.md` now includes the workload assumptions and deployment sizing proposal for review; it explicitly keeps sizing and AI latency unapproved.
 - `deliverables/Anzma_AI_Insight_Deployment_Scenarios_CEO_Aligned_Sizing_Review_v2.pptx` is the latest 12-slide decision deck. Its validation receipt reports package pass, 0 layout findings, 0 layout warnings, 11 native tables, and successful first-party import. The validator does not verify native PowerPoint rendering.
 - Prior deck versions remain in `deliverables/`; the v2 file is the corrected version after resolving the scale-path table overflow.
