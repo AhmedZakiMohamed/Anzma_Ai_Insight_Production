@@ -136,7 +136,7 @@ From a PowerShell window at the repository root, run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_demo.ps1
 ```
 
-The installer creates `.env` from the example only when `.env` does not exist. It fills blank PostgreSQL and dashboard secrets with random values, starts the Compose project `anzma-demo` with the dashboard and freshness worker, waits for `/ready`, and waits for the configured Ollama model pull to finish. It preserves existing `.env` settings and volumes. If a required port is already occupied, set `DB_HOST_PORT`, `API_HOST_PORT`, or `OLLAMA_HOST_PORT` in `.env` and rerun. To sign in, copy `ANZMA_API_TOKEN` from `.env` into the dashboard login prompt; keep `.env` private and out of source control.
+The installer creates `.env` from the example only when `.env` does not exist. It fills blank PostgreSQL and machine-service secrets with random values, starts the Compose project `anzma-demo` with the dashboard and freshness worker, waits for `/ready`, and waits for the configured Ollama model pull to finish. Compose applies the later migrations through its one-shot `migrate` service before API startup. It preserves existing `.env` settings and volumes. If a required port is occupied, set `DB_HOST_PORT`, `API_HOST_PORT`, or `OLLAMA_HOST_PORT` in `.env` and rerun. Create the first Administrator through `scripts/create_first_admin.py`; do not use `ANZMA_API_TOKEN` to sign in. The current static dashboard still has a legacy token prompt and requires a separate frontend update to use the backend login API. Keep `.env` private and out of source control.
 
 For an isolated rehearsal, create a separate environment file with unused host ports and pass it with a unique Compose project name:
 
@@ -167,14 +167,27 @@ From the repository root:
 
 ```bash
 cp deploy/examples/.env.example .env
-# Set PGPASSWORD, then generate/store the API token without echoing it:
+# Set PGPASSWORD and a unique machine-service token without echoing it:
 umask 077
 ANZMA_API_TOKEN="$(openssl rand -hex 32)" python3 -c 'from pathlib import Path; import os; p=Path(".env"); p.write_text(p.read_text().replace("ANZMA_API_TOKEN=", "ANZMA_API_TOKEN=" + os.environ["ANZMA_API_TOKEN"], 1))'
 # Change DB_HOST_PORT, API_HOST_PORT, or OLLAMA_HOST_PORT if needed.
 docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml up -d --build
 ```
 
-Open [http://localhost:8000](http://localhost:8000) for the dashboard. Enter the bearer token when prompted; it is exchanged for an eight-hour HttpOnly, SameSite=Strict cookie. API clients send `Authorization: Bearer $ANZMA_API_TOKEN`. `/health` and `/ready` are public for container checks; the static dashboard files are public, while data/control REST routes and Socket.IO require authentication. The explicit `--env-file .env` and `-p anzma-insight` ensure Compose reads the root configuration and targets the same project when you later rebuild a service.
+Open [http://localhost:8000](http://localhost:8000) for the dashboard. For backend user sign-in, create the first Administrator and use `POST /auth/login`; the response sets an eight-hour (default) HttpOnly, SameSite=Strict cookie. The static dashboard login prompt has not yet been migrated from its legacy service-token flow. `ANZMA_API_TOKEN` is accepted only on `POST /events` and `POST /alerts/run`; ingestion uses per-source credentials. Data reads, admin routes, analytics, chat, and Socket.IO require a user session and RBAC. In production set `ANZMA_ENVIRONMENT=production`, `ANZMA_COOKIE_SECURE=true`, and serve behind HTTPS; production startup refuses disabled authentication or insecure cookies. The explicit `--env-file .env` and `-p anzma-insight` ensure Compose reads the root configuration and targets the same project when you later rebuild a service.
+
+Create the first Administrator after `/ready` reports ready. The script prompts for the password and confirms the database target; run from an interactive terminal:
+
+```bash
+docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml exec api \
+  python scripts/create_first_admin.py --email admin@example.com --display-name "Site Admin"
+```
+
+The API login endpoint is `POST /auth/login` with JSON `{ "email": "...", "password": "..." }`. `GET /auth/me` returns the authenticated user; `POST /auth/logout` revokes the database session. Sessions are random opaque tokens stored only as SHA-256 hashes, so `ANZMA_SESSION_SECRET` is not used or required. To invalidate sessions, disable the account or revoke its rows in `user_sessions`. Login rate limits default to 30 requests/minute with burst 10; invitation/password-reset attempts default to 10/minute with burst 5. Limits are per IP and per process; set `ANZMA_LOGIN_RATE_LIMIT_PER_MIN`, `ANZMA_LOGIN_RATE_LIMIT_BURST`, `ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN`, and `ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST` to configure them.
+
+Account email uses the SMTP settings in `deploy/examples/.env.example`. IT supplies the mail host/port/security mode, optional credentials, verified sender, and the public HTTPS `FRONTEND_URL`. Put secrets only in a protected `.env` or deployment secret store. `POST /admin/users/invitations` and invitation resend email the invite; `POST /auth/forgot-password` sends a generic reset request for eligible local accounts, and `POST /auth/reset-password` consumes its one-time link. The reset-request response does not reveal whether the address exists. The application starts without mail credentials in development, but attempts to create/administer links report a safe error until delivery is configured. Recreate the API after configuration with `docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml up -d --build api`. See [Account invitations and password resets](docs/ACCOUNT_INVITATIONS.md) for contracts and failure handling.
+
+The static dashboard does not yet include a “Forgot password” form; a client must POST the user's email to `/auth/forgot-password`. The existing `/accept-invitation` and `/reset-password` pages handle the action links.
 
 Check service and dependency readiness:
 
@@ -226,6 +239,7 @@ The v1 ingestion contract, response semantics, API-key lifecycle, and provisioni
 | [`app/repositories/dashboard_core_pg.py`](app/repositories/dashboard_core_pg.py) | Shared asset-health and KPI calculations. |
 | [`app/dashboard/static/`](app/dashboard/static/) | Dashboard HTML, CSS, JavaScript, and bundled chart library. |
 | [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py) | Shared database operations and idempotent alert storage. |
+| [`scripts/manage_users.py`](scripts/manage_users.py) and [`docs/USER_ADMIN_CLI.md`](docs/USER_ADMIN_CLI.md) | Emergency local-user password reset, disable, and enable commands. |
 | [`db/init/`](db/init/) and [`db/migrations/`](db/migrations/) | Initial schema, synthetic data, and schema changes. |
 | [`tests/`](tests/) | Unit, integration, and scenario checks. |
 | [`deploy/compose/`](deploy/compose/) | Docker image and Compose services. |

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from app.api import chat_facts
 from pydantic import BaseModel, Field
 
@@ -539,6 +539,7 @@ def _explain_by_pipeline(cur, conn, alert_id, lang):
 
 class ChatIn(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
+    building_code: str | None = Field(default=None, min_length=1, max_length=64)
     hours: int | None = Field(default=None, ge=1, le=168)
     use_llm: bool | None = None
     history: list[dict[str, str]] = Field(default_factory=list)
@@ -562,7 +563,9 @@ def _reply(answer, lang, source, passed, sources=None, sufficient=True, hours=No
     }
 
 
-def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True):
+def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True,
+                       building_code_override: str | None = None,
+                       allowed_systems: list[str] | tuple[str, ...] | None = None):
     """Route the two G1 questions through bounded tools and deterministic analytics."""
     from datetime import date, time
     from collections import Counter
@@ -576,6 +579,9 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                                  "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
     if not door_intent and not offline_intent:
         return None
+    if allowed_systems is not None:
+        eligible = {"ACCESS_CONTROL"} if door_intent else {"NETWORKING", "CCTV"}
+        allowed_systems = [system for system in allowed_systems if system in eligible]
     if door_intent and offline_intent:
         message = ("Please ask about door openings or offline devices separately so I can choose the right analysis."
                    if lang == "en" else "من فضلك اسأل عن فتح الأبواب أو الأجهزة غير المتصلة كلٌّ على حدة لاختيار التحليل الصحيح.")
@@ -602,7 +608,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
 
     from_model = False
     start_date = end_date = None
-    building_code = None
+    building_code = building_code_override
     if model_provider is not None and use_llm:
         try:
             prompt = (
@@ -653,7 +659,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
             raise ValueError("end_date must be on or after start_date")
         if door_intent:
             result = execute_operational_analysis(cur, "doors.after_hours", start_date, end_date,
-                building_code=building_code, after_local=after_local)
+                building_code=building_code, after_local=after_local, systems=allowed_systems)
             counts = Counter((row["building_code"], row["asset_code"], row["door"]) for row in result["rows"])
             summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or "no matching stored events"
             answer = (f"In the Core records currently available, I found {result['total_rows']} explicit door-open events "
@@ -662,7 +668,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
             refs = [ev for row in result["rows"] for ev in row["evidence_refs"]]
         else:
             result = execute_operational_analysis(cur, "devices.offline_frequency", start_date, end_date,
-                                                 building_code=building_code)
+                                                 building_code=building_code, systems=allowed_systems)
             rows = result["rows"]
             if rows:
                 top = rows[0]["offline_incidents"]
@@ -921,7 +927,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         }
 
     @router.post("", summary="Ask the building a question")
-    def chat(body: ChatIn):
+    def chat(body: ChatIn, request: Request):
         text = body.message.strip()
         if not text:
             raise HTTPException(400, "message is required")
@@ -933,6 +939,16 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         try:
             with day2_connect() as conn:
                 with conn.cursor() as cur:
+                    authz = getattr(request.state, "authorization", None)
+                    if authz is not None and (not authz.has_all_systems or not authz.has_all_buildings):
+                        scoped_systems = getattr(request.state, "rbac_systems", sorted(authz.system_codes))
+                        scoped_answer = _operational_query(
+                            cur, text, lang, model_provider=None, use_llm=False,
+                            building_code_override=body.building_code, allowed_systems=scoped_systems)
+                        if scoped_answer is None:
+                            raise HTTPException(403, detail={"code": "AUTH_SCOPE_REQUIRED",
+                                "message": "This question is not supported by a safely scoped chat analysis."})
+                        return scoped_answer
                     fixed = chat_facts.try_answer(low, lang, getattr(body, "hours", None))
                     if fixed is not None:
                         return fixed

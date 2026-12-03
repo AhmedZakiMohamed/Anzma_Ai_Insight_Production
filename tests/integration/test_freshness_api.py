@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import unittest
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -15,8 +16,9 @@ DATABASE = os.getenv("ANZMA_E5_TEST_DATABASE", "")
 if not DATABASE.startswith("anzma_e5_") or os.getenv("PGHOST") != "127.0.0.1" or os.getenv("PGPORT") != "25443":
     raise RuntimeError("E5 integration tests require disposable anzma_e5_* on 127.0.0.1:25443")
 
-TOKEN = "e5-integration-user-token-not-for-deployment-0001"
-os.environ.update(PGDATABASE=DATABASE, ANZMA_API_TOKEN=TOKEN)
+TOKEN = secrets.token_urlsafe(32)
+SERVICE_TOKEN = "e5-integration-service-token-not-for-deployment-2026"
+os.environ.update(PGDATABASE=DATABASE, ANZMA_API_TOKEN=SERVICE_TOKEN)
 from fastapi.testclient import TestClient  # noqa: E402
 import app.main as App  # noqa: E402
 
@@ -28,11 +30,22 @@ class FreshnessApiTests(unittest.TestCase):
                                  user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
                                  autocommit=True)
         cls.client = TestClient(App.api)
+        role_id = cls.db.execute("SELECT role_id FROM roles WHERE name='Technical'").fetchone()[0]
+        cls.user_id = cls.db.execute("""INSERT INTO users(email,display_name,status)
+                                       VALUES ('e5-freshness-test@example.test','E5 test user','active')
+                                       ON CONFLICT (email) DO UPDATE SET status='active'
+                                       RETURNING user_id""").fetchone()[0]
+        cls.db.execute("INSERT INTO user_roles(user_id,role_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                       (cls.user_id, role_id))
+        cls.db.execute("""INSERT INTO user_sessions(user_id,token_hash,expires_at)
+                          VALUES (%s,%s,now()+interval '8 hours')""",
+                       (cls.user_id, hashlib.sha256(TOKEN.encode()).hexdigest()))
         cls.metric_id = cls.db.execute("SELECT metric_id FROM metric_types WHERE name='temperature'").fetchone()[0]
         cls.system_type_id = cls.db.execute("SELECT system_type_id FROM system_types WHERE code='HVAC'").fetchone()[0]
 
     @classmethod
     def tearDownClass(cls):
+        cls.db.execute("DELETE FROM users WHERE user_id=%s", (cls.user_id,))
         cls.db.close()
 
     def setUp(self):
@@ -170,6 +183,9 @@ class FreshnessApiTests(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code, 401)
             self.assertEqual(self.client.get(path, headers=self.auth("azk_" + "a" * 48)).status_code, 401)
             self.assertEqual(self.client.get(path, headers=self.auth("bad")).status_code, 401)
+            service = self.client.get(path, headers=self.auth(SERVICE_TOKEN))
+            self.assertEqual((service.status_code, service.json()["detail"]["code"]),
+                             (403, "SERVICE_AUTH_NOT_ALLOWED"))
             self.assertEqual(self.client.get(path, headers=self.auth()).status_code, 200)
 
     def test_freshness_filters_pagination_and_external_identifiers_only(self):

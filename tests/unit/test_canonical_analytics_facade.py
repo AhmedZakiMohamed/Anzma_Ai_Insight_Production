@@ -59,11 +59,84 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
                      if route.path == "/api/v1/analytics/execute")
         request = analytics_api.AnalyticsRequest(analysis="doors.after_hours", start_date=date(2026, 11, 2),
                                                  end_date=date(2026, 11, 2), building_code="BLD-A")
+        from types import SimpleNamespace
+        http_request = SimpleNamespace(state=SimpleNamespace())
         expected = {"tool": "doors.after_hours", "status": "PARTIAL"}
         with patch("app.api.analytics_api.execute_operational_analysis", return_value=expected) as execute:
-            self.assertEqual(route.endpoint(request), expected)
+            self.assertEqual(route.endpoint(request, http_request, None), expected)
         execute.assert_called_once_with(cursor, "doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
                                         building_code="BLD-A", after_local=time(20, 0))
+
+    def test_analytics_api_passes_restricted_systems_to_canonical_facade(self):
+        from contextlib import contextmanager
+        from fastapi import FastAPI, Request
+        from fastapi.testclient import TestClient
+        from app.api.analytics_api import create_router
+        from app.domain.rbac import Authorization, Scope
+
+        cursor = object()
+
+        class Connection:
+            @contextmanager
+            def cursor(self):
+                yield cursor
+
+        @contextmanager
+        def connect():
+            yield Connection()
+
+        app = FastAPI()
+        authz = Authorization(8, "security@example.test", frozenset({"analytics.run"}),
+                              (Scope(None, "ACCESS_CONTROL"), Scope(None, "CCTV")))
+
+        @app.middleware("http")
+        async def add_auth(request: Request, call_next):
+            request.state.authorization = authz
+            return await call_next(request)
+
+        app.include_router(create_router(connect, ()))
+        payload = {"analysis": "doors.after_hours", "start_date": "2026-11-02", "end_date": "2026-11-02",
+                   "building_code": "BLD-A"}
+        with patch("app.api.analytics_api.execute_operational_analysis", return_value={}) as execute:
+            response = TestClient(app).post("/api/v1/analytics/execute", json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(execute.call_args.kwargs["systems"], ["ACCESS_CONTROL", "CCTV"])
+
+    def test_analytics_api_uses_pair_specific_systems_from_authorization_middleware(self):
+        from contextlib import contextmanager
+        from fastapi import FastAPI, Request
+        from fastapi.testclient import TestClient
+        from app.api.analytics_api import create_router
+        from app.domain.rbac import Authorization, Scope
+
+        cursor = object()
+
+        class Connection:
+            @contextmanager
+            def cursor(self):
+                yield cursor
+
+        @contextmanager
+        def connect():
+            yield Connection()
+
+        app = FastAPI()
+        authz = Authorization(8, "operator@example.test", frozenset({"analytics.run"}),
+                              (Scope(3, "CCTV"), Scope(4, "NETWORKING")))
+
+        @app.middleware("http")
+        async def add_pair_scope(request: Request, call_next):
+            request.state.authorization = authz
+            request.state.rbac_systems = ["CCTV"]
+            return await call_next(request)
+
+        app.include_router(create_router(connect, ()))
+        payload = {"analysis": "devices.offline_frequency", "start_date": "2026-11-02",
+                   "end_date": "2026-11-02", "building_code": "BLDG-A"}
+        with patch("app.api.analytics_api.execute_operational_analysis", return_value={}) as execute:
+            response = TestClient(app).post("/api/v1/analytics/execute", json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(execute.call_args.kwargs["systems"], ["CCTV"])
 
     def test_door_api_presentation_uses_canonical_result_and_keeps_source_evidence(self):
         cursor = Cursor([

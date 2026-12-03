@@ -40,7 +40,10 @@ class MultiBuildingG4Tests(unittest.TestCase):
             user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD", ""), row_factory=psycopg.rows.dict_row,
         )
         cls.client = TestClient(api)
-        cls.headers = {"Authorization": f"Bearer {os.environ['ANZMA_API_TOKEN']}"}
+        session_token = os.environ.get("ANZMA_USER_SESSION_TOKEN")
+        if not session_token:
+            raise RuntimeError("Set ANZMA_USER_SESSION_TOKEN to an active user session for this API integration test")
+        cls.headers = {"Authorization": f"Bearer {session_token}"}
         cls.suffix = uuid4().hex[:10].upper()
         cls.now = datetime.now(timezone.utc).replace(microsecond=0)
         with cls.conn.cursor() as cur:

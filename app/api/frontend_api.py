@@ -17,7 +17,7 @@ Rules of this module
 import math
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import OperationalError
 
 from app.repositories import dashboard_core_pg as core
@@ -110,16 +110,19 @@ def create_router(open_ro=core.open_readonly):
 
     # ------------------------------------------------------------------ overview
     @router.get("/dashboard/overview", summary="System tiles and KPI cards")
-    def overview(hours: int = Query(24), system_type: str | None = Query(None),
+    def overview(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                  building: str | None = Query(None)):
         code = _system(system_type)
         try:
             with open_ro() as conn:
                 start, end, last = _window(conn, hours)
                 building_id = _building_id(conn, building)
-                # tiles: always the five systems, so the page can offer them as filters
+                authz = getattr(request.state, "authorization", None)
+                # A limited user's overview must not disclose counts for unrelated systems.
                 systems = []
                 for sys_code in SYSTEM_CODES:
+                    if authz is not None and not authz.allows_scope(building_id, sys_code):
+                        continue
                     params = {"system": sys_code, "building": building_id, "start": start, "end": end}
                     n = core._monitored_assets(conn, params)
                     c = core._asset_status_counts(conn, params)
@@ -161,8 +164,22 @@ def create_router(open_ro=core.open_readonly):
                 inc = conn.execute("""SELECT count(*) FILTER (WHERE i.status <> 'resolved') AS open_n,
                                              count(*) FILTER (WHERE i.status <> 'resolved' AND i.severity='critical') AS crit_n
                                       FROM incidents i JOIN locations il USING (location_id)
-                                      WHERE (%(building)s::bigint IS NULL OR il.building_id=%(building)s)""",
-                                   {"building": building_id}).fetchone()
+                                      WHERE (%(building)s::bigint IS NULL OR il.building_id=%(building)s)
+                                        AND (%(system)s::text IS NULL OR EXISTS (
+                                            SELECT 1 FROM alerts x JOIN assets xa USING(asset_id)
+                                            JOIN system_types xs USING(system_type_id)
+                                            JOIN locations xl ON xl.location_id=xa.location_id
+                                            WHERE x.incident_id=i.incident_id AND xs.code=%(system)s
+                                              AND (%(building)s::bigint IS NULL OR xl.building_id=%(building)s)))
+                                        AND (%(system)s::text IS NULL OR NOT EXISTS (
+                                            SELECT 1 FROM alerts x JOIN assets xa USING(asset_id)
+                                            JOIN system_types xs USING(system_type_id)
+                                            WHERE x.incident_id=i.incident_id AND xs.code<>%(system)s))
+                                        AND (%(building)s::bigint IS NULL OR NOT EXISTS (
+                                            SELECT 1 FROM alerts x JOIN assets xa USING(asset_id)
+                                            JOIN locations xl ON xl.location_id=xa.location_id
+                                            WHERE x.incident_id=i.incident_id AND xl.building_id<>%(building)s))""",
+                                   {"building": building_id, "system": code}).fetchone()
                 kpis.append({"key": "open_incidents", "label": "Open incidents", "value": inc["open_n"],
                              "unit": "incidents", "sub": f"{inc['crit_n']} critical",
                              "definition": "Incidents that are not resolved (open or acknowledged), whatever the "
@@ -180,9 +197,19 @@ def create_router(open_ro=core.open_readonly):
                     JOIN alerts al ON al.incident_id = i.incident_id
                     JOIN assets a ON a.asset_id = al.asset_id
                     JOIN system_types st ON st.system_type_id = a.system_type_id
+                    JOIN locations aloc ON aloc.location_id = a.location_id
                     JOIN locations il ON il.location_id = i.location_id
                     WHERE (%(system)s::text IS NULL OR st.code = %(system)s::text)
                       AND (%(building)s::bigint IS NULL OR il.building_id = %(building)s::bigint)
+                      AND (%(building)s::bigint IS NULL OR aloc.building_id = %(building)s::bigint)
+                      AND (%(system)s::text IS NULL OR NOT EXISTS (
+                          SELECT 1 FROM alerts x JOIN assets xa USING(asset_id)
+                          JOIN system_types xs USING(system_type_id)
+                          WHERE x.incident_id=i.incident_id AND xs.code<>%(system)s))
+                      AND (%(building)s::bigint IS NULL OR NOT EXISTS (
+                          SELECT 1 FROM alerts x JOIN assets xa USING(asset_id)
+                          JOIN locations xl ON xl.location_id=xa.location_id
+                          WHERE x.incident_id=i.incident_id AND xl.building_id<>%(building)s))
                     GROUP BY a.asset_id, a.name, st.code
                     HAVING count(DISTINCT i.incident_id) > 0
                     ORDER BY st.code, a.name

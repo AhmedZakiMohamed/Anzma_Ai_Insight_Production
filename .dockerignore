@@ -8,3 +8,8 @@ docs/
 *.md
 review_explain.txt
 test_results.json
+*.dump
+anzma_backup_*.sql
+before*.txt
+after*.txt
+*.patch

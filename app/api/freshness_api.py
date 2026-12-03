@@ -21,6 +21,7 @@ FRESHNESS_STATES = {"FRESH", "STALE", "MISSING", "UNKNOWN"}
 LIVENESS_STATES = {"ALIVE", "SILENT", "UNKNOWN", "DISABLED"}
 GAP_CAUSES = {"UNKNOWN", "NO_DATA", "SOURCE_SUSPECTED"}
 GAP_STATUSES = {"open", "closed", "all"}
+SYSTEM_CODES = {"HVAC", "NETWORKING", "ACCESS_CONTROL", "CCTV", "FIRE_ALARM"}
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -44,6 +45,16 @@ def _choice(value: str | None, allowed: set[str], field: str) -> str | None:
     normalized = value.strip().upper()
     if normalized not in allowed:
         raise HTTPException(400, f"Invalid {field} filter.")
+    return normalized
+
+
+def _system(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = {"NETWORK": "NETWORKING", "ACCESS": "ACCESS_CONTROL"}.get(value.strip().upper(),
+                                                                                value.strip().upper())
+    if normalized not in SYSTEM_CODES:
+        raise HTTPException(400, "Invalid system_type filter.")
     return normalized
 
 
@@ -123,6 +134,7 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
     def freshness(
         building: str | None = None,
         building_code: str | None = None,
+        system_type: str | None = None,
         source_code: str | None = None,
         asset_code: str | None = None,
         metric_code: str | None = None,
@@ -133,13 +145,18 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
         _pagination(limit, offset)
         selected_state = _choice(state, FRESHNESS_STATES, "state")
         selected_building = _selected_building(open_ro, building, building_code)
+        selected_system = _system(system_type)
         filters = [("building_code", selected_building), ("source_code", source_code),
                    ("asset_code", asset_code), ("metric_code", metric_code), ("state", selected_state)]
         fields = {"building_code": "b.building_code", "source_code": "ds.source_code",
                   "asset_code": "a.asset_code", "metric_code": "f.metric_code", "state": "f.freshness"}
         where, params = _filter_sql(filters, "", fields)
+        if selected_system:
+            where += " AND st.code=%s"
+            params.append(selected_system)
         joins = """FROM series_freshness_current f
                    JOIN assets a USING(asset_id)
+                   JOIN system_types st USING(system_type_id)
                    JOIN locations l USING(location_id)
                    JOIN buildings b USING(building_id)
                    LEFT JOIN data_sources ds ON ds.source_id=f.source_id
@@ -200,6 +217,7 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
     def source_liveness(
         building: str | None = None,
         building_code: str | None = None,
+        system_type: str | None = None,
         source_code: str | None = None,
         state: str | None = None,
         limit: int = Query(100),
@@ -208,9 +226,18 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
         _pagination(limit, offset)
         selected_state = _choice(state, LIVENESS_STATES, "state")
         selected_building = _selected_building(open_ro, building, building_code)
+        selected_system = _system(system_type)
         filters = [("building_code", selected_building), ("source_code", source_code), ("state", selected_state)]
         fields = {"building_code": "b.building_code", "source_code": "ds.source_code", "state": "s.state"}
         where, params = _filter_sql(filters, "", fields)
+        if selected_system:
+            where += " AND EXISTS (SELECT 1 FROM asset_external_ids x JOIN assets a USING(asset_id) " \
+                     "JOIN system_types st USING(system_type_id) WHERE x.source_id=ds.source_id AND st.code=%s)" \
+                     " AND NOT EXISTS (SELECT 1 FROM asset_external_ids x JOIN assets a USING(asset_id) " \
+                     "JOIN system_types st USING(system_type_id) WHERE x.source_id=ds.source_id AND st.code<>%s)" \
+                     " AND NOT EXISTS (SELECT 1 FROM series_freshness_current f JOIN assets a USING(asset_id) " \
+                     "JOIN system_types st USING(system_type_id) WHERE f.source_id=ds.source_id AND st.code<>%s)"
+            params.extend((selected_system, selected_system, selected_system))
         joins = """FROM source_liveness_current s
                    JOIN data_sources ds USING(source_id)
                    JOIN buildings b USING(building_id)"""
@@ -255,6 +282,7 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
         cause: str | None = None,
         building: str | None = None,
         building_code: str | None = None,
+        system_type: str | None = None,
         source_code: str | None = None,
         asset_code: str | None = None,
         since: str | None = None,
@@ -268,6 +296,7 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
         selected_cause = _choice(cause, GAP_CAUSES, "cause")
         since_time = _since(since)
         selected_building = _selected_building(open_ro, building, building_code)
+        selected_system = _system(system_type)
         filters = [("building_code", selected_building), ("source_code", source_code), ("asset_code", asset_code),
                    ("cause", selected_cause), ("since", since_time)]
         fields = {"building_code": "b.building_code", "source_code": "ds.source_code",
@@ -286,7 +315,11 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
         elif selected_status == "closed":
             clauses.append("g.gap_end IS NOT NULL")
         where = " AND ".join(clauses) if clauses else "TRUE"
+        if selected_system:
+            where += " AND st.code=%s"
+            params.append(selected_system)
         joins = """FROM data_gaps g JOIN assets a USING(asset_id)
+                   JOIN system_types st USING(system_type_id)
                    JOIN locations l USING(location_id) JOIN buildings b ON b.building_id=l.building_id
                    LEFT JOIN data_sources ds ON ds.source_id=g.source_id"""
         try:

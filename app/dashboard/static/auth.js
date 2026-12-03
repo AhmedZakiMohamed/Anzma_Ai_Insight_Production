@@ -57,7 +57,7 @@
     }
     let response = await rawFetch(input, options);
     if (url.origin === window.location.origin && response.status === 401 &&
-        !["/auth/session", "/auth/logout", "/health", "/ready"].includes(url.pathname) &&
+        !["/auth/session", "/auth/login", "/auth/logout", "/health", "/ready"].includes(url.pathname) &&
         !url.pathname.startsWith("/api/v1/ingest/")) {
       await showLogin();
       response = await rawFetch(input, options);

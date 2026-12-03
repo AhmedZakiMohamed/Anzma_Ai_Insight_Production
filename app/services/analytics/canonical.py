@@ -7,7 +7,7 @@ by the existing HTTP and chat clients.
 from __future__ import annotations
 
 from datetime import date, time
-from typing import Any
+from typing import Any, Sequence
 import uuid
 
 from app.domain.tools.doors_after_hours import run_doors_after_hours
@@ -170,7 +170,8 @@ def _legacy_result(analysis: str, envelopes: list[dict[str, Any]], parameters: d
 
 def execute_operational_analysis(cur, analysis: str, start_date: date, end_date: date, *,
                                  building_code: str | None = None,
-                                 after_local: time = time(20, 0)) -> dict[str, Any]:
+                                 after_local: time = time(20, 0),
+                                 systems: Sequence[str] | None = None) -> dict[str, Any]:
     """Run one canonical tool per building; no calculations are performed here."""
     if end_date < start_date:
         raise ValueError("end_date must be on or after start_date")
@@ -185,11 +186,13 @@ def execute_operational_analysis(cur, analysis: str, start_date: date, end_date:
     envelopes = []
     for code in building_codes:
         if analysis == "doors.after_hours":
+            if systems is not None and "ACCESS_CONTROL" not in systems:
+                raise ValueError("doors.after_hours is outside the authorized system scope")
             envelope = run_doors_after_hours(cur, building=code, start=start_date.isoformat(), end=end_date.isoformat(),
                                              after_local=after_local.isoformat(timespec="minutes"))
         elif analysis == "devices.offline_frequency":
             envelope = run_devices_offline_frequency(cur, building=code, start=start_date.isoformat(),
-                                                     end=end_date.isoformat())
+                                                     end=end_date.isoformat(), systems=systems)
         else:
             raise ValueError(f"unsupported analysis: {analysis}")
         envelopes.append(envelope.to_dict())
