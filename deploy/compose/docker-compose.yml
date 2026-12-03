@@ -67,6 +67,20 @@ services:
 
 
 
+  # Internal StatsD receiver and Graphite UI/storage. Only the UI is published,
+  # bound to loopback; app containers send metrics over the Compose network.
+  graphite:
+    image: ${GRAPHITE_IMAGE:-graphiteapp/graphite-statsd:1.1.10-5}
+    restart: unless-stopped
+    environment:
+      GRAPHITE_WSGI_PROCESSES: ${GRAPHITE_WSGI_PROCESSES:-1}
+      GRAPHITE_ALLOWED_HOSTS: ${GRAPHITE_ALLOWED_HOSTS:-127.0.0.1,localhost}
+    volumes:
+      - graphite_storage:/opt/graphite/storage
+      - ./graphite/storage-schemas.conf:/opt/graphite/conf/storage-schemas.conf:ro
+    ports:
+      - "${GRAPHITE_BIND_ADDRESS:-127.0.0.1}:${GRAPHITE_HOST_PORT:-8080}:80"
+
   api:
     build:
       context: ../..
@@ -85,10 +99,17 @@ services:
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
       ANZMA_API_TOKEN: ${ANZMA_API_TOKEN:?Set ANZMA_API_TOKEN in .env}
       ANZMA_AUTH_DISABLED: ${ANZMA_AUTH_DISABLED:-false}
+      ANZMA_MANAGED_AUTH_ENABLED: ${ANZMA_MANAGED_AUTH_ENABLED:-false}
       ANZMA_COOKIE_SECURE: ${ANZMA_COOKIE_SECURE:-false}
+      ANZMA_CONNECTOR_ENCRYPTION_KEY: ${ANZMA_CONNECTOR_ENCRYPTION_KEY:-}
+      ANZMA_CONNECTOR_ENCRYPTION_KEY_ID: ${ANZMA_CONNECTOR_ENCRYPTION_KEY_ID:-v1}
+      ANZMA_CONNECTOR_STATE_DIR: /var/lib/anzma-connectors
+      ANZMA_CONNECTOR_CORE_URL: http://127.0.0.1:8000
       ANZMA_INGEST_RATE_LIMIT_PER_MIN: ${ANZMA_INGEST_RATE_LIMIT_PER_MIN:-60}
       ANZMA_INGEST_RATE_LIMIT_BURST: ${ANZMA_INGEST_RATE_LIMIT_BURST:-10}
       ANZMA_CORS_ALLOWED_ORIGINS: ${ANZMA_CORS_ALLOWED_ORIGINS:-}
+      ANZMA_STATSD_HOST: graphite
+      ANZMA_STATSD_PORT: "8125"
     # Only the DB is a hard dependency. The app falls back gracefully when
     # Ollama is down or the model is still downloading.
     depends_on:
@@ -96,6 +117,8 @@ services:
         condition: service_healthy
     ports:
       - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8000}:8000"
+    volumes:
+      - connector_state:/var/lib/anzma-connectors
 
 
   # Opt-in, database-only evaluator; the API container does not own its lifecycle.
@@ -130,3 +153,5 @@ services:
 volumes:
   pgdata:
   ollama_models:
+  graphite_storage:
+  connector_state:

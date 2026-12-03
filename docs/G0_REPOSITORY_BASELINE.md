@@ -123,3 +123,24 @@ This is a static review of the current worktree, not an acceptance test. Keep th
 - It does not establish clean-clone or customer-production installation on this current code candidate.
 - It does not establish real vendor compatibility, guided self-service, discovery/mapping UX, saved dashboards, reports, customer RBAC, SaaS tenant isolation, alert replay, or measured hardware specifications.
 - It does not update historical test reports or imply that the current workspace has just been tested.
+
+## 6. Production re-baseline review (29 November 2026)
+
+This addendum records a later state without rewriting the 26 November snapshot or its evidence.
+
+### Current repository and preserved CEO inputs
+
+- Local branch is `main` at `ec32c4e`; `origin/main` is `145826c`; local main is two commits ahead. `app/api/connector_setup_api.py` has one uncommitted code change, and the production-focused roadmap/traceability documents have been updated locally. No commit, reset, cleanup, or push occurred during this review.
+- The two original blueprint DOCX files and four concept JPEGs remain in `docs/product_reference/`. The source engineering architecture was supplied as Markdown; an exact Markdown copy has now been added there and SHA-256 matched to the Downloads source. An additional DOCX with the same architecture title remains a separate artifact.
+- Treat the four visuals as concepts, not implemented screens. The per-PC installer/SaaS/no-engineering-support language and work-order/control imagery is not established by the written product requirements or current code. The v0.2 engineering architecture remains marked proposed for CEO approval.
+
+### Verification observed in the isolated project
+
+- The synthetic reference connection check succeeded.
+- The reference connector sent 11 synthetic event records to a new disposable Core database; 11 were accepted and 0 rejected, and its local checkpoint reported `COMPLETE`.
+- G1 connected API/Chat acceptance passed 3/3; focused connector, canonical analytics facade and Chat unit checks passed 31/31.
+- These checks used a Docker image built from the working tree at local `main` `ec32c4e` plus the uncommitted API change. They are not a clean commit-pinned baseline, full regression, vendor qualification or independent QA. The disposable Compose project and its database volume were removed. The persistent `anzma-core` database was not used or changed.
+
+### Current G0/G1 disposition
+
+G0 remains **open**: there is no clean, immutable, full-regression baseline for the current integrated tree. Re-run the selected baseline from one reviewed commit and preserve environment plus outputs. G1 remains **open**: the browser setup page only tests connection; source registration, mapping approval, initial sync and durable sync status remain outside the customer wizard. The passing synthetic run verifies the underlying connector-to-Core-to-Chat slice only; it does not satisfy self-service product acceptance or production readiness.

@@ -1,6 +1,7 @@
 """Narrow, reference-only guided connection check for the G1 setup flow."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timezone
 from time import monotonic
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from app.domain.authorization import is_authorized
 from connectors.reference_rest.connector import ReferenceRESTConnector
 
 
@@ -17,6 +19,8 @@ class ConnectionRequest(BaseModel):
     connector_id: str = Field(min_length=1, max_length=80)
     endpoint_url: str = Field(min_length=8, max_length=512)
     bearer_token: SecretStr
+    building_code: str | None = Field(default=None, min_length=1, max_length=64)
+    system_code: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 MAX_REQUEST_BYTES = 8192
@@ -78,6 +82,12 @@ def create_router() -> APIRouter:
         if body.connector_id != "anzma.reference-rest":
             raise HTTPException(422, detail={"code": "CONNECTOR_UNAVAILABLE",
                                               "message": "Only the synthetic reference connector is available in this setup preview."})
+        principal = getattr(request.state, "principal", None)
+        if principal is not None and (not body.building_code or not body.system_code or
+                not is_authorized(principal.grants, "connectors.manage", building_code=body.building_code,
+                                 system_code=body.system_code, data_category="connectors")):
+            raise HTTPException(403, detail={"code": "CONNECTOR_SCOPE_DENIED",
+                "message": "Your role must be allowed to manage connectors for the selected building and system."})
         credential = body.bearer_token.get_secret_value()
         if not credential or len(credential) > 4096 or any(
                 ord(char) < 32 or ord(char) == 127 for char in credential):
@@ -86,7 +96,10 @@ def create_router() -> APIRouter:
         origin = _approved_origin(body.endpoint_url)
         started = monotonic()
         checked_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        result = ReferenceRESTConnector(origin, credential).test_connection()
+        # The connector performs blocking HTTP requests and retry backoff. Keep
+        # that work off FastAPI's event loop so a slow source cannot stall
+        # unrelated API requests while the wizard checks connectivity.
+        result = await asyncio.to_thread(ReferenceRESTConnector(origin, credential).test_connection)
         # Do not return the supplied endpoint or credentials, and keep source failures sanitized.
         message = result.message if result.ok else "The endpoint did not pass the reference history/read-access check."
         return {"connector_id": body.connector_id, "ok": result.ok, "checked_at": checked_at,

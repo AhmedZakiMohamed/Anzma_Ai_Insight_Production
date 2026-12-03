@@ -20,7 +20,9 @@ RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
 COPY . .
 
 
-RUN useradd --create-home appuser && chown -R appuser /app
+RUN useradd --create-home appuser \
+    && mkdir -p /var/lib/anzma-connectors \
+    && chown -R appuser /app /var/lib/anzma-connectors
 USER appuser
 
 

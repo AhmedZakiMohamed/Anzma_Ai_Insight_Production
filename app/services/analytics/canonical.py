@@ -170,7 +170,8 @@ def _legacy_result(analysis: str, envelopes: list[dict[str, Any]], parameters: d
 
 def execute_operational_analysis(cur, analysis: str, start_date: date, end_date: date, *,
                                  building_code: str | None = None,
-                                 after_local: time = time(20, 0)) -> dict[str, Any]:
+                                 after_local: time = time(20, 0),
+                                 systems: list[str] | tuple[str, ...] | None = None) -> dict[str, Any]:
     """Run one canonical tool per building; no calculations are performed here."""
     if end_date < start_date:
         raise ValueError("end_date must be on or after start_date")
@@ -189,7 +190,7 @@ def execute_operational_analysis(cur, analysis: str, start_date: date, end_date:
                                              after_local=after_local.isoformat(timespec="minutes"))
         elif analysis == "devices.offline_frequency":
             envelope = run_devices_offline_frequency(cur, building=code, start=start_date.isoformat(),
-                                                     end=end_date.isoformat())
+                                                     end=end_date.isoformat(), systems=systems)
         else:
             raise ValueError(f"unsupported analysis: {analysis}")
         envelopes.append(envelope.to_dict())
@@ -198,4 +199,6 @@ def execute_operational_analysis(cur, analysis: str, start_date: date, end_date:
                   "building_code": building_code}
     if analysis == "doors.after_hours":
         parameters["after_local"] = after_local.isoformat(timespec="minutes")
+    elif systems is not None:
+        parameters["systems"] = list(systems)
     return _legacy_result(analysis, envelopes, parameters, cur)

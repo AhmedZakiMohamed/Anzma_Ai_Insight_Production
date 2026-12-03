@@ -8,6 +8,8 @@ from uuid import UUID
 
 import asyncio
 import logging
+import re
+from time import perf_counter
 
 import psycopg2
 import psycopg2.extras
@@ -41,9 +43,13 @@ from app.domain.incidents import incident_engine as inc
 from app.services import pipeline
 from app.services import ingestion
 from app.services import rate_limit
+from app.observability import graphite as graphite_metrics
 from app.api import connector_setup_api
+from app.api import connector_management_api
+from app.api import managed_auth_api
 from app.security import (authenticator, configure_cors, cors_origins_from_env, socket_authenticate,
                           socketio_cors_origins, token_from_authorization)
+from app.services import managed_identity
 
 
 # Every route below is registered on `api`; `asgi_app` (bottom of the file) wraps it with Socket.IO for live alerts.
@@ -55,6 +61,7 @@ STATIC_DIR = os.path.join(BASE_DIR, "dashboard", "static")
 logger = logging.getLogger("anzma")
 model_provider = OllamaProvider.from_env()
 AUTH_DISABLED = os.getenv("ANZMA_AUTH_DISABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+MANAGED_AUTH_ENABLED = os.getenv("ANZMA_MANAGED_AUTH_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @api.middleware("http")
@@ -63,10 +70,38 @@ async def authenticate_user_api(request: Request, call_next):
     if AUTH_DISABLED:
         return await call_next(request)
     path = request.url.path
-    public = path in {"/", "/dashboard", "/health", "/ready", "/auth/session", "/auth/logout",
+    public = path in {"/", "/dashboard", "/setup", "/health", "/ready", "/auth/session", "/auth/login",
+                      "/auth/bootstrap", "/auth/mode",
                       "/docs", "/redoc", "/openapi.json"} or path.startswith("/static/")
     is_ingestion = path.startswith("/api/v1/ingest/")
     if not public and not is_ingestion:
+        if MANAGED_AUTH_ENABLED:
+            # Routes may pass only after their handler enforces a concrete scope
+            # before querying product data. Do not let login imply global access.
+            if (path not in {"/auth/me", "/auth/logout", "/api/v1/users", "/api/v1/analytics/execute"}
+                    and not path.startswith("/api/v1/users/")
+                    and not path.startswith("/api/v1/connectors/")):
+                return JSONResponse(status_code=503, content={"detail": {"code": "AUTHZ_POLICY_INCOMPLETE",
+                    "message": "This product operation is not yet available under managed role authorization."}})
+            try:
+                authenticated = await asyncio.to_thread(
+                    managed_identity.load_session, day2_connect, request.cookies.get("anzma_session"))
+            except Exception as exc:
+                logger.error("managed identity lookup unavailable: %s", type(exc).__name__)
+                return JSONResponse(status_code=503, content={"detail": {"code": "AUTH_UNAVAILABLE",
+                    "message": "Identity service is temporarily unavailable."}})
+            if authenticated is None:
+                return JSONResponse(status_code=401, content={"detail": {"code": "AUTH_REQUIRED",
+                    "message": "A valid user session is required."}}, headers={"WWW-Authenticate": "AnzmaSession"})
+            principal, csrf_hash = authenticated
+            if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+                csrf_header = request.headers.get("x-anzma-csrf")
+                csrf_cookie = request.cookies.get("anzma_csrf")
+                if not csrf_cookie or csrf_cookie != csrf_header or not managed_identity.verify_csrf(csrf_cookie, csrf_hash):
+                    return JSONResponse(status_code=403, content={"detail": {"code": "CSRF_REJECTED",
+                        "message": "The request could not be verified."}})
+            request.state.principal = principal
+            return await call_next(request)
         authorization = request.headers.get("authorization")
         token = token_from_authorization(authorization) or request.cookies.get("anzma_session")
         if not authorization and not token:
@@ -76,6 +111,32 @@ async def authenticate_user_api(request: Request, call_next):
             return JSONResponse(status_code=401, content={"detail": {"code": "AUTH_INVALID",
                 "message": "Bearer credentials are invalid."}}, headers={"WWW-Authenticate": "Bearer"})
     return await call_next(request)
+
+
+def _metrics_route_name(request: Request) -> str:
+    """Use the matched route template, never a URL containing customer IDs."""
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", "unmatched")
+    route_path = re.sub(r"\{[^{}]+\}", "param", route_path)
+    parts = [re.sub(r"[^A-Za-z0-9_-]", "_", part) for part in route_path.split("/") if part]
+    return ".".join(parts) or "root"
+
+
+@api.middleware("http")
+async def record_http_metrics(request: Request, call_next):
+    """Emit low-cardinality route counts and latency, omitting request data."""
+    started = perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        method = re.sub(r"[^A-Za-z0-9_]", "_", request.method.upper())
+        route_name = _metrics_route_name(request)
+        prefix = f"anzma.api.http.{method}.{route_name}"
+        graphite_metrics.counter(f"{prefix}.status_{status // 100}xx")
+        graphite_metrics.timing_ms(f"{prefix}.duration_ms", (perf_counter() - started) * 1000)
 
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
 DB_ERRORS = (OperationalError, psycopg2.OperationalError, da.DatabaseUnavailable)
@@ -133,6 +194,9 @@ def ready():
 @api.post("/auth/session", dependencies=[])
 def create_user_session(request: Request, authorization: str | None = Header(default=None)):
     """Exchange an operator-provided bearer secret for a short-lived HttpOnly browser cookie."""
+    if MANAGED_AUTH_ENABLED:
+        return JSONResponse(status_code=410, content={"detail": {"code": "LEGACY_AUTH_DISABLED",
+            "message": "Use the managed local-account sign-in."}})
     if not authorization:
         return JSONResponse(status_code=401, content={"detail": {"code": "AUTH_MISSING",
             "message": "Bearer credentials are required."}}, headers={"WWW-Authenticate": "Bearer"})
@@ -147,8 +211,20 @@ def create_user_session(request: Request, authorization: str | None = Header(def
     return response
 
 
+@api.get("/auth/mode", dependencies=[])
+def auth_mode():
+    """Expose only the configured sign-in method; never expose auth secrets or account state."""
+    return {"mode": "managed" if MANAGED_AUTH_ENABLED else "deployment_token"}
+
+
 @api.post("/auth/logout", dependencies=[])
-def delete_user_session():
+def delete_user_session(request: Request):
+    if MANAGED_AUTH_ENABLED:
+        managed_identity.revoke_session(day2_connect, request.cookies.get("anzma_session"))
+        response = JSONResponse({"status": "logged_out"})
+        response.delete_cookie("anzma_session", path="/", httponly=True, samesite="strict")
+        response.delete_cookie("anzma_csrf", path="/", httponly=False, samesite="strict")
+        return response
     response = JSONResponse({"status": "logged_out"})
     response.delete_cookie("anzma_session", path="/", httponly=True, samesite="strict")
     return response
@@ -346,6 +422,9 @@ from app.api import alert_stream_api, analytics_api, chat_lite, frontend_api, fr
 
 api.include_router(frontend_api.create_router())
 api.include_router(connector_setup_api.create_router())
+api.include_router(connector_management_api.create_router(day2_connect))
+api.include_router(managed_auth_api.create_router(
+    day2_connect, cookie_secure=os.getenv("ANZMA_COOKIE_SECURE", "false").lower() == "true"))
 api.include_router(freshness_api.create_router())
 api.include_router(alert_stream_api.create_router())
 api.include_router(analytics_api.create_router(day2_connect, db_errors=DB_ERRORS))
@@ -481,6 +560,13 @@ def ingest_batch(body: IngestionBatch, request: Request,
                     conn.commit()  # retain last_used_at for a valid credential; no fact rows are written on envelope errors
                     raise
                 conn.commit()
+                if not replay:
+                    counts = result.get("counts") or {}
+                    graphite_metrics.counter("anzma.ingestion.batches.processed")
+                    for outcome in ("accepted", "duplicate", "rejected"):
+                        count = counts.get(outcome, 0)
+                        if isinstance(count, int) and count > 0:
+                            graphite_metrics.counter(f"anzma.ingestion.records.{outcome}", count)
                 headers = {"Idempotent-Replay": "true"} if replay else {}
                 status = 422 if result["status"] == "REJECTED" else 200
                 return JSONResponse(status_code=status, content=jsonable_encoder(result), headers=headers)
@@ -747,6 +833,7 @@ async def _startup():
     if not AUTH_DISABLED and len(os.getenv("ANZMA_API_TOKEN", "")) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
     _background.append(asyncio.create_task(_alert_loop()))
+    _background.append(asyncio.create_task(connector_management_api.sync_worker(day2_connect)))
 
 
 async def _shutdown():

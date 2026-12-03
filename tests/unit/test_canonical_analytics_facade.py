@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime, time, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.services.analytics import canonical
@@ -59,11 +60,12 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
                      if route.path == "/api/v1/analytics/execute")
         request = analytics_api.AnalyticsRequest(analysis="doors.after_hours", start_date=date(2026, 11, 2),
                                                  end_date=date(2026, 11, 2), building_code="BLD-A")
+        http_request = SimpleNamespace(state=SimpleNamespace(principal=None))
         expected = {"tool": "doors.after_hours", "status": "PARTIAL"}
         with patch("app.api.analytics_api.execute_operational_analysis", return_value=expected) as execute:
-            self.assertEqual(route.endpoint(request), expected)
+            self.assertEqual(route.endpoint(request, http_request), expected)
         execute.assert_called_once_with(cursor, "doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
-                                        building_code="BLD-A", after_local=time(20, 0))
+                                        building_code="BLD-A", after_local=time(20, 0), systems=None)
 
     def test_door_api_presentation_uses_canonical_result_and_keeps_source_evidence(self):
         cursor = Cursor([
