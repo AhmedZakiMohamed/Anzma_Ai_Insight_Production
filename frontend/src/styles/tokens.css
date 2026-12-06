@@ -1,0 +1,56 @@
+/* Single source of color. No hex values anywhere else. Light default, dark via .dark on <html>. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --surface-2: #ebeef2;
+  --border: #d5dbe2;
+  --border-strong: #aeb8c4;
+  --text: #16202b;
+  --text-muted: #55616f;
+  --primary: #0b6e75;
+  --primary-fg: #ffffff;
+
+  --critical: #b42318;
+  --critical-bg: #fdecea;
+  --warning: #8f5200;
+  --warning-bg: #fdf1dc;
+  --info: #1d5fa8;
+  --info-bg: #e6f0fb;
+  --ok: #1b7a3e;
+  --ok-bg: #e5f5ea;
+  --stale: #6b4fa3;
+  --stale-bg: #f0ebf9;
+  --offline: #5b6573;
+  --offline-bg: #eceff2;
+
+  --overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  --radius-control: 4px;
+  --radius-panel: 6px;
+}
+
+.dark {
+  --bg: #12171d;
+  --surface: #1a2129;
+  --surface-2: #222b35;
+  --border: #2f3a46;
+  --border-strong: #4a5766;
+  --text: #e6ebf0;
+  --text-muted: #9aa7b5;
+  --primary: #3fb6bd;
+  --primary-fg: #0b1a1c;
+
+  --critical: #ff8a80;
+  --critical-bg: #3a1816;
+  --warning: #f2b35e;
+  --warning-bg: #35260f;
+  --info: #7db4f0;
+  --info-bg: #14263a;
+  --ok: #6fd08f;
+  --ok-bg: #13301d;
+  --stale: #b9a4ea;
+  --stale-bg: #2a2140;
+  --offline: #a3aebb;
+  --offline-bg: #262e37;
+
+  --overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}

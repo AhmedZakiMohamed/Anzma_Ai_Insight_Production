@@ -1,0 +1,69 @@
+import { useState, type FormEvent } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { TriangleAlert } from 'lucide-react'
+import { useLogin } from '@/api/hooks/useLogin'
+import { useMe } from '@/api/hooks/useMe'
+import { isApiError } from '@/api/errors'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { t, tDynamic } from '@/lib/i18n'
+
+/** Only same-origin paths are allowed as redirect targets. */
+function safeNext(raw: string | null) {
+  return raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/login') ? raw : '/'
+}
+
+function loginErrorMessage(error: unknown) {
+  if (!isApiError(error)) return t('login.error.generic')
+  if (error.status === 0) return t('login.error.network')
+  const known = tDynamic(`login.error.${error.code}`, 'login.error.generic')
+  return known !== t('login.error.generic') ? known : error.message || known
+}
+
+export function LoginPage() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const next = safeNext(params.get('next'))
+  const me = useMe()
+  const login = useLogin()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+
+  if (me.data) return <Navigate to={next} replace />
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    login.mutate({ email: email.trim(), password }, { onSuccess: () => navigate(next, { replace: true }) })
+  }
+
+  return (
+    <main className="flex min-h-dvh items-center justify-center p-6">
+      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-surface p-6">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold">{t('login.title')}</h1>
+          <p className="text-muted">{t('login.subtitle')}</p>
+        </div>
+        {login.isError && (
+          <div role="alert" className="flex items-start gap-2 rounded-sm bg-critical-bg p-3 text-critical">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{loginErrorMessage(login.error)}</span>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="email">{t('login.email')}</Label>
+          <Input id="email" type="email" autoComplete="username" required dir="ltr" value={email}
+            onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">{t('login.password')}</Label>
+          <Input id="password" type="password" autoComplete="current-password" required dir="ltr" value={password}
+            onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <Button type="submit" className="w-full" disabled={login.isPending}>
+          {login.isPending ? t('login.submitting') : t('login.submit')}
+        </Button>
+      </form>
+    </main>
+  )
+}

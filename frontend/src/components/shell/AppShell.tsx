@@ -1,0 +1,36 @@
+import { useState } from 'react'
+import { Outlet } from 'react-router'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { t } from '@/lib/i18n'
+import { SideRail } from './SideRail'
+import { TopBar } from './TopBar'
+
+const KEY = 'anzma_rail_collapsed'
+
+export function AppShell() {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(KEY) === '1')
+  const toggle = () =>
+    setCollapsed((c) => {
+      localStorage.setItem(KEY, c ? '0' : '1')
+      return !c
+    })
+  return (
+    <TooltipProvider delayDuration={200}>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
+      >
+        {t('app.skip')}
+      </a>
+      <div className="flex h-dvh">
+        <SideRail collapsed={collapsed} onToggle={toggle} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main id="main" className="flex-1 overflow-y-auto p-6">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+}
