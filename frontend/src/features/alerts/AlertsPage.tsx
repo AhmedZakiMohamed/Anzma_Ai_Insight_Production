@@ -1,21 +1,29 @@
+import { WifiOff } from 'lucide-react'
+import { useLiveAlerts } from '@/api/hooks/useLiveAlerts'
 import { useAlerts } from '@/api/hooks/useAlerts'
 import { isForbidden } from '@/api/errors'
 import { AlertDrawer } from '@/components/alerts/AlertDrawer'
+import { NewAlertsBar } from '@/components/alerts/NewAlertsBar'
 import { alertColumns } from '@/components/alerts/alertColumns'
 import { DataTable } from '@/components/data/DataTable'
 import { TablePagination } from '@/components/data/TablePagination'
 import { FilterBar } from '@/components/filters/FilterBar'
 import { FilterSelect } from '@/components/filters/FilterSelect'
+import { StateMessage } from '@/components/states/StateMessage'
 import { EmptyState, ErrorState, ForbiddenState, TableSkeleton } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { t } from '@/lib/i18n'
+import { formatNumber } from '@/lib/format'
+import { t, tf } from '@/lib/i18n'
 import { PAGE_SIZES, SEVERITIES, STATUSES, SYSTEMS, useAlertParams } from './useAlertParams'
+import { useNewAlerts } from './useNewAlerts'
 
 export function AlertsPage() {
   const { filters, alertId, compact, active, update, clearFilters } = useAlertParams()
   const q = useAlerts(filters)
   const page = q.data
+  const live = useLiveAlerts()
+  const fresh = useNewAlerts(filters, page?.items ?? [])
 
   return (
     <div className="space-y-4">
@@ -50,6 +58,22 @@ export function AlertsPage() {
         />
       </FilterBar>
 
+      {live.state === 'unavailable' && (
+        <StateMessage
+          icon={WifiOff}
+          role="status"
+          title={t('alerts.live.unavailable.title')}
+          body={t('alerts.live.unavailable.body')}
+          action={<Button variant="outline" size="sm" onClick={live.retry}>{t('state.retry')}</Button>}
+        />
+      )}
+      {live.state === 'forbidden' && <ForbiddenState message={t('alerts.live.forbidden')} />}
+      <NewAlertsBar count={fresh.count} onRefresh={fresh.refresh} />
+      {page && (
+        <p className="text-sm text-muted tabular-nums" aria-live="polite">
+          {tf(page.count === 1 ? 'alerts.count.one' : 'alerts.count.other', { n: formatNumber(page.count) })}
+        </p>
+      )}
       <div className="overflow-hidden rounded-lg border border-border bg-surface">
         {q.isPending && <TableSkeleton columns={alertColumns.length} />}
         {q.isError && !page && (

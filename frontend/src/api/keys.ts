@@ -8,6 +8,7 @@ export const keys = {
   },
   alerts: {
     all: ['alerts'] as const,
+    lists: ['alerts', 'list'] as const,
     list: (filters: AlertFilters) => ['alerts', 'list', filters] as const,
     detail: (id: number) => ['alerts', 'detail', id] as const,
   },

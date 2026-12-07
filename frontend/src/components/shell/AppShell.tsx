@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Outlet } from 'react-router'
+import { SocketProvider } from '@/api/SocketProvider'
+import { LiveAlertAnnouncer } from '@/components/alerts/LiveAlertAnnouncer'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { t } from '@/lib/i18n'
 import { SideRail } from './SideRail'
@@ -15,7 +17,9 @@ export function AppShell() {
       return !c
     })
   return (
+    <SocketProvider>
     <TooltipProvider delayDuration={200}>
+      <LiveAlertAnnouncer />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
@@ -32,5 +36,6 @@ export function AppShell() {
         </div>
       </div>
     </TooltipProvider>
+    </SocketProvider>
   )
 }

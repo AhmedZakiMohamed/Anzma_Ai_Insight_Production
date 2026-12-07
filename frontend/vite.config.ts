@@ -14,7 +14,7 @@ const backendPaths = ['/auth', '/api', '/dashboard', '/alerts', '/incidents', '/
 const proxy: Record<string, ProxyOptions> = Object.fromEntries(
   backendPaths.map((p) => [p, { target, changeOrigin: true, bypass: spaBypass }]),
 )
-proxy['/socket.io'] = { target, changeOrigin: true, ws: true }
+proxy['/socket.io'] = { target, changeOrigin: false, ws: true }
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

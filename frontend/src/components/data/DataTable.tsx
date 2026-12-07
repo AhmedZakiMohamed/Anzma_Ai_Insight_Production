@@ -35,7 +35,7 @@ export function DataTable<T>({
     }
   }
   return (
-    <div className={cn('overflow-auto', busy && 'opacity-60 transition-opacity')} aria-busy={busy}>
+    <div className={cn('max-h-[65dvh] overflow-auto', busy && 'opacity-60 transition-opacity')} aria-busy={busy}>
       <table aria-label={label} className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
