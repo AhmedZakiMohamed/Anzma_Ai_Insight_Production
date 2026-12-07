@@ -29,9 +29,9 @@ class DashboardViewAPITests(unittest.TestCase):
         self.assertEqual(overview_response.json(), overview)
         self.assertEqual(trends_response.json(), trends)
         analytics.dashboard_overview.assert_called_once_with(
-            24, system_code="NETWORKING", building_code="BLDG-1")
+            24, system_code="NETWORKING", building_code="BLDG-1", authorization=None)
         analytics.dashboard_trends.assert_called_once_with(
-            24, system_code="CCTV", building_code="BLDG-2")
+            24, system_code="CCTV", building_code="BLDG-2", authorization=None)
 
 
 if __name__ == "__main__":

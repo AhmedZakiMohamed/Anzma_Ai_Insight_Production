@@ -47,6 +47,16 @@ class FreshnessEndpointAPITests(unittest.TestCase):
         self.assertFalse(body["snapshot_stale"])
         self.assertIsNone(body["items"][0]["open_gap"])
 
+    def test_system_type_filter_is_passed_to_the_query_normalized(self):
+        calls = []
+        def get_page(*args, **kwargs):
+            calls.append(kwargs)
+            return self.snapshot, 0, [], []
+        response = self.client_for(get_page).get("/api/v1/freshness", params={
+            "building": "BLDG-1", "system_type": "network"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [{"system_type_code": "NETWORKING"}])
+
     def test_building_code_alias_does_not_require_existence_validation(self):
         calls = []
         response = self.client_for(lambda *args: calls.append(args) or (self.snapshot, 0, [], [])).get(

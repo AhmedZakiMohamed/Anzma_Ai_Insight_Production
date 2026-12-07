@@ -6,10 +6,9 @@ try_answer() returns a chat response dict, or None when the question is not one 
 flow then continues).
 """
 import logging
-from datetime import timedelta
 
-from app.repositories import dashboard_core_pg as core
 from app.config.reference_data import SYSTEM_CODES
+from app.services import database_api
 
 log = logging.getLogger("chat_facts")
 
@@ -63,12 +62,6 @@ def _reply(answer, lang, sources, hours):
             "session_state": {"last_assets": []}}
 
 
-def _window(conn, hours):
-    """[start, end_exclusive) of `hours` hours ending at the latest stored record (same as the dashboard)."""
-    first, last = core._data_extent(conn)
-    return last - timedelta(hours=hours), last + timedelta(seconds=1), last
-
-
 def _t(ts):
     return ts.strftime("%b %d, %H:%M UTC")
 
@@ -99,36 +92,6 @@ PAIRS = (("hvac_fault", "hvac_recovered"), ("fire_alarm_triggered", "alarm_clear
          ("link_down", "link_up"), ("camera_offline", "camera_online"))
 
 
-def _conditions(conn, end, code=None):
-    """Latest fault/recovery event per asset and fault type, as of `end`.
-    active = the latest of the two is the fault; otherwise it recovered. Returns None if the query fails, so the
-    caller can simply leave this section out instead of breaking the whole answer."""
-    vals = ", ".join(f"('{f}', '{r}')" for f, r in PAIRS)         # constants only, never user input
-    try:
-        return conn.execute(f"""
-            WITH pairs(fault, recov) AS (VALUES {vals}),
-            latest AS (
-                SELECT DISTINCT ON (er.asset_id, p.fault) er.asset_id, p.fault, et.name AS ev, er.ts
-                FROM event_records er
-                JOIN event_types et ON et.event_type_id = er.event_type_id
-                JOIN pairs p ON et.name = p.fault OR et.name = p.recov
-                WHERE er.ts < %(end)s
-                ORDER BY er.asset_id, p.fault, er.ts DESC)
-            SELECT a.name AS asset, st.code AS system, l.fault, (l.ev = l.fault) AS active, l.ts
-            FROM latest l
-            JOIN assets a ON a.asset_id = l.asset_id
-            JOIN system_types st ON st.system_type_id = a.system_type_id
-            WHERE (%(code)s::text IS NULL OR st.code = %(code)s::text)
-            ORDER BY (l.ev = l.fault) DESC, l.ts DESC""", {"end": end, "code": code}).fetchall()
-    except Exception:
-        log.exception("chat_facts: condition query failed")
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        return None
-
-
 def _condition_lines(rows, lang, with_system=True, limit=5):
     out = []
     for r in [x for x in rows if x["active"]][:limit]:
@@ -142,28 +105,31 @@ def _condition_lines(rows, lang, with_system=True, limit=5):
     return out
 
 
-def _status(conn, lang, hours, p, last):
+def _conditions(conn, end, code=None):
+    """Legacy parity-tool seam; database reads stay inside the A_DB API."""
+    return database_api.get_chat_conditions(end, code)
+
+
+def _status(data, lang, hours):
+    last = data["last"]
     lines, srcs = [_tr(lang, f"Building status (last {hours} h, until {_t(last)}):",
                        f"حالة المبنى (آخر {hours} ساعة حتى {_t(last)}):")], []
     for i, code in enumerate(SYSTEM_CODES, 1):
-        params = {"system": code, "building": None, "start": p[0], "end": p[1]}
-        n = core._monitored_assets(conn, params)
-        c = core._asset_status_counts(conn, params)
+        n = data["systems"][code]["assets"]
+        c = data["systems"][code]["counts"]
         word = _status_word(n, c, lang)
         detail = _tr(lang,
                      f"{n} assets: {c['normal']} ok, {c['warning']} warning, {c['critical']} critical, {c['no_data']} no data, {c['unknown']} unknown",
                      f"{n} أصول: {c['normal']} سليم، {c['warning']} تحذير، {c['critical']} حرج، {c['no_data']} بلا بيانات، {c['unknown']} غير معروف")
         lines.append(f"- {_label(code, lang)}: {word} ({detail}) [Q{i}]")
         srcs.append({"ref": f"Q{i}", "text": f"Dashboard status counts for {code}: {detail}"})
-    inc = conn.execute("""SELECT count(*) FILTER (WHERE status <> 'resolved') AS open_n,
-                                 count(*) FILTER (WHERE status <> 'resolved' AND severity = 'critical') AS crit_n
-                          FROM incidents""").fetchone()
+    inc = data["incidents"]
     q = len(SYSTEM_CODES) + 1
     lines.append(_tr(lang, f"- Open incidents: {inc['open_n']} ({inc['crit_n']} critical) [Q{q}]",
                      f"- الحوادث المفتوحة: {inc['open_n']} ({inc['crit_n']} حرجة) [Q{q}]"))
     srcs.append({"ref": f"Q{q}", "text": f"SELECT ... FROM incidents WHERE status <> 'resolved' -> {inc['open_n']} open, "
                                          f"{inc['crit_n']} critical"})
-    conds = _conditions(conn, p[1])
+    conds = data["conditions"]
     if conds is not None:
         q += 1
         n_act = sum(1 for r in conds if r["active"])
@@ -179,27 +145,8 @@ def _status(conn, lang, hours, p, last):
     return "\n".join(lines), srcs
 
 
-def _faults(conn, lang, hours, p, last):
-    rows = conn.execute("""
-        SELECT er.ts, er.severity, et.name AS event_type, a.name AS asset, st.code AS system, l.name AS zone,
-               CASE WHEN et.name IN ('hvac_fault', 'fire_alarm_triggered', 'link_down', 'camera_offline') THEN
-                      CASE WHEN EXISTS (
-                          SELECT 1 FROM event_records r2 JOIN event_types t2 ON t2.event_type_id = r2.event_type_id
-                          WHERE r2.asset_id = er.asset_id AND r2.ts > er.ts AND r2.ts < %(end)s
-                            AND t2.name = CASE et.name WHEN 'hvac_fault' THEN 'hvac_recovered'
-                                                       WHEN 'fire_alarm_triggered' THEN 'alarm_cleared'
-                                                       WHEN 'link_down' THEN 'link_up'
-                                                       ELSE 'camera_online' END)
-                           THEN 'recovered' ELSE 'active' END
-                    ELSE 'historical' END AS state
-        FROM event_records er
-        JOIN event_types et ON et.event_type_id = er.event_type_id
-        JOIN assets a ON a.asset_id = er.asset_id
-        JOIN system_types st ON st.system_type_id = a.system_type_id
-        JOIN locations l ON l.location_id = a.location_id
-        WHERE er.ts >= %(start)s AND er.ts < %(end)s AND er.severity IN ('warning', 'critical')
-          AND et.name <> 'heartbeat'
-        ORDER BY er.ts DESC LIMIT 8""", {"start": p[0], "end": p[1]}).fetchall()
+def _faults(data, lang, hours):
+    rows, last = data["rows"], data["last"]
     if not rows:
         return (_tr(lang, f"No warning or critical events in the last {hours} h (until {_t(last)}) [Q1].",
                     f"لا توجد أحداث تحذير أو حرجة في آخر {hours} ساعة (حتى {_t(last)}) [Q1]."),
@@ -216,24 +163,8 @@ def _faults(conn, lang, hours, p, last):
                                                    f"AND event type <> heartbeat -> {len(rows)} rows (max 8)"}]
 
 
-def _cctv(conn, lang, hours, p, last):
-    rows = conn.execute("""
-        WITH cams AS (
-            SELECT a.asset_id, a.name FROM assets a
-            JOIN system_types st ON st.system_type_id = a.system_type_id WHERE st.code = 'CCTV'),
-        rep AS (
-            SELECT asset_id FROM v_telemetry_valid WHERE ts >= %(start)s AND ts < %(end)s
-            UNION
-            SELECT er.asset_id FROM event_records er JOIN event_types et ON et.event_type_id = er.event_type_id
-            WHERE et.name = 'heartbeat' AND er.ts >= %(start)s AND er.ts < %(end)s),
-        lastev AS (
-            SELECT DISTINCT ON (er.asset_id) er.asset_id, et.name AS ev
-            FROM event_records er JOIN event_types et ON et.event_type_id = er.event_type_id
-            WHERE et.name IN ('camera_offline', 'camera_online') AND er.ts < %(end)s
-            ORDER BY er.asset_id, er.ts DESC)
-        SELECT c.name, (r.asset_id IS NOT NULL) AS reporting, COALESCE(l.ev = 'camera_offline', false) AS offline
-        FROM cams c LEFT JOIN rep r ON r.asset_id = c.asset_id LEFT JOIN lastev l ON l.asset_id = c.asset_id
-        ORDER BY c.name""", {"start": p[0], "end": p[1]}).fetchall()
+def _cctv(data, lang, hours):
+    rows = data["rows"]
     src = {"ref": "Q1", "text": "Cameras (CCTV assets): available = reporting telemetry/heartbeat in the window and "
                                 "not last seen as camera_offline"}
     if not rows:
@@ -250,28 +181,12 @@ def _cctv(conn, lang, hours, p, last):
     return "\n".join(lines), [src]
 
 
-def _system(conn, lang, hours, p, last, code):
+def _system(data, lang, hours, code):
     """Status report for one system: counts like the dashboard tile, events by type in the window, open incidents."""
     name = _label(code, lang)
-    params = {"system": code, "building": None, "start": p[0], "end": p[1]}
-    n = core._monitored_assets(conn, params)
-    c = core._asset_status_counts(conn, params)
-    ev = conn.execute("""
-        SELECT et.name AS event_type, er.severity, count(*) AS n, max(er.ts) AS last_ts
-        FROM event_records er
-        JOIN event_types et ON et.event_type_id = er.event_type_id
-        JOIN assets a ON a.asset_id = er.asset_id
-        JOIN system_types st ON st.system_type_id = a.system_type_id
-        WHERE st.code = %(system)s AND et.name <> 'heartbeat' AND er.ts >= %(start)s AND er.ts < %(end)s
-        GROUP BY et.name, er.severity ORDER BY n DESC, et.name LIMIT 8""",
-                      {"system": code, "start": p[0], "end": p[1]}).fetchall()
-    inc = conn.execute("""
-        SELECT DISTINCT i.incident_id, i.title, i.severity, i.status, i.last_ts
-        FROM incidents i JOIN alerts al ON al.incident_id = i.incident_id
-        JOIN assets a ON a.asset_id = al.asset_id
-        JOIN system_types st ON st.system_type_id = a.system_type_id
-        WHERE st.code = %(system)s AND i.status <> 'resolved'
-        ORDER BY i.last_ts DESC LIMIT 6""", {"system": code}).fetchall()
+    last = data["last"]
+    n, c = data["assets"], data["counts"]
+    ev, inc, conds = data["events"], data["incidents"], data["conditions"]
     lines = [_tr(lang, f"{name}: {_status_word(n, c, lang)} - {n} assets: {c['normal']} ok, {c['warning']} warning, "
                        f"{c['critical']} critical, {c['no_data']} no data, {c['unknown']} unknown (last {hours} h, until {_t(last)}) [Q1]",
                  f"{name}: {_status_word(n, c, lang)} - {n} أصول: {c['normal']} سليم، {c['warning']} تحذير، "
@@ -282,7 +197,6 @@ def _system(conn, lang, hours, p, last, code):
     else:
         lines.append(_tr(lang, f"No events other than heartbeats were recorded for {name} in the window [Q2].",
                          f"لم تُسجَّل أحداث (غير heartbeat) لـ {name} في الفترة [Q2]."))
-    conds = _conditions(conn, p[1], code)
     if code == "ACCESS_CONTROL":
         lines.append(_tr(lang, "Access events (door_forced, access_denied, ...) are point-in-time records with no "
                                "recovery event, so they are historical, not active.",
@@ -304,14 +218,7 @@ def _system(conn, lang, hours, p, last, code):
         {"ref": "Q4", "text": f"Latest fault/recovery event per {code} asset -> {len(conds) if conds is not None else 'n/a'} rows"}]
 
 
-def _repair(conn, lang, hours, p, last):
-    rows = conn.execute("""
-        SELECT i.incident_id, i.title, i.severity, i.status, l.name AS zone, i.last_ts
-        FROM incidents i JOIN locations l ON l.location_id = i.location_id
-        WHERE i.status <> 'resolved'
-        ORDER BY CASE i.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
-                 CASE i.status WHEN 'open' THEN 0 ELSE 1 END, i.last_ts DESC
-        LIMIT 6""").fetchall()
+def _repair(rows, lang):
     src = {"ref": "Q1", "text": "SELECT ... FROM incidents WHERE status <> 'resolved' ORDER BY severity, status, "
                                 f"last_ts DESC -> {len(rows)} rows (max 6)"}
     if not rows:
@@ -327,24 +234,15 @@ def _repair(conn, lang, hours, p, last):
     return "\n".join(lines), [src]
 
 
-def _energy(conn, lang, hours, p, last):
-    pstart = p[0] - timedelta(hours=hours)
-    r = conn.execute("""
-        SELECT avg(tr.value) FILTER (WHERE tr.ts >= %(start)s AND tr.ts < %(end)s) AS cur_avg,
-               count(*)      FILTER (WHERE tr.ts >= %(start)s AND tr.ts < %(end)s) AS cur_n,
-               avg(tr.value) FILTER (WHERE tr.ts >= %(pstart)s AND tr.ts < %(start)s) AS prev_avg,
-               count(*)      FILTER (WHERE tr.ts >= %(pstart)s AND tr.ts < %(start)s) AS prev_n
-        FROM v_telemetry_valid tr JOIN metric_types m ON m.metric_id = tr.metric_id
-        WHERE m.name = 'power_kw' AND tr.ts >= %(pstart)s AND tr.ts < %(end)s""",
-                     {"start": p[0], "end": p[1], "pstart": pstart}).fetchone()
+def _energy(data, lang, hours):
     src = {"ref": "Q1", "text": f"SELECT avg(value) FROM telemetry_records WHERE metric = power_kw -> current window "
-                                f"{r['cur_n']} readings, previous window {r['prev_n']} readings"}
-    if not r["cur_n"] or not r["prev_n"] or not r["prev_avg"]:
+                                f"{data['cur_n']} readings, previous window {data['prev_n']} readings"}
+    if not data["cur_n"] or not data["prev_n"] or not data["prev_avg"]:
         return (_tr(lang, "There is not enough power data to compare two periods of "
                           f"{hours} h: only HVAC reports power (power_kw), and one of the periods has no readings [Q1].",
                     f"لا توجد بيانات طاقة كافية لمقارنة فترتين كل منهما {hours} ساعة: فقط التكييف يسجل القدرة "
                     "(power_kw) وإحدى الفترتين بلا قراءات [Q1]."), [src])
-    cur, prev = float(r["cur_avg"]), float(r["prev_avg"])
+    cur, prev = float(data["cur_avg"]), float(data["prev_avg"])
     change = round((cur - prev) / prev * 100.0, 1)
     direction = _tr(lang, "up" if change > 0 else "down" if change < 0 else "unchanged",
                     "ارتفع" if change > 0 else "انخفض" if change < 0 else "لم يتغير")
@@ -355,19 +253,18 @@ def _energy(conn, lang, hours, p, last):
                 f"{prev:.2f} في الـ {hours} ساعة السابقة - {direction} {abs(change)}% [Q1]."), [src])
 
 
-def _critical_alerts(conn, lang, hours, p, last):
-    """Use the dashboard's shared event-record count for critical alerts."""
-    counts = core._alert_counts(conn, {"system": None, "building": None, "start": p[0], "end": p[1]})
-    count = counts["critical_alerts"]
+def _critical_alerts(data, lang, hours):
+    """Format the critical-alert fact returned through A_DB."""
+    count = data["critical_alerts"]
+    start, end = data["start"], data["end"]
     src = {"ref": "Q1", "text": f"Dashboard KPI query: COUNT(event_records) WHERE severity='critical' "
-                                  f"and {p[0].isoformat()} <= ts < {p[1].isoformat()} -> {count}"}
+                                  f"and {start.isoformat()} <= ts < {end.isoformat()} -> {count}"}
     return (_tr(lang,
                 f"There are {count} critical alerts in the selected {hours}-hour window, counted from critical event records [Q1].",
                 f"يوجد {count} تنبيهًا حرجًا في الفترة المحددة ({hours} ساعة)، محسوبًا من سجلات الأحداث الحرجة [Q1]."), [src])
 
 
-HANDLERS = {"status": _status, "faults": _faults, "cctv": _cctv, "repair": _repair, "energy": _energy,
-            "critical_alerts": _critical_alerts}
+HANDLERS = {"status": _status, "faults": _faults}
 
 
 def try_answer(message_low, lang, hours=None):
@@ -376,13 +273,50 @@ def try_answer(message_low, lang, hours=None):
     if kind is None:
         return None
     hours = hours if isinstance(hours, int) and 1 <= hours <= MAX_HOURS else 24
+    if kind == "critical_alerts":
+        try:
+            data = database_api.get_chat_critical_alerts(hours)
+            text, sources = _critical_alerts(data, lang, hours)
+            return _reply(text, lang, sources, hours)
+        except Exception:
+            log.exception("chat_facts failed for intent %s", kind)
+            return None
+    if kind == "repair":
+        try:
+            rows = database_api.get_chat_repair_priorities()
+            text, sources = _repair(rows, lang)
+            return _reply(text, lang, sources, hours)
+        except Exception:
+            log.exception("chat_facts failed for intent %s", kind)
+            return None
+    if kind == "energy":
+        try:
+            data = database_api.get_chat_energy_comparison(hours)
+            text, sources = _energy(data, lang, hours)
+            return _reply(text, lang, sources, hours)
+        except Exception:
+            log.exception("chat_facts failed for intent %s", kind)
+            return None
+    if kind == "cctv":
+        try:
+            data = database_api.get_chat_cctv_status(hours)
+            text, sources = _cctv(data, lang, hours)
+            return _reply(text, lang, sources, hours)
+        except Exception:
+            log.exception("chat_facts failed for intent %s", kind)
+            return None
     try:
-        with core.open_readonly() as conn:
-            p = _window(conn, hours)
-            if kind.startswith("system:"):
-                text, sources = _system(conn, lang, hours, p, p[2], kind.split(":", 1)[1])
-            else:
-                text, sources = HANDLERS[kind](conn, lang, hours, p, p[2])
+        if kind == "status":
+            data = database_api.get_chat_building_status(hours)
+            text, sources = _status(data, lang, hours)
+        elif kind == "faults":
+            data = database_api.get_chat_recent_faults(hours)
+            text, sources = _faults(data, lang, hours)
+        elif kind.startswith("system:"):
+            data = database_api.get_chat_system_status(hours, kind.split(":", 1)[1])
+            text, sources = _system(data, lang, hours, kind.split(":", 1)[1])
+        else:
+            return None
         return _reply(text, lang, sources, hours)
     except Exception:                      # never break the chat: fall back to the normal flow
         log.exception("chat_facts failed for intent %s", kind)

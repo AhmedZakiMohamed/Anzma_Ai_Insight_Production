@@ -1,5 +1,5 @@
 -- verify_schema.sql -- READ-ONLY catalog check of a live database against the authoritative schema
--- (base schema -> 003 -> 004 -> 005 -> 006 -> 007 -> 008 -> 009 -> 010 -> 011 -> 012 -> 013 -> 014 -> 017 -> 018 -> 019 -> 020 -> 021; see DATABASE_BASELINE.md). Changes nothing: SELECT only.
+-- (base schema -> 003 -> 004 -> 005 -> 006 -> 007 -> 008 -> 009 -> 010 -> 011 -> 012 -> 013 -> 014 -> 015 -> 016 -> 017 -> 018 -> 019 -> 020 -> 021 -> 022; see DATABASE_BASELINE.md). Changes nothing: SELECT only.
 -- Run:  psql -U anzma -d <db> -f verify_schema.sql        (every row must show status = OK)
 -- Exit status of psql is not affected by a failed check; read the status column (final row = overall verdict).
 WITH expected_tables(name) AS (VALUES
@@ -10,7 +10,9 @@ WITH expected_tables(name) AS (VALUES
   ('reporting_expectations'),('data_gaps'),('series_freshness_current'),('source_liveness_current'),
   ('source_liveness_transitions'),('data_gap_cause_history'),('asset_state_current'),('asset_state_history'),
   ('users'),('permissions'),('roles'),('user_roles'),('role_permissions'),('role_scopes'),('audit_log'),
-  ('user_sessions'),('account_tokens'),('dashboard_layouts')),
+  ('user_sessions'),('account_tokens'),('dashboard_layouts'),
+  ('app_users'),('app_roles'),('app_user_role_grants'),('app_sessions'),('app_authorization_audit'),
+  ('connector_source_secrets'),('connector_sync_runs'),('connector_discovered_assets'),('connector_setup_audit')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),
@@ -294,6 +296,14 @@ checks AS (
                 'guard_personal_role_owner_change','guard_administrator_core_permissions',
                 'reject_rbac_truncate','audit_role_permission_change','audit_role_scope_change'))
           + (SELECT count(*) FROM schema_migrations WHERE version='021_personal_user_access'))::text
+  UNION ALL SELECT 27, 'legacy identity tables from migration 016 and ledger entry installed', '6',
+         ((SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'
+             AND table_name IN ('app_users','app_roles','app_user_role_grants','app_sessions','app_authorization_audit'))
+          + (SELECT count(*) FROM schema_migrations WHERE version='016_managed_identity_rbac'))::text
+  UNION ALL SELECT 28, 'connector tables and migration 022 installed', '5',
+         ((SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'
+             AND table_name IN ('connector_source_secrets','connector_sync_runs','connector_discovered_assets','connector_setup_audit'))
+          + (SELECT count(*) FROM schema_migrations WHERE version='022_connector_management'))::text
 )
 SELECT n, check_name, expected, actual,
        CASE WHEN expected LIKE '>=%' THEN CASE WHEN actual::int >= substr(expected,3)::int THEN 'OK' ELSE 'FAIL' END

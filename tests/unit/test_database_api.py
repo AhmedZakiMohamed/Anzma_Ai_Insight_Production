@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from app.adapters.database import db_adapter
@@ -33,6 +34,158 @@ class DatabaseApiTests(unittest.TestCase):
                 patch.object(db_adapter, "connect", side_effect=DriverFailure("database unavailable")):
             with self.assertRaises(db_adapter.DatabaseUnavailable):
                 database_api.check_ready()
+
+    def test_building_lookup_uses_driver_neutral_cursor(self):
+        conn = MagicMock()
+        cursor_context = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"building_id": 11}
+        cursor_context.__enter__.return_value = cursor
+        conn.cursor.return_value = cursor_context
+
+        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+            self.assertEqual(database_api.get_building_id("BLD-A"), 11)
+
+        connect.assert_called_once_with()
+        cursor.execute.assert_called_once_with(
+            "SELECT building_id FROM buildings WHERE building_code=%s", ("BLD-A",))
+        cursor.fetchone.assert_called_once_with()
+        conn.close.assert_called_once_with()
+
+    def test_dashboard_filter_choices_and_scope_pairs_stay_inside_database_api(self):
+        conn = MagicMock()
+        options = {"systems": [{"code": "CCTV", "assets": 2}], "buildings": [],
+                   "data_start": "2026-01-01T00:00:00Z", "data_end_exclusive": "2026-01-02T00:00:01Z"}
+        pairs = [{"building_id": 11, "system_code": "CCTV"}]
+        conn.execute.return_value.fetchall.return_value = pairs
+
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "get_filter_options", return_value=options) as get_options:
+            result = database_api.get_dashboard_filter_options()
+
+        self.assertEqual(result, (options, pairs))
+        get_options.assert_called_once_with(conn)
+        self.assertIn("SELECT DISTINCT l.building_id, st.code AS system_code",
+                      conn.execute.call_args.args[0])
+        conn.close.assert_called_once_with()
+
+    def test_dashboard_filter_route_delegates_data_reads_and_retains_rbac_filtering(self):
+        from app import main
+
+        options = {"systems": [], "buildings": [{"building_id": 11}],
+                   "data_start": "start", "data_end_exclusive": "end"}
+        pairs = [{"building_id": 11, "system_code": "CCTV"}]
+        filtered = {**options, "buildings": []}
+        authorization = object()
+        request = SimpleNamespace(state=SimpleNamespace(authorization=authorization))
+        with patch.object(main.database_api, "get_dashboard_filter_options", return_value=(options, pairs)) as read, \
+                patch.object(main.rbac, "restrict_filter_options", return_value=filtered) as restrict:
+            result = main.dashboard_filters(request)
+
+        self.assertEqual(result, filtered)
+        read.assert_called_once_with()
+        restrict.assert_called_once_with(options, authorization, pairs)
+
+    def test_dashboard_summary_runs_through_database_api(self):
+        conn = MagicMock()
+        summary = {"kpis": {"monitored_assets": {"value": 12}}}
+        args = {"system_type": "CCTV", "building_id": 11,
+                "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "get_dashboard_summary", return_value=summary) as get_summary:
+            self.assertEqual(database_api.get_dashboard_summary(**args), summary)
+        get_summary.assert_called_once_with(conn, **args)
+        conn.close.assert_called_once_with()
+
+    def test_dashboard_summary_route_calls_a_db_api(self):
+        from app import main
+
+        summary = {"kpis": {"monitored_assets": {"value": 12}}}
+        args = {"system_type": "CCTV", "building_id": 11,
+                "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
+        with patch.object(main.database_api, "get_dashboard_summary", return_value=summary) as get_summary:
+            self.assertEqual(main.dashboard_summary(**args), summary)
+        get_summary.assert_called_once_with(**args)
+
+    def test_chat_critical_alert_fact_uses_dashboard_window_and_count(self):
+        conn = MagicMock()
+        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
+        counts = {"critical_alerts": 4}
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)), \
+                patch.object(database_api.dashboard_core, "_alert_counts", return_value=counts) as alert_counts:
+            result = database_api.get_chat_critical_alerts(24)
+
+        self.assertEqual(result, {"critical_alerts": 4, "start": last - timedelta(hours=24),
+                                  "end": last + timedelta(seconds=1), "last": last})
+        alert_counts.assert_called_once_with(conn, {"system": None, "building": None,
+            "start": last - timedelta(hours=24), "end": last + timedelta(seconds=1)})
+        conn.close.assert_called_once_with()
+
+    def test_chat_repair_priorities_query_is_owned_by_database_api(self):
+        conn = MagicMock()
+        rows = [{"incident_id": 7, "title": "AHU temperature high", "severity": "critical",
+                 "status": "open", "zone": "North", "last_ts": datetime(2026, 11, 3, tzinfo=timezone.utc)}]
+        conn.execute.return_value.fetchall.return_value = rows
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn):
+            self.assertEqual(database_api.get_chat_repair_priorities(), rows)
+        query = conn.execute.call_args.args[0]
+        self.assertIn("FROM incidents i JOIN locations l", query)
+        self.assertIn("WHERE i.status <> 'resolved'", query)
+        self.assertIn("LIMIT 6", query)
+        conn.close.assert_called_once_with()
+
+    def test_chat_energy_aggregates_are_fetched_inside_database_api(self):
+        conn = MagicMock()
+        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
+        row = {"cur_avg": 110.0, "cur_n": 5, "prev_avg": 100.0, "prev_n": 4}
+        conn.execute.return_value.fetchone.return_value = row
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
+            result = database_api.get_chat_energy_comparison(24)
+
+        start, end, previous_start = last - timedelta(hours=24), last + timedelta(seconds=1), last - timedelta(hours=48)
+        self.assertEqual(result, {**row, "start": start, "end": end,
+                                  "previous_start": previous_start, "last": last})
+        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end, "pstart": previous_start})
+        self.assertIn("FROM v_telemetry_valid", conn.execute.call_args.args[0])
+        conn.close.assert_called_once_with()
+
+    def test_chat_cctv_rows_are_fetched_inside_database_api(self):
+        conn = MagicMock()
+        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
+        rows = [{"name": "Camera A", "reporting": True, "offline": False}]
+        conn.execute.return_value.fetchall.return_value = rows
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
+            result = database_api.get_chat_cctv_status(24)
+
+        start, end = last - timedelta(hours=24), last + timedelta(seconds=1)
+        self.assertEqual(result, {"rows": rows, "start": start, "end": end, "last": last})
+        self.assertIn("camera_offline", conn.execute.call_args.args[0])
+        self.assertIn("heartbeat", conn.execute.call_args.args[0])
+        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end})
+        conn.close.assert_called_once_with()
+
+    def test_chat_energy_aggregates_are_fetched_inside_database_api(self):
+        conn = MagicMock()
+        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
+        row = {"cur_avg": 110.0, "cur_n": 5, "prev_avg": 100.0, "prev_n": 4}
+        conn.execute.return_value.fetchone.return_value = row
+        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
+            result = database_api.get_chat_energy_comparison(24)
+
+        start, end, previous_start = last - timedelta(hours=24), last + timedelta(seconds=1), last - timedelta(hours=48)
+        self.assertEqual(result, {**row, "start": start, "end": end,
+                                  "previous_start": previous_start, "last": last})
+        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end, "pstart": previous_start})
+        self.assertIn("FROM v_telemetry_valid", conn.execute.call_args.args[0])
+        conn.close.assert_called_once_with()
 
     def test_latest_alert_cursor_runs_query_inside_database_api(self):
         conn = MagicMock()
@@ -70,6 +223,29 @@ class DatabaseApiTests(unittest.TestCase):
         self.assertEqual(cursor.execute.call_args.args[1], (3, 2))
         cursor.fetchall.assert_called_once_with()
         conn.close.assert_called_once_with()
+
+    def test_alert_scope_lookup_runs_inside_database_api(self):
+        conn = MagicMock()
+        cursor_context = MagicMock()
+        cursor = MagicMock()
+        rows = [{"alert_id": 8, "building_id": 11, "system_code": "CCTV"}]
+        cursor.fetchall.return_value = rows
+        cursor_context.__enter__.return_value = cursor
+        conn.cursor.return_value = cursor_context
+
+        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+            result = database_api.get_alert_scope_map([8])
+
+        self.assertEqual(result, {8: {"building_id": 11, "system_code": "CCTV"}})
+        connect.assert_called_once_with()
+        self.assertIn("WHERE al.alert_id=ANY(%s)", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], ([8],))
+        conn.close.assert_called_once_with()
+
+    def test_empty_alert_scope_lookup_does_not_open_a_connection(self):
+        with patch.object(db_adapter, "connect") as connect:
+            self.assertEqual(database_api.get_alert_scope_map([]), {})
+        connect.assert_not_called()
 
     def test_socket_alert_query_can_fetch_all_rows_after_cursor(self):
         conn = MagicMock()
@@ -231,6 +407,30 @@ class DatabaseApiTests(unittest.TestCase):
         self.assertEqual(page_params, ("BLDG-1", "BMS-1", "AHU-1", "temperature", "FRESH", 1, 0))
         conn.close.assert_called_once_with()
 
+    def test_freshness_and_data_gap_pages_filter_by_system_type_in_sql(self):
+        conn = MagicMock()
+        cursor_context = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"total": 0, "series_at": None, "source_at": None}
+        cursor.fetchall.return_value = []
+        cursor_context.__enter__.return_value = cursor
+        conn.cursor.return_value = cursor_context
+
+        with patch.object(db_adapter, "connect", return_value=conn):
+            database_api.get_freshness_page("BLDG-1", None, None, None, None, 10, 0, system_type_code="CCTV")
+        for call in cursor.execute.call_args_list[1:]:
+            query, params = call.args
+            self.assertIn("st.code=%s", query)
+            self.assertIn("CCTV", params)
+
+        cursor.execute.reset_mock()
+        with patch.object(db_adapter, "connect", return_value=conn):
+            database_api.get_data_gap_page(None, None, None, None, None, "all", 10, 0, system_type_code="CCTV")
+        for call in cursor.execute.call_args_list:
+            query, params = call.args
+            self.assertIn("st.code=%s", query)
+            self.assertIn("CCTV", params)
+
     def test_freshness_page_returns_none_for_unknown_explicit_building(self):
         conn = MagicMock()
         cursor_context = MagicMock()
@@ -328,6 +528,14 @@ class DatabaseApiTests(unittest.TestCase):
         get_alerts.assert_called_once_with(7)
         get_cursor.assert_called_once_with()
         render.assert_called_once_with(db_rows[0])
+
+    def test_socket_alert_scope_helper_uses_database_api(self):
+        from app import main
+
+        expected = {8: {"building_id": 11, "system_code": "CCTV"}}
+        with patch.object(database_api, "get_alert_scope_map", return_value=expected) as get_scopes:
+            self.assertIs(main._alert_scope_map([8]), expected)
+        get_scopes.assert_called_once_with([8])
 
     def test_ready_route_maps_database_api_result_to_http(self):
         from app.main import ready

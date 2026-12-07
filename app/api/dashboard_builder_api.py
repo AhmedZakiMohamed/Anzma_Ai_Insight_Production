@@ -69,6 +69,8 @@ def _scope_pairs(cur, authz: Authorization) -> list[dict[str, Any]]:
 
 def _widget_available(widget_id: str, authz: Authorization) -> bool:
     widget = WIDGETS.get(widget_id)
+    if widget:
+        authz = authz.for_permissions([widget["permission"]])
     if not widget or not authz.allows(widget["permission"]) or not authz.scopes:
         return False
     systems = widget["systems"]
@@ -77,10 +79,9 @@ def _widget_available(widget_id: str, authz: Authorization) -> bool:
 
 
 def _available_widgets(cur, authz: Authorization) -> list[dict[str, Any]]:
-    all_scopes = _scope_pairs(cur, authz)
     return [
         {"widget_id": widget_id, "title": spec["title"], "required_permission": spec["permission"],
-         "scopes": [scope for scope in all_scopes
+         "scopes": [scope for scope in _scope_pairs(cur, authz.for_permissions([spec["permission"]]))
                     if spec["systems"] is None or scope["system_type"] is None
                     or scope["system_type"] in spec["systems"]]}
         for widget_id, spec in WIDGETS.items()
@@ -135,7 +136,8 @@ def _validate_layout(cur, payload: DashboardLayout, authz: Authorization) -> dic
                 raise HTTPException(422, "Unknown building_code in widget settings.")
             building_id = row["building_id"]
         if building_code is not None or system is not None:
-            if not authz.allows_scope(building_id, system):
+            widget_authz = authz.for_permissions([WIDGETS[widget.widget_id]["permission"]])
+            if not widget_authz.allows_scope(building_id, system):
                 raise HTTPException(403, "Widget settings exceed the assigned building or system scope.")
         # Canonicalize aliases before persistence.
         if system is not None:
@@ -164,6 +166,9 @@ def _widget_scope_allowed(cur, widget: WidgetSpec, authz: Authorization) -> bool
         if not isinstance(system, str):
             return False
         system = SYSTEM_ALIASES.get(system.upper(), system.upper())
+    spec = WIDGETS.get(widget.widget_id)
+    if spec is not None:
+        authz = authz.for_permissions([spec["permission"]])
     return authz.allows_scope(building_id, system)
 
 

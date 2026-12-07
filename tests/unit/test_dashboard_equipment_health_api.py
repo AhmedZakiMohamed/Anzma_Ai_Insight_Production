@@ -31,7 +31,7 @@ class DashboardEquipmentHealthAPITests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         analytics.equipment_health.assert_called_once_with(
-            24, system_code="HVAC", building_code=None, principal=None)
+            24, system_code="HVAC", building_code=None, authorization=None)
         self.assertEqual(response.json(), {
             "window": {"from": "2026-12-02T12:00:00Z", "to": "2026-12-03T12:00:00Z", "hours": 24},
             "items": [{"asset_id": 7, "name": "AHU-1", "system_type": "HVAC", "building": "North Building",

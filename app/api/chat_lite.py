@@ -912,39 +912,56 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         history = body.history or []
         session_state = body.session_state or {}
 
+        def run_operational(*args, **kwargs):
+            # Production uses the Analytics API, which owns its database access.
+            # Keep the legacy cursor implementation for standalone router users
+            # that have not injected the API yet.
+            try:
+                if analytics_use_case is not None:
+                    return _operational_query(None, *args, analytics_use_case=analytics_use_case, **kwargs)
+                with day2_connect() as conn:
+                    with conn.cursor() as cur:
+                        return _operational_query(cur, *args, **kwargs)
+            except db_errors as exc:  # noqa: F821
+                raise HTTPException(503, f"Database unavailable: {exc}")
+
+        authz = getattr(request.state, "authorization", None)
+        requested_building = body.building_code
+        if authz is not None and not requested_building and not authz.has_all_buildings:
+            try:
+                authorized_buildings = database_api.get_building_codes(authz.building_ids)
+            except db_errors as exc:  # noqa: F821
+                raise HTTPException(503, f"Database unavailable: {exc}")
+            if len(authorized_buildings) == 1:
+                requested_building = authorized_buildings[0]
+            elif len(authorized_buildings) > 1:
+                return _reply(
+                    "Please choose one of your authorized buildings before I run this analysis."
+                    if lang == "en" else "من فضلك اختر أحد المباني المصرح بها قبل تشغيل هذا التحليل.",
+                    lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+        if authz is not None and (not authz.has_all_systems or not authz.has_all_buildings):
+            scoped_systems = getattr(request.state, "rbac_systems", sorted(authz.system_codes))
+            scoped_answer = run_operational(
+                text, lang, model_provider=None, use_llm=False,
+                building_code_override=requested_building, allowed_systems=scoped_systems,
+                authorization=authz)
+            if scoped_answer is None:
+                raise HTTPException(403, detail={"code": "AUTH_SCOPE_REQUIRED",
+                    "message": "This question is not supported by a safely scoped chat analysis."})
+            return scoped_answer
+
         try:
+            fixed = chat_facts.try_answer(low, lang, getattr(body, "hours", None))
+            if fixed is not None:
+                return fixed
+            operational = run_operational(
+                text, lang, model_provider=model_provider,
+                use_llm=use_llm_default if body.use_llm is None else body.use_llm,
+                authorization=authz)
+            if operational is not None:
+                return operational
             with day2_connect() as conn:
                 with conn.cursor() as cur:
-                    authz = getattr(request.state, "authorization", None)
-                    requested_building = body.building_code
-                    if authz is not None and not requested_building and not authz.has_all_buildings:
-                        authorized_buildings = database_api.get_building_codes(authz.building_ids)
-                        if len(authorized_buildings) == 1:
-                            requested_building = authorized_buildings[0]
-                        elif len(authorized_buildings) > 1:
-                            return _reply(
-                                "Please choose one of your authorized buildings before I run this analysis."
-                                if lang == "en" else "من فضلك اختر أحد المباني المصرح بها قبل تشغيل هذا التحليل.",
-                                lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
-                    if authz is not None and (not authz.has_all_systems or not authz.has_all_buildings):
-                        scoped_systems = getattr(request.state, "rbac_systems", sorted(authz.system_codes))
-                        scoped_answer = _operational_query(
-                            cur, text, lang, model_provider=None, use_llm=False,
-                            building_code_override=requested_building, allowed_systems=scoped_systems,
-                            analytics_use_case=analytics_use_case, authorization=authz)
-                        if scoped_answer is None:
-                            raise HTTPException(403, detail={"code": "AUTH_SCOPE_REQUIRED",
-                                "message": "This question is not supported by a safely scoped chat analysis."})
-                        return scoped_answer
-                    fixed = chat_facts.try_answer(low, lang, getattr(body, "hours", None))
-                    if fixed is not None:
-                        return fixed
-                    operational = _operational_query(
-                        cur, text, lang, model_provider=model_provider,
-                        use_llm=use_llm_default if body.use_llm is None else body.use_llm,
-                        analytics_use_case=analytics_use_case, authorization=authz)
-                    if operational is not None:
-                        return operational
                     # Legacy model-authored SQL is intentionally not a fallback. Unsupported
                     # questions continue through the deterministic handlers below and otherwise
                     # receive the existing unsupported response.

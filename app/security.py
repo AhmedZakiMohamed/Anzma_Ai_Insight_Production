@@ -33,6 +33,23 @@ class Authenticator(Protocol):
     def authenticate(self, token: str | None) -> bool: ...
 
 
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def env_flag(name: str, default: bool = False, environ=None) -> bool:
+    """One parser for on/off settings, so startup validation and runtime code always agree."""
+    values = os.environ if environ is None else environ
+    raw = values.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in _TRUE_VALUES
+
+
+def cookie_secure(environ=None) -> bool:
+    """Whether browser session cookies carry the Secure flag (required behind HTTPS)."""
+    return env_flag("ANZMA_COOKIE_SECURE", False, environ)
+
+
 def legacy_token_enabled(environ=None) -> bool:
     values = os.environ if environ is None else environ
     return values.get("ANZMA_LEGACY_TOKEN_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
@@ -47,15 +64,20 @@ def service_route_allowed(method: str, path: str) -> bool:
 
 
 def validate_security_configuration(environ=None) -> None:
-    """Fail closed for explicitly production deployments; retain local HTTP demo defaults."""
+    """Fail closed for explicitly production deployments; retain local HTTP demo defaults.
+
+    Turning authentication off is allowed only when the operator explicitly marks the
+    install as a local demo (ANZMA_ENVIRONMENT=local). The "development" default is not
+    enough, so a real site cannot boot with no RBAC or audit by accident (review finding H6).
+    """
     values = os.environ if environ is None else environ
-    if values.get("ANZMA_ENVIRONMENT", "development").strip().lower() != "production":
+    environment = values.get("ANZMA_ENVIRONMENT", "development").strip().lower()
+    if env_flag("ANZMA_AUTH_DISABLED", False, values) and environment != "local":
+        raise RuntimeError("ANZMA_AUTH_DISABLED=true is allowed only with ANZMA_ENVIRONMENT=local "
+                           "(a local demo); set ANZMA_AUTH_DISABLED=false for any other install.")
+    if environment != "production":
         return
-    auth_disabled = values.get("ANZMA_AUTH_DISABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
-    cookie_secure = values.get("ANZMA_COOKIE_SECURE", "false").strip().lower() in {"1", "true", "yes", "on"}
-    if auth_disabled:
-        raise RuntimeError("ANZMA_AUTH_DISABLED must be false in production.")
-    if not cookie_secure:
+    if not cookie_secure(values):
         raise RuntimeError("ANZMA_COOKIE_SECURE must be true in production behind HTTPS.")
     if legacy_token_enabled(values) and len(values.get("ANZMA_API_TOKEN", "")) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters when service auth is enabled.")

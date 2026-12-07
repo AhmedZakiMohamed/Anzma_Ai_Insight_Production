@@ -172,9 +172,11 @@ class ScopeIsolationTests(unittest.TestCase):
         self.assertIsNone(rbac.scope_filter_error(self.security, "/alerts", {"system_type": "CCTV"}))
         self.assertIn("system", rbac.scope_filter_error(self.security, "/alerts", {"system": "HVAC"}))
         self.assertIn("outside", rbac.scope_filter_error(self.security, "/alerts", {"system_type": "HVAC"}))
-        for path in ("/api/v1/freshness", "/api/v1/sources/liveness", "/api/v1/data-gaps"):
+        for path in ("/api/v1/freshness", "/api/v1/data-gaps"):
             self.assertIsNone(rbac.scope_filter_error(self.security, path, {"system_type": "CCTV"}))
             self.assertIn("system", rbac.scope_filter_error(self.security, path, {}))
+        self.assertIsNotNone(rbac.scope_filter_error(self.security, "/api/v1/sources/liveness",
+                                                     {"system_type": "CCTV"}))
         self.assertIsNone(rbac.chat_scope_error(self.security, {"message": "How many offline devices?"}))
         self.assertIn("safely scoped", rbac.chat_scope_error(self.security, {"message": "What is the HVAC status?"}))
 
@@ -195,6 +197,14 @@ class ScopeIsolationTests(unittest.TestCase):
         self.assertIn("system", rbac.scope_filter_error(scoped, "/alerts", {"system": "CCTV"}))
         self.assertIsNone(rbac.scope_filter_error(scoped, "/alerts", {"system_type": "CCTV"}))
 
+    def test_source_liveness_is_refused_to_system_restricted_users(self):
+        """Liveness is per data source, which can span systems; it cannot be filtered by system."""
+        scoped = rbac.Authorization(28, "cctv@example.test", frozenset({"sources.view"}),
+                                    (rbac.Scope(None, "CCTV"),))
+        self.assertIsNotNone(rbac.scope_filter_error(scoped, "/api/v1/sources/liveness", {"system_type": "CCTV"}))
+        for path in ("/api/v1/freshness", "/api/v1/data-gaps"):
+            self.assertIsNone(rbac.scope_filter_error(scoped, path, {"system_type": "CCTV"}))
+
     def test_incident_location_building_scope_is_checked_independently(self):
         scoped = rbac.Authorization(24, "cctv@example.test", frozenset({"incidents.view"}),
                                     (rbac.Scope(None, "CCTV"),))
@@ -209,6 +219,49 @@ class ScopeIsolationTests(unittest.TestCase):
         scoped = rbac.Authorization(26, "auditor@example.test", frozenset({"audit.view"}),
                                     (rbac.Scope(3, "CCTV"),))
         self.assertIn("does not support", rbac.scope_filter_error(scoped, "/admin/audit", {}))
+
+
+class RoleCombinationTests(unittest.TestCase):
+    """A permission applies only within the scopes of the roles that grant it (review finding H3)."""
+
+    ROWS = [
+        # Security role: alerts.view, limited to CCTV and access control.
+        {"permission_code": "alerts.view", "scope_id": 1, "building_id": None, "system_type_code": "CCTV",
+         "email": "mixed@example.test", "role_name": "Security"},
+        {"permission_code": "alerts.view", "scope_id": 2, "building_id": None, "system_type_code": "ACCESS_CONTROL",
+         "email": "mixed@example.test", "role_name": "Security"},
+        # Executive role: every building and system, but only the dashboard.
+        {"permission_code": "dashboard.view", "scope_id": 3, "building_id": None, "system_type_code": None,
+         "email": "mixed@example.test", "role_name": "Executive"},
+    ]
+
+    def _authorization(self):
+        rows = self.ROWS
+
+        class Cursor:
+            def execute(self, *_):
+                pass
+
+            def fetchall(self):
+                return rows
+
+        return rbac.load_authorization(Cursor(), 31)
+
+    def test_each_permission_is_limited_to_its_own_roles_scopes(self):
+        authz = self._authorization()
+        alerts = authz.for_permissions(["alerts.view"])
+        self.assertTrue(alerts.allows_scope(5, "CCTV"))
+        self.assertFalse(alerts.allows_scope(5, "HVAC"))
+        self.assertFalse(alerts.has_all_systems)
+        dashboard = authz.for_permissions(["dashboard.view"])
+        self.assertTrue(dashboard.allows_scope(5, "HVAC"))
+        # Narrowing is reversible: it keeps the per-permission map, not just the narrowed scopes.
+        self.assertTrue(alerts.for_permissions(["dashboard.view"]).allows_scope(5, "HVAC"))
+        self.assertFalse(authz.for_permissions(["users.manage"]).scopes)
+
+    def test_hand_built_authorization_keeps_legacy_behaviour(self):
+        legacy = rbac.Authorization(1, "x@example.test", frozenset({"alerts.view"}), (rbac.Scope(None, None),))
+        self.assertIs(legacy.for_permissions(["alerts.view"]), legacy)
 
 
 class HttpRbacMiddlewareTests(unittest.TestCase):
@@ -338,6 +391,59 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                                                  headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(len(conn.cur.audit), 1)
+        self.assertEqual(conn.cur.audit[0][2], "api.access_denied")
+
+    def test_combined_roles_do_not_open_hvac_alerts_to_a_security_user(self):
+        from app import main
+        from app.domain.auth_service import Principal
+        rows = RoleCombinationTests.ROWS
+
+        class Cursor:
+            def __init__(self):
+                self.rows = []
+                self.audit = []
+
+            def execute(self, query, params=None):
+                if "SELECT DISTINCT p.permission_code" in query:
+                    self.rows = rows
+                elif "INSERT INTO audit_log" in query:
+                    self.audit.append(params)
+
+            def fetchall(self):
+                return self.rows
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+
+            def cursor(self):
+                return self.cur
+
+            def commit(self):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        class Auth:
+            def resolve(self, _token):
+                return Principal("user", 31, "mixed@example.test", "Mixed", 5)
+
+        conn = Connection()
+        with mock.patch.object(main, "AUTH_DISABLED", False),              mock.patch.object(main, "authenticator", Auth()),              mock.patch.object(main.da, "connect", return_value=conn):
+            # No system filter: the merged roles would look like "all systems" and return HVAC alerts.
+            response = TestClient(main.api).get("/alerts", headers={"Authorization": "Bearer token"})
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertIn("system", response.json()["detail"]["message"])
         self.assertEqual(conn.cur.audit[0][2], "api.access_denied")
 
     def test_out_of_scope_alert_is_hidden_as_not_found_and_audited(self):

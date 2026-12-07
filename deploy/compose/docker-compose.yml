@@ -23,10 +23,14 @@ services:
     ports:
       - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_HOST_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres} -d ${PGDATABASE:-anzma}"]
+      # Probe TCP, not the unix socket: on an empty volume Postgres first runs a
+      # socket-only init server, then restarts. A socket probe reports "ready" during
+      # init and `migrate` then fails with "connection refused" mid-restart.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PGUSER:-postgres} -d ${PGDATABASE:-anzma}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 120s
 
 
 

@@ -30,6 +30,15 @@ class DataGapsEndpointAPITests(unittest.TestCase):
         app.include_router(freshness_api.create_router(get_data_gap_page=get_data_gap_page))
         return TestClient(app)
 
+    def test_system_type_filter_is_passed_to_the_query_normalized(self):
+        calls = []
+        def get_page(*args, **kwargs):
+            calls.append(kwargs)
+            return [], 0, []
+        response = self.client_for(get_page).get("/api/v1/data-gaps", params={"system_type": "cctv"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [{"system_type_code": "CCTV"}])
+
     def test_route_delegates_normalized_filters_and_preserves_response(self):
         calls = []
         def get_page(*args):

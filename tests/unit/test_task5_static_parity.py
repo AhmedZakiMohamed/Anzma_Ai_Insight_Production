@@ -16,7 +16,9 @@ import re
 import sys
 import types
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts import task5_parity_compare as t5
 
@@ -125,12 +127,12 @@ class DocumentedStaticFactsTests(unittest.TestCase):
     """Facts stated in docs/TASK5_DUPLICATE_PATH_COMPARISON.md section 3 (identity) and 5 (findings)."""
 
     def test_dashboard_and_chat_facts_sql_key_on_asset_id_not_asset_names(self):
-        for rel in ("app/repositories/dashboard_core_pg.py", "app/api/chat_facts.py"):
+        for rel in ("app/repositories/dashboard_core_pg.py", "app/services/database_api.py"):
             text = read(rel)
             self.assertNotRegex(text, r"(?i)\bILIKE\b", rel)
             self.assertNotRegex(text, r"\ba\.name\s*(=|IN\b)", rel)
         self.assertIn("s.asset_id = er.asset_id", read("app/repositories/dashboard_core_pg.py"))
-        self.assertIn("a.asset_id = er.asset_id", read("app/api/chat_facts.py"))
+        self.assertIn("a.asset_id = er.asset_id", read("app/services/database_api.py"))
 
     def test_chat_lite_still_has_the_documented_name_based_lookups(self):
         text = read("app/api/chat_lite.py")
@@ -138,7 +140,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
             self.assertIn(marker, text)
 
     def test_chat_facts_returns_asset_names_not_ids_from_its_condition_query(self):
-        self.assertIn("SELECT a.name AS asset, st.code AS system", read("app/api/chat_facts.py"))
+        self.assertIn("SELECT a.name AS asset, st.code AS system", read("app/services/database_api.py"))
 
     def test_fault_pair_lists_agree(self):
         facts = _literal_assignment("app/api/chat_facts.py", "PAIRS")
@@ -148,13 +150,92 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertEqual(tuple(facts), tuple(FAULT_RECOVERY_PAIRS))
 
     def test_critical_alerts_in_chat_facts_reuses_the_dashboard_function(self):
-        body = read("app/api/chat_facts.py").split("def _critical_alerts", 1)[1].split("HANDLERS =", 1)[0]
-        self.assertIn("core._alert_counts(", body)
+        facts = read("app/api/chat_facts.py")
+        formatter = facts.split("def _critical_alerts", 1)[1].split("HANDLERS =", 1)[0]
+        database = read("app/services/database_api.py")
+        database_call = database.split("def get_chat_critical_alerts", 1)[1].split("@db_adapter.guard", 1)[0]
+        self.assertIn("database_api.get_chat_critical_alerts(hours)", facts)
+        self.assertIn("_alert_counts(", database_call)
+        self.assertNotIn("core._alert_counts(", formatter)
+
+    def test_critical_alert_chat_answer_does_not_open_repository_connection(self):
+        chat_facts = _import_chat_facts()
+        data = {"critical_alerts": 3, "start": datetime(2026, 11, 1),
+                "end": datetime(2026, 11, 2), "last": datetime(2026, 11, 1, 23, 59)}
+        with patch.object(chat_facts.database_api, "get_chat_critical_alerts", return_value=data), \
+                patch.object(chat_facts.database_api.dashboard_core, "open_readonly",
+                             side_effect=AssertionError("chat fact bypassed A_DB")):
+            result = chat_facts.try_answer("critical alerts", "en", 24)
+        self.assertIn("There are 3 critical alerts", result["answer"])
+        self.assertEqual(result["window"], {"hours": 24})
+
+    def test_repair_priority_chat_answer_does_not_open_repository_connection(self):
+        chat_facts = _import_chat_facts()
+        rows = [{"incident_id": 7, "title": "AHU temperature high", "severity": "critical",
+                 "status": "open", "zone": "North", "last_ts": datetime(2026, 11, 3)}]
+        with patch.object(chat_facts.database_api, "get_chat_repair_priorities", return_value=rows), \
+                patch.object(chat_facts.database_api.dashboard_core, "open_readonly",
+                             side_effect=AssertionError("chat fact bypassed A_DB")):
+            result = chat_facts.try_answer("repair priorities", "en", 24)
+        self.assertIn("AHU temperature high", result["answer"])
+        self.assertEqual(result["window"], {"hours": 24})
+
+    def test_repair_priority_query_is_outside_the_chat_feature(self):
+        facts = read("app/api/chat_facts.py")
+        formatter = facts.split("def _repair", 1)[1].split("def _energy", 1)[0]
+        database = read("app/services/database_api.py")
+        query_api = database.split("def get_chat_repair_priorities", 1)[1].split("@db_adapter.guard", 1)[0]
+        self.assertIn("database_api.get_chat_repair_priorities()", facts)
+        self.assertNotIn("conn.execute(", formatter)
+        self.assertIn("SELECT i.incident_id", query_api)
+
+    def test_energy_comparison_chat_answer_does_not_open_repository_connection(self):
+        chat_facts = _import_chat_facts()
+        data = {"cur_avg": 110.0, "cur_n": 5, "prev_avg": 100.0, "prev_n": 4,
+                "start": datetime(2026, 11, 2), "end": datetime(2026, 11, 3),
+                "previous_start": datetime(2026, 11, 1), "last": datetime(2026, 11, 3)}
+        with patch.object(chat_facts.database_api, "get_chat_energy_comparison", return_value=data), \
+                patch.object(chat_facts.database_api.dashboard_core, "open_readonly",
+                             side_effect=AssertionError("chat fact bypassed A_DB")):
+            result = chat_facts.try_answer("energy consumption", "en", 24)
+        self.assertIn("up 10.0%", result["answer"])
+        self.assertEqual(result["window"], {"hours": 24})
+
+    def test_energy_comparison_query_is_outside_the_chat_feature(self):
+        facts = read("app/api/chat_facts.py")
+        formatter = facts.split("def _energy", 1)[1].split("HANDLERS =", 1)[0]
+        database = read("app/services/database_api.py")
+        query_api = database.split("def get_chat_energy_comparison", 1)[1].split("@db_adapter.guard", 1)[0]
+        self.assertIn("database_api.get_chat_energy_comparison(hours)", facts)
+        self.assertNotIn("conn.execute(", formatter)
+        self.assertIn("SELECT avg(tr.value)", query_api)
+
+    def test_cctv_chat_answer_does_not_open_repository_connection(self):
+        chat_facts = _import_chat_facts()
+        rows = [{"name": "Camera A", "reporting": True, "offline": False},
+                {"name": "Camera B", "reporting": False, "offline": False}]
+        data = {"rows": rows, "start": datetime(2026, 11, 2),
+                "end": datetime(2026, 11, 3), "last": datetime(2026, 11, 3)}
+        with patch.object(chat_facts.database_api, "get_chat_cctv_status", return_value=data), \
+                patch.object(chat_facts.database_api.dashboard_core, "open_readonly",
+                             side_effect=AssertionError("chat fact bypassed A_DB")):
+            result = chat_facts.try_answer("what is the cctv availability percentage", "en", 24)
+        self.assertIn("CCTV availability: 50.0%", result["answer"])
+        self.assertIn("Camera B: no data", result["answer"])
+
+    def test_cctv_query_is_outside_the_chat_feature(self):
+        facts = read("app/api/chat_facts.py")
+        formatter = facts.split("def _cctv", 1)[1].split("def _system", 1)[0]
+        database = read("app/services/database_api.py")
+        query_api = database.split("def get_chat_cctv_status", 1)[1].split("@db_adapter.guard", 1)[0]
+        self.assertIn("database_api.get_chat_cctv_status(hours)", facts)
+        self.assertNotIn("conn.execute(", formatter)
+        self.assertIn("SELECT DISTINCT ON (er.asset_id)", query_api)
 
     def test_status_counts_in_chat_facts_reuse_the_dashboard_functions(self):
-        text = read("app/api/chat_facts.py")
-        self.assertGreaterEqual(text.count("core._asset_status_counts("), 2)
-        self.assertGreaterEqual(text.count("core._monitored_assets("), 2)
+        text = read("app/services/database_api.py")
+        self.assertGreaterEqual(text.count("dashboard_core._asset_status_counts("), 3)
+        self.assertGreaterEqual(text.count("dashboard_core._monitored_assets("), 3)
 
     def test_legacy_operational_service_has_no_production_importer(self):
         pattern = re.compile(r"analytics\s+import\s+operational|analytics\.operational|from\s+\.\s*operational")
@@ -182,12 +263,21 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         migration = read("db/migrations/014_event_catalogue_pairing.sql")
         self.assertNotIn("offline_start", migration)       # never given an event_class by the pairing migration
 
-    def test_chat_route_orders_facts_then_typed_tools_then_restricted_assistant(self):
+    def test_chat_route_orders_facts_then_typed_tools_and_disables_legacy_assistant(self):
         route = read("app/api/chat_lite.py").split("def chat(body: ChatIn, request: Request)", 1)[1]
-        # Both managed and deployment chat resolve deterministic facts and typed analytics first.
-        route = route.split("with day2_connect() as conn:", 1)[1]
-        first = [route.index(m) for m in ("chat_facts.try_answer(", "_operational_query(", "_agent_answer(")]
-        self.assertEqual(first, sorted(first))
+        # Scoped users go through the typed analytics gate before any general facts. In the
+        # deployment-wide path, fixed deterministic facts precede the typed analytics router.
+        scoped_branch = route.index("if authz is not None and (not authz.has_all_systems")
+        scoped_tool = route.index("scoped_answer = run_operational(", scoped_branch)
+        fixed_facts = route.index("fixed = chat_facts.try_answer(")
+        deployment_tool = route.index("operational = run_operational(", fixed_facts)
+        legacy_db = route.index("with day2_connect() as conn:", deployment_tool)
+        self.assertLess(scoped_branch, scoped_tool)
+        self.assertLess(scoped_tool, fixed_facts)
+        self.assertLess(fixed_facts, deployment_tool)
+        self.assertLess(deployment_tool, legacy_db)
+        self.assertIn("_operational_query(None, *args, analytics_use_case=analytics_use_case", route)
+        self.assertNotIn("_agent_answer(", route)
         agent = read("app/api/chat_lite.py").split("def _agent_answer", 1)[1].split("def _lookup_asset_name", 1)[0]
         self.assertNotIn('name == "run_sql"', agent)
         self.assertNotIn('"name": "run_sql"', read("app/api/chat_lite.py").split("AGENT_TOOLS = [", 1)[1].split("]", 1)[0])
@@ -197,7 +287,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         prompt = text.split("def _agent_system_prompt", 1)[1].split("def _numbers_grounded", 1)[0]
         self.assertIn("Never write, request, or execute SQL", prompt)
         self.assertNotIn("run_sql", prompt)
-        self.assertIn("last - timedelta(hours=hours)", read("app/api/chat_facts.py"))
+        self.assertIn("last - timedelta(hours=hours)", read("app/services/database_api.py"))
 
     def test_alert_count_helpers_use_the_alerts_table_and_now(self):
         text = read("app/api/chat_lite.py")

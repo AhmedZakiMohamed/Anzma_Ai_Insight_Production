@@ -25,9 +25,6 @@ from psycopg import OperationalError
 from app.repositories.dashboard_core_pg import (
     DashboardError,
     NoDataError,
-    get_dashboard_summary,
-    get_filter_options,
-    open_readonly,
 )
 
 load_dotenv()
@@ -114,6 +111,14 @@ async def authenticate_user_api(request: Request, call_next):
                         required_permission = permission_override or (
                             ",".join(permission) if isinstance(permission, tuple) else permission
                         ) or "identity.authenticated"
+                        if denied is None:
+                            # From here on, only the scopes of the roles granting this route's
+                            # permission count; other roles cannot widen it (review finding H3).
+                            route_permissions = ([permission_override] if permission_override else
+                                                 list(permission) if isinstance(permission, tuple) else
+                                                 [permission] if isinstance(permission, str) else [])
+                            if route_permissions:
+                                authz = authz.for_permissions(route_permissions)
 
                         building_kind, building = rbac.requested_building(path, request.query_params)
                         system = rbac.requested_system(request.query_params)
@@ -334,7 +339,7 @@ def create_user_session(request: Request, authorization: str | None = Header(def
     response = JSONResponse({"status": "authenticated"})
     response.set_cookie("anzma_session", token,
                         max_age=auth_api.auth_service.AuthSettings.from_env().session_hours * 60 * 60, httponly=True,
-                        secure=os.getenv("ANZMA_COOKIE_SECURE", "false").lower() == "true",
+                        secure=auth_api._cookie_secure(),
                         samesite="strict", path="/")
     return response
 
@@ -352,17 +357,15 @@ def delete_user_session(request: Request):
 @api.get("/dashboard/filters")
 def dashboard_filters(request: Request):
     try:
-        with open_readonly() as conn:
-            result = get_filter_options(conn)
-            authz = getattr(request.state, "authorization", None)
-            if authz is not None:
-                pairs = conn.execute("""SELECT DISTINCT l.building_id, st.code AS system_code
-                                          FROM assets a JOIN locations l USING(location_id)
-                                          JOIN system_types st USING(system_type_id)""").fetchall()
-                result = rbac.restrict_filter_options(result, authz, pairs)
-            return result
+        result, pairs = database_api.get_dashboard_filter_options()
+        authz = getattr(request.state, "authorization", None)
+        if authz is not None:
+            result = rbac.restrict_filter_options(result, authz, pairs)
+        return result
     except (NoDataError, *DB_ERRORS) as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except da.DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @api.get("/dashboard/summary")
@@ -373,20 +376,17 @@ def dashboard_summary(
     end_time: str | None = Query(default=None),
 ):
     try:
-        with open_readonly() as conn:
-            return get_dashboard_summary(
-                conn,
-                system_type=system_type,
-                building_id=building_id,
-                start_time=start_time,
-                end_time=end_time,
-            )
+        return database_api.get_dashboard_summary(
+            system_type=system_type, building_id=building_id,
+            start_time=start_time, end_time=end_time)
     except (DashboardError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except NoDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except DB_ERRORS as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except da.DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @api.get("/incidents")
@@ -922,7 +922,7 @@ def _load_socket_user_authorization(principal):
                            ) AS live""", (principal.session_id, principal.user_id))
             if not cur.fetchone()["live"]:
                 return None
-            authorization = rbac.load_authorization(cur, principal.user_id)
+            authorization = rbac.load_authorization(cur, principal.user_id).for_permissions(["alerts.view"])
         conn.commit()
         return authorization if authorization.allows("alerts.view") else None
     finally:
@@ -947,17 +947,7 @@ def _socket_alert_decision(principal, building_id: int, system_code: str) -> str
 
 
 def _alert_scope_map(alert_ids: list[int]) -> dict[int, dict]:
-    if not alert_ids:
-        return {}
-    with day2_connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT al.alert_id,l.building_id,st.code AS system_code
-                             FROM alerts al JOIN assets a USING(asset_id)
-                             JOIN system_types st USING(system_type_id)
-                             JOIN locations l USING(location_id)
-                            WHERE al.alert_id=ANY(%s)""", (alert_ids,))
-            return {row["alert_id"]: {"building_id": row["building_id"], "system_code": row["system_code"]}
-                    for row in cur.fetchall()}
+    return database_api.get_alert_scope_map(alert_ids)
 
 
 async def _emit_scoped_alerts(alerts: list[dict], scopes: dict[int, dict]) -> int | None:
@@ -1025,13 +1015,11 @@ def _detect_once():
 
 
 def _new_alerts(last_id):
-    with open_readonly() as conn:
-        return frontend_api.alerts_after(conn, last_id)
+    return [frontend_api._alert(row) for row in database_api.get_alerts_after(last_id)]
 
 
 def _latest_alert_id():
-    with open_readonly() as conn:
-        return frontend_api.latest_alert_id(conn)
+    return database_api.get_latest_alert_cursor()
 
 
 async def _alert_loop():

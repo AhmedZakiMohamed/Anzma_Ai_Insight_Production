@@ -1,6 +1,7 @@
 import unittest
 
-from scripts.apply_migrations import _validate_target
+from app.adapters.database import db_adapter as da
+from scripts.apply_migrations import _connect_with_retry, _validate_target
 
 
 class ApplyMigrationsGuardTests(unittest.TestCase):
@@ -34,6 +35,37 @@ class ApplyMigrationsGuardTests(unittest.TestCase):
             self._validate("db")
         self.assertIsNone(self._validate("db", dry_run=True))
         self.assertIsNone(self._validate("db", yes=True))
+
+
+class ConnectRetryTests(unittest.TestCase):
+    """The runner waits for a database that is still starting instead of failing the install."""
+
+    def test_retries_until_the_database_accepts_connections(self):
+        attempts, slept = [], []
+
+        def connect():
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise da.DatabaseUnavailable("connection refused")
+            return "conn"
+
+        self.assertEqual(_connect_with_retry(connect, timeout_seconds=30, delay_seconds=2, sleep=slept.append,
+                                             clock=lambda: 0.0), "conn")
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(slept, [2, 2])
+
+    def test_gives_up_after_the_timeout_with_the_last_error(self):
+        now = [0.0]
+
+        def connect():
+            raise da.DatabaseUnavailable("connection refused")
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with self.assertRaisesRegex(da.DatabaseUnavailable, "refused"):
+            _connect_with_retry(connect, timeout_seconds=10, delay_seconds=2, sleep=sleep, clock=lambda: now[0])
+        self.assertGreaterEqual(now[0], 10)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ The authenticated administrator routes manage the database-backed roles, users, 
 
 `PATCH /admin/roles/{role_id}` accepts `name`, `description`, `permission_codes`, and/or `scopes`. Names are unique case-insensitively. System role names and other fields are protected; only their permission assignments may be changed. `DELETE /admin/roles/{role_id}` deletes an unassigned non-system role. The database also prevents system-role deletion and protects the last Administrator.
 
-`GET /admin/users` supports `q`, `status`, `limit` (1–200), and `offset`; `GET /admin/users/{user_id}` returns one user without credential hashes. `PATCH /admin/users/{user_id}` accepts `email`, `display_name`, `status` (`pending`, `active`, `disabled`), `expires_at`, and `role_ids`. Setting status to disabled revokes active sessions. `DELETE /admin/users/{user_id}` deletes a user unless doing so would remove the last active Administrator. User changes cannot assign permissions or scopes beyond the actor's own authority.
+`GET /admin/users` supports `q`, `status`, `limit` (1–200), and `offset`; `GET /admin/users/{user_id}` returns one user without credential hashes. `PATCH /admin/users/{user_id}` accepts `email`, `display_name`, `status` (`pending`, `active`, `disabled`), `expires_at`, and `role_ids`. Setting status to disabled revokes active sessions. `DELETE /admin/users/{user_id}` deletes a user unless doing so would remove the last active Administrator. User changes cannot assign permissions or scopes beyond the actor's own authority. `PATCH` on an account that holds any permission or building/system scope the actor lacks returns `403 USER_TARGET_PRIVILEGED`, so a delegated manager cannot edit (for example, change the email of) an account that outranks them.
 
 ## Audit
 

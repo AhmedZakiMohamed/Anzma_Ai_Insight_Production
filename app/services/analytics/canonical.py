@@ -168,6 +168,12 @@ def _legacy_result(analysis: str, envelopes: list[dict[str, Any]], parameters: d
     }
 
 
+def legacy_result_from_envelopes(analysis: str, envelopes: list[dict[str, Any]],
+                                 parameters: dict[str, Any], cur) -> dict[str, Any]:
+    """Adapt guarded tool envelopes to the established v1 HTTP/chat result shape."""
+    return _legacy_result(analysis, envelopes, parameters, cur)
+
+
 def execute_operational_analysis(cur, analysis: str, start_date: date, end_date: date, *,
                                  building_code: str | None = None,
                                  after_local: time = time(20, 0),

@@ -17,8 +17,8 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from app.domain import account_tokens, auth_service
-from app.security import AuthBackendUnavailable, db_error_types, default_connection
+from app.domain import account_tokens, auth_service, rbac
+from app.security import AuthBackendUnavailable, cookie_secure, db_error_types, default_connection
 from app.services.email_service import EmailConfigurationError, EmailDeliveryError, MailSettings, email_service
 from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
 
@@ -119,7 +119,7 @@ def _client_ip(request: Request) -> str | None:
 
 
 def _cookie_secure() -> bool:
-    return os.getenv("ANZMA_COOKIE_SECURE", "false").strip().lower() == "true"
+    return cookie_secure()
 
 
 def _account_error(exc: account_tokens.AccountTokenError) -> JSONResponse:
@@ -439,7 +439,7 @@ def _issue_admin_token(user_id: int, request: Request, *, purpose: str, action: 
     actor = _actor(request)
     if actor is None:
         return _error(403, "AUTH_FORBIDDEN", "This account cannot manage users.")
-    principal, _ = actor
+    principal, authz = actor
     conn = None
     try:
         conn = default_connection()
@@ -449,6 +449,10 @@ def _issue_admin_token(user_id: int, request: Request, *, purpose: str, action: 
             expected_status = "pending" if purpose == "invite" else "active"
             if user is None or user["status"] != expected_status:
                 raise account_tokens.AccountTokenError("ACCOUNT_TOKEN_TARGET_INVALID", "The target account is unavailable.", 404)
+            if not rbac.target_within_actor(cur, user_id, authz):
+                raise account_tokens.AccountTokenError(
+                    "USER_TARGET_PRIVILEGED",
+                    "You cannot manage an account with permissions or scopes you do not hold.", 403)
             issued = account_tokens.issue(cur, user_id=user_id, purpose=purpose, created_by=principal.user_id)
             _token_audit(cur, actor_id=principal.user_id, actor_email=principal.email, action=action,
                          user_id=user_id, detail={"expires_at": issued.expires_at.isoformat()},

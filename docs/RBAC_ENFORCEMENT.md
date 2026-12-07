@@ -5,9 +5,14 @@
 Authenticated local users are checked by the central HTTP middleware in `app/main.py`.
 The route-policy table and `require(permission)` guard live in `app/domain/rbac.py`;
 an authenticated operational route without a policy fails closed. Effective permissions
-and scopes are the union of the user's active roles, loaded from migration 017's
-`user_roles`, `role_permissions`, and `role_scopes` tables. A missing scope row grants
-no data access. `NULL` in one scope dimension means all values in that dimension, and
+and scopes come from the user's active roles, loaded from migration 017's
+`user_roles`, `role_permissions`, and `role_scopes` tables. Each permission applies only
+within the scopes of the roles that grant it: once a route's permission is known, the
+middleware narrows the request's authorization to those scopes
+(`Authorization.for_permissions`). Two roles therefore never combine into access that
+neither grants alone. For example, Security (`alerts.view` on CCTV/access control) plus
+Executive (all systems, dashboard only) does not open HVAC alerts. A missing scope row
+grants no data access. `NULL` in one scope dimension means all values in that dimension, and
 each building/system pair is checked together.
 
 The fixed role catalogue in migration 017 is Administrator, Operation, Security,
@@ -25,9 +30,11 @@ apply those selectors. Incident lists omit mixed-system incidents for a selected
 the role and hides global time extents and asset counts for restricted users.
 
 Freshness and gap reads accept `system_type` in addition to the existing building and
-record filters. Source liveness is source-level, not per-system: when filtered by a
-system, only sources whose external mappings and persisted series all belong to that
-system are returned, so aggregate counts cannot reveal another system's series. Alert
+record filters, and apply it in SQL through the asset's system type. Source liveness is
+source-level, not per-system: one source can feed several systems, and its counts,
+`last_error` and `connector_status` describe the whole source. It therefore has no system
+filter, and users restricted to specific systems are denied it (fixed 2026-12-07; the
+earlier text described a per-system liveness filter that was not implemented). Alert
 stream replay has no safe building/system filter yet; users with restricted scopes are
 denied access to it.
 
@@ -51,7 +58,7 @@ in the auth service. Anonymous and invalid-credential denials are not written by
 middleware.
 
 The legacy deployment bearer token remains a global service principal for compatibility
-and is not restricted by per-user roles or building scopes. `ANZMA_AUTH_DISABLED=true`
+and is not restricted by per-user roles or building scopes. `ANZMA_AUTH_DISABLED=true` (accepted only with `ANZMA_ENVIRONMENT=local`; startup refuses it otherwise)
 continues to bypass authentication and RBAC for development. These two settings must
 not be treated as least-privilege operator accounts. Socket.IO delivery is filtered
 per alert against the alert's database-derived building/system and the user's current

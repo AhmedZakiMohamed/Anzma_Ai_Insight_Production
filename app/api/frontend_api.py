@@ -71,13 +71,21 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
 
     # ------------------------------------------------------------------ overview
     @router.get("/dashboard/overview", summary="System tiles and KPI cards")
-    def overview(hours: int = Query(24), system_type: str | None = Query(None),
+    def overview(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                  building: str | None = Query(None)):
         code = _system(system_type)
         try:
+            authorization = getattr(request.state, "authorization", None)
             if analytics_use_case is not None:
-                return analytics_use_case.dashboard_overview(hours, system_code=code, building_code=building)
+                return analytics_use_case.dashboard_overview(hours, system_code=code, building_code=building,
+                                                             authorization=authorization)
+            if authorization is not None:
+                raise HTTPException(503, "Scoped dashboard analytics are temporarily unavailable")
             return get_dashboard_overview(hours, code, building)
+        except AnalyticsAuthorizationError as exc:
+            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
+        except AnalyticsBuildingNotFound as exc:
+            raise HTTPException(400, str(exc)) from exc
         except core.NoDataError as exc:
             raise HTTPException(503, str(exc))
         except core.DashboardError as exc:
@@ -89,13 +97,21 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
 
     # ------------------------------------------------------------------ trends
     @router.get("/dashboard/trends", summary="Time series for the charts")
-    def trends(hours: int = Query(24), system_type: str | None = Query(None),
+    def trends(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                building: str | None = Query(None)):
         code = _system(system_type)
         try:
+            authorization = getattr(request.state, "authorization", None)
             if analytics_use_case is not None:
-                return analytics_use_case.dashboard_trends(hours, system_code=code, building_code=building)
+                return analytics_use_case.dashboard_trends(hours, system_code=code, building_code=building,
+                                                           authorization=authorization)
+            if authorization is not None:
+                raise HTTPException(503, "Scoped dashboard analytics are temporarily unavailable")
             return get_dashboard_trends(hours, code, building)
+        except AnalyticsAuthorizationError as exc:
+            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
+        except AnalyticsBuildingNotFound as exc:
+            raise HTTPException(400, str(exc)) from exc
         except core.NoDataError as exc:
             raise HTTPException(503, str(exc))
         except core.DashboardError as exc:

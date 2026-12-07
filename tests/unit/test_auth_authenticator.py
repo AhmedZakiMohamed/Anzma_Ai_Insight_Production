@@ -64,6 +64,37 @@ class AuthenticatorTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, expected):
                 security.validate_security_configuration({**base, **change})
 
+    def test_auth_disabled_is_refused_outside_an_explicit_local_environment(self):
+        """Turning auth off needs ANZMA_ENVIRONMENT=local; the development default must not allow it (review finding H6)."""
+        for environment in ({}, {"ANZMA_ENVIRONMENT": "development"}, {"ANZMA_ENVIRONMENT": "staging"},
+                            {"ANZMA_ENVIRONMENT": "production"}):
+            with self.subTest(environment=environment), self.assertRaisesRegex(RuntimeError, "ANZMA_AUTH_DISABLED"):
+                security.validate_security_configuration({**environment, "ANZMA_AUTH_DISABLED": "true"})
+        for value in ("local", " LOCAL "):
+            with self.subTest(value=value):
+                security.validate_security_configuration({"ANZMA_ENVIRONMENT": value, "ANZMA_AUTH_DISABLED": "true"})
+        security.validate_security_configuration({"ANZMA_AUTH_DISABLED": "false"})
+
+    def test_cookie_secure_spellings_accepted_at_startup_also_set_the_secure_flag(self):
+        """Startup validation and the cookie code must agree on what counts as "on" (review finding H4)."""
+        from fastapi.testclient import TestClient
+        from app import main
+        from app.api import auth_api
+        from app.domain.auth_service import Principal
+        base = {"ANZMA_ENVIRONMENT": "production", "ANZMA_API_TOKEN": LEGACY, "ANZMA_AUTH_DISABLED": "false"}
+        user = Principal("user", 3, "user@example.test", "User", 9)
+        for value in ("true", "1", "yes", "on", "TRUE", " true "):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"ANZMA_COOKIE_SECURE": value}):
+                security.validate_security_configuration({**base, "ANZMA_COOKIE_SECURE": value})
+                self.assertTrue(auth_api._cookie_secure())
+                with mock.patch.object(main, "AUTH_DISABLED", False),                      mock.patch.object(main, "resolve_principal", return_value=user):
+                    response = TestClient(main.api).post("/auth/session", headers={"Authorization": "Bearer x"})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIn("secure", response.headers["set-cookie"].lower())
+        for value in ("false", "0", "no", "off", ""):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"ANZMA_COOKIE_SECURE": value}):
+                self.assertFalse(auth_api._cookie_secure())
+
     def test_junk_credentials_are_false_and_never_open_the_database(self):
         factory = Factory()
         auth = build(factory)

@@ -672,6 +672,9 @@ def update_user(user_id: int, body: UserUpdate, request: Request):
             user = cur.fetchone()
             if user is None:
                 return _error(404, "USER_NOT_FOUND", "The user does not exist.")
+            if not rbac.target_within_actor(cur, user_id, authz):
+                return _error(403, "USER_TARGET_PRIVILEGED",
+                              "You cannot manage an account with permissions or scopes you do not hold.")
             if "email" in changes:
                 email = (changes["email"] or "").strip().lower()
                 if len(email) > 254 or not _EMAIL_RE.fullmatch(email):

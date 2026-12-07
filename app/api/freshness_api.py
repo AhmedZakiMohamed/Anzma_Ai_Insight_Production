@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.adapters.database import db_adapter as da
 from app.config.freshness_api import snapshot_max_age_seconds
+from app.domain import rbac
 from app.services import database_api
 
 
@@ -91,6 +92,12 @@ def _connector_status(value: Any) -> tuple[Any, bool]:
     return value, False
 
 
+def _system_filter(system_type: str | None) -> dict[str, str]:
+    """The system filter the scope middleware checked, normalized the same way (one owner: rbac)."""
+    code = rbac.requested_system({"system_type": system_type} if system_type else {})
+    return {"system_type_code": code} if code else {}
+
+
 def _http_db_error(exc: Exception) -> HTTPException:
     return HTTPException(503, f"Database unavailable: {str(exc).strip()[:200]}")
 
@@ -109,6 +116,7 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
         asset_code: str | None = None,
         metric_code: str | None = None,
         state: str | None = None,
+        system_type: str | None = None,
         limit: int = Query(100),
         offset: int = Query(0),
     ):
@@ -124,7 +132,8 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
             validate_building = True
         try:
             result = get_freshness_page(selected_building, source_code, asset_code, metric_code,
-                                        selected_state, limit, offset, validate_building)
+                                        selected_state, limit, offset, validate_building,
+                                        **_system_filter(system_type))
         except da.DatabaseUnavailable as exc:
             raise _http_db_error(exc) from exc
         if result is None:
@@ -209,6 +218,7 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
         source_code: str | None = None,
         asset_code: str | None = None,
         since: str | None = None,
+        system_type: str | None = None,
         limit: int = Query(100),
         offset: int = Query(0),
     ):
@@ -228,7 +238,8 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
             validate_building = True
         try:
             result = get_data_gap_page(selected_building, source_code, asset_code, selected_cause,
-                                       since_time, selected_status, limit, offset, validate_building)
+                                       since_time, selected_status, limit, offset, validate_building,
+                                       **_system_filter(system_type))
         except da.DatabaseUnavailable as exc:
             raise _http_db_error(exc) from exc
         if result is None:

@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -193,8 +192,6 @@ class SimulatorDisposableCoreTests(unittest.TestCase):
     """Opt-in destructive setup; only runs with explicit disposable DB acknowledgement."""
 
     def test_normal_duplicate_and_bad_record_against_core(self):
-        if not shutil.which("psql"):
-            self.skipTest("NOT RUN: psql is required for staging setup/count assertions")
         admin_env = os.environ.copy()
         source = "SIM_D2_" + uuid.uuid4().hex[:10]
         building_code = admin_env["ANZMA_SIMULATOR_TEST_BUILDING_CODE"]
@@ -245,7 +242,9 @@ class SimulatorDisposableCoreTests(unittest.TestCase):
             entry = [sys.executable, "-m", "simulator.cli", "run"]
             normal = subprocess.run(entry + ["--scenario", "normal", "--batches", "1"],
                                     env=cli_env, capture_output=True, text=True)
-            self.assertEqual(normal.returncode, 0, "normal staging ingestion failed; output redacted")
+            safe_output = (normal.stdout + normal.stderr).replace(token, "[API key redacted]")[-2000:]
+            self.assertEqual(normal.returncode, 0,
+                             f"normal staging ingestion failed (API key redacted): {safe_output}")
             normal_summary = json.loads(normal.stdout.splitlines()[-1])
             self.assertGreater(normal_summary["batches"][0]["accepted"], 0)
 
@@ -254,7 +253,9 @@ class SimulatorDisposableCoreTests(unittest.TestCase):
                                         capture_output=True, text=True)
             self.assertEqual(duplicate.returncode, 0, "duplicate replay failed; output redacted")
             replay = json.loads(duplicate.stdout.splitlines()[-1])
-            self.assertTrue(replay["batches"][0]["idempotent_replay"])
+            self.assertEqual(replay["event"], "SIMULATOR_RUN")
+            self.assertTrue(replay["idempotent_replay"])
+            self.assertEqual(replay["batch_id"], normal_summary["batches"][0]["batch_id"])
             self.assertEqual(self._counts(admin_env), before, "duplicate replay added fact rows")
 
             bad = subprocess.run(entry + ["--scenario", "bad-record"], env=cli_env,
@@ -275,14 +276,17 @@ class SimulatorDisposableCoreTests(unittest.TestCase):
         return tuple(int(value) for value in self._query(env, query)[0].split("|"))
 
     def _query(self, env, query):
-        psql = shutil.which("psql")
-        if not psql:
-            self.skipTest("NOT RUN: psql is required to compare disposable staging fact counts")
-        result = subprocess.run([psql, "-X", "-A", "-t", "-q", "-c", query], env=env,
-                                capture_output=True, text=True)
-        if result.returncode:
-            self.fail("could not query disposable staging counts; output redacted")
-        return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        import psycopg
+
+        try:
+            with psycopg.connect(host=env["PGHOST"], port=int(env["PGPORT"]), dbname=env["PGDATABASE"],
+                                 user=env["PGUSER"], password=env["PGPASSWORD"], connect_timeout=5) as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(query)
+                    rows = cursor.fetchall()
+        except Exception as exc:
+            self.fail(f"could not query the explicitly disposable staging database ({type(exc).__name__})")
+        return ["|".join("" if value is None else str(value) for value in row) for row in rows]
 
 
 if __name__ == "__main__":

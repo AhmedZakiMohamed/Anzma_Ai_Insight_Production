@@ -9,6 +9,7 @@ import argparse
 import os
 from pathlib import Path
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -72,6 +73,20 @@ def _register_seed_building_codes(cur) -> int:
     return cur.rowcount
 
 
+def _connect_with_retry(connect, *, timeout_seconds: float, delay_seconds: float = 2.0,
+                        sleep=time.sleep, clock=time.monotonic):
+    """Keep trying while the database is still starting; re-raise the last error after the timeout."""
+    deadline = clock() + timeout_seconds
+    while True:
+        try:
+            return connect()
+        except da.DatabaseUnavailable as exc:
+            if clock() >= deadline:
+                raise
+            print(f"Database not ready yet ({str(exc)[:120]}); retrying in {delay_seconds:g}s")
+            sleep(delay_seconds)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--allow-host-target", metavar="DBNAME",
@@ -91,12 +106,15 @@ def main() -> int:
         parser.error(str(exc))
 
     print(f"Migration target: host={host} port={port} database={dbname}")
-    conn = da.connect(
-        host=host,
-        port=port,
-        dbname=dbname,
-        user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD", ""),
+    conn = _connect_with_retry(
+        lambda: da.connect(
+            host=host,
+            port=port,
+            dbname=dbname,
+            user=os.getenv("PGUSER", "postgres"),
+            password=os.getenv("PGPASSWORD", ""),
+        ),
+        timeout_seconds=float(os.getenv("ANZMA_MIGRATE_CONNECT_TIMEOUT_SECONDS", "90")),
     )
     try:
         with conn.cursor() as cur:

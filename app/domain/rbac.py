@@ -1,12 +1,14 @@
 """Role permission and data-scope checks for authenticated Core API requests.
 
-The database is the source of truth: permissions and scopes are the UNION of
-the active user's assigned roles. A missing permission or an empty scope denies.
+The database is the source of truth: permissions and scopes come from the active
+user's assigned roles. A missing permission or an empty scope denies. Each permission
+applies only within the scopes of the roles that grant it (`permission_scopes`), so
+two roles never combine into access that neither grants on its own.
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Iterable
 
 
@@ -23,6 +25,22 @@ class Authorization:
     permissions: frozenset[str]
     scopes: tuple[Scope, ...]
     role_names: tuple[str, ...] = ()
+    # permission -> scopes of the roles that carry it. None (hand-built objects) means
+    # every scope applies to every permission, the previous behaviour.
+    permission_scopes: dict[str, tuple[Scope, ...]] | None = field(default=None, compare=False, repr=False)
+
+    def for_permissions(self, permissions: Iterable[str]) -> "Authorization":
+        """This authorization limited to the scopes of the roles granting these permissions.
+
+        Used once the route's permission is known, so every later scope check for the
+        request sees only the scopes that permission was granted with.
+        """
+        if self.permission_scopes is None:
+            return self
+        wanted = set(permissions) | {"*"}
+        scopes = {scope for code in wanted for scope in self.permission_scopes.get(code, ())}
+        return replace(self, scopes=tuple(sorted(scopes, key=lambda s: (s.building_id or -1,
+                                                                         s.system_type_code or ""))))
 
     def allows(self, permission: str) -> bool:
         return "*" in self.permissions or permission in self.permissions
@@ -94,8 +112,15 @@ def load_authorization(cur, user_id: int) -> Authorization:
     scopes = tuple(sorted({Scope(row["building_id"], row["system_type_code"]) for row in rows
                            if row["scope_id"] is not None},
                           key=lambda s: (s.building_id or -1, s.system_type_code or "")))
+    # Each row pairs a permission with a scope of the same role, so this keeps them together.
+    by_permission: dict[str, set[Scope]] = {}
+    for row in rows:
+        if row["permission_code"] and row["scope_id"] is not None:
+            by_permission.setdefault(row["permission_code"], set()).add(
+                Scope(row["building_id"], row["system_type_code"]))
+    permission_scopes = {code: tuple(found) for code, found in by_permission.items()}
     role_names = tuple(sorted({row["role_name"] for row in rows if row.get("role_name")} , key=str.lower))
-    return Authorization(user_id, rows[0]["email"], permissions, scopes, role_names)
+    return Authorization(user_id, rows[0]["email"], permissions, scopes, role_names, permission_scopes)
 
 
 # Exact HTTP surface policy. New operational routes must be added here; unknown
@@ -146,6 +171,26 @@ _POLICIES = (
     ("DELETE", re.compile(r"^/admin/users/\d+$"), "users.manage"),
     ("GET", re.compile(r"^/admin/audit$"), "audit.view"),
 )
+
+
+def target_within_actor(cur, target_user_id: int, authz: Authorization) -> bool:
+    """Whether the actor already holds every permission and scope of the target account.
+
+    Account actions such as password-reset links, invitation resends and profile edits
+    must not let a delegated manager act on an account that outranks them. Every role the
+    target holds counts, whatever the target's status, so a pending administrator is
+    protected too.
+    """
+    cur.execute("""SELECT DISTINCT rp.permission_code
+                     FROM user_roles ur JOIN role_permissions rp USING (role_id)
+                    WHERE ur.user_id=%s""", (target_user_id,))
+    target_permissions = {row["permission_code"] for row in cur.fetchall()}
+    if "*" not in authz.permissions and not target_permissions.issubset(authz.permissions):
+        return False
+    cur.execute("""SELECT DISTINCT rs.building_id, rs.system_type_code
+                     FROM user_roles ur JOIN role_scopes rs USING (role_id)
+                    WHERE ur.user_id=%s""", (target_user_id,))
+    return all(authz.allows_scope(row["building_id"], row["system_type_code"]) for row in cur.fetchall())
 
 
 def route_permission(method: str, path: str) -> str | None | object:
@@ -247,7 +292,9 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
             return "Select an authorized system to view this data."
         system_filter_routes = {"/dashboard/summary", "/dashboard/overview", "/dashboard/trends",
                                 "/dashboard/equipment-health", "/alerts", "/incidents", "/api/v1/freshness",
-                                "/api/v1/sources/liveness", "/api/v1/data-gaps"}
+                                "/api/v1/data-gaps"}
+        # /api/v1/sources/liveness is deliberately absent: liveness is per data source, and one
+        # source can feed several systems, so it cannot be narrowed to a system scope.
         if system and path not in system_filter_routes and not authz.has_all_systems:
             return "This endpoint does not yet apply a system filter."
     return None

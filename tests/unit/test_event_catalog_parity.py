@@ -52,22 +52,16 @@ class LegacyListParityTests(unittest.TestCase):
     def test_chat_facts_pairs_match(self):
         self.assertEqual(set(chat_facts.PAIRS), expected_pairs())
 
-    def test_chat_facts_sql_hardcodes_the_same_openers_and_closers(self):
-        source = (ROOT / "app/api/chat_facts.py").read_text(encoding="utf-8")
-        start = source.index("def _faults(")
-        body = source[start:source.index("\ndef ", start + 1)]
-        in_list = re.search(r"et\.name IN \(([^)]*)\) THEN", body)
-        case_block = re.search(r"t2\.name = CASE et\.name(.*?)END\)", body, re.S)
-        self.assertTrue(in_list and case_block, "chat_facts._faults SQL changed; update this parity test")
-        openers = {o for o, _ in expected_pairs()}
-        self.assertEqual(set(re.findall(r"'([a-z_]+)'", in_list.group(1))), openers)
-        when_pairs = set(re.findall(r"WHEN '([a-z_]+)' THEN '([a-z_]+)'", case_block.group(1)))
-        else_closer = re.search(r"ELSE '([a-z_]+)'", case_block.group(1))
-        self.assertIsNotNone(else_closer)
-        # the ELSE branch is the one opener without a WHEN
-        else_opener = openers - {o for o, _ in when_pairs}
-        self.assertEqual(len(else_opener), 1)
-        self.assertEqual(when_pairs | {(next(iter(else_opener)), else_closer.group(1))}, expected_pairs())
+    def test_database_api_fault_state_query_uses_the_same_openers_and_closers(self):
+        from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
+
+        source = (ROOT / "app/services/database_api.py").read_text(encoding="utf-8")
+        start = source.index("def _chat_conditions(")
+        body = source[start:source.index("\n@db_adapter.guard", start)]
+        self.assertIn("for fault, recovery in FAULT_RECOVERY_PAIRS", body)
+        self.assertIn("pairs p ON et.name = p.fault OR et.name = p.recov", body)
+        self.assertIn("VALUES {pair_values}", body)
+        self.assertEqual(set(FAULT_RECOVERY_PAIRS), expected_pairs())
 
     def test_integrity_rule_closers_match_after_name_translation(self):
         """CLOSERS uses engine names and omits hvac (the engine has no HVAC pair); translate through EVENT_MAP."""

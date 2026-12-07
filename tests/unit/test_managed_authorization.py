@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from fastapi import HTTPException
 
 from app.api import analytics_api
+from app.domain.rbac import Authorization, Scope
 from app.domain.authorization import RoleGrant, is_authorized, permitted_systems
 from app.services.managed_identity import Principal
 from app.api.managed_auth_api import _can_assign_grant
@@ -126,30 +127,63 @@ class ManagedAuthorizationTests(unittest.TestCase):
         self.assertEqual(args[2].authorized_buildings, frozenset({"BLD-A"}))
 
     def test_managed_chat_asks_for_building_before_running_analytics(self):
-        principal = Principal("u-1", "operator@example.com", "Operator",
-                              (grant("operation_team", {"BLD-A"}, {"CCTV"}, {"operations"}),))
+        authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
+                                      (Scope(11, "CCTV"), Scope(12, "CCTV")))
         use_case = SimpleNamespace(execute=Mock())
-        router = chat_lite.create_router(lambda: self.fail("database must not be opened"), None, None,
-                                         use_llm_default=False, analytics_use_case=use_case)
+        class Connection:
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def cursor(self): return self
+        router = chat_lite.create_router(Connection, None, None, use_llm_default=False,
+                                         analytics_use_case=use_case)
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
-        request = SimpleNamespace(state=SimpleNamespace(principal=principal))
+        request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
         body = chat_lite.ChatIn(message="Which devices were offline from 2026-11-01 through 2026-11-02?")
-        result = route.endpoint(body, request)
-        self.assertEqual(result["error_code"], "BUILDING_SCOPE_REQUIRED")
+        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A", "BLD-B"]):
+            result = route.endpoint(body, request)
+        self.assertIn("choose one", result["answer"].lower())
+        self.assertFalse(result["data_sufficient"])
         use_case.execute.assert_not_called()
 
-    def test_managed_chat_blocks_non_analytics_operations(self):
-        principal = Principal("u-1", "operator@example.com", "Operator",
-                              (grant("operation_team", {"BLD-A"}, {"CCTV"}, {"operations"}),))
+    def test_managed_chat_typed_analytics_does_not_open_route_database(self):
+        authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
+                                      (Scope(11, "CCTV"),))
+
+        def unexpected_connection():
+            raise AssertionError("typed chat analytics must not open the route database")
+
+        analytics_response = {"answer": "ok", "data_sufficient": True}
         use_case = SimpleNamespace(execute=Mock())
-        router = chat_lite.create_router(lambda: self.fail("database must not be opened"), None, None,
-                                         use_llm_default=False, analytics_use_case=use_case)
+        router = chat_lite.create_router(unexpected_connection, None, None, use_llm_default=False,
+                                         analytics_use_case=use_case)
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
-        request = SimpleNamespace(state=SimpleNamespace(principal=principal))
+        request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
+        body = chat_lite.ChatIn(message="Which devices were offline from 2026-11-01 through 2026-11-02?")
+        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A"]), \
+             patch("app.api.chat_lite._operational_query", return_value=analytics_response) as query:
+            result = route.endpoint(body, request)
+        self.assertEqual(result, analytics_response)
+        query.assert_called_once()
+        self.assertIsNone(query.call_args.args[0])
+        self.assertIs(query.call_args.kwargs["analytics_use_case"], use_case)
+
+    def test_managed_chat_blocks_non_analytics_operations(self):
+        authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
+                                      (Scope(11, "CCTV"),))
+        use_case = SimpleNamespace(execute=Mock())
+        class Connection:
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def cursor(self): return self
+        router = chat_lite.create_router(Connection, None, None, use_llm_default=False,
+                                         analytics_use_case=use_case)
+        route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
+        request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
         body = chat_lite.ChatIn(message="Show current alerts")
-        with self.assertRaises(HTTPException) as caught:
+        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A"]), \
+             self.assertRaises(HTTPException) as caught:
             route.endpoint(body, request)
-        self.assertEqual(caught.exception.status_code, 503)
+        self.assertEqual(caught.exception.status_code, 403)
         use_case.execute.assert_not_called()
 
 

@@ -328,7 +328,7 @@ All list routes accept `limit` (default 100, valid 1–500) and `offset` (defaul
 
 ### GET `/api/v1/freshness`
 
-Filters: `building_code`, `source_code`, `asset_code`, `metric_code`, and `state` (`FRESH`, `STALE`, `MISSING`, `UNKNOWN`). Retired and disabled assets are excluded. The response includes `evaluated_at`, integer `evaluation_age_seconds`, `snapshot_stale`, `state_counts`, paging fields, and `items`. Each item contains building/source/asset codes, `record_kind`, metric/event code, freshness state, `last_observed_at`, `last_received_at`, `age_seconds`, expected interval, evaluation timestamp, and nullable `open_gap` evidence.
+Filters: `building_code`, `source_code`, `asset_code`, `metric_code`, `system_type` (asset system type, for example `HVAC` or `CCTV`), and `state` (`FRESH`, `STALE`, `MISSING`, `UNKNOWN`). Retired and disabled assets are excluded. The response includes `evaluated_at`, integer `evaluation_age_seconds`, `snapshot_stale`, `state_counts`, paging fields, and `items`. Each item contains building/source/asset codes, `record_kind`, metric/event code, freshness state, `last_observed_at`, `last_received_at`, `age_seconds`, expected interval, evaluation timestamp, and nullable `open_gap` evidence.
 
 An absent evaluation returns null evaluation time/age, an empty item list when there are no current rows, and `snapshot_stale: true`. `ANZMA_FRESHNESS_SNAPSHOT_MAX_AGE` defaults to 180 seconds. A valid positive integer overrides it; invalid or non-positive values log one warning and use 180 seconds.
 
@@ -338,7 +338,7 @@ Filters: `building_code`, `source_code`, and `state` (`ALIVE`, `SILENT`, `UNKNOW
 
 ### GET `/api/v1/data-gaps`
 
-Filters: `status` (`open`, `closed`, `all`; default `open`), `cause` (`UNKNOWN`, `NO_DATA`, `SOURCE_SUSPECTED`), `building_code`, `source_code`, `asset_code`, and `since` (RFC 3339 timestamp with timezone; selects `detected_at >= since`). The top-level response echoes the selected status. Each item contains public codes, series type, gap boundaries, detection/closure times, expected interval, `opened_in_work_hours`, cause and update time, and ordered cause history (`old_cause`, `new_cause`, `changed_at`). Database gap IDs are not returned. Closed-gap causes and boundaries are presented as persisted historical evidence.
+Filters: `status` (`open`, `closed`, `all`; default `open`), `cause` (`UNKNOWN`, `NO_DATA`, `SOURCE_SUSPECTED`), `building_code`, `source_code`, `asset_code`, `system_type`, and `since` (RFC 3339 timestamp with timezone; selects `detected_at >= since`). The top-level response echoes the selected status. Each item contains public codes, series type, gap boundaries, detection/closure times, expected interval, `opened_in_work_hours`, cause and update time, and ordered cause history (`old_cause`, `new_cause`, `changed_at`). Database gap IDs are not returned. Closed-gap causes and boundaries are presented as persisted historical evidence.
 
 The dashboard has one additive **Data freshness & sources** panel. It reads these three routes when the existing Refresh action runs. It displays UTC timestamps, marks stale snapshots, escapes all dynamic text, and presents source/gap classifications as evidence rather than confirmed equipment faults. No polling loop, AI/chat integration, equipment-state change, or alert behavior is added by E5.
 
