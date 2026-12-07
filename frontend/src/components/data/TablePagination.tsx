@@ -16,7 +16,7 @@ interface Props {
 export function TablePagination({ offset, limit, shown, total, pageSizes, onChange }: Props) {
   const from = shown === 0 ? 0 : offset + 1
   const to = offset + shown
-  const hasNext = shown >= limit || to < total
+  const hasNext = to < total
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2 text-sm text-muted">
       <div className="flex items-center gap-2">
@@ -34,7 +34,7 @@ export function TablePagination({ offset, limit, shown, total, pageSizes, onChan
       </div>
       <div className="flex items-center gap-2">
         <span className="tabular-nums" dir="ltr">
-          {tf('table.range', { from: formatNumber(from), to: formatNumber(to), total: formatNumber(Math.max(total, to)) })}
+          {tf('table.range', { from: formatNumber(from), to: formatNumber(to), total: formatNumber(total) })}
         </span>
         <Button
           variant="outline" size="icon" className="size-8" aria-label={t('table.prev')}

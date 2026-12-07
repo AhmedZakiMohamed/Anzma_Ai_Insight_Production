@@ -85,3 +85,10 @@
     }
   }
 }
+
+/* Brief highlight for a live alert that just arrived (design-system §1 motion). */
+@keyframes row-new {
+  from { background-color: color-mix(in srgb, var(--primary) 18%, transparent); }
+  to { background-color: transparent; }
+}
+.row-new { animation: row-new 2.5s ease-out; }

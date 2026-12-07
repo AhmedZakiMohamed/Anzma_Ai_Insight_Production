@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 interface Props {
   icon: LucideIcon
@@ -8,14 +9,19 @@ interface Props {
   action?: ReactNode
   tone?: 'neutral' | 'critical'
   role?: 'alert' | 'status'
+  /** No border or background, for use inside a panel that already has them. */
+  bare?: boolean
 }
 
 /** Shared layout for empty, error and forbidden states. */
-export function StateMessage({ icon: Icon, title, body, action, tone = 'neutral', role }: Props) {
+export function StateMessage({ icon: Icon, title, body, action, tone = 'neutral', role, bare }: Props) {
   return (
     <div
       role={role}
-      className="mx-auto flex max-w-md flex-col items-start gap-3 rounded-lg border border-border bg-surface p-6"
+      className={cn(
+        'mx-auto flex max-w-md flex-col items-start gap-3',
+        bare ? 'py-2' : 'rounded-lg border border-border bg-surface p-6',
+      )}
     >
       <span
         className={

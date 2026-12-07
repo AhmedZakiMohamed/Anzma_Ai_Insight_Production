@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { WifiOff } from 'lucide-react'
 import { useLiveAlerts } from '@/api/hooks/useLiveAlerts'
 import { useAlerts } from '@/api/hooks/useAlerts'
@@ -24,12 +25,26 @@ export function AlertsPage() {
   const page = q.data
   const live = useLiveAlerts()
   const fresh = useNewAlerts(filters, page?.items ?? [])
+  const filterCount = [filters.severity, filters.status, filters.systemType].filter(Boolean).length
+  const lastOpened = useRef<number | undefined>(undefined)
+
+  // Announce the result count only once the query has settled, not on every refetch.
+  const countText = page
+    ? tf(page.count === 1 ? 'alerts.count.one' : 'alerts.count.other', { n: formatNumber(page.count) })
+    : ''
+
+  const restoreFocus = () => {
+    const el = document.querySelector<HTMLElement>(`tr[data-row-key="${lastOpened.current}"] button`)
+    el?.focus()
+    return !!el
+  }
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{t('page.alerts.title')}</h1>
       <FilterBar
         active={active}
+        count={filterCount}
         onClear={clearFilters}
         trailing={
           <label className="flex items-center gap-2 text-sm text-muted">
@@ -68,33 +83,31 @@ export function AlertsPage() {
         />
       )}
       {live.state === 'forbidden' && <ForbiddenState message={t('alerts.live.forbidden')} />}
-      <NewAlertsBar count={fresh.count} onRefresh={fresh.refresh} />
-      {page && (
-        <p className="text-sm text-muted tabular-nums" aria-live="polite">
-          {tf(page.count === 1 ? 'alerts.count.one' : 'alerts.count.other', { n: formatNumber(page.count) })}
-        </p>
-      )}
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
+      <p className="sr-only" aria-live="polite" role="status">{q.isFetching ? '' : countText}</p>
+      {/* lg+: overflow-clip keeps the rounded corners without a scroll container, so the header sticks to #main.
+          Below lg the table scrolls sideways instead (sticky header is traded for reachable columns). */}
+      <div className="overflow-clip rounded-lg border border-border bg-surface max-lg:overflow-x-auto">
+        <NewAlertsBar count={fresh.count} onRefresh={() => { fresh.refresh(); update({ offset: 0 }) }} />
         {q.isPending && <TableSkeleton columns={alertColumns.length} />}
         {q.isError && !page && (
           <div className="p-6">
             {isForbidden(q.error) ? (
-              <ForbiddenState message={q.error.message} />
+              <ForbiddenState bare message={q.error.message} />
             ) : (
-              <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+              <ErrorState bare error={q.error} onRetry={() => void q.refetch()} />
             )}
           </div>
         )}
         {page && page.items.length === 0 && (
           <div className="p-6">
             {active ? (
-              <EmptyState
+              <EmptyState bare
                 title={t('alerts.empty.filtered.title')}
                 body={t('alerts.empty.filtered.body')}
                 action={<Button variant="outline" size="sm" onClick={clearFilters}>{t('filter.clear')}</Button>}
               />
             ) : filters.offset > 0 ? (
-              <EmptyState
+              <EmptyState bare
                 title={t('alerts.empty.page.title')}
                 body={t('alerts.empty.page.body')}
                 action={
@@ -104,7 +117,7 @@ export function AlertsPage() {
                 }
               />
             ) : (
-              <EmptyState title={t('alerts.empty.title')} body={t('alerts.empty.body')} />
+              <EmptyState bare title={t('alerts.empty.title')} body={t('alerts.empty.body')} />
             )}
           </div>
         )}
@@ -112,7 +125,7 @@ export function AlertsPage() {
           <>
             {q.isError && (
               <div className="border-b border-border p-3">
-                <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+                <ErrorState bare error={q.error} onRetry={() => void q.refetch()} />
               </div>
             )}
             <DataTable
@@ -121,11 +134,11 @@ export function AlertsPage() {
               rows={page.items}
               rowKey={(a) => a.id}
               rowSeverity={(a) => a.severity}
-              rowLabel={(a) => `${t('alerts.open')}: ${a.title}`}
-              onRowOpen={(a) => update({ alert: a.id })}
+              onRowOpen={(a) => { lastOpened.current = a.id; update({ alert: a.id }) }}
               selectedKey={alertId}
               compact={compact}
               busy={q.isPlaceholderData}
+              highlightKeys={live.highlighted}
             />
             <TablePagination
               offset={filters.offset}
@@ -139,7 +152,7 @@ export function AlertsPage() {
         )}
       </div>
 
-      <AlertDrawer id={alertId} onClose={() => update({ alert: null })} />
+      <AlertDrawer id={alertId} onClose={() => update({ alert: null })} onCloseFocus={restoreFocus} />
     </div>
   )
 }

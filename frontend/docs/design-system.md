@@ -36,7 +36,7 @@ Casing is normalized once in `src/api/normalize.ts` (alerts are UPPERCASE, incid
 | Severity `WARNING` | warning | TriangleAlert | tinted bg, colored text, border |
 | Severity `INFO` | info | Info | tinted bg, colored text |
 | Status `OPEN` / `open` | **neutral strong** (text, border-strong); never a severity color | CircleDot | outline pill, 1.5px border |
-| Status `ACKNOWLEDGED` / `acknowledged` | primary | CircleCheck | tinted pill |
+| Status `ACKNOWLEDGED` / `acknowledged` | primary | Eye | tinted pill |
 | Status `RESOLVED` / `resolved` | ok | CheckCircle2 | muted pill; final |
 | Health `CRITICAL` / `WARNING` / `OK` / `UNKNOWN` | critical / warning / ok / offline | OctagonAlert / TriangleAlert / CircleCheck / CircleHelp | StatusPill |
 | Freshness `FRESH` | ok | Radio | dot + label |

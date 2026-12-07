@@ -4,8 +4,10 @@ import type { ConnectionState } from '../socket'
 
 export interface LiveAlerts {
   state: ConnectionState
-  /** Alerts that arrived since the last refresh. They are never inserted into the table on their own. */
+  /** Alerts that arrived since the last refresh. Matching first-page lists get them merged straight away. */
   pending: Alert[]
+  /** Ids of alerts that arrived moments ago; rows use it for a brief highlight. */
+  highlighted: ReadonlySet<number>
   clearPending: () => void
   /** Opens a fresh socket after the connection was stopped. */
   retry: () => void

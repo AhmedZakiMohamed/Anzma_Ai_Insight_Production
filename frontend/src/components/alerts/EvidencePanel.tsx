@@ -49,9 +49,9 @@ export function EvidencePanel({ evidence, explanation, explanationSource }: Prop
           <Section title={t('evidence.events')}>
             <p className="text-sm text-muted">{t('evidence.eventCount')}: {evidence.event_count}</p>
             {evidence.events.length === 0 && <p className="text-sm text-muted">{t('evidence.noEvents')}</p>}
-            <ul className="space-y-2">
+            <ul className="divide-y divide-border">
               {evidence.events.map((e) => (
-                <li key={e.event_id} className="space-y-1 rounded-lg border border-border bg-surface p-3 text-sm">
+                <li key={e.event_id} className="space-y-1 py-2 text-sm first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{e.ref} · {e.event_type}</span>
                     <RelativeTime iso={e.ts} />

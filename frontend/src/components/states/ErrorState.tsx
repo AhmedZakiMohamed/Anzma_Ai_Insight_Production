@@ -5,13 +5,14 @@ import { t } from '@/lib/i18n'
 import { StateMessage } from './StateMessage'
 
 /** Shows the backend `detail.message` when available. */
-export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () => void }) {
+export function ErrorState({ error, onRetry, bare }: { error?: unknown; onRetry?: () => void; bare?: boolean }) {
   const message = isApiError(error) && error.message ? error.message : t('state.error.fallback')
   return (
     <StateMessage
       icon={TriangleAlert}
       tone="critical"
       role="alert"
+      bare={bare}
       title={t('state.error.title')}
       body={message}
       action={

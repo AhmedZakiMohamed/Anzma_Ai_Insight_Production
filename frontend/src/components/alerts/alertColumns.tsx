@@ -10,13 +10,14 @@ export const alertColumns: Column<Alert>[] = [
   { key: 'severity', header: t('alerts.col.severity'), cell: (a) => <SeverityBadge severity={a.severity} /> },
   {
     key: 'title',
+    primary: true,
     header: t('alerts.col.title'),
     className: 'w-full max-w-0 min-w-64',
     cell: (a) => <span className="block truncate font-medium" title={a.title}>{a.title}</span>,
   },
-  { key: 'asset', header: t('alerts.col.asset'), cell: (a) => a.assetName },
+  { key: 'asset', header: t('alerts.col.asset'), hideBelow: 'lg', cell: (a) => a.assetName },
   { key: 'system', header: t('alerts.col.system'), cell: (a) => t(`system.${a.systemType}`) },
-  { key: 'detection', header: t('alerts.col.detection'), cell: (a) => <DetectionLabel method={a.detectionMethod} /> },
+  { key: 'detection', header: t('alerts.col.detection'), hideBelow: 'lg', cell: (a) => <DetectionLabel method={a.detectionMethod} icon={false} /> },
   { key: 'status', header: t('alerts.col.status'), cell: (a) => <StatusPill status={a.status} /> },
   { key: 'detected', header: t('alerts.col.detected'), cell: (a) => <RelativeTime iso={a.detectedTs} /> },
 ]

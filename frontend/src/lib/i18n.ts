@@ -52,6 +52,7 @@ const en = {
   'filter.system': 'System',
   'filter.any': 'Any',
   'filter.clear': 'Clear filters',
+  'filter.clearN': 'Clear filters ({n})',
 
   'severity.critical': 'Critical',
   'severity.warning': 'Warning',
@@ -83,8 +84,8 @@ const en = {
   'alerts.col.detected': 'Detected',
   'alerts.count.one': '{n} alert',
   'alerts.count.other': '{n} alerts',
-  'alerts.new.one': '{n} new alert, click to refresh',
-  'alerts.new.other': '{n} new alerts, click to refresh',
+  'alerts.new.one': '{n} new alert, show latest',
+  'alerts.new.other': '{n} new alerts, show latest',
   'alerts.live.critical': 'Critical alert: {title} ({asset})',
   'alerts.live.criticalMany': '{n} new critical alerts',
   'alerts.live.view': 'View alert',

@@ -1,12 +1,14 @@
 import { FilterX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { t } from '@/lib/i18n'
+import { t, tf } from '@/lib/i18n'
 
 /** Layout for filter controls plus a clear action; state lives with the caller (URL). */
-export function FilterBar({ children, active, onClear, trailing }: {
+export function FilterBar({ children, active, count, onClear, trailing }: {
   children: ReactNode
   active: boolean
+  /** Number of active filters, shown in the clear button. */
+  count?: number
   onClear: () => void
   trailing?: ReactNode
 }) {
@@ -16,7 +18,7 @@ export function FilterBar({ children, active, onClear, trailing }: {
       {active && (
         <Button variant="ghost" size="sm" onClick={onClear}>
           <FilterX aria-hidden />
-          {t('filter.clear')}
+          {count ? tf('filter.clearN', { n: count }) : t('filter.clear')}
         </Button>
       )}
       {trailing && <div className="ms-auto">{trailing}</div>}
