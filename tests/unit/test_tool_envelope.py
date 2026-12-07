@@ -132,7 +132,7 @@ def make_spec(**kw):
 class SpecAndRegistryTests(unittest.TestCase):
     def test_agent_tool_shape_matches_agent_tools_entries(self):
         tool = make_spec().to_agent_tool()
-        self.assertEqual(set(tool), {"name", "description", "parameters"})  # same keys as run_sql in chat_lite.AGENT_TOOLS
+        self.assertEqual(set(tool), {"name", "description", "parameters"})  # shape used by chat_lite.AGENT_TOOLS
         self.assertEqual(tool["name"], "demo__echo")
         self.assertNotIn("handler", tool)
 

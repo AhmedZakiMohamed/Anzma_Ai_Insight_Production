@@ -12,7 +12,7 @@ import sys
 import urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
-API_TOKEN = os.getenv("ANZMA_API_TOKEN", "")
+USER_SESSION_TOKEN = os.getenv("ANZMA_USER_SESSION_TOKEN", "")
 HOURS = 24
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 LABEL = {"HVAC": "HVAC", "NETWORK": "Network", "ACCESS": "Access control", "CCTV": "CCTV", "FIRE_ALARM": "Fire alarm"}
@@ -28,7 +28,7 @@ def check(name, ok, detail=""):
 
 
 def get(path):
-    request = urllib.request.Request(BASE + path, headers={"Authorization": f"Bearer {API_TOKEN}"})
+    request = urllib.request.Request(BASE + path, headers={"Authorization": f"Bearer {USER_SESSION_TOKEN}"})
     with urllib.request.urlopen(request, timeout=30) as r:
         return json.load(r)
 
@@ -37,7 +37,7 @@ def ask(message):
     req = urllib.request.Request(BASE + "/chat", data=json.dumps({"message": message, "hours": HOURS,
                                                                   "use_llm": False}).encode(),
                                  headers={"Content-Type": "application/json",
-                                          "Authorization": f"Bearer {API_TOKEN}"}, method="POST")
+                                          "Authorization": f"Bearer {USER_SESSION_TOKEN}"}, method="POST")
     with urllib.request.urlopen(req, timeout=180) as r:
         return json.load(r)
 
@@ -54,6 +54,9 @@ def parse(answer, label, dash):
 
 
 def main():
+    if not USER_SESSION_TOKEN:
+        print("BLOCKED: set ANZMA_USER_SESSION_TOKEN to an active user's session token; ANZMA_API_TOKEN is not user auth.")
+        return 2
     print(f"Chat vs dashboard consistency test - {BASE} - window {HOURS} h\n")
     ov = get(f"/dashboard/overview?hours={HOURS}")
     systems = {s["type"]: s for s in ov["systems"]}

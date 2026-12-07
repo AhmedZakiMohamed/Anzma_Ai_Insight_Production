@@ -1,5 +1,5 @@
 -- verify_schema.sql -- READ-ONLY catalog check of a live database against the authoritative schema
--- (base schema -> 003 -> 004 -> 005 -> 006 -> 007 -> 008 -> 009 -> 010 -> 011 -> 012 -> 013 -> 014; see DATABASE_BASELINE.md). Changes nothing: SELECT only.
+-- (base schema -> 003 -> 004 -> 005 -> 006 -> 007 -> 008 -> 009 -> 010 -> 011 -> 012 -> 013 -> 014 -> 017 -> 018 -> 019 -> 020 -> 021; see DATABASE_BASELINE.md). Changes nothing: SELECT only.
 -- Run:  psql -U anzma -d <db> -f verify_schema.sql        (every row must show status = OK)
 -- Exit status of psql is not affected by a failed check; read the status column (final row = overall verdict).
 WITH expected_tables(name) AS (VALUES
@@ -8,7 +8,9 @@ WITH expected_tables(name) AS (VALUES
   ('alerts'),('incidents'),('scenario_runs'),('schema_migrations'),('data_sources'),('source_credentials'),
   ('asset_external_ids'),('ingestion_batches'),('ingestion_rejections'),('equipment_state_records'),
   ('reporting_expectations'),('data_gaps'),('series_freshness_current'),('source_liveness_current'),
-  ('source_liveness_transitions'),('data_gap_cause_history'),('asset_state_current'),('asset_state_history')),
+  ('source_liveness_transitions'),('data_gap_cause_history'),('asset_state_current'),('asset_state_history'),
+  ('users'),('permissions'),('roles'),('user_roles'),('role_permissions'),('role_scopes'),('audit_log'),
+  ('user_sessions'),('account_tokens'),('dashboard_layouts')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),
@@ -27,7 +29,10 @@ expected_indexes(name) AS (VALUES
   ('idx_source_liveness_transitions_source_time'),('data_gap_cause_history_pkey'),
   ('idx_data_gap_cause_history_gap_time'),('asset_state_current_pkey'),('idx_asset_state_current_evaluated'),
   ('idx_asset_state_current_semantics'),('asset_state_history_pkey'),('idx_asset_state_history_asset_time'),
-  ('uq_buildings_building_code_all')),
+  ('uq_buildings_building_code_all'),('account_tokens_pkey'),('uq_account_tokens_one_open_invite'),
+  ('idx_account_tokens_user_purpose'),('idx_account_tokens_expiry'),('dashboard_layouts_pkey'),
+  ('uq_dashboard_layouts_user'),('uq_dashboard_layouts_role'),('idx_dashboard_layouts_updated'),
+  ('uq_roles_personal_user')),
 expected_columns(tbl, col) AS (VALUES
   ('alerts','incident_id'),('alerts','evidence'),('alerts','resolved_ts'),('alerts','explanation'),
   ('alerts','explanation_source'),('alerts','explained_at'),('incidents','grouping_rule'),
@@ -91,6 +96,13 @@ expected_columns(tbl, col) AS (VALUES
   ('asset_state_history','state_since'),('asset_state_history','reason_code'),
   ('asset_state_history','reason_message'),('asset_state_history','evidence_summary'),
   ('asset_state_history','evidence_schema_version'),
+  ('account_tokens','account_token_id'),('account_tokens','user_id'),('account_tokens','purpose'),
+  ('account_tokens','token_hash'),('account_tokens','created_at'),('account_tokens','expires_at'),
+  ('account_tokens','used_at'),('account_tokens','revoked_at'),('account_tokens','created_by'),
+  ('dashboard_layouts','dashboard_layout_id'),('dashboard_layouts','user_id'),('dashboard_layouts','role_id'),
+  ('dashboard_layouts','layout_json'),('dashboard_layouts','schema_version'),('dashboard_layouts','created_by'),
+  ('dashboard_layouts','created_at'),('dashboard_layouts','updated_at'),
+  ('roles','personal_user_id'),
   ('source_credentials','credential_id'),('source_credentials','source_id'),('source_credentials','key_prefix'),
   ('source_credentials','key_hash'),('source_credentials','scopes'),('source_credentials','created_at'),
   ('source_credentials','expires_at'),('source_credentials','revoked_at'),('source_credentials','last_used_at'),
@@ -173,6 +185,11 @@ expected_constraints(name) AS (VALUES
   ('asset_state_history_from_availability_check'),('asset_state_history_to_availability_check'),
   ('asset_state_history_from_communication_check'),('asset_state_history_to_communication_check'),
   ('asset_state_history_evidence_check'),('asset_state_history_schema_version_check'),
+  ('account_tokens_user_id_fkey'),('account_tokens_created_by_fkey'),('account_tokens_purpose_check'),
+  ('account_tokens_token_hash_check'),('ck_account_tokens_expiry'),('ck_account_tokens_used_revoked'),
+  ('dashboard_layouts_user_id_fkey'),('dashboard_layouts_role_id_fkey'),('dashboard_layouts_created_by_fkey'),
+  ('dashboard_layouts_layout_json_check'),('dashboard_layouts_schema_version_check'),
+  ('ck_dashboard_layouts_one_owner'),('fk_roles_personal_user'),('ck_personal_roles_not_system'),
   ('asset_state_history_baseline_check')),
 checks AS (
   SELECT 1 AS n, 'tables missing' AS check_name, '0' AS expected,
@@ -257,6 +274,26 @@ checks AS (
   UNION ALL SELECT 23, 'event_types closers resolving a non-opener or a different outage_class', '0',
          (SELECT count(*) FROM event_types c JOIN event_types o ON o.event_type_id=c.resolves_event_type_id
            WHERE o.event_class IS DISTINCT FROM 'FAULT_OPEN' OR o.outage_class IS DISTINCT FROM c.outage_class)::text
+  UNION ALL SELECT 24, 'account token table and migration 019 installed', '2',
+         ((SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='account_tokens')
+          + (SELECT count(*) FROM schema_migrations WHERE version='019_account_tokens'))::text
+  UNION ALL SELECT 25, 'dashboard layout table and migration 020 installed', '2',
+         ((SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='dashboard_layouts')
+          + (SELECT count(*) FROM schema_migrations WHERE version='020_dashboard_layouts'))::text
+  UNION ALL SELECT 26, 'personal role, ownership guard, Administrator guard, audit triggers and migration 021 installed', '18',
+         ((SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='roles'
+             AND column_name='personal_user_id')
+          + (SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname='uq_roles_personal_user')
+          + (SELECT count(*) FROM pg_constraint WHERE conname IN ('fk_roles_personal_user','ck_personal_roles_not_system'))
+          + (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN (
+              'trg_personal_role_assignment','trg_personal_role_owner_change','trg_administrator_core_permissions',
+              'trg_role_permissions_no_truncate','trg_role_scopes_no_truncate',
+              'trg_audit_role_permission_change','trg_audit_role_scope_change'))
+          + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+              WHERE n.nspname='public' AND p.proname IN ('guard_personal_role_assignment',
+                'guard_personal_role_owner_change','guard_administrator_core_permissions',
+                'reject_rbac_truncate','audit_role_permission_change','audit_role_scope_change'))
+          + (SELECT count(*) FROM schema_migrations WHERE version='021_personal_user_access'))::text
 )
 SELECT n, check_name, expected, actual,
        CASE WHEN expected LIKE '>=%' THEN CASE WHEN actual::int >= substr(expected,3)::int THEN 'OK' ELSE 'FAIL' END

@@ -2,7 +2,7 @@
 
 Anzma AI Insight is a locally hosted smart-building operations demo. It brings telemetry and events from five building systems into one PostgreSQL database, detects operational problems, groups related alerts into incidents, and presents asset health and incident history in a dashboard.
 
-The repository is a **simulated-data demo**, not a production building-management system. Dashboard/operational REST and Socket.IO routes require a deployment bearer secret; ingestion uses separate per-source keys. There is no direct live-device connection or equipment control. Recommendations are informational; the platform does not operate building equipment.
+The repository is a **simulated-data demo**, not a production building-management system. User-facing REST and Socket.IO routes require a per-user session and RBAC; `ANZMA_API_TOKEN` is a machine credential limited to `POST /events` and `POST /alerts/run`, while ingestion uses separate per-source keys. The static dashboard still has a legacy token prompt and needs a separate frontend update before browser sign-in works there. There is no direct live-device connection or equipment control. Recommendations are informational; the platform does not operate building equipment.
 
 ## What the platform does
 
@@ -33,7 +33,7 @@ flowchart LR
     TRENDS --> DASH
 ```
 
-The database stores telemetry and event observations separately. Both belong to an asset, and the reference catalogues validate that a metric or event type is compatible with that asset's system. The canonical schema and synthetic seed are in [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql); Compose applies migrations 003–011 from [`db/migrations/`](../db/migrations/).
+The database stores telemetry and event observations separately. Both belong to an asset, and the reference catalogues validate that a metric or event type is compatible with that asset's system. The canonical schema and synthetic seed are in [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql); fresh Compose installs initialize through migration 012 and then run all unapplied numbered migrations through the one-shot `migrate` service.
 
 ## Systems and their assets
 
@@ -123,7 +123,7 @@ The **Alert Center** lists detected alert records that are still open or acknowl
 - Docker Desktop for Windows lists 8 GB system RAM as a WSL 2 hardware requirement. The team run demonstrates that this project can run at 8 GB on at least one laptop; performance and headroom will vary by machine and concurrent workload.
 - Windows 11 64-bit with hardware virtualization enabled, current WSL 2, Docker Desktop, and Compose v2. The one-command installer below is for Windows PowerShell. Docker's current requirements include a 64-bit SLAT-capable processor, virtualization, and WSL 2 version 2.1.5 or later ([Docker Desktop requirements](https://docs.docker.com/desktop/setup/install/windows-install/)).
 - Internet access for the initial container-image and model downloads. Ollama lists `qwen2.5:3b` at about 1.9 GB; allow extra disk for images, build cache, and database growth ([Ollama Qwen2.5 model library](https://ollama.com/library/qwen2.5)).
-- A local `.env` with a non-empty PostgreSQL password; the installer generates it when blank, along with the dashboard bearer secret.
+- A local `.env` with a non-empty PostgreSQL password and machine-service token; the installer generates either when blank. The machine token is not a user login credential.
 - The default host ports 5432 (PostgreSQL), 8000 (API), and 11434 (Ollama) must be available, or changed in `.env` before startup.
 
 GPU acceleration is optional and is not configured by the current Compose file. Ollama can use the CPU, but response speed depends on the laptop. GPU behavior has not been verified for this project. Peak RAM during model generation and Qwen response latency on the demonstrated 8 GB laptop have not been measured.
@@ -136,7 +136,7 @@ From a PowerShell window at the repository root, run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_demo.ps1
 ```
 
-The installer creates `.env` from the example only when `.env` does not exist. It fills blank PostgreSQL and dashboard secrets with random values, starts the Compose project `anzma-demo` with the dashboard and freshness worker, waits for `/ready`, and waits for the configured Ollama model pull to finish. It preserves existing `.env` settings and volumes. If a required port is already occupied, set `DB_HOST_PORT`, `API_HOST_PORT`, or `OLLAMA_HOST_PORT` in `.env` and rerun. To sign in, copy `ANZMA_API_TOKEN` from `.env` into the dashboard login prompt; keep `.env` private and out of source control.
+The installer creates `.env` from the example only when `.env` does not exist. It fills blank PostgreSQL and machine-service secrets with random values, starts the Compose project `anzma-demo` with the dashboard and freshness worker, waits for `/ready`, and waits for the configured Ollama model pull to finish. Compose runs all unapplied migrations through its one-shot `migrate` service before API startup. It preserves existing `.env` settings and volumes. If a required port is already occupied, set `DB_HOST_PORT`, `API_HOST_PORT`, or `OLLAMA_HOST_PORT` in `.env` and rerun. Create the first Administrator with `scripts/create_first_admin.py` and use `POST /auth/login` for backend user authentication; do not copy the machine-only `ANZMA_API_TOKEN` into the dashboard. Browser login in the static dashboard needs a separate frontend update. Keep `.env` private and out of source control.
 
 For an isolated rehearsal, create a separate environment file with unused host ports and pass it with a unique Compose project name:
 
@@ -161,7 +161,16 @@ cp deploy/examples/.env.example .env
 docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml up -d --build
 ```
 
-Open [http://localhost:8000](http://localhost:8000) for the dashboard and [http://localhost:8000/docs](http://localhost:8000/docs) for the API. The explicit `--env-file .env` and `-p anzma-insight` ensure Compose reads the root configuration and targets the same project when you later rebuild a service.
+Create the first Administrator after `/ready` reports ready:
+
+```bash
+docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml exec api \
+  python scripts/create_first_admin.py --email admin@example.com --display-name "Site Admin"
+```
+
+Use `POST /auth/login` with the Administrator credentials for backend user access. Sessions are opaque random database-backed tokens stored only as SHA-256 hashes; `ANZMA_SESSION_SECRET` is not used or required, and revoking session rows or disabling an account invalidates sessions. Production requires `ANZMA_ENVIRONMENT=production`, `ANZMA_AUTH_DISABLED=false`, and `ANZMA_COOKIE_SECURE=true` behind HTTPS. Login defaults to 30 requests/minute with burst 10; invitation and password-reset acceptance default to 10/minute with burst 5. Configure `ANZMA_LOGIN_RATE_LIMIT_PER_MIN`, `ANZMA_LOGIN_RATE_LIMIT_BURST`, `ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN`, and `ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST` in `.env`. These limits are per IP and per process. The static dashboard still uses a legacy token prompt and needs a separate frontend update; do not paste `ANZMA_API_TOKEN` there. The machine token is limited to `POST /events` and `POST /alerts/run`, while ingestion uses per-source keys. Open [http://localhost:8000](http://localhost:8000) for the dashboard and [http://localhost:8000/docs](http://localhost:8000/docs) for the API. The explicit `--env-file .env` and `-p anzma-insight` ensure Compose reads the root configuration and targets the same project when you later rebuild a service.
+
+Account invitation and password-reset links use the configured SMTP service. See [Account invitations and password resets](ACCOUNT_INVITATIONS.md) for `MAIL_*`/`FRONTEND_URL` settings and the restart command. The static dashboard has not yet added a forgot-password form; the backend request endpoint is `POST /auth/forgot-password`.
 
 Check service and dependency readiness:
 
@@ -172,7 +181,7 @@ curl -i http://localhost:8000/health
 curl -i http://localhost:8000/ready
 ```
 
-Expected bodies are `{"status":"ok"}` from `/health` and `{"status":"ready","database":"up"}` from `/ready`. `/health`, `/ready`, and static dashboard files are public. Data/control REST routes and Socket.IO require the API bearer token. The dashboard exchanges the token for an eight-hour HttpOnly, SameSite=Strict cookie. The port variables in `.env` change host ports while container ports remain fixed.
+Expected bodies are `{"status":"ok"}` from `/health` and `{"status":"ready","database":"up"}` from `/ready`. `/health`, `/ready`, and static dashboard files are public. User data/control REST routes and Socket.IO require a user session with RBAC; the machine bearer is not user authentication. The port variables in `.env` change host ports while container ports remain fixed.
 
 To rebuild only the API after changing application or dashboard files:
 
@@ -180,7 +189,7 @@ To rebuild only the API after changing application or dashboard files:
 docker compose --env-file .env -p anzma-insight -f deploy/compose/docker-compose.yml up -d --build api
 ```
 
-The PostgreSQL initialization scripts run only when the database volume is empty. Existing volumes are not reseeded automatically; apply migrations 006–011 to an existing database with the runner documented in [`DATA_MIGRATION_PLAN.md`](DATA_MIGRATION_PLAN.md). The freshness evaluator is opt-in and runs when Compose is started with the `freshness` profile. Avoid `down -v` for routine restarts: it deletes the local PostgreSQL data and downloaded Ollama models. Compose binds PostgreSQL and Ollama to loopback by default; external publication requires an explicit bind-address override and network controls. Compose services and initialization mounts are defined in [`deploy/compose/docker-compose.yml`](../deploy/compose/docker-compose.yml).
+The PostgreSQL initialization scripts run only when the database volume is empty. Existing volumes are not reseeded automatically; the same one-shot migration runner applies every unapplied migration from 006 onward before API startup. For an existing customer database, back up first and run the runner through that customer's Compose API service as described in [`DATA_MIGRATION_PLAN.md`](DATA_MIGRATION_PLAN.md). The freshness evaluator is opt-in and runs when Compose is started with the `freshness` profile. Avoid `down -v` for routine restarts: it deletes the local PostgreSQL data and downloaded Ollama models. Compose binds PostgreSQL and Ollama to loopback by default; external publication requires an explicit bind-address override and network controls. Compose services and initialization mounts are defined in [`deploy/compose/docker-compose.yml`](../deploy/compose/docker-compose.yml).
 
 If Ollama or its model is unavailable, database-backed dashboard features continue to work and explanations can use the deterministic fallback. The AI runtime is optional for normal dashboard operation.
 
@@ -217,12 +226,15 @@ The v1 ingestion contract, response semantics, API-key lifecycle, and provisioni
 | [`tests/`](../tests/) | Unit, integration, and scenario checks. |
 | [`deploy/compose/`](../deploy/compose/) | Docker image and Compose services. |
 | [`docs/`](../docs/) | Run guide, data model, architecture, and project history. |
+| [`PERMISSION_COVERAGE.md`](PERMISSION_COVERAGE.md) | Current REST and Socket.IO permission/operation inventory, including gaps in permission descriptions. |
 | [`AUTH_OPTIONS.md`](AUTH_OPTIONS.md) | Human decision note comparing source and operator authentication options. |
 | [`TLS_REVERSE_PROXY.md`](TLS_REVERSE_PROXY.md) | Operator guide and untested Caddy/nginx TLS proxy examples. |
 | [`BACKUP.md`](BACKUP.md) | Scheduled PostgreSQL backup creation, retention, and verification status. |
 | [`RESTORE_RUNBOOK.md`](RESTORE_RUNBOOK.md) | Scratch restore verification and incident cutover/rollback procedure. |
 | [`SIMULATOR_DESIGN.md`](SIMULATOR_DESIGN.md) | Human decision note for the proposed reference simulator connector. |
 | [`FRESHNESS_DESIGN.md`](FRESHNESS_DESIGN.md) | Human decision note for reporting freshness, source liveness, data gaps, and building schedules. |
+| [`ACCOUNT_INVITATIONS.md`](ACCOUNT_INVITATIONS.md) | Local-user invitations, one-time account tokens, and administrator-issued password resets. |
+| [`ADMIN_API.md`](ADMIN_API.md) | Role, user, scope, permission-catalogue, and audit administration endpoints. |
 
 ## Product direction and architecture
 
@@ -231,7 +243,7 @@ The CEO-confirmed product references are preserved in [`product_reference/`](pro
 ## Project status and limitations
 
 - The default dataset is synthetic and is loaded only when PostgreSQL initializes an empty volume.
-- The demo uses a shared deployment bearer token for operational dashboard/API and Socket.IO access; ingestion has separate source-scoped keys. It does not directly connect to building devices.
+- User-facing APIs and Socket.IO use per-user database-backed sessions and RBAC. The shared `ANZMA_API_TOKEN` is accepted only on `POST /events` and `POST /alerts/run`; ingestion has separate source-scoped keys. The static dashboard login has not yet been migrated to user sessions. The demo does not directly connect to building devices.
 - Incident resolution is an operator workflow state; linked alert records and covered fault observations are updated, but missing/stale data can still leave the asset in Warning.
 - Recommendations are advisory. The application does not execute actions on HVAC, networking, access, CCTV, or fire-alarm equipment.
 - Historical verification notes in `docs/` describe their recorded runs; they are not evidence that the current workspace or container has just been tested.

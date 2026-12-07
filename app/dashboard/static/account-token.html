@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Set your Anzma password</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="auth-card" style="max-width: 440px; margin: 8vh auto; padding: 2rem;">
+    <h1 id="title">Set your password</h1>
+    <p id="status" role="status">Choose a password to continue.</p>
+    <form id="account-token-form">
+      <label for="password">New password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+      <label for="confirm-password">Confirm password</label>
+      <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+      <button type="submit">Save password</button>
+    </form>
+    <a href="/">Return to sign in</a>
+  </main>
+  <script src="/static/account-token.js" defer></script>
+</body>
+</html>

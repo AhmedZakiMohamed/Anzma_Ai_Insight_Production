@@ -7,11 +7,10 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from psycopg import OperationalError
 
 from app.adapters.database import db_adapter as da
 from app.config.freshness_api import snapshot_max_age_seconds
-from app.repositories.dashboard_core_pg import open_readonly
+from app.services import database_api
 
 
 LOGGER = logging.getLogger("anzma.freshness")
@@ -59,11 +58,7 @@ def _since(value: str | None) -> datetime | None:
     return result.astimezone(timezone.utc)
 
 
-def _snapshot(conn: Any, now: datetime) -> dict[str, Any]:
-    row = conn.execute(
-        """SELECT (SELECT max(evaluated_at) FROM series_freshness_current) AS series_at,
-                  (SELECT max(evaluated_at) FROM source_liveness_current) AS source_at"""
-    ).fetchone()
+def _snapshot_from_row(row: Any, now: datetime) -> dict[str, Any]:
     evaluated_at = max((value for value in (row["series_at"], row["source_at"]) if value is not None), default=None)
     if evaluated_at is None:
         return {"evaluated_at": None, "evaluation_age_seconds": None, "snapshot_stale": True}
@@ -100,23 +95,10 @@ def _http_db_error(exc: Exception) -> HTTPException:
     return HTTPException(503, f"Database unavailable: {str(exc).strip()[:200]}")
 
 
-def _selected_building(open_ro, building: str | None, building_code: str | None) -> str | None:
-    """Support the shared `building` alias while preserving the older building_code filter."""
-    if building in (None, ""):
-        return building_code
-    if building_code not in (None, "", building):
-        raise HTTPException(400, "building and building_code filters must match.")
-    try:
-        with open_ro() as conn:
-            found = conn.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building,)).fetchone()
-    except (OperationalError, da.DatabaseUnavailable) as exc:
-        raise _http_db_error(exc) from exc
-    if found is None:
-        raise HTTPException(400, f"Unknown building_code: {building}.")
-    return building
-
-
-def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc)):
+def create_router(clock=lambda: datetime.now(timezone.utc),
+                  get_liveness_page=database_api.get_source_liveness_page,
+                  get_freshness_page=database_api.get_freshness_page,
+                  get_data_gap_page=database_api.get_data_gap_page):
     router = APIRouter(prefix="/api/v1", tags=["Freshness (read-only)"])
 
     @router.get("/freshness", summary="Persisted series freshness")
@@ -132,50 +114,23 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
     ):
         _pagination(limit, offset)
         selected_state = _choice(state, FRESHNESS_STATES, "state")
-        selected_building = _selected_building(open_ro, building, building_code)
-        filters = [("building_code", selected_building), ("source_code", source_code),
-                   ("asset_code", asset_code), ("metric_code", metric_code), ("state", selected_state)]
-        fields = {"building_code": "b.building_code", "source_code": "ds.source_code",
-                  "asset_code": "a.asset_code", "metric_code": "f.metric_code", "state": "f.freshness"}
-        where, params = _filter_sql(filters, "", fields)
-        joins = """FROM series_freshness_current f
-                   JOIN assets a USING(asset_id)
-                   JOIN locations l USING(location_id)
-                   JOIN buildings b USING(building_id)
-                   LEFT JOIN data_sources ds ON ds.source_id=f.source_id
-                   LEFT JOIN LATERAL (
-                       SELECT g.gap_start,g.detected_at,g.expected_interval_seconds,g.opened_in_work_hours,g.cause
-                         FROM data_gaps g
-                        WHERE g.source_id IS NOT DISTINCT FROM f.source_id AND g.asset_id=f.asset_id
-                          AND g.record_kind=f.record_kind AND g.metric_code IS NOT DISTINCT FROM f.metric_code
-                          AND g.event_type IS NOT DISTINCT FROM f.event_type AND g.gap_end IS NULL
-                        ORDER BY g.detected_at DESC,g.gap_id DESC LIMIT 1
-                   ) og ON TRUE"""
+        if building in (None, ""):
+            selected_building = building_code
+            validate_building = False
+        else:
+            if building_code not in (None, "", building):
+                raise HTTPException(400, "building and building_code filters must match.")
+            selected_building = building
+            validate_building = True
         try:
-            with open_ro() as conn:
-                snapshot = _snapshot(conn, clock().astimezone(timezone.utc))
-                total = conn.execute(
-                    f"SELECT count(*) AS total {joins} WHERE a.lifecycle_status='ACTIVE' AND {where}", params
-                ).fetchone()["total"]
-                counts = conn.execute(
-                    f"""SELECT f.freshness,count(*) AS count {joins}
-                         WHERE a.lifecycle_status='ACTIVE' AND {where} GROUP BY f.freshness""", params
-                ).fetchall()
-                rows = conn.execute(
-                    f"""SELECT b.building_code,ds.source_code,a.asset_code,f.record_kind,f.metric_code,f.event_type,
-                               f.freshness,f.last_observed_at,f.last_received_at,f.age_seconds,
-                               f.expected_interval_seconds,f.evaluated_at,
-                               og.gap_start AS open_gap_start,og.detected_at AS open_gap_detected_at,
-                               og.expected_interval_seconds AS open_gap_expected_interval,
-                               og.opened_in_work_hours AS open_gap_opened_in_work_hours,og.cause AS open_gap_cause
-                          {joins}
-                         WHERE a.lifecycle_status='ACTIVE' AND {where}
-                         ORDER BY b.building_code NULLS FIRST,ds.source_code NULLS FIRST,a.asset_code,
-                                  f.record_kind,f.metric_code NULLS FIRST,f.event_type NULLS FIRST
-                         LIMIT %s OFFSET %s""", (*params, limit, offset)
-                ).fetchall()
-        except (OperationalError, da.DatabaseUnavailable) as exc:
+            result = get_freshness_page(selected_building, source_code, asset_code, metric_code,
+                                        selected_state, limit, offset, validate_building)
+        except da.DatabaseUnavailable as exc:
             raise _http_db_error(exc) from exc
+        if result is None:
+            raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        snapshot_row, total, counts, rows = result
+        snapshot = _snapshot_from_row(snapshot_row, clock().astimezone(timezone.utc))
         items = []
         for row in rows:
             open_gap = None
@@ -207,27 +162,23 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
     ):
         _pagination(limit, offset)
         selected_state = _choice(state, LIVENESS_STATES, "state")
-        selected_building = _selected_building(open_ro, building, building_code)
-        filters = [("building_code", selected_building), ("source_code", source_code), ("state", selected_state)]
-        fields = {"building_code": "b.building_code", "source_code": "ds.source_code", "state": "s.state"}
-        where, params = _filter_sql(filters, "", fields)
-        joins = """FROM source_liveness_current s
-                   JOIN data_sources ds USING(source_id)
-                   JOIN buildings b USING(building_id)"""
+        if building in (None, ""):
+            selected_building = building_code
+            validate_building = False
+        else:
+            if building_code not in (None, "", building):
+                raise HTTPException(400, "building and building_code filters must match.")
+            selected_building = building
+            validate_building = True
         try:
-            with open_ro() as conn:
-                snapshot = _snapshot(conn, clock().astimezone(timezone.utc))
-                total = conn.execute(f"SELECT count(*) AS total {joins} WHERE {where}", params).fetchone()["total"]
-                rows = conn.execute(
-                    f"""SELECT b.building_code,ds.source_code,s.state,s.reason_code,s.reason_message,s.evaluated_at,
-                               s.last_received_at,s.age_seconds,s.expected_interval_seconds,
-                               s.active_series_count,s.stale_series_count,s.missing_series_count,s.mass_stale,
-                               s.last_success_at,s.last_error_at,s.last_error,s.connector_status
-                          {joins} WHERE {where}
-                         ORDER BY b.building_code,ds.source_code LIMIT %s OFFSET %s""", (*params, limit, offset)
-                ).fetchall()
-        except (OperationalError, da.DatabaseUnavailable) as exc:
+            result = get_liveness_page(selected_building, source_code, selected_state, limit, offset,
+                                       validate_building)
+        except da.DatabaseUnavailable as exc:
             raise _http_db_error(exc) from exc
+        if result is None:
+            raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        snapshot_row, total, rows = result
+        snapshot = _snapshot_from_row(snapshot_row, clock().astimezone(timezone.utc))
         items = []
         for row in rows:
             connector_status, omitted = _connector_status(row["connector_status"])
@@ -267,46 +218,22 @@ def create_router(open_ro=open_readonly, clock=lambda: datetime.now(timezone.utc
             raise HTTPException(400, "status must be open, closed, or all.")
         selected_cause = _choice(cause, GAP_CAUSES, "cause")
         since_time = _since(since)
-        selected_building = _selected_building(open_ro, building, building_code)
-        filters = [("building_code", selected_building), ("source_code", source_code), ("asset_code", asset_code),
-                   ("cause", selected_cause), ("since", since_time)]
-        fields = {"building_code": "b.building_code", "source_code": "ds.source_code",
-                  "asset_code": "a.asset_code", "cause": "g.cause", "since": "g.detected_at >="}
-        clauses = []
-        params = []
-        for key, value in filters:
-            if value is not None:
-                if key == "since":
-                    clauses.append(f"{fields[key]} %s")
-                else:
-                    clauses.append(f"{fields[key]}=%s")
-                params.append(value)
-        if selected_status == "open":
-            clauses.append("g.gap_end IS NULL")
-        elif selected_status == "closed":
-            clauses.append("g.gap_end IS NOT NULL")
-        where = " AND ".join(clauses) if clauses else "TRUE"
-        joins = """FROM data_gaps g JOIN assets a USING(asset_id)
-                   JOIN locations l USING(location_id) JOIN buildings b ON b.building_id=l.building_id
-                   LEFT JOIN data_sources ds ON ds.source_id=g.source_id"""
+        if building in (None, ""):
+            selected_building = building_code
+            validate_building = False
+        else:
+            if building_code not in (None, "", building):
+                raise HTTPException(400, "building and building_code filters must match.")
+            selected_building = building
+            validate_building = True
         try:
-            with open_ro() as conn:
-                rows = conn.execute(
-                    f"""SELECT g.gap_id,b.building_code,ds.source_code,a.asset_code,g.record_kind,g.metric_code,
-                               g.event_type,g.gap_start,g.gap_end,g.detected_at,g.expected_interval_seconds,
-                               g.opened_in_work_hours,g.cause,g.cause_updated_at,g.closed_by,g.closed_at,
-                               g.last_evaluated_at
-                          {joins} WHERE {where}
-                         ORDER BY g.detected_at DESC,g.gap_id DESC LIMIT %s OFFSET %s""", (*params, limit, offset)
-                ).fetchall()
-                total = conn.execute(f"SELECT count(*) AS total {joins} WHERE {where}", params).fetchone()["total"]
-                ids = [row["gap_id"] for row in rows]
-                history_rows = conn.execute(
-                    """SELECT gap_id,old_cause,new_cause,changed_at FROM data_gap_cause_history
-                        WHERE gap_id = ANY(%s) ORDER BY gap_id,changed_at,cause_history_id""", (ids,)
-                ).fetchall() if ids else []
-        except (OperationalError, da.DatabaseUnavailable) as exc:
+            result = get_data_gap_page(selected_building, source_code, asset_code, selected_cause,
+                                       since_time, selected_status, limit, offset, validate_building)
+        except da.DatabaseUnavailable as exc:
             raise _http_db_error(exc) from exc
+        if result is None:
+            raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        rows, total, history_rows = result
         histories: dict[int, list[dict[str, Any]]] = {}
         for entry in history_rows:
             histories.setdefault(entry["gap_id"], []).append({"old_cause": entry["old_cause"],

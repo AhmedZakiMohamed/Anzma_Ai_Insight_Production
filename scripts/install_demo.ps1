@@ -159,6 +159,7 @@ if (-not $modelReady) {
 Write-Host ""
 Write-Host "Anzma demo is ready at http://localhost:$apiPort"
 Write-Host "API readiness: $readyUrl"
-Write-Host "Sign in with the ANZMA_API_TOKEN stored in the local .env file. Do not share or commit that file."
+Write-Host "Create the first Administrator with scripts/create_first_admin.py. ANZMA_API_TOKEN is machine-only, not a user login."
+Write-Host "The static dashboard login still needs a separate frontend update; use POST /auth/login for backend user sessions. Keep .env private."
 Write-Host "Demo data is synthetic; no live building source is connected by this installer."
 Write-Host "Compose project: $ProjectName (use this same name for later management commands)."

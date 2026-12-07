@@ -18,6 +18,7 @@ from functools import lru_cache
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from app.services import database_api
 from app.api import chat_facts
 from pydantic import BaseModel, Field
 
@@ -52,13 +53,6 @@ def _grounding_compute(success: bool, *, rows=None, allow_empty=True):
 # LLM agent: model calls go through the injected provider contract.
 # ======================================================================================================
 AGENT_TOOLS = [
-    {
-        "name": "run_sql",
-        "description": "Run ONE read-only PostgreSQL SELECT/WITH query on the building database and get the rows back.",
-        "parameters": {"type": "object", "properties": {
-            "sql": {"type": "string", "description": "A single SELECT or WITH query, no semicolon."}},
-            "required": ["sql"]},
-    },
     {
         "name": "explain_alert",
         "description": "Explain one alert (cause + playbook actions) using verified evidence.",
@@ -107,32 +101,17 @@ def _schema_text():
 
 
 def _agent_system_prompt(hours=None):
-    schema_txt = _schema_text()
     return (
-        "You are the operations assistant of a smart-building monitoring platform. You talk with the operator "
-        "like a helpful colleague: natural, short, direct. Reply ONLY in the user's language: Arabic or English. NEVER reply in Chinese or any other language, "
-        "even for short or informal questions (Egyptian Arabic counts as Arabic).\n\n"
-        "DATABASE (PostgreSQL, read-only). Tables and columns:\n" + schema_txt + "\n\n"
-        "VALUES (always lowercase in SQL): alerts/incidents/event_records.severity IN ('info','warning','critical'); "
-        "alerts/incidents.status IN ('open','acknowledged','resolved').\n"
-        "DASHBOARD 'Critical alerts' = COUNT of event_records with severity='critical' in the selected window "
-        "(NOT the alerts table). The alerts table holds grouped detections.\n\n"
+        "You are the operations assistant for a smart-building monitoring platform. Be natural, short, and direct. "
+        "Reply only in the user's language: Arabic or English.\n\n"
         "RULES:\n"
-        "1. For any question about the building's data (alerts, incidents, cameras, assets, temperatures, energy, "
-        "network, risks, priorities) call run_sql. You may call it several times, e.g. look at a table first, then "
-        "refine. Use ONLY the tables/columns listed above.\n"
-        "2. Never invent numbers, names, times or statuses. Use only what the tool returned. If the data cannot "
-        "answer, say so clearly and say what is missing.\n"
-        "3. Questions about risks/problems: look at open alerts and incidents (severity critical > warning > info), "
-        "group by asset or location, then explain in plain words and suggest what to check first.\n"
-        "4. An offline camera is one whose latest camera_offline event is newer than its latest camera_online event.\n"
-        "5. Follow-ups like 'summarize them' or 'ده' refer to the previous messages in this conversation.\n"
-        "6. Greetings, general explanations or advice that need no data: answer directly without tools.\n"
-        "7. If a query errors, read the error and retry with a corrected query.\n"
-        "8. If the user says a number differs from the dashboard, run new queries (both event_records and alerts, "
-        "same time window) before explaining. Never guess reasons.\n"
-        f"Selected time window: {'last %s hours' % hours if hours else 'all data'}.\n"
-        f"Current time (UTC): {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')}."
+        "1. Use only approved typed analytics tools selected by the application. Never write, request, or execute SQL.\n"
+        "2. Explain an alert only through the approved explain_alert tool and only from its returned evidence.\n"
+        "3. If the supported tools cannot answer a building-data question, say it is not supported yet. Do not invent "
+        "numbers, names, times, statuses, or causes.\n"
+        "4. Greetings and general explanations that need no building data may be answered directly.\n"
+        "5. Follow-ups refer to earlier messages, but do not infer missing evidence.\n"
+        f"Selected time window: {'last %s hours' % hours if hours else 'all data'}."
     )
 
 
@@ -164,7 +143,6 @@ def _agent_answer(message, history, session_state, lang, cur, conn, body, pipeli
     messages.append({"role": "user", "content": message})
 
     sources, evidence, row_counts = [], [], []
-    nudged = False
     lang_fixed = False
     try:
         for _ in range(5):                                       # max 5 tool rounds
@@ -181,14 +159,8 @@ def _agent_answer(message, history, session_state, lang, cur, conn, body, pipeli
                 answer = (reply.content or "").strip()
                 if not answer:
                     return None
-                # model wrote SQL as text instead of calling the tool -> ask once to run it properly
-                if ("```sql" in answer or re.match(r"(?is)^\s*(select|with)\b", answer)) and not nudged:
-                    nudged = True
-                    messages.append(msg)
-                    messages.append({"role": "user", "content":
-                        "Do not write SQL in the reply. Call the run_sql tool with that query, "
-                        "using only the tables and columns listed in the schema."})
-                    continue
+                if not evidence or "```sql" in answer or re.match(r"(?is)^\s*(select|with)\b", answer):
+                    return None
                 if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", answer):   # Chinese/Japanese/Korean drift
                     if not lang_fixed:
                         lang_fixed = True
@@ -203,31 +175,19 @@ def _agent_answer(message, history, session_state, lang, cur, conn, body, pipeli
             for call in calls:
                 name, args = call.get("name"), call.get("arguments") or {}
                 try:
-                    if name == "run_sql":
-                        rows = _run_readonly_sql(cur, args.get("sql", ""))
-                        cur.connection.rollback()                # close the read-only transaction
-                        data = [dict(r) for r in rows][:50]
-                        result = json.dumps(data, default=str, ensure_ascii=False)
-                        evidence.append(result)
-                        row_counts.append(len(rows))
-                        for col in (data[0] if data else {}):    # totals the model may compute (column sums)
-                            vals = [r[col] for r in data if isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool)]
-                            if vals:
-                                row_counts.append(sum(vals))
-                        sources.append({"ref": f"Q{len(sources) + 1}", "text": f"{args.get('sql', '')}  ->  {len(rows)} rows"})
-                    elif name == "explain_alert" and pipeline is not None:
+                    if name == "explain_alert" and pipeline is not None:
                         result = json.dumps(pipeline.explain_alert(cur, int(args.get("alert_id")), use_llm=False, persist=False),
                                             default=str, ensure_ascii=False)
                         evidence.append(result)
                         sources.append({"ref": f"Q{len(sources) + 1}", "text": f"explain_alert({args.get('alert_id')})"})
                     else:
                         result = "ERROR: unknown or unavailable tool"
-                except Exception as exc:                         # bad SQL etc. -> let the model see it and retry
+                except Exception as exc:
                     try:
                         cur.connection.rollback()
                     except Exception:
                         pass
-                    result = f"ERROR: {exc}. Use only these tables/columns:\n{_schema_text()}"
+                    result = f"ERROR: {type(exc).__name__}. This approved tool could not complete."
                 messages.append({"role": "tool", "name": name, "content": result[:2500]})
         return None
     except Exception as exc:                                     # Ollama down / timeout / bad JSON
@@ -563,29 +523,14 @@ def _reply(answer, lang, source, passed, sources=None, sufficient=True, hours=No
     }
 
 
-def _managed_chat_building_code(text: str, principal, requested: str | None) -> str | None:
-    if requested:
-        return requested
-    grants = getattr(principal, "grants", ())
-    granted_codes = {code for grant in grants for code in grant.building_codes if code != "*"}
-    for code in sorted(granted_codes, key=len, reverse=True):
-        if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(code)}(?![A-Za-z0-9_-])", text, re.IGNORECASE):
-            return code
-    explicit = re.search(r"\bbuilding(?:\s+code)?\s*[:=]?\s*([A-Za-z0-9][A-Za-z0-9_-]{0,63})", text, re.IGNORECASE)
-    return explicit.group(1).upper() if explicit else None
-
-
 def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True,
-                       analytics_use_case=None, principal=None, requested_building_code=None):
+                       building_code_override: str | None = None,
+                       allowed_systems: list[str] | tuple[str, ...] | None = None,
+                       analytics_use_case=None, authorization=None):
     """Route the two G1 questions through bounded tools and deterministic analytics."""
     from datetime import date, time
     from collections import Counter
-    from app.services.analytics.use_case import AnalyticsAuthorizationError
-    if analytics_use_case is None:
-        raise RuntimeError("AnalyticsUseCase must be injected before operational analytics can run")
-
-    def execute_analysis(analysis, start, end, **kwargs):
-        return analytics_use_case.execute(analysis, start, end, principal=principal, cursor=cur, **kwargs)
+    from app.services.analytics.canonical import execute_operational_analysis
 
     low = text.lower()
     door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
@@ -595,18 +540,13 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                                  "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
     if not door_intent and not offline_intent:
         return None
+    if allowed_systems is not None:
+        eligible = {"ACCESS_CONTROL"} if door_intent else {"NETWORKING", "CCTV"}
+        allowed_systems = [system for system in allowed_systems if system in eligible]
     if door_intent and offline_intent:
         message = ("Please ask about door openings or offline devices separately so I can choose the right analysis."
                    if lang == "en" else "من فضلك اسأل عن فتح الأبواب أو الأجهزة غير المتصلة كلٌّ على حدة لاختيار التحليل الصحيح.")
         return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
-
-    if principal is not None:
-        requested_building_code = _managed_chat_building_code(text, principal, requested_building_code)
-        if not requested_building_code:
-            message = ("Please include the building code you want me to analyze."
-                       if lang == "en" else "من فضلك أرسل كود المبنى المطلوب تحليله.")
-            return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False,
-                          extra={"error_code": "BUILDING_SCOPE_REQUIRED"})
 
     date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
     after_local = time(20, 0)
@@ -629,7 +569,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
 
     from_model = False
     start_date = end_date = None
-    building_code = requested_building_code
+    building_code = building_code_override
     if model_provider is not None and use_llm:
         try:
             prompt = (
@@ -654,16 +594,14 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                     if len(date_tokens) < 2 or args["start_date"] != date_tokens[0] or args["end_date"] != date_tokens[1]:
                         raise ValueError("tool dates must match the first explicit date range in the user's request")
                     start_date, end_date = date.fromisoformat(args["start_date"]), date.fromisoformat(args["end_date"])
-                    model_building_code = args.get("building_code")
-                    if model_building_code is not None and (not isinstance(model_building_code, str) or not 1 <= len(model_building_code) <= 64):
+                    building_code = args.get("building_code")
+                    if building_code is not None and (not isinstance(building_code, str) or not 1 <= len(building_code) <= 64):
                         raise ValueError("tool building_code is invalid")
-                    if principal is None and requested_building_code is None:
-                        building_code = model_building_code
                     from_model = True
         except Exception:
             # The bounded model path is optional; explicit-date deterministic routing remains available.
             start_date = end_date = None
-            building_code = requested_building_code
+            building_code = None
 
     if not from_model:
         date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
@@ -681,8 +619,13 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
         if door_intent:
-            result = execute_analysis("doors.after_hours", start_date, end_date,
-                building_code=building_code, after_local=after_local)
+            if analytics_use_case is None:
+                result = execute_operational_analysis(cur, "doors.after_hours", start_date, end_date,
+                    building_code=building_code, after_local=after_local, systems=allowed_systems)
+            else:
+                result = analytics_use_case.execute("doors.after_hours", start_date, end_date,
+                    building_code=building_code, after_local=after_local, systems=allowed_systems,
+                    authorization=authorization, cursor=cur)
             counts = Counter((row["building_code"], row["asset_code"], row["door"]) for row in result["rows"])
             summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or "no matching stored events"
             answer = (f"In the Core records currently available, I found {result['total_rows']} explicit door-open events "
@@ -690,8 +633,13 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                       "Upstream history completeness is unverified.")
             refs = [ev for row in result["rows"] for ev in row["evidence_refs"]]
         else:
-            result = execute_analysis("devices.offline_frequency", start_date, end_date,
-                                      building_code=building_code)
+            if analytics_use_case is None:
+                result = execute_operational_analysis(cur, "devices.offline_frequency", start_date, end_date,
+                                                     building_code=building_code, systems=allowed_systems)
+            else:
+                result = analytics_use_case.execute("devices.offline_frequency", start_date, end_date,
+                    building_code=building_code, systems=allowed_systems,
+                    authorization=authorization, cursor=cur)
             rows = result["rows"]
             if rows:
                 top = rows[0]["offline_incidents"]
@@ -734,12 +682,12 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                           sufficient=result.get("complete") is True, extra={"result": result,
                           "limitations": result["limitations"], "data_as_of": result["data_as_of"],
                           "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
-    except AnalyticsAuthorizationError as exc:
-        message = (str(exc) if lang == "en" else "لا تسمح صلاحياتك بهذا التحليل للمبنى المحدد.")
-        return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False,
-                      extra={"error_code": exc.code})
     except ValueError as exc:
         return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {exc}.",
+                      lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+    except PermissionError as exc:
+        message = "This analysis is not available for the selected account scope."
+        return _reply(message if lang == "en" else "هذا التحليل غير متاح ضمن نطاق حسابك.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
 
 
@@ -938,21 +886,9 @@ def _alert_fix(cur, conn, body, lang, alert_id):
 def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), model_provider=None,
                   analytics_use_case=None):
     router = APIRouter(prefix="/chat", tags=["Chat"])
-    if analytics_use_case is None:
-        from app.services.analytics.use_case import AnalyticsUseCase
-        analytics_use_case = AnalyticsUseCase(day2_connect)
 
     @router.get("/questions", summary="Suggested questions for the widget")
-    def questions(request: Request):
-        if getattr(request.state, "principal", None) is not None:
-            return {
-                "questions": [
-                    "Which doors opened after 20:00 in building BUILDING_CODE from YYYY-MM-DD to YYYY-MM-DD?",
-                    "Which devices had the most offline incidents in building BUILDING_CODE from YYYY-MM-DD to YYYY-MM-DD?",
-                ],
-                "extra": [],
-                "intents": ["scoped_operational_analytics"],
-            }
+    def questions():
         return {
             "questions": [
                 "What is the current building status?",
@@ -976,39 +912,42 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         history = body.history or []
         session_state = body.session_state or {}
 
-        principal = getattr(request.state, "principal", None)
-        if principal is not None:
-            # Managed-auth chat is limited to the two analytics actions whose
-            # building/system scopes are enforced by the shared use case.
-            try:
-                operational = _operational_query(
-                    None, text, lang, model_provider=model_provider,
-                    use_llm=use_llm_default if body.use_llm is None else body.use_llm,
-                    analytics_use_case=analytics_use_case, principal=principal,
-                    requested_building_code=body.building_code)
-            except db_errors as exc:
-                raise HTTPException(503, "Analytics data is temporarily unavailable") from exc
-            if operational is not None:
-                return operational
-            raise HTTPException(503, detail={"code": "AUTHZ_POLICY_INCOMPLETE",
-                "message": "This chat operation is not yet available under managed role authorization."})
-
         try:
             with day2_connect() as conn:
                 with conn.cursor() as cur:
+                    authz = getattr(request.state, "authorization", None)
+                    requested_building = body.building_code
+                    if authz is not None and not requested_building and not authz.has_all_buildings:
+                        authorized_buildings = database_api.get_building_codes(authz.building_ids)
+                        if len(authorized_buildings) == 1:
+                            requested_building = authorized_buildings[0]
+                        elif len(authorized_buildings) > 1:
+                            return _reply(
+                                "Please choose one of your authorized buildings before I run this analysis."
+                                if lang == "en" else "من فضلك اختر أحد المباني المصرح بها قبل تشغيل هذا التحليل.",
+                                lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+                    if authz is not None and (not authz.has_all_systems or not authz.has_all_buildings):
+                        scoped_systems = getattr(request.state, "rbac_systems", sorted(authz.system_codes))
+                        scoped_answer = _operational_query(
+                            cur, text, lang, model_provider=None, use_llm=False,
+                            building_code_override=requested_building, allowed_systems=scoped_systems,
+                            analytics_use_case=analytics_use_case, authorization=authz)
+                        if scoped_answer is None:
+                            raise HTTPException(403, detail={"code": "AUTH_SCOPE_REQUIRED",
+                                "message": "This question is not supported by a safely scoped chat analysis."})
+                        return scoped_answer
                     fixed = chat_facts.try_answer(low, lang, getattr(body, "hours", None))
                     if fixed is not None:
                         return fixed
                     operational = _operational_query(
                         cur, text, lang, model_provider=model_provider,
                         use_llm=use_llm_default if body.use_llm is None else body.use_llm,
-                        analytics_use_case=analytics_use_case, requested_building_code=body.building_code)
+                        analytics_use_case=analytics_use_case, authorization=authz)
                     if operational is not None:
                         return operational
-                    agent = _agent_answer(text, history, session_state, lang, cur, conn, body, pipeline,
-                                          model_provider=model_provider)
-                    if agent is not None:
-                        return agent
+                    # Legacy model-authored SQL is intentionally not a fallback. Unsupported
+                    # questions continue through the deterministic handlers below and otherwise
+                    # receive the existing unsupported response.
 
                     if "how many" in low or "كم" in low or "count" in low or "عدد" in low:
                         if "alert" in low or "تنبيه" in low or "إنذار" in low:

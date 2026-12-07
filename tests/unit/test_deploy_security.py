@@ -24,6 +24,18 @@ def test_cookie_secure_is_configurable_for_tls_deployments():
     assert "ANZMA_COOKIE_SECURE=false" in ENV_EXAMPLE
 
 
+def test_compose_runs_migrations_before_api_and_freshness():
+    assert 'command: ["python", "scripts/apply_migrations.py"]' in COMPOSE
+    assert "migrate:\n        condition: service_completed_successfully" in COMPOSE
+
+
+def test_authentication_rate_limits_are_configurable_in_compose_and_template():
+    for name in ("ANZMA_LOGIN_RATE_LIMIT_PER_MIN", "ANZMA_LOGIN_RATE_LIMIT_BURST",
+                 "ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN", "ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST"):
+        assert name in COMPOSE
+        assert name + "=" in ENV_EXAMPLE
+
+
 if __name__ == "__main__":
     tests = [value for name, value in globals().items() if name.startswith("test_") and callable(value)]
     for test in tests:

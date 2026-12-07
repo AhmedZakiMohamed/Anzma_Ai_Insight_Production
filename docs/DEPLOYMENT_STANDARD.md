@@ -35,17 +35,20 @@ The reviewed application reads `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPA
 | Database | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Password supplied as a secret; host/port are deployment-specific |
 | AI provider | `CHAT_USE_LLM`, `OLLAMA_HOST`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT` | Model may be disabled; outage must not disable deterministic fallback |
 | Runtime | `DETECT_INTERVAL`, `ALERT_POLL_INTERVAL`, log level | Validate values and bounds at startup |
-| API security | `ANZMA_API_TOKEN` bearer secret for REST/Socket.IO; HttpOnly browser session cookie | Shared deployment identity only; deploy behind HTTPS and set `ANZMA_COOKIE_SECURE=true`; per-user identity/RBAC remains open |
+| API security | Per-user login/session and RBAC for user data; `ANZMA_API_TOKEN` only for `POST /events` and `POST /alerts/run`; per-source keys for ingestion | Use HTTPS and `ANZMA_COOKIE_SECURE=true`; configure a unique service token, per-user roles/scopes, and production mode |
+| Account links | `ANZMA_INVITATION_TOKEN_HOURS` (72; 1–720), `ANZMA_PASSWORD_RESET_TOKEN_MINUTES` (30; 1–1440) | Invitation and password-reset expiry. Invite/reset tokens are one-use and only SHA-256 hashes are persisted. |
+| Account email | `MAIL_PROVIDER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SECURITY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`, `MAIL_TIMEOUT_SECONDS`, `FRONTEND_URL`, `INVITATION_ACCEPT_PATH`, `PASSWORD_RESET_PATH` | SMTP STARTTLS or implicit TLS with certificate verification. Settings may be empty in development; delivery fails clearly until configured. Supply credentials through protected environment/secrets, never Git. Production links require a public HTTPS origin. |
 | Ingestion rate limit | `ANZMA_INGEST_RATE_LIMIT_PER_MIN` (60) and `ANZMA_INGEST_RATE_LIMIT_BURST` (10) | Per credential, in-memory per API process; invalid or nonpositive values fall back to defaults with a warning |
 | Cross-origin browser access | `ANZMA_CORS_ALLOWED_ORIGINS` | Empty by default (same-origin only); configure comma-separated exact `http://` or `https://` origins for both REST and Socket.IO. Wildcards and invalid entries are ignored with a warning. |
 | Freshness evaluator | `ANZMA_FRESHNESS_INTERVAL_SECONDS` (60), `ANZMA_FRESHNESS_LOCK_RETRY_SECONDS` (5) | Opt-in Compose profile; one PostgreSQL session advisory lock per database. Invalid or nonpositive values use the defaults with a warning. |
 | Source liveness | `ANZMA_SOURCE_SILENCE_MULTIPLIER` (3), `ANZMA_MASS_STALE_MIN_SERIES` (3), `ANZMA_MASS_STALE_PERCENT` (50) | Passed to the evaluator service and used only for evidence/classification; silence never creates OFFLINE or alerts. |
 
-Defaults differ across reviewed modules, and Compose does not pass every runtime setting consistently. The implementation must establish one settings source, consistent defaults, and explicit validation.
+Other application settings still need per-module verification; each deployed setting should have one documented source and bound checks. Email settings are validated when a send is attempted, so missing SMTP configuration does not prevent development/test startup.
 
 ## 4. Secrets handling
 
 - Keep real `.env` files out of version control; provide placeholders only in `.env.example`.
+- The repository example is `deploy/examples/.env.example`. For mail, obtain a verified sender, SMTP relay details and any required authentication from IT; place them in a protected deployment environment file or secret manager. Do not send mail passwords or API credentials in chat or commit them.
 - Never put credentials in Dockerfiles, source, images, logs, or example commands.
 - Use a protected local environment file for development and the deployment platform's secret mechanism for customer installs.
 - Rotate credentials through deployment configuration, not source edits.
@@ -95,7 +98,7 @@ The current working tree has one bootstrap schema at `db/init/anzma_schema_and_s
 
 ## 9. Verified local installation sequence
 
-The exact clean-clone run, command output, isolated project, and first batch response are in [`DAY3_DEPLOYMENT_VERIFICATION.md`](DAY3_DEPLOYMENT_VERIFICATION.md). The reproducible sequence is: clone the branch; copy the safe environment example; set a strong PostgreSQL password and unique `ANZMA_API_TOKEN`; choose unused host ports; run Compose; check `ps`, `pg_isready`, `/health`, and `/ready`; authenticate the dashboard; provision a source/key and asset mapping with `scripts/ingestion_admin.py`; then send the v1 request in `INGESTION_CONTRACT.md`. PostgreSQL/Ollama bind to loopback by default. Empty volumes apply migrations 003–008 through init scripts. Existing volumes require backup and application of 006–008 with the runner in `DATA_MIGRATION_PLAN.md`.
+The exact historical clean-clone run and first batch evidence are in [`DAY3_DEPLOYMENT_VERIFICATION.md`](DAY3_DEPLOYMENT_VERIFICATION.md); it predates the migration-runner service and per-user browser login. On a current checkout, Compose initializes an empty database through migration 012, then the `migrate` one-shot service runs `scripts/apply_migrations.py` and must complete successfully before the API or freshness worker starts. The runner discovers every unapplied migration file from 006 onward, including both 014 files in filename order, and records each full migration stem. Existing volumes are upgraded by the same runner after backup review. Create the first Administrator with `scripts/create_first_admin.py`, then sign in through `POST /auth/login`; do not use `ANZMA_API_TOKEN` as a browser credential. See README for commands. PostgreSQL/Ollama bind to loopback by default.
 
 ## 10. Troubleshooting guide
 

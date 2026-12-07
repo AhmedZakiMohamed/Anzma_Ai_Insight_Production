@@ -1,5 +1,7 @@
+-- 022_connector_management.sql
 -- Persist customer-managed connector configuration without storing cleartext credentials.
 -- The encryption key is supplied by the deployment and never stored in PostgreSQL.
+-- This schema retains foreign keys to app_users from migration 016.
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -66,7 +68,7 @@ CREATE TABLE IF NOT EXISTS connector_setup_audit (
 CREATE INDEX IF NOT EXISTS idx_connector_setup_audit_recent
     ON connector_setup_audit(created_at DESC, audit_id DESC);
 
-INSERT INTO schema_migrations(version) VALUES ('017_connector_management')
+INSERT INTO schema_migrations(version) VALUES ('022_connector_management')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

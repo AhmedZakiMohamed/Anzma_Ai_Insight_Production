@@ -142,8 +142,10 @@ class DocumentedStaticFactsTests(unittest.TestCase):
 
     def test_fault_pair_lists_agree(self):
         facts = _literal_assignment("app/api/chat_facts.py", "PAIRS")
-        dashboard = _literal_assignment("app/repositories/dashboard_core_pg.py", "FAULT_RECOVERY_PAIRS")
-        self.assertEqual(tuple(facts), tuple(dashboard))
+        dashboard_source = read("app/repositories/dashboard_core_pg.py")
+        self.assertIn("from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS", dashboard_source)
+        from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
+        self.assertEqual(tuple(facts), tuple(FAULT_RECOVERY_PAIRS))
 
     def test_critical_alerts_in_chat_facts_reuses_the_dashboard_function(self):
         body = read("app/api/chat_facts.py").split("def _critical_alerts", 1)[1].split("HANDLERS =", 1)[0]
@@ -180,19 +182,21 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         migration = read("db/migrations/014_event_catalogue_pairing.sql")
         self.assertNotIn("offline_start", migration)       # never given an event_class by the pairing migration
 
-    def test_chat_route_order_is_facts_then_typed_tools_then_run_sql(self):
+    def test_chat_route_orders_facts_then_typed_tools_then_restricted_assistant(self):
         route = read("app/api/chat_lite.py").split("def chat(body: ChatIn, request: Request)", 1)[1]
-        # Managed-auth chat dispatches only the scoped analytics use case before
-        # the legacy branch. Keep the deployment-token branch's old precedence.
+        # Both managed and deployment chat resolve deterministic facts and typed analytics first.
         route = route.split("with day2_connect() as conn:", 1)[1]
         first = [route.index(m) for m in ("chat_facts.try_answer(", "_operational_query(", "_agent_answer(")]
         self.assertEqual(first, sorted(first))
+        agent = read("app/api/chat_lite.py").split("def _agent_answer", 1)[1].split("def _lookup_asset_name", 1)[0]
+        self.assertNotIn('name == "run_sql"', agent)
+        self.assertNotIn('"name": "run_sql"', read("app/api/chat_lite.py").split("AGENT_TOOLS = [", 1)[1].split("]", 1)[0])
 
-    def test_agent_prompt_anchors_on_wall_clock_while_dashboard_anchors_on_latest_record(self):
+    def test_model_prompt_forbids_sql_and_dashboard_data_uses_latest_record(self):
         text = read("app/api/chat_lite.py")
         prompt = text.split("def _agent_system_prompt", 1)[1].split("def _numbers_grounded", 1)[0]
-        self.assertIn("datetime.now(timezone.utc)", prompt)
-        self.assertIn("NOT the alerts table", prompt)
+        self.assertIn("Never write, request, or execute SQL", prompt)
+        self.assertNotIn("run_sql", prompt)
         self.assertIn("last - timedelta(hours=hours)", read("app/api/chat_facts.py"))
 
     def test_alert_count_helpers_use_the_alerts_table_and_now(self):

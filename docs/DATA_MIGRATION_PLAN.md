@@ -197,7 +197,7 @@ Report format: one table per run (check, before, after, status), kept with the p
 - **Zero-downtime considerations:** additive DDL is metadata-only; backfill in small batches; `CREATE INDEX CONCURRENTLY`; run validation off-peak.
 - **Detection loop** runs inside the API process (`app/main.py`); consider an advisory lock if multiple workers or concurrency tests show a race remains.
 - **Secrets:** no credentials in migrations or docs; `.env` is untracked and must not be shipped in archives (`README.md` and `.gitignore` confirm it is git-ignored; the hand-over ZIP contained one).
-- **Network exposure (current Compose defaults):** PostgreSQL and Ollama host ports bind to loopback. Operational REST and Socket.IO require `ANZMA_API_TOKEN`; ingestion uses separate per-source keys. The API port may be externally reachable and should be behind HTTPS/network controls; shared token has no per-user RBAC. Explicit DB/Ollama external binding requires `DB_BIND_ADDRESS` / `OLLAMA_BIND_ADDRESS` overrides.
+- **Network exposure (current Compose defaults):** PostgreSQL and Ollama host ports bind to loopback. User-facing REST/Socket.IO require per-user session and RBAC; `ANZMA_API_TOKEN` is limited to `POST /events` and `POST /alerts/run`; ingestion uses per-source keys. The API port should be behind HTTPS/network controls; production mode requires `ANZMA_COOKIE_SECURE=true`. Explicit DB/Ollama external binding requires `DB_BIND_ADDRESS` / `OLLAMA_BIND_ADDRESS` overrides.
 
 ## 12. Risks and dependencies
 

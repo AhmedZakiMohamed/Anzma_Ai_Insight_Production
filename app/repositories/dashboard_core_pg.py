@@ -22,6 +22,7 @@ from psycopg.rows import dict_row
 
 
 from app.config.reference_data import SYSTEM_CODES
+from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
 
 
 
@@ -44,10 +45,6 @@ BANDWIDTH_METRIC = "bandwidth_util"
 
 
 STATUS_ORDER = ["critical", "no_data", "warning", "unknown", "normal"]
-
-FAULT_RECOVERY_PAIRS = (("hvac_fault", "hvac_recovered"), ("fire_alarm_triggered", "alarm_cleared"),
-                        ("link_down", "link_up"), ("camera_offline", "camera_online"))
-
 
 
 class DashboardError(ValueError):

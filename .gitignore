@@ -1,4 +1,6 @@
 .env
+.env.*
+!deploy/examples/.env.example
 __pycache__/
 *.py[cod]
 .DS_Store

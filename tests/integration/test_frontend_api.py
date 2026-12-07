@@ -37,7 +37,7 @@ DB = psycopg.connect(host=HOST, port=PORT, user=USER, password=PASSWORD, dbname=
 DB.execute(sql_file("db/init/anzma_schema_and_seed.sql"))
 for _m in ("003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation",
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
-           "010_data_gap_lifecycle", "011_source_liveness", "015_identity_lock"):   # runtime sequence
+           "010_data_gap_lifecycle", "011_source_liveness", "012_asset_state_shadow"):   # init sequence
     DB.execute(sql_file(f"db/migrations/{_m}.sql"))
 
 # Evidence validation requires a resolvable building scope. Assign the same
@@ -49,13 +49,32 @@ DB.execute("""UPDATE buildings SET building_code = CASE name
              WHERE name IN ('Main Tower', 'Data Center Annex')
                AND (building_code IS NULL OR btrim(building_code) = '')""")
 
-TEST_USER_TOKEN = "integration-test-user-api-token-not-for-deployment"
+for _m in ("013_building_code_required", "014_event_catalogue_pairing",
+           "014_operational_analysis_events", "015_identity_lock", "017_users_roles_rbac",
+           "018_user_sessions", "019_account_tokens", "020_dashboard_layouts"):
+    DB.execute(sql_file(f"db/migrations/{_m}.sql"))
+
+TEST_USER_TOKEN = secrets.token_urlsafe(32)
+TEST_BROWSER_TOKEN = secrets.token_urlsafe(32)
+TEST_SERVICE_TOKEN = "integration-test-service-token-not-for-deployment-2026"
 os.environ.update(PGHOST=HOST, PGPORT=PORT, PGUSER=USER, PGPASSWORD=PASSWORD, PGDATABASE=TEST_DB,
-                  ANZMA_API_TOKEN=TEST_USER_TOKEN,
+                  ANZMA_API_TOKEN=TEST_SERVICE_TOKEN,
                   ANZMA_INGEST_RATE_LIMIT_PER_MIN="100000", ANZMA_INGEST_RATE_LIMIT_BURST="100000")
 from fastapi.testclient import TestClient         # noqa: E402
 import app.main as App                                        # noqa: E402
 from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings  # noqa: E402
+
+# Exercise operational APIs through real DB-backed user sessions, never by
+# treating the machine credential as an operator identity.
+_role_id = DB.execute("SELECT role_id FROM roles WHERE name='Administrator'").fetchone()["role_id"]
+_user_id = DB.execute("""INSERT INTO users(email,display_name,password_hash,status)
+                         VALUES ('frontend-api@example.test','Frontend API','test-only','active')
+                         RETURNING user_id""").fetchone()["user_id"]
+DB.execute("INSERT INTO user_roles(user_id,role_id) VALUES (%s,%s)", (_user_id, _role_id))
+for _session_token in (TEST_USER_TOKEN, TEST_BROWSER_TOKEN):
+    DB.execute("""INSERT INTO user_sessions(user_id,token_hash,expires_at)
+                 VALUES (%s,%s,now()+interval '8 hours')""",
+               (_user_id, hashlib.sha256(_session_token.encode()).hexdigest()))
 
 class UserAuthenticatedTestClient(TestClient):
     def request(self, method, url, *args, **kwargs):
@@ -106,14 +125,19 @@ def _():
     assert anonymous.get("/docs").status_code == 200
     assert anonymous.get("/openapi.json").status_code == 200
     assert client.get("/incidents").status_code == 200
-    session = anonymous.post("/auth/session", headers={"Authorization": f"Bearer {TEST_USER_TOKEN}"})
+    service_read = anonymous.get("/incidents", headers={"Authorization": f"Bearer {TEST_SERVICE_TOKEN}"})
+    assert service_read.status_code == 403 and service_read.json()["detail"]["code"] == "SERVICE_AUTH_NOT_ALLOWED"
+    rejected_exchange = anonymous.post("/auth/session", headers={"Authorization": f"Bearer {TEST_SERVICE_TOKEN}"})
+    assert rejected_exchange.status_code == 403 and rejected_exchange.json()["detail"]["code"] == "AUTH_USER_LOGIN_REQUIRED"
+    session = anonymous.post("/auth/session", headers={"Authorization": f"Bearer {TEST_BROWSER_TOKEN}"})
     assert session.status_code == 200 and "httponly" in session.headers["set-cookie"].lower()
     assert anonymous.get("/incidents").status_code == 200
     assert anonymous.post("/auth/logout").status_code == 200
     assert anonymous.get("/incidents").status_code == 401
     # Socket authentication is the same replaceable user authenticator, independent of ingestion keys.
     assert asyncio.run(App.connect("unit", {}, {"token": TEST_USER_TOKEN})) is True
-    assert asyncio.run(App.connect("unit", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
+    assert asyncio.run(App.connect("service", {}, {"token": TEST_SERVICE_TOKEN})) is False
+    assert asyncio.run(App.connect("unit-cookie", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
     assert asyncio.run(App.connect("unit", {}, {"token": "invalid"})) is False
     assert asyncio.run(App.connect("unit", {}, None)) is False
 
@@ -223,6 +247,85 @@ def _():
     assert second["new_alerts"] == 0 and second["incidents_created"] == 0
 
 
+@test("real PostgreSQL RBAC: building/system scopes block collections, counts, chat, and foreign object IDs")
+def _():
+    suffix = uuid.uuid4().hex[:10]
+    building_a = one("SELECT building_id,building_code FROM buildings WHERE name='Main Tower'")
+    building_b = one("SELECT building_id,building_code FROM buildings WHERE name='Data Center Annex'")
+    assert building_a["building_code"] and building_b["building_code"]
+    role_id = one("INSERT INTO roles(name,description) VALUES (%s,'Integration scope fixture') RETURNING role_id",
+                  f"scope-{suffix}")["role_id"]
+    DB.execute("""INSERT INTO role_permissions(role_id,permission_code)
+                  VALUES (%s,'dashboard.view'),(%s,'alerts.view'),(%s,'incidents.view'),
+                         (%s,'equipment.view'),(%s,'chat.use'),(%s,'sources.view'),(%s,'analytics.run')""",
+               (role_id, role_id, role_id, role_id, role_id, role_id, role_id))
+    hvac_scope = "HVAC"
+    DB.execute("INSERT INTO role_scopes(role_id,building_id,system_type_code) VALUES (%s,%s,%s)",
+               (role_id, building_a["building_id"], hvac_scope))
+    DB.execute("INSERT INTO role_scopes(role_id,building_id,system_type_code) VALUES (%s,%s,'ACCESS_CONTROL')",
+               (role_id, building_a["building_id"]))
+    user_id = one("""INSERT INTO users(email,display_name,status) VALUES (%s,'Scoped integration user','active')
+                    RETURNING user_id""", f"scope-{suffix}@example.test")["user_id"]
+    DB.execute("INSERT INTO user_roles(user_id,role_id) VALUES (%s,%s)", (user_id, role_id))
+    scoped_token = secrets.token_urlsafe(32)
+    DB.execute("""INSERT INTO user_sessions(user_id,token_hash,expires_at)
+                  VALUES (%s,%s,now()+interval '8 hours')""",
+               (user_id, hashlib.sha256(scoped_token.encode()).hexdigest()))
+    scoped = TestClient(App.api)
+    headers = {"Authorization": f"Bearer {scoped_token}"}
+    try:
+        allowed = scoped.get("/dashboard/overview", params={"building": building_a["building_code"],
+                                                               "system_type": "HVAC"}, headers=headers)
+        assert allowed.status_code == 200, allowed.text
+        assert [item["type"] for item in allowed.json()["systems"]] == ["HVAC", "ACCESS"]
+        expected_assets = one("""SELECT count(*) AS n FROM assets a JOIN locations l USING(location_id)
+                                 WHERE l.building_id=%s AND a.system_type_id=(
+                                   SELECT system_type_id FROM system_types WHERE code='HVAC')""",
+                              building_a["building_id"])["n"]
+        assert next(k for k in allowed.json()["kpis"] if k["key"] == "monitored_assets")["value"] == expected_assets
+
+        for path in ("/dashboard/overview", "/alerts", "/incidents", "/dashboard/equipment-health",
+                     "/api/v1/freshness", "/api/v1/sources/liveness", "/api/v1/data-gaps"):
+            response = scoped.get(path, headers=headers)
+            assert response.status_code == 403, (path, response.status_code, response.text)
+        for path, params in (("/dashboard/overview", {"building": building_b["building_code"], "system_type": "HVAC"}),
+                             ("/alerts", {"building": building_a["building_code"], "system_type": "NETWORK"}),
+                             ("/dashboard/trends", {"building": building_a["building_code"], "system_type": "NETWORK"}),
+                             ("/dashboard/equipment-health", {"building": building_b["building_code"], "system_type": "HVAC"}),
+                             ("/api/v1/freshness", {"building": building_b["building_code"]})):
+            response = scoped.get(path, params=params, headers=headers)
+            assert response.status_code == 403, (path, params, response.status_code, response.text)
+
+        visible_alerts = scoped.get("/alerts", params={"building": building_a["building_code"],
+                                                        "system_type": "HVAC", "limit": 500}, headers=headers)
+        assert visible_alerts.status_code == 200, visible_alerts.text
+        expected_alerts = {row["alert_id"] for row in DB.execute("""SELECT al.alert_id FROM alerts al
+            JOIN assets a USING(asset_id) JOIN locations l USING(location_id)
+            JOIN system_types st USING(system_type_id) WHERE l.building_id=%s AND st.code='HVAC'""",
+            (building_a["building_id"],)).fetchall()}
+        assert {item["id"] for item in visible_alerts.json()["items"]} == expected_alerts
+
+        foreign = one("""SELECT al.alert_id,al.incident_id FROM alerts al JOIN assets a USING(asset_id)
+                         JOIN locations l USING(location_id) WHERE l.building_id=%s
+                         ORDER BY al.alert_id LIMIT 1""", building_b["building_id"])
+        assert foreign is not None and foreign["incident_id"] is not None
+        assert scoped.get(f"/alerts/{foreign['alert_id']}", headers=headers).status_code == 404
+        assert scoped.get(f"/incidents/{foreign['incident_id']}", headers=headers).status_code == 404
+        chat = scoped.post("/chat", json={"message":"What happened?", "building_code":building_b["building_code"],
+                                          "hours":24, "use_llm":False}, headers=headers)
+        assert chat.status_code == 403, chat.text
+        analytics_body = {"analysis":"doors.after_hours", "start_date":"2026-11-01",
+                          "end_date":"2026-11-30", "building_code":building_a["building_code"]}
+        allowed_analysis = scoped.post("/api/v1/analytics/execute", json=analytics_body, headers=headers)
+        assert allowed_analysis.status_code == 200, allowed_analysis.text
+        foreign_analysis = scoped.post("/api/v1/analytics/execute",
+            json={**analytics_body, "building_code":building_b["building_code"]}, headers=headers)
+        assert foreign_analysis.status_code == 403, foreign_analysis.text
+    finally:
+        DB.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
+        DB.execute("DELETE FROM roles WHERE role_id=%s", (role_id,))
+
+
 @test("GET /dashboard/overview: window, five system tiles and KPI cards in the shape the page reads")
 def _():
     r = client.get("/dashboard/overview", params={"hours": 24})
@@ -273,7 +376,7 @@ def _():
     assert client.get("/dashboard/trends", params={"hours": 9999}).status_code == 400
 
 
-@test("GET /dashboard/trends: aligned series, heartbeats not counted, access_granted is null (not stored), denied matches the table")
+@test("GET /dashboard/trends: aligned series, heartbeats excluded, catalogue-only access_granted stays null, denied matches the table")
 def _():
     d = client.get("/dashboard/trends", params={"hours": 72}).json()
     n = len(d["buckets"])
@@ -281,7 +384,9 @@ def _():
         assert len(d[key]) == n, key
     assert all(len(v) == n for v in d["events_by_system"].values())
     assert set(d["events_by_system"]) == {"HVAC", "NETWORK", "ACCESS", "CCTV", "FIRE_ALARM"}
-    assert d["access_granted"] is None and d["bandwidth_unit"] == "%"
+    # Migration 014 registers access_granted in the catalogue, so the API returns
+    # an aligned series whose buckets are null until observations actually exist.
+    assert d["access_granted"] == [None] * n and d["bandwidth_unit"] == "%"
     end = one("SELECT max(ts) AS t FROM (SELECT ts FROM telemetry_records UNION ALL SELECT ts FROM event_records) u")["t"]
     cond = "ts >= %s - interval '72 hours' AND ts < %s + interval '1 second'"
     denied = one(f"""SELECT count(*) AS n FROM event_records x JOIN event_types t USING (event_type_id)
@@ -528,6 +633,14 @@ def _():
     asset = one("""SELECT a.asset_id FROM assets a JOIN system_types st USING(system_type_id)
                    WHERE st.code='HVAC' ORDER BY a.asset_id LIMIT 1""")
     ts = "2001-01-01T00:00:00Z"
+    service_client = TestClient(App.api)
+    service_headers = {"Authorization": f"Bearer {TEST_SERVICE_TOKEN}"}
+    machine_event = service_client.post("/events", headers=service_headers,
+        json={"asset_id": asset["asset_id"], "event_type": "hvac_fault", "ts": "2001-01-02T00:00:00Z",
+              "severity": "INFO", "details": {"compat": "machine"}})
+    assert machine_event.status_code == 201, machine_event.text
+    machine_detection = service_client.post("/alerts/run", headers=service_headers)
+    assert machine_detection.status_code == 200, machine_detection.text
     event = client.post("/events", json={"asset_id": asset["asset_id"], "event_type": "hvac_fault",
                                         "ts": ts, "severity": "INFO", "details": {"compat": True}})
     assert event.status_code == 201, event.text

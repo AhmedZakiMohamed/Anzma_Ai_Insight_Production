@@ -1,0 +1,27 @@
+# Administration API
+
+The authenticated administrator routes manage the database-backed roles, users, and append-only audit log. They use the existing per-request RBAC middleware: permissions and scopes are reloaded for each request, so committed changes take effect on the next request. This API uses the operator session/bearer authentication, never ingestion source keys.
+
+## Permissions and scopes
+
+`GET /admin/permissions` returns the fixed 17-code catalogue from `permissions`. Role updates accept only codes from this catalogue. A role manager can grant only permissions and building/system scopes already held by their own effective authorization. A scope is a `(building_code, system_type_code)` pair; `null` means unrestricted on that dimension, while an empty scope list grants no data access.
+
+`GET /admin/roles` lists roles, current permission codes/scopes, and the catalogue. `POST /admin/roles` creates a uniquely named, empty non-system role:
+
+```json
+{"name":"HVAC Read Only","description":"Optional note"}
+```
+
+`PATCH /admin/roles/{role_id}` accepts `name`, `description`, `permission_codes`, and/or `scopes`. Names are unique case-insensitively. System role names and other fields are protected; only their permission assignments may be changed. `DELETE /admin/roles/{role_id}` deletes an unassigned non-system role. The database also prevents system-role deletion and protects the last Administrator.
+
+`GET /admin/users` supports `q`, `status`, `limit` (1–200), and `offset`; `GET /admin/users/{user_id}` returns one user without credential hashes. `PATCH /admin/users/{user_id}` accepts `email`, `display_name`, `status` (`pending`, `active`, `disabled`), `expires_at`, and `role_ids`. Setting status to disabled revokes active sessions. `DELETE /admin/users/{user_id}` deletes a user unless doing so would remove the last active Administrator. User changes cannot assign permissions or scopes beyond the actor's own authority.
+
+## Audit
+
+`GET /admin/audit` requires `audit.view`; filters are `action`, `actor_user_id`, `target_type`, `target_id`, `occurred_after`, and `occurred_before`, with `limit` (1–200) and `offset`. The response is `{ "items": [...], "total": n, "limit": n, "offset": n, "next_offset": n|null }`.
+
+Each successful role/user mutation inserts its audit row in the same database transaction. A failed mutation therefore cannot leave a success audit row, and a failed audit insert rolls the mutation back. Audit records are append-only under the existing database trigger. Passwords, password hashes, session tokens, and invitation tokens are never accepted or returned by these routes.
+
+Errors use FastAPI's `detail` envelope with a stable `code` and safe message. Typical statuses are 401/403 for authentication/permission denial, 404 for absent records, 409 for uniqueness/protection conflicts, 422 for invalid fields/catalogue entries, and 503 if the database is unavailable.
+
+This documents the implementation; it does not claim that the endpoints have been deployed to a running service.
