@@ -34,3 +34,88 @@ const UI_TO_DB: Record<SystemType, string> = {
 
 export const systemFromDb = (code: string): SystemType | undefined => DB_TO_UI[code]
 export const systemToDb = (code: SystemType): string => UI_TO_DB[code]
+
+// ---- Alerts: the only place raw UPPERCASE alert values become domain values ----
+import type { AlertEvidence, RawAlert, RawAlertDetail } from './models/alert_detail'
+
+export type AlertStatus = IncidentStatus
+export type DetectionMethod = 'threshold' | 'anomaly'
+
+export interface Alert {
+  id: number
+  ruleId: string
+  detectionMethod: DetectionMethod
+  severity: Severity
+  status: AlertStatus
+  title: string
+  summary: string
+  firstTs: string
+  lastTs: string
+  detectedTs: string
+  incidentId: number | null
+  assetId: number
+  assetName: string
+  zone: string
+  systemType: SystemType
+}
+
+export interface AlertDetail extends Alert {
+  evidence: AlertEvidence | null
+  explanation: string | Record<string, unknown> | null
+  explanationSource: string | null
+}
+
+export interface AlertFilters {
+  severity?: Severity
+  status?: AlertStatus
+  systemType?: SystemType
+  limit: number
+  offset: number
+}
+
+export interface AlertPage {
+  count: number
+  limit: number
+  offset: number
+  items: Alert[]
+}
+
+export function normalizeAlert(r: RawAlert): Alert {
+  return {
+    id: r.id,
+    ruleId: r.rule_id,
+    detectionMethod: r.detection_method.toLowerCase() === 'anomaly' ? 'anomaly' : 'threshold',
+    severity: normalizeSeverity(r.severity),
+    status: normalizeStatus(r.status),
+    title: r.title,
+    summary: r.summary,
+    firstTs: r.first_ts,
+    lastTs: r.last_ts,
+    detectedTs: r.detected_ts,
+    incidentId: r.incident_id,
+    assetId: r.asset_id,
+    assetName: r.asset_name,
+    zone: r.zone,
+    systemType: r.system_type,
+  }
+}
+
+export function normalizeAlertDetail(r: RawAlertDetail): AlertDetail {
+  return {
+    ...normalizeAlert(r),
+    evidence: r.evidence,
+    explanation: r.explanation,
+    explanationSource: r.explanation_source,
+  }
+}
+
+/** Domain filters -> backend query (UPPERCASE enums, UI system codes). */
+export function alertFiltersToQuery(f: AlertFilters) {
+  return {
+    severity: f.severity?.toUpperCase(),
+    status: f.status?.toUpperCase(),
+    system_type: f.systemType,
+    limit: f.limit,
+    offset: f.offset,
+  }
+}

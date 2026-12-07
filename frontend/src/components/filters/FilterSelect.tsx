@@ -1,0 +1,29 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { t } from '@/lib/i18n'
+
+const ANY = '__any__'
+
+interface Props<V extends string> {
+  label: string
+  value: V | undefined
+  options: { value: V; label: string }[]
+  onChange: (v: V | undefined) => void
+}
+
+/** Single-choice filter with an "Any" option. */
+export function FilterSelect<V extends string>({ label, value, options, onChange }: Props<V>) {
+  return (
+    <Select value={value ?? ANY} onValueChange={(v) => onChange(v === ANY ? undefined : (v as V))}>
+      <SelectTrigger size="sm" aria-label={label} className="min-w-36">
+        <span className="text-muted">{label}:</span>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ANY}>{t('filter.any')}</SelectItem>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

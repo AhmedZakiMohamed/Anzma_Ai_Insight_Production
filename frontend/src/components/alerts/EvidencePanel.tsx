@@ -1,0 +1,82 @@
+import type { ReactNode } from 'react'
+import type { AlertEvidence } from '@/api/models/alert_detail'
+import { SafeValue } from '@/components/ui/SafeValue'
+import { ExplanationView } from './ExplanationView'
+import { RelativeTime } from '@/components/ui/RelativeTime'
+import { t, tf } from '@/lib/i18n'
+
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function Pairs({ data }: { data: Record<string, unknown> }) {
+  const entries = Object.entries(data)
+  return (
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+      {entries.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted">{k}</dt>
+          <dd className="break-words"><SafeValue value={v} /></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+type AlertEvidenceExplanation = string | Record<string, unknown> | null
+
+interface Props {
+  evidence: AlertEvidence | null
+  explanation: AlertEvidenceExplanation
+  explanationSource: string | null
+}
+
+/** Facts, thresholds and events exactly as stored, plus the stored explanation. */
+export function EvidencePanel({ evidence, explanation, explanationSource }: Props) {
+  return (
+    <div className="space-y-5">
+      <h2 className="text-base font-semibold">{t('evidence.title')}</h2>
+      {evidence ? (
+        <>
+          <Section title={t('evidence.facts')}><Pairs data={evidence.facts} /></Section>
+          <Section title={t('evidence.thresholds')}><Pairs data={evidence.thresholds} /></Section>
+          <Section title={t('evidence.events')}>
+            <p className="text-sm text-muted">{t('evidence.eventCount')}: {evidence.event_count}</p>
+            {evidence.events.length === 0 && <p className="text-sm text-muted">{t('evidence.noEvents')}</p>}
+            <ul className="space-y-2">
+              {evidence.events.map((e) => (
+                <li key={e.event_id} className="space-y-1 rounded-lg border border-border bg-surface p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{e.ref} · {e.event_type}</span>
+                    <RelativeTime iso={e.ts} />
+                  </div>
+                  <Pairs
+                    data={{
+                      [t('evidence.event.source')]: e.source,
+                      [t('evidence.event.value')]: e.unit && (e.value === null || typeof e.value !== 'object') ? `${String(e.value ?? '–')} ${e.unit}` : e.value,
+                      [t('evidence.event.details')]: e.details,
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </>
+      ) : (
+        <p className="text-sm text-muted">{t('evidence.none')}</p>
+      )}
+      <Section title={t('evidence.explanation')}>
+        <ExplanationView explanation={explanation} />
+        {explanation != null && explanationSource && (
+          <p className="text-xs text-muted">{tf('evidence.explanation.source', { source: explanationSource })}</p>
+        )}
+      </Section>
+    </div>
+  )
+}
