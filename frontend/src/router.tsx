@@ -4,6 +4,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { AlertsPage } from '@/features/alerts/AlertsPage'
 import { AuthGuard } from '@/features/auth/AuthGuard'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { OverviewPage } from '@/features/overview/OverviewPage'
 import { PlaceholderPage } from '@/features/shared/PlaceholderPage'
 
 export const router = createBrowserRouter([
@@ -17,7 +18,7 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <PlaceholderPage title="page.overview.title" empty="page.overview.empty" /> },
+          { index: true, element: <OverviewPage /> },
           { path: 'alerts', element: <AlertsPage /> },
           { path: 'incidents', element: <PlaceholderPage title="page.incidents.title" empty="page.incidents.empty" /> },
           { path: 'equipment', element: <PlaceholderPage title="page.equipment.title" empty="page.equipment.empty" /> },

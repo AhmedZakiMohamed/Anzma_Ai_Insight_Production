@@ -1,0 +1,6 @@
+export interface DashboardFiltersResponse {
+    systems:            { code: string; assets: number }[];
+    buildings:          { building_id: number; building_code: string; name: string }[];
+    data_start:         string;
+    data_end_exclusive: string;
+}

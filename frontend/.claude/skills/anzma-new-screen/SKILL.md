@@ -28,7 +28,10 @@ Read `docs/design-system.md` (sections 2, 3, 6, 9) and `CLAUDE.md` before any UI
 - `use<Name>Params.ts`: all screen state lives in the URL via `useSearchParams` (filters, `limit`, `offset`, density, open drawer id). Parse defensively: `pick(raw, allowed)` for enums, positive-int helpers, fall back to defaults on junk. Export the allowed-value arrays and `PAGE_SIZES` for the page.
 - One `update(patch)`: omit defaults from the URL, reset `offset` when a filter or page size changes, and use `replace: true` except for opening the drawer (so Back closes it). Also export `clearFilters` and `active`.
 - `<Name>Page.tsx`: `<h1>` via `t()`, `FilterBar` with `FilterSelect`s, one bordered panel holding the states, `DataTable`, `TablePagination`, then the drawer. Keep it composition only; columns go in `components/<name>/<name>Columns.tsx`, detail in a `Sheet`-based drawer opened by `?<name>=ID`.
-- Register the route in `src/router.tsx` replacing its `PlaceholderPage`; the nav entry already exists in `components/shell/nav.ts`.
+- Navigation: every new main screen MUST be reachable from the app shell. Register the route in `src/router.tsx` (replace its `PlaceholderPage` if any). If its entry is missing in `src/components/shell/nav.ts`, add it in the right group with an icon, a `t()` label, its route, and an optional `requiredPermission` (the nav hides the item when the permission is known and missing; until `/auth/me` exposes permissions, show all items and rely on `ForbiddenState` for 403).
+- Nav groups: Operate (Overview, Alerts, Incidents), Assets (Equipment, Data freshness), Assist (Chat, Analytics), and a bottom Administration group (Users, Roles, Audit log, Connectors) at `/admin/users`, `/admin/roles`, `/admin/audit`, `/admin/connectors` (never `/setup`). The dashboard builder is not a page: it is a "Customize" action on Overview.
+- Public pages (login, forgot-password, reset-password, accept-invite) sit outside the shell and get NO nav entry.
+- Detail views are drawers or sub-routes of their list screen and have no nav entry.
 - Reuse before creating: `SeverityBadge`, `StatusPill`, `SeverityRail`, `RelativeTime`, `DetectionLabel`, `TablePagination`. New components stay small and live in the folder matching `docs/design-system.md` section 3.
 
 ## 4. States: every screen, every time
@@ -61,5 +64,14 @@ Every user-visible string goes through `t()` / `tf()` (`src/lib/i18n.ts`): add k
 1. `npm run build` (tsc + vite) and `npm run lint` (oxlint). Fix every error, then report.
 2. Check: no hex outside `tokens.css`, no `ml-/mr-/pl-/pr-/left-/right-`, no raw string literals in JSX, no `fetch` outside `src/api/`, no raw-casing comparisons in components.
 3. Report in a few lines: files added, endpoints used, any shape you had to ask about. No long code walkthroughs.
+
+## 9. Mock-first mode
+Only when the user says the backend is not ready. It overrides section 1.4 ("ask for a sample") only for screens the user explicitly requested in mock-first mode.
+- Hooks keep the real signature. Inside: `if (import.meta.env.VITE_USE_MOCKS === "true")` return data from `src/mocks/<name>.ts` (simulate latency; honor `?mock=error`, `?mock=slow`, `?mock=empty`), otherwise call `request()`. Pages never import mocks directly.
+- Real sample in `contract/samples/`: build fixtures from it (copy, do not invent fields).
+- No sample: the shape is a DRAFT. Record it in `docs/draft-shapes.md`, start the mock file with a "DRAFT, not verified against the backend" header, and never add it to `frontend-contract.md`.
+- All raw -> domain mapping stays in `normalize.ts`, so only that file changes when the real shape arrives.
+- Show a small "Mock data" badge (via `t()`, dev only) on any screen using mocks.
+- Loading, empty, error and forbidden states must all keep working under mocks.
 
 If a reference file or helper named here does not exist, search `src/` for its current location and update this skill instead of guessing.

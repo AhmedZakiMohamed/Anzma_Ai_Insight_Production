@@ -23,6 +23,13 @@
   --offline: #5b6573;
   --offline-bg: #eceff2;
 
+  /* Categorical chart series (one per system); direct-labelled, never the only cue. */
+  --chart-1: #0b6e75;
+  --chart-2: #3f5fb5;
+  --chart-3: #8a4f9e;
+  --chart-4: #a8641a;
+  --chart-5: #4a7a2a;
+
   --overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
   --radius-control: 4px;
   --radius-panel: 6px;
@@ -51,6 +58,12 @@
   --stale-bg: #2a2140;
   --offline: #a3aebb;
   --offline-bg: #262e37;
+
+  --chart-1: #3fb6bd;
+  --chart-2: #8aa4f0;
+  --chart-3: #c79ae0;
+  --chart-4: #e0a15a;
+  --chart-5: #9cc86a;
 
   --overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
 }

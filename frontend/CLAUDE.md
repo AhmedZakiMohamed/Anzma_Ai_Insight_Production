@@ -33,3 +33,4 @@ Vite dev proxy forwards API calls to the backend (same-origin, so the session co
 - Alert/incident casing is normalized in src/api/normalize.ts; components never compare raw casing.
 - Use logical CSS utilities (ms-, ps-, border-s) and t() for strings, for later RTL.
 - Commands: `npm run dev` (port 5173), `npm run build` (tsc + vite), `npm run lint` (oxlint), `npm run gen:api`.
+- `VITE_USE_MOCKS` (.env.development, default true): hooks return src/mocks data instead of calling the backend; see the skill's Mock-first mode.

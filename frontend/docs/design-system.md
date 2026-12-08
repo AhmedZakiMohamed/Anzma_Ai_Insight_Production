@@ -67,7 +67,7 @@ Casing is normalized once in `src/api/normalize.ts` (alerts are UPPERCASE, incid
 Every screen handles loading, empty and error states.
 
 ## 4. Shell and screens
-**Shell:** collapsible left rail; top bar with FilterBar, ConnectionBadge, theme toggle, user menu; right Sheet for chat and details. Nav groups: Operate (Overview, Alerts, Incidents), Assets (Equipment, Data freshness), Assist (Chat). Admin is deferred past v1.
+**Shell:** collapsible left rail; top bar with FilterBar, ConnectionBadge, theme toggle, user menu; right Sheet for chat and details. Nav groups: Operate (Overview, Alerts, Incidents), Assets (Equipment, Data freshness), Assist (Chat, Analytics), and a bottom Administration group (Users, Roles, Audit log, Connectors). Nav items take an optional `requiredPermission`; until /auth/me exposes permissions all items show and ForbiddenState handles 403. The dashboard builder is a "Customize" action on Overview, not a page. Admin (users, roles, audit, connectors, plus public accept-invite and reset-password) is built mock-first in v1; its shapes are DRAFTS documented in docs/draft-shapes.md, never in frontend-contract.md.
 
 | Route | Purpose | Endpoints |
 |---|---|---|
@@ -78,6 +78,8 @@ Every screen handles loading, empty and error states.
 | `/equipment` | asset health table | dashboard/equipment-health |
 | `/freshness` | freshness, source liveness, open gaps | /api/v1/freshness, sources/liveness, data-gaps |
 | `/chat` | operator assistant (also as side Sheet) | /chat/questions, POST /chat |
+| `/analytics` | analytics queries | POST /api/v1/analytics/execute |
+| `/admin/users`, `/admin/roles`, `/admin/audit`, `/admin/connectors` | administration (mock-first, draft shapes) | /admin/* |
 
 Screens whose response shapes are still unknown (incident detail/evidence, status response, explain, liveness items, login) wait for samples; do not guess shapes.
 
@@ -105,7 +107,7 @@ src/
 SPA routes (`/`, `/alerts`, `/incidents`, `/chat`, `/admin`) share names with backend paths, and the backend also serves an old dashboard at `/` and `/dashboard`.
 - **Rule:** every proxy entry uses a `bypass` function that returns `/index.html` when the request `Accept` header includes `text/html`. Only fetch/XHR calls (JSON) reach the backend; browser navigations and reloads get the SPA.
 - Proxied prefixes: `/auth`, `/api`, `/dashboard`, `/alerts`, `/incidents`, `/chat`, `/ask`, `/admin`, plus `/` handled only via the same rule (no bare `/` proxy for HTML).
-- `/socket.io` is proxied with `ws: true` and `changeOrigin: true`, no bypass.
+- `/socket.io` is proxied with `ws: true` and `changeOrigin: false` (the backend rejects the connection when Host and Origin differ), no bypass.
 - All requests stay same-origin so the `anzma_session` cookie works.
 - **Production reverse proxy must apply the same rule:** requests with `Accept: text/html` on these paths serve the SPA `index.html`; everything else routes to the backend. `/socket.io` needs WebSocket upgrade enabled. Alternative if the backend can be changed: serve the API under one prefix and remove the collision.
 

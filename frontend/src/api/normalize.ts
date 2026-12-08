@@ -119,3 +119,141 @@ export function alertFiltersToQuery(f: AlertFilters) {
     offset: f.offset,
   }
 }
+
+// ---- Dashboard: overview, trends, filters ----
+import type { DashboardFiltersResponse } from './models/dashboard_filters'
+import type { DashboardOverview } from './models/dashboard_overview'
+import type { DashboardTrends } from './models/dashboard_trends'
+
+export const SYSTEM_TYPES: SystemType[] = ['HVAC', 'NETWORK', 'ACCESS', 'CCTV', 'FIRE_ALARM']
+export type HealthStatus = 'critical' | 'warning' | 'ok' | 'unknown'
+
+export interface DashboardFilters {
+  hours: number
+  systemType?: SystemType
+  /** Building code (assumed; the contract does not say whether `building` is a code or a name). */
+  building?: string
+}
+
+/** Models type dates as Date but JSON delivers ISO strings; this accepts both. */
+const iso = (v: string | Date) => new Date(v).toISOString()
+
+export function normalizeHealth(raw: string): HealthStatus {
+  const v = raw.toLowerCase()
+  return v === 'critical' || v === 'warning' || v === 'ok' ? v : 'unknown'
+}
+
+const toSystem = (raw: string): SystemType => systemFromDb(raw) ?? (raw as SystemType)
+
+export interface SystemHealth {
+  type: SystemType
+  status: HealthStatus
+  assets: number
+  ok: number
+  warning: number
+  critical: number
+  noData: number
+  unknown: number
+}
+export interface Kpi {
+  key: string
+  label: string
+  value: number | null
+  unit: string
+  definition: string
+  sub: string | null
+}
+export interface IncidentBar {
+  assetId: number
+  assetName: string
+  systemType: SystemType
+  resolved: number
+  warning: number
+  critical: number
+  info: number
+}
+export interface Overview {
+  asOf: string
+  hours: number
+  systems: SystemHealth[]
+  kpis: Kpi[]
+  incidentBars: IncidentBar[]
+}
+
+export function normalizeOverview(r: DashboardOverview): Overview {
+  return {
+    asOf: iso(r.window.to),
+    hours: r.window.hours,
+    systems: r.systems.map((s) => ({
+      type: toSystem(s.type),
+      status: normalizeHealth(s.status),
+      assets: s.assets,
+      ok: s.ok,
+      warning: s.warning,
+      critical: s.critical,
+      noData: s.no_data,
+      unknown: s.unknown,
+    })),
+    // The contract allows a null value (metric not reported for the selected systems).
+    kpis: r.kpis.map((k) => ({ ...k, value: k.value as number | null })),
+    incidentBars: r.incident_bars.map((b) => ({
+      assetId: b.asset_id,
+      assetName: b.asset_name,
+      systemType: toSystem(b.system_type),
+      resolved: b.resolved,
+      warning: b.warning,
+      critical: b.critical,
+      info: b.info,
+    })),
+  }
+}
+
+export interface Trends {
+  asOf: string
+  hours: number
+  buckets: string[]
+  eventsBySystem: Record<SystemType, number[]>
+  hvacAvgTemp: (number | null)[]
+  bandwidthAvg: (number | null)[]
+  bandwidthPeak: (number | null)[]
+  bandwidthUnit: string
+  accessDenied: number[]
+  topAssets: { label: string; value: number }[]
+}
+
+export function normalizeTrends(r: DashboardTrends): Trends {
+  const events = Object.fromEntries(
+    SYSTEM_TYPES.map((s) => [s, r.events_by_system[s] ?? []]),
+  ) as Record<SystemType, number[]>
+  return {
+    asOf: iso(r.window.to),
+    hours: r.window.hours,
+    buckets: r.buckets.map(iso),
+    eventsBySystem: events,
+    hvacAvgTemp: r.hvac_avg_temp as (number | null)[],
+    bandwidthAvg: r.bandwidth_avg as (number | null)[],
+    bandwidthPeak: r.bandwidth_peak as (number | null)[],
+    bandwidthUnit: r.bandwidth_unit,
+    accessDenied: r.access_denied,
+    topAssets: r.top_assets.labels.map((label, i) => ({ label, value: r.top_assets.values[i] ?? 0 })),
+  }
+}
+
+export interface FilterOptions {
+  systems: { code: SystemType; assets: number }[]
+  buildings: { id: number; code: string; name: string }[]
+}
+
+export function normalizeDashboardFilters(r: DashboardFiltersResponse): FilterOptions {
+  return {
+    systems: r.systems.flatMap((s) => {
+      const code = systemFromDb(s.code)
+      return code ? [{ code, assets: s.assets }] : []
+    }),
+    buildings: r.buildings.map((b) => ({ id: b.building_id, code: b.building_code, name: b.name })),
+  }
+}
+
+export function dashboardFiltersToQuery(f: DashboardFilters) {
+  return { hours: f.hours, system_type: f.systemType, building: f.building }
+}

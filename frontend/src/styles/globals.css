@@ -29,6 +29,11 @@
   --color-stale-bg: var(--stale-bg);
   --color-offline: var(--offline);
   --color-offline-bg: var(--offline-bg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   /* shadcn semantic names, aliased to the same tokens */
   --color-background: var(--bg);

@@ -9,22 +9,24 @@ interface Props<V extends string> {
   value: V | undefined
   options: { value: V; label: string }[]
   onChange: (v: V | undefined) => void
+  /** Adds the "Any" option (default). Turn off for filters that always have a value. */
+  allowAny?: boolean
 }
 
 /** Single-choice filter with an "Any" option. */
-export function FilterSelect<V extends string>({ label, value, options, onChange }: Props<V>) {
+export function FilterSelect<V extends string>({ label, value, options, onChange, allowAny = true }: Props<V>) {
   return (
     <Select value={value ?? ANY} onValueChange={(v) => onChange(v === ANY ? undefined : (v as V))}>
       <SelectTrigger
         size="sm"
         aria-label={label}
-        className={cn('min-w-36', value !== undefined && 'border-primary ring-1 ring-inset ring-primary')}
+        className={cn('min-w-36', value !== undefined && allowAny && 'border-primary ring-1 ring-inset ring-primary')}
       >
         <span className="text-muted">{label}:</span>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ANY}>{t('filter.any')}</SelectItem>
+        {allowAny && <SelectItem value={ANY}>{t('filter.any')}</SelectItem>}
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
         ))}

@@ -94,7 +94,10 @@
       event_id: number, record_id: number, event_type: string }[],
     thresholds: Record<string, number>,    // e.g. { limit_min: 15 }
     event_count: number } | null,
-  explanation: string | null,
+  explanation: { answer: string, window: unknown, evidence: unknown, language: string, ai_source: string,
+    tool_used: string, model_used: string, references: unknown[], validation: unknown,
+    limitations: unknown[], probable_causes: unknown[], recommendations: unknown[],
+    data_sufficiency: unknown, evidence_verification: unknown } | null,
   explanation_source: string | null }
 ```
 **POST /alerts/{alert_id}/explain** — Query: `use_llm?` (bool, default false). Response: _unknown_.
@@ -239,4 +242,5 @@ No sample and no OpenAPI response schema for:
 - `POST /ask` — response shape (OpenAPI: generic `object`)
 - `GET /api/v1/sources/liveness` — per-item shape (envelope documented; sample had empty items)
 - `POST /api/v1/analytics/execute` — response shape
+- `explanation` inner shapes need a sample; POST /alerts/{id}/explain probably returns the same object.
 - All `/admin/*` responses — users, roles, permissions, audit log

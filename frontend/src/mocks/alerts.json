@@ -1,0 +1,58 @@
+{
+  "count": 27,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": 10,
+      "rule_id": "CCTV_OFFLINE_LONG",
+      "detection_method": "THRESHOLD",
+      "severity": "WARNING",
+      "status": "RESOLVED",
+      "title": "Camera offline too long - Control Room Camera",
+      "summary": "Control Room Camera (Control Room) was offline for 300 min and has not recovered.",
+      "first_ts": "2026-11-16T16:45:00Z",
+      "last_ts": "2026-11-16T16:45:00Z",
+      "detected_ts": "2026-11-16T17:00:00Z",
+      "incident_id": 8,
+      "asset_id": 9,
+      "asset_name": "Control Room Camera",
+      "zone": "Control Room",
+      "system_type": "CCTV"
+    },
+    {
+      "id": 9,
+      "rule_id": "FIRE_SMOKE",
+      "detection_method": "THRESHOLD",
+      "severity": "CRITICAL",
+      "status": "RESOLVED",
+      "title": "Smoke detected - Smoke Detector Server Room",
+      "summary": "Smoke Detector Server Room (Server Room): smoke detected.",
+      "first_ts": "2026-11-16T09:45:00Z",
+      "last_ts": "2026-11-16T09:57:00Z",
+      "detected_ts": "2026-11-16T09:45:00Z",
+      "incident_id": 7,
+      "asset_id": 11,
+      "asset_name": "Smoke Detector Server Room",
+      "zone": "Server Room",
+      "system_type": "FIRE_ALARM"
+    },
+    {
+      "id": 8,
+      "rule_id": "HVAC_TEMP_ANOMALY",
+      "detection_method": "ANOMALY",
+      "severity": "WARNING",
+      "status": "RESOLVED",
+      "title": "HVAC temperature anomaly - CRAC Unit 1",
+      "summary": "CRAC Unit 1 (Cold Aisle A): high deviation, peak 34.0 °C vs a normal 23.3 °C for off hours (robust z = 10.0) over 7 readings.",
+      "first_ts": "2026-11-16T00:45:00Z",
+      "last_ts": "2026-11-16T02:15:00Z",
+      "detected_ts": "2026-11-16T01:15:00Z",
+      "incident_id": 6,
+      "asset_id": 2,
+      "asset_name": "CRAC Unit 1",
+      "zone": "Cold Aisle A",
+      "system_type": "HVAC"
+    }
+  ]
+}
