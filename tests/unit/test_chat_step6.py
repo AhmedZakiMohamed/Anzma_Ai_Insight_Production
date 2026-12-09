@@ -155,6 +155,8 @@ def _post_with(message, rows, **body):
     def fake(cur, sql, params=None):
         if "ORDER BY name" in sql:          # asset / location name lookups: no exact target
             return []
+        if "max(er.ts)" in sql:              # latest camera status event (G-34)
+            return [{"ts": "T1"}]
         if "FROM alerts" in sql and "COUNT" in sql:
             return [{"n": 3}]
         if "FROM alerts" in sql:
@@ -201,7 +203,8 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
 
     def test_sources_keep_what_was_checked_and_how_many(self):
         body = _post_with("How many warning alerts are there?", {}, hours=24)
-        self.assertEqual(body["sources"][0]["text"], "Alert records (warning, last 24 hours) — 3 matches")
+        self.assertEqual(body["sources"][0]["text"], "Alert records (warning, last 24 hours) — 3 matches; "
+                                                     "can differ from the dashboard's alert tiles")
         body = _post_with("Is the CRAC temperature high?", {"main": [CRAC], "alert": [ALERT]})
         self.assertIn("Temperature readings for CRAC Unit 1", body["sources"][0]["text"])
         self.assertIn("40.00C", body["sources"][0]["text"])
@@ -216,17 +219,21 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
         self.assertEqual(body["sources"][0]["text"], "Humidity readings for that asset or zone — no readings")
 
 
+NOTE = " This count can differ from the dashboard's alert tiles."  # G-33
+
+
 class CountWindowTests(unittest.TestCase):  # G-24: every remaining count says its window
     def test_open_alert_count_without_hours_says_all_time(self):
         body = _post_with("How many open alerts are there?", {})
-        self.assertEqual(body["answer"], "There are 3 open alerts in the database (all time).")
-        self.assertEqual(body["sources"][0]["text"], "Alert records (open, all time) — 3 matches")
+        self.assertEqual(body["answer"], "There are 3 open alert records in the database (all time)." + NOTE)
+        self.assertEqual(body["sources"][0]["text"], "Alert records (open, all time) — 3 matches; "
+                                                     "can differ from the dashboard's alert tiles")
         body = _post_with("كم عدد التنبيهات المفتوحة؟", {})
         self.assertIn("كل السجلات المخزنة", body["answer"])
 
     def test_open_alert_count_with_hours_uses_them(self):
         body = _post_with("How many open alerts are there?", {}, hours=24)
-        self.assertEqual(body["answer"], "There are 3 open alerts in the last 24 hours.")
+        self.assertEqual(body["answer"], "There are 3 open alert records in the last 24 hours." + NOTE)
 
 
 class MetricTargetTests(unittest.TestCase):  # G-20

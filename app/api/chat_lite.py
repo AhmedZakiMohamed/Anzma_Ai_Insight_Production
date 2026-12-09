@@ -152,18 +152,29 @@ def _camera_question(cur, body, lang, msg_low):
             OR MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END) IS NULL
         ORDER BY a.name
     """
+    latest = _run_readonly_sql(cur, """SELECT max(er.ts) AS ts FROM event_records er
+                                       JOIN event_types et ON et.event_type_id = er.event_type_id
+                                       WHERE et.name IN ('camera_offline', 'camera_online')""")
+    as_of = latest[0]["ts"] if latest else None
+    if as_of is None:
+        answer = ("No camera status events are stored, so I cannot tell which cameras are offline." if lang == "en"
+                  else "لا توجد أحداث مخزنة لحالة الكاميرات، لذلك لا أستطيع تحديد الكاميرات غير المتصلة.")
+        return _reply(answer, lang, "DATABASE", False, sources=[{"ref": "Q1", "text": "Camera status events — none stored"}],
+                      sufficient=False, extra={"count": 0, "session_state": {"last_assets": []}})
     rows = _run_readonly_sql(cur, sql)
     passed = _grounding_compute(True, rows=rows)
-    if not rows:
-        answer = "There are no offline cameras in the database right now." if lang == "en" else "لا توجد كاميرات غير متصلة في قاعدة البيانات الآن."
-        return _reply(answer, lang, "DATABASE", passed, sources=[{"ref": "Q1", "text": "Camera status events — 0 offline cameras"}], extra={"count": 0, "session_state": {"last_assets": []}})
-
     total = len(rows)
     names = ", ".join(r["asset_name"] for r in rows[:5])
-    answer = (
-        f"There are {total} offline cameras: {names}." if lang == "en" else f"يوجد {total} كاميرا غير متصلة: {names}."
-    )
-    sources = [{"ref": "Q1", "text": f"Camera status events — {total} offline cameras"}]
+    when = (f" as of {as_of} (latest camera status event)" if lang == "en" else f" حتى {as_of} (آخر حدث لحالة الكاميرات)")
+    if lang == "en":
+        answer = (f"There are no offline cameras{when}." if total == 0 else
+                  f"There is 1 offline camera{when}: {names}." if total == 1 else
+                  f"There are {total} offline cameras{when}: {names}.")
+    else:
+        answer = (f"لا توجد كاميرات غير متصلة{when}." if total == 0 else
+                  f"توجد كاميرا واحدة غير متصلة{when}: {names}." if total == 1 else
+                  f"يوجد {total} من الكاميرات غير المتصلة{when}: {names}.")
+    sources = [{"ref": "Q1", "text": f"Camera status events up to {as_of} — {total} offline camera{'' if total == 1 else 's'}"}]
     return _reply(answer, lang, "DATABASE", passed, sources, extra={"count": total, "session_state": {"last_assets": [r["asset_name"] for r in rows]}})
 
 
@@ -186,7 +197,8 @@ def _metric_question(cur, body, lang, msg_low):
     if status == "no_data":
         label = "humidity" if metric == "humidity" else "temperature"
         answer = f"There is no {label} data for that asset or zone in the database." if lang == "en" else f"لا توجد بيانات {label} لهذا الأصل أو المنطقة في قاعدة البيانات."
-        return _reply(answer, lang, "DATABASE", True, sources=[{"ref": "Q1", "text": f"{metric.capitalize()} readings for that asset or zone — no readings"}], extra={"count": 0, "metric": metric, "target": target})
+        return _reply(answer, lang, "DATABASE", True, sources=[{"ref": "Q1", "text": f"{metric.capitalize()} readings for that asset or zone — no readings"}],
+                      sufficient=False, extra={"count": 0, "metric": metric, "target": target})
     timestamp = row["ts"]
     value = float(row["value"])
     label = "humidity" if metric == "humidity" else "temperature"
@@ -224,33 +236,23 @@ def _alert_count_answer(cur, body, lang, message):
         return _out_of_scope(lang)
 
     count = _count_alerts(cur, severity=severity, open_only=open_only, hours=body.hours)
-    label = {
-        "critical": "critical alerts" if lang == "en" else "تنبيهات حرجة",
-        "warning": "warning alerts" if lang == "en" else "تنبيهات تحذيرية",
-        "info": "info alerts" if lang == "en" else "تنبيهات معلومات",
-    }.get(severity, "alerts" if lang == "en" else "تنبيهات")
-    if open_only:
-        label = "open alerts" if lang == "en" else "تنبيهات مفتوحة"
-
     if lang == "ar":
-        answer = f"هناك {count} {label}"
-        if body.hours is not None:
-            answer += f" خلال آخر {body.hours} ساعة."
-        else:
-            answer += " في كل السجلات المخزنة."
+        label = "سجلات تنبيهات مفتوحة" if open_only else {"warning": "سجلات تنبيهات تحذيرية",
+                                                         "info": "سجلات تنبيهات معلومات"}.get(severity, "سجلات تنبيهات")
+        window = f" خلال آخر {body.hours} ساعة." if body.hours is not None else " في كل السجلات المخزنة."
+        answer = f"هناك {count} من {label}{window} {ALERT_COUNT_NOTE['ar']}"
     else:
-        answer = f"There are {count} {label}"
-        if body.hours is not None:
-            answer += f" in the last {body.hours} hours."
-        else:
-            answer += " in the database (all time)."
+        label = "open alert record" if open_only else {"warning": "warning alert record",
+                                                        "info": "info alert record"}.get(severity, "alert record")
+        window = f" in the last {body.hours} hours." if body.hours is not None else " in the database (all time)."
+        answer = (f"There is 1 {label}" if count == 1 else f"There are {count} {label}s") + f"{window} {ALERT_COUNT_NOTE['en']}"
 
     checked = [severity] if severity else []
     checked += ["open"] if open_only else []
     checked += [f"last {body.hours} hours" if body.hours is not None else "all time"]
     passed = _grounding_compute(True, rows=[{"n": count}])
     sources = [{"ref": "Q1", "text": "Alert records" + (f" ({', '.join(checked)})" if checked else "")
-                                     + f" — {count} match{'' if count == 1 else 'es'}"}]
+                                     + f" — {count} match{'' if count == 1 else 'es'}; can differ from the dashboard's alert tiles"}]
     return _reply(answer, lang, "DATABASE", passed, sources, hours=body.hours, extra={"count": count, "severity": severity, "open_only": open_only, "session_state": {"last_assets": []}})
 
 
@@ -272,7 +274,12 @@ def _incident_list(cur, body, lang):
         text = "There are no open incidents in the database." if lang == "en" else "لا توجد حوادث مفتوحة في قاعدة البيانات."
         return _reply(text, lang, "FALLBACK", passed, sources=[{"ref": "F1", "text": "Incident records — 0 open incidents"}], extra={"count": 0})
 
-    lines = ["Open incidents, most severe first:" if lang == "en" else "الحوادث المفتوحة، الأكثر خطورة أولاً:"]
+    shown = ""
+    if len(rows) == 6:   # LIMIT 6 may have cut the list: one cheap read-only count says by how much
+        total = int(_run_readonly_sql(cur, "SELECT COUNT(*) AS n FROM incidents WHERE status <> %s", ("resolved",))[0]["n"])
+        if total > 6:
+            shown = f" (showing 6 of {total})" if lang == "en" else f" (عرض 6 من {total})"
+    lines = [f"Open incidents, most severe first{shown}:" if lang == "en" else f"الحوادث المفتوحة، الأكثر خطورة أولاً{shown}:"]
     sources = []
     for idx, row in enumerate(rows, 1):
         alert_ids = row["alert_ids"] or []
@@ -339,7 +346,7 @@ def _hvac_temp_higher_fallback(cur, body, lang):
         )
     )
     if alert is not None and high:
-        answer += (" The HVAC_HIGH_TEMP alert was raised at " if lang == "en" else " وتم إنشاء تنبيه HVAC_HIGH_TEMP في ") + f"{alert['first_ts']} [F2]."
+        answer += (" The high-temperature alert was raised at " if lang == "en" else " وتم إنشاء تنبيه ارتفاع الحرارة في ") + f"{alert['first_ts']} [F2]."
     sources = [{"ref": "F1", "text": f"Temperature readings for {asset_name} — latest {latest_temp:.2f}C at {latest['ts']}; "
                                          f"configured warning threshold {threshold:g}C"}]
     if alert is not None:
@@ -386,8 +393,16 @@ OUT_OF_SCOPE = {
           "العمل، والأجهزة غير المتصلة، والتنبيهات، والحوادث المفتوحة، والكاميرات غير المتصلة، وقراءات الحرارة أو "
           "الرطوبة. مثال: \"ما الأبواب التي فُتحت خارج ساعات العمل؟ من فضلك حدّد تاريخ البداية والنهاية.\"",
 }
+# G-33: chat counts alert records (alerts table); the dashboard alert tiles count differently (KNOWN_ISSUES KI-024).
+ALERT_COUNT_NOTE = {"en": "This count can differ from the dashboard's alert tiles.",
+                    "ar": "قد يختلف هذا العدد عن بطاقات التنبيهات في لوحة المتابعة."}
 # G-21: analytics reasons/limitations are English; say so inside Arabic replies instead of translating them here.
 AR_REASON_NOTE = "السبب (بالإنجليزية):"
+
+# Words that name one system; the fixed incident list has no system filter, so such questions are out of scope.
+_SYSTEM_WORDS = ("network", "hvac", "cctv", "camera", "access", "door", "fire", "crac", "air handler", "switch",
+                 "شبك", "تكييف", "كاميرا", "حريق", "باب", "أبواب", "دخول")
+
 
 def _out_of_scope(lang):
     return _reply(OUT_OF_SCOPE[lang], lang, "RULES", False, sufficient=False, extra={"session_state": {"last_assets": []}})
@@ -707,6 +722,8 @@ def _alert_fix(cur, conn, body, lang, alert_id):
     for idx, item in enumerate(items[:5], 1):
         text = item.get("text") or item.get("action") or item.get("title") or item.get("action_id")
         reason = item.get("basis") or item.get("because") or ""
+        if isinstance(reason, (list, tuple)):   # describe() lines from the playbook: plain words for the user
+            reason = "; ".join(alert_cfg.plain_fact(str(line)) if alert_cfg else str(line) for line in reason)
         state = "APPROVED" if item.get("status") == "approved" and item.get("approver") and item.get("approval_reference") else "PROVISIONAL"
         suffix = f" — {reason}" if reason else ""
         lines.append(f"- [Q{idx}] [{state}] {text}{suffix}")
@@ -727,6 +744,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
 
     @router.get("/questions", summary="Suggested questions for the widget")
     def questions(request: Request):
+        # demo dates: replace before a customer install (G-35)
         suggested = [   # each one reaches a checked path (tests/unit/test_chat_step6.py)
             "Which doors opened after hours from 2026-11-01 to 2026-11-07?",
             "Which devices went offline most often from 2026-11-01 to 2026-11-07?",
@@ -841,10 +859,9 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                             return humidity_answer
 
                     if "incident" in low or "الحوادث" in low or "حوادث" in low:
+                        if any(word in low for word in _SYSTEM_WORDS):
+                            return _out_of_scope(lang)      # the incident list cannot filter by system (G-30)
                         return _incident_list(cur, body, lang)
-
-                    if "crac" in low and "temperature" in low and ("high" in low or "hot" in low or "ارتفاع" in low or "مرتفعة" in low):
-                        return _hvac_temp_higher_fallback(cur, body, lang)
 
                     if "alert" in low or "تنبيه" in low or "إنذار" in low or "الرت" in low or "الالت" in low:
                         return _alert_count_answer(cur, body, lang, text)
@@ -853,13 +870,5 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
         except db_errors as exc:  # noqa: F821
             log.warning("chat database error: %s", type(exc).__name__)
             raise HTTPException(503, "Database unavailable")
-
-        return _reply(
-            "I need one more detail to answer that accurately from the database." if lang == "en" else "أحتاج إلى تفاصيل إضافية للإجابة بدقة من قاعدة البيانات.",
-            lang,
-            "DATABASE",
-            False,
-            sufficient=False,
-        )
 
     return router

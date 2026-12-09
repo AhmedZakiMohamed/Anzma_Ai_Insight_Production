@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are 0 open alerts in the last 24 hours.",
+    "answer": "There are 0 open alert records in the last 24 hours. This count can differ from the dashboard's alert tiles.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {
@@ -16,7 +16,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "Alert records (open, last 24 hours) — 0 matches"
+        "text": "Alert records (open, last 24 hours) — 0 matches; can differ from the dashboard's alert tiles"
       }
     ],
     "window": {

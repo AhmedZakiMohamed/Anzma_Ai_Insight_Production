@@ -79,6 +79,28 @@ def describe(facts, cond):
     return out
 
 
+# Plain wording of the condition facts for user-facing text (chat). describe() keeps the raw "key = value" form
+# that the explain API returns; plain_fact() rewrites one of its lines.
+FACT_LABELS = {
+    "fan_off": "fan reported off", "filter_fault": "filter fault logged",
+    "sustained": "high over several consecutive readings", "zone": "zone", "open": "not yet recovered",
+    "after_hours": "outside working hours", "mains_lost": "mains power lost", "direction": "traffic compared with normal",
+    "distinct_cards": "distinct cards", "permission_share": "share of attempts from known cards without permission",
+    "unknown_card_share": "share of attempts from unknown cards", "min_battery_pct": "lowest battery level",
+    "packet_loss_max_pct": "highest packet loss",
+}
+
+
+def plain_fact(line):
+    """One describe() line in plain words: "fan_off = True" -> "fan reported off: yes". Other text is unchanged."""
+    key, sep, rest = line.partition(" = ")
+    if not sep:
+        return line
+    value, req_sep, required = rest.partition(" (required ")
+    value = {"True": "yes", "False": "no"}.get(value, value)
+    return f"{FACT_LABELS.get(key, key)}: {value}" + (f" (required {required}" if req_sep else "")
+
+
 def C(cid, text, requires=None):
     return {"id": cid, "text": text, "requires": requires}
 

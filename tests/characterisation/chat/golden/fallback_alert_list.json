@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are 0 alerts in the database (all time).",
+    "answer": "There are 0 alert records in the database (all time). This count can differ from the dashboard's alert tiles.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {
@@ -16,7 +16,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "Alert records (all time) — 0 matches"
+        "text": "Alert records (all time) — 0 matches; can differ from the dashboard's alert tiles"
       }
     ],
     "window": null

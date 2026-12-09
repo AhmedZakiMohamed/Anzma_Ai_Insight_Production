@@ -2,7 +2,7 @@
   "body": {
     "answer": "There is no humidity data for that asset or zone in the database.",
     "count": 0,
-    "data_sufficient": true,
+    "data_sufficient": false,
     "grounding": {
       "passed": true
     },
