@@ -1,0 +1,28 @@
+{
+  "body": {
+    "answer": "There are 0 open alerts in the last 24 hours.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "open_only": true,
+    "session_state": {
+      "last_assets": []
+    },
+    "severity": null,
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "verified in database: SELECT COUNT(*) FROM alerts WHERE 1=1 AND detected_ts >= NOW() - %s * interval '1 hour' AND status <> 'resolved'; result=0"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

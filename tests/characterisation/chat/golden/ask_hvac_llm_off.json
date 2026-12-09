@@ -1,0 +1,228 @@
+{
+  "body": {
+    "ai_source": "fallback",
+    "alert_id": 10,
+    "answer": "CRAC Unit 1 (Cold Aisle A): temperature peaked at 31.9 °C, above the 29 °C warning threshold, across 7 reading(s) over 90 min. Evidence: [E1], [E7].",
+    "data_sufficiency": "complete",
+    "evidence": [
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3419,
+        "ref": "E1",
+        "source": "telemetry",
+        "telemetry_id": 3419,
+        "ts": "2026-11-02T15:00:00+00:00",
+        "unit": "°C",
+        "value": 31.73,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3434,
+        "ref": "E2",
+        "source": "telemetry",
+        "telemetry_id": 3434,
+        "ts": "2026-11-02T15:15:00+00:00",
+        "unit": "°C",
+        "value": 31.69,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3449,
+        "ref": "E3",
+        "source": "telemetry",
+        "telemetry_id": 3449,
+        "ts": "2026-11-02T15:30:00+00:00",
+        "unit": "°C",
+        "value": 31.83,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3464,
+        "ref": "E4",
+        "source": "telemetry",
+        "telemetry_id": 3464,
+        "ts": "2026-11-02T15:45:00+00:00",
+        "unit": "°C",
+        "value": 31.88,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3479,
+        "ref": "E5",
+        "source": "telemetry",
+        "telemetry_id": 3479,
+        "ts": "2026-11-02T16:00:00+00:00",
+        "unit": "°C",
+        "value": 31.68,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3494,
+        "ref": "E6",
+        "source": "telemetry",
+        "telemetry_id": 3494,
+        "ts": "2026-11-02T16:15:00+00:00",
+        "unit": "°C",
+        "value": 31.85,
+        "verified": true
+      },
+      {
+        "details": {},
+        "event_type": "TEMPERATURE_READING",
+        "problem": null,
+        "record_id": 3509,
+        "ref": "E7",
+        "source": "telemetry",
+        "telemetry_id": 3509,
+        "ts": "2026-11-02T16:30:00+00:00",
+        "unit": "°C",
+        "value": 31.73,
+        "verified": true
+      }
+    ],
+    "evidence_verification": {
+      "checked": 7,
+      "problems": [],
+      "unverified": 0,
+      "verified": 7
+    },
+    "language": "en",
+    "limitations": [
+      "Data is current only up to 2026-11-03 12:00 UTC (the latest stored record); later events are not reflected."
+    ],
+    "model_used": null,
+    "probable_causes": [
+      {
+        "id": "COOLING_CAPACITY_LOSS",
+        "supported_by": [
+          "sustained = True"
+        ],
+        "text": "The temperature stayed high over several consecutive readings, which points to lost cooling capacity (compressor, refrigerant or setpoint)."
+      }
+    ],
+    "question": "Why is the CRAC temperature high?",
+    "recommendations": [
+      {
+        "action_id": "HVAC_VERIFY",
+        "alert_id": 10,
+        "approval_reference": null,
+        "approver": null,
+        "basis": [
+          "standard response for this rule"
+        ],
+        "derived_by": "PLAYBOOK",
+        "evidence_refs": [
+          "E1",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6",
+          "E7"
+        ],
+        "playbook": "HVAC_TEMP",
+        "priority": 1,
+        "recommendation_id": "10:HVAC_VERIFY",
+        "rule_id": "HVAC_HIGH_TEMP",
+        "status": "provisional",
+        "text": "Confirm the reading on site and check the unit's local controller for active faults."
+      },
+      {
+        "action_id": "HVAC_COOLING",
+        "alert_id": 10,
+        "approval_reference": null,
+        "approver": null,
+        "basis": [
+          "sustained = True"
+        ],
+        "derived_by": "PLAYBOOK",
+        "evidence_refs": [
+          "E1",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6",
+          "E7"
+        ],
+        "playbook": "HVAC_TEMP",
+        "priority": 3,
+        "recommendation_id": "10:HVAC_COOLING",
+        "rule_id": "HVAC_HIGH_TEMP",
+        "status": "provisional",
+        "text": "Check compressor operation, refrigerant pressure and the setpoint."
+      },
+      {
+        "action_id": "HVAC_TICKET",
+        "alert_id": 10,
+        "approval_reference": null,
+        "approver": null,
+        "basis": [
+          "standard response for this rule"
+        ],
+        "derived_by": "PLAYBOOK",
+        "evidence_refs": [
+          "E1",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6",
+          "E7"
+        ],
+        "playbook": "HVAC_TEMP",
+        "priority": 9,
+        "recommendation_id": "10:HVAC_TICKET",
+        "rule_id": "HVAC_HIGH_TEMP",
+        "status": "provisional",
+        "text": "Open a maintenance ticket if readings do not return to normal after these checks."
+      }
+    ],
+    "references": {
+      "assets": [
+        2
+      ],
+      "incidents": [
+        9
+      ]
+    },
+    "selected_tool": "hvac_temperature_evidence",
+    "tool_used": "explain_alert",
+    "validation": {
+      "attempts": 0,
+      "checks_run": [
+        "evidence_row_verified",
+        "citation_exists",
+        "number_in_evidence",
+        "time_in_evidence",
+        "date_in_evidence",
+        "cause_supported_by_facts",
+        "action_in_playbook",
+        "evidence_ref_exists"
+      ],
+      "errors": [],
+      "scope": "grounding",
+      "status": "grounding_supported"
+    },
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

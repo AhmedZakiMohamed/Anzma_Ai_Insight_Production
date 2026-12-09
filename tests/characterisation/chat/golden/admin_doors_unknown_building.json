@@ -1,0 +1,15 @@
+{
+  "body": {
+    "answer": "I cannot compute this query: Unknown building_code: NOPE.",
+    "data_sufficient": false,
+    "grounding": {
+      "passed": false
+    },
+    "language": "en",
+    "source": "DETERMINISTIC_ANALYTICS",
+    "sources": [],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

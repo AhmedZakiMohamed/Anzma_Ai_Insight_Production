@@ -1,0 +1,26 @@
+{
+  "body": {
+    "answer": "There are 0 alerts in the database.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "open_only": false,
+    "session_state": {
+      "last_assets": []
+    },
+    "severity": null,
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "verified in database: SELECT COUNT(*) FROM alerts WHERE 1=1; result=0"
+      }
+    ],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

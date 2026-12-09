@@ -1,0 +1,23 @@
+{
+  "body": {
+    "answer": "There is no temperature data for that asset or zone in the database.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "metric": "temperature",
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "verified in database: no rows for temperature for target='server room'"
+      }
+    ],
+    "target": "server room",
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

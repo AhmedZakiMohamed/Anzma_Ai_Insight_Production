@@ -1,0 +1,25 @@
+{
+  "body": {
+    "answer": "Recent faults (last 24 h, until Nov 03, 12:00 UTC), newest first:\n- Nov 03, 07:00 UTC · WARNING · ACTIVE · camera_offline · Control Room Camera (CCTV, Control Room) [Q1]\n- Nov 03, 00:00 UTC · CRITICAL · RECOVERED · fire_alarm_triggered · Smoke Detector Server Room (Fire alarm, Server Room) [Q1]\n- Nov 02, 15:00 UTC · CRITICAL · RECOVERED · hvac_fault · CRAC Unit 1 (HVAC, Cold Aisle A) [Q1]\nState: ACTIVE = no recovery event after it; RECOVERED = a recovery event followed; HISTORICAL = a point-in-time event with no recovery type (e.g. access events).",
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "SELECT ... FROM event_records WHERE severity IN ('warning','critical') AND event type <> heartbeat -> 3 rows (max 8)"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

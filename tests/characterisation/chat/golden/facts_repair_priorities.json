@@ -1,0 +1,25 @@
+{
+  "body": {
+    "answer": "There are no open incidents, so there is nothing to repair [Q1].",
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "SELECT ... FROM incidents WHERE status <> 'resolved' ORDER BY severity, status, last_ts DESC -> 0 rows (max 6)"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

@@ -1,0 +1,15 @@
+{
+  "body": {
+    "answer": "I couldn’t find that alert in the database, so there are no playbook suggestions to show.",
+    "data_sufficient": false,
+    "grounding": {
+      "passed": false
+    },
+    "language": "en",
+    "source": "DATABASE",
+    "sources": [],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

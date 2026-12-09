@@ -1,0 +1,25 @@
+{
+  "body": {
+    "answer": "Energy (HVAC power, the only system that reports power): average 30.00 kW in the last 24 h vs 29.99 kW in the 24 h before - unchanged 0.0% [Q1].",
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "SELECT avg(value) FROM telemetry_records WHERE metric = power_kw -> current window 291 readings, previous window 288 readings"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

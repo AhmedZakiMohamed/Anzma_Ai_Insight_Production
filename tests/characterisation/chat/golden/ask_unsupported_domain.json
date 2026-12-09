@@ -1,0 +1,7 @@
+{
+  "body": {
+    "detail": "This Day 2 demo supports CRAC, HVAC, temperature, and cooling questions. Other domains will be added in Day 3."
+  },
+  "model_calls": 0,
+  "status": 501
+}

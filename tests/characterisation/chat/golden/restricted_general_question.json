@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "This chat question cannot be safely scoped to your assigned systems."
+    }
+  },
+  "model_calls": 0,
+  "status": 403
+}

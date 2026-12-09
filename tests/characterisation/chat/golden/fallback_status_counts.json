@@ -1,0 +1,24 @@
+{
+  "body": {
+    "answer": "Open alerts: 0. Total alerts: 0.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "SELECT count(*) FROM alerts ... open=0, total=0"
+      }
+    ],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

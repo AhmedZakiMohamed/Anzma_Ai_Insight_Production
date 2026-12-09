@@ -1,0 +1,18 @@
+{
+  "body": {
+    "answer": "I can answer from the stored building data. Please ask for a specific asset, alert, incident, camera, or telemetry value.",
+    "data_sufficient": false,
+    "grounding": {
+      "passed": false
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "RULES",
+    "sources": [],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

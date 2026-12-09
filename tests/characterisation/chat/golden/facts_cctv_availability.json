@@ -1,0 +1,25 @@
+{
+  "body": {
+    "answer": "CCTV availability: 25.0% (1 of 4 cameras available, last 24 h) [Q1]\n- Char CHAR-CAM-1: no data in the window\n- Char CHAR-CAM-2: no data in the window\n- Control Room Camera: offline",
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Cameras (CCTV assets): available = reporting telemetry/heartbeat in the window and not last seen as camera_offline"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

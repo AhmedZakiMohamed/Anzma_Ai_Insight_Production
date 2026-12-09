@@ -1,0 +1,49 @@
+{
+  "body": {
+    "answer": "Building status (last 24 h, until Nov 03, 12:00 UTC):\n- HVAC: Operational (3 assets: 3 ok, 0 warning, 0 critical, 0 no data, 0 unknown) [Q1]\n- Network: Operational (3 assets: 3 ok, 0 warning, 0 critical, 0 no data, 0 unknown) [Q2]\n- Access control: Warning (4 assets: 2 ok, 0 warning, 0 critical, 2 no data, 0 unknown) [Q3]\n- CCTV: Warning (4 assets: 1 ok, 1 warning, 0 critical, 2 no data, 0 unknown) [Q4]\n- Fire alarm: Operational (2 assets: 2 ok, 0 warning, 0 critical, 0 no data, 0 unknown) [Q5]\n- Open incidents: 0 (0 critical) [Q6]\n- Active faults now: 1; recovered: 5 [Q7]\n  - ACTIVE: Control Room Camera (CCTV): camera_offline since Nov 03, 07:00 UTC\n  - RECOVERED: Smoke Detector Server Room (Fire alarm): fire_alarm_triggered cleared at Nov 03, 00:12 UTC\n  - RECOVERED: CRAC Unit 1 (HVAC): hvac_fault cleared at Nov 02, 16:30 UTC\n  - RECOVERED: Core Switch 1 (Network): link_down cleared at Nov 02, 05:30 UTC\n  - RECOVERED: Char CHAR-CAM-1 (CCTV): camera_offline cleared at Nov 02, 03:30 UTC\n  - RECOVERED: Char CHAR-CAM-2 (CCTV): camera_offline cleared at Nov 01, 11:00 UTC\nNote: the system status above reflects events inside the selected window; ACTIVE / RECOVERED reflects the latest fault or recovery event of each asset.",
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Dashboard status counts for HVAC: 3 assets: 3 ok, 0 warning, 0 critical, 0 no data, 0 unknown"
+      },
+      {
+        "ref": "Q2",
+        "text": "Dashboard status counts for NETWORKING: 3 assets: 3 ok, 0 warning, 0 critical, 0 no data, 0 unknown"
+      },
+      {
+        "ref": "Q3",
+        "text": "Dashboard status counts for ACCESS_CONTROL: 4 assets: 2 ok, 0 warning, 0 critical, 2 no data, 0 unknown"
+      },
+      {
+        "ref": "Q4",
+        "text": "Dashboard status counts for CCTV: 4 assets: 1 ok, 1 warning, 0 critical, 2 no data, 0 unknown"
+      },
+      {
+        "ref": "Q5",
+        "text": "Dashboard status counts for FIRE_ALARM: 2 assets: 2 ok, 0 warning, 0 critical, 0 no data, 0 unknown"
+      },
+      {
+        "ref": "Q6",
+        "text": "SELECT ... FROM incidents WHERE status <> 'resolved' -> 0 open, 0 critical"
+      },
+      {
+        "ref": "Q7",
+        "text": "Latest fault/recovery event per asset (hvac_fault/hvac_recovered, fire_alarm_triggered/alarm_cleared, link_down/link_up, camera_offline/camera_online) -> 6 asset conditions"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
+  },
+  "model_calls": 0,
+  "status": 200
+}

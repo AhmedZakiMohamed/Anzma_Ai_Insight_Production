@@ -1,0 +1,586 @@
+{
+  "body": {
+    "answer": "In the Core records currently available from 2026-11-01 through 2026-11-02, the highest explicit offline-incident count is 2: Char CHAR-CAM-1 (2). Repeated starts within an outage count once; upstream history completeness is unverified.",
+    "data_as_of": null,
+    "data_sufficient": false,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "limitations": [
+      "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
+      "These system types have no explicit offline/online transitions in the event catalogue, so no outage can be derived for them. They are absent from the result, which is not the same as zero outages.",
+      "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so period boundaries may be wrong around DST changes.",
+      "No earlier state was available; the device state at period start is UNKNOWN, so outages in progress at that time may be missing.",
+      "Some events have no source event identity, so duplicate deliveries cannot be excluded. Each is kept as its own event and none is merged by similarity.",
+      "No flapping window is configured, so flapping is not evaluated. Every confirmed offline-online-offline cycle is a separate session; sessions are never merged because they are close in time.",
+      "No reliable data timestamp was available for this result."
+    ],
+    "result": {
+      "canonical_columns": [
+        "building_code",
+        "source_code",
+        "asset_external_id",
+        "asset_code",
+        "asset_name",
+        "system_type",
+        "initial_state",
+        "outages_started_in_period",
+        "outages_ongoing_at_period_start",
+        "downtime_seconds_in_period",
+        "open_at_period_end",
+        "state_at_period_end",
+        "duration_is_lower_bound",
+        "flapping",
+        "orphan_offline_end_count",
+        "orphan_offline_end_refs",
+        "duplicate_events_ignored",
+        "initial_state_evidence_refs",
+        "sessions",
+        "ongoing_at_start"
+      ],
+      "canonical_complete": false,
+      "canonical_query_version": "1",
+      "canonical_result_ids": [
+        "res_<uuid>",
+        "res_<uuid>"
+      ],
+      "canonical_source_ids": [
+        "SRC-CHAR-CHAT"
+      ],
+      "columns": [
+        {
+          "key": "building_code",
+          "type": "string"
+        },
+        {
+          "key": "device",
+          "type": "string"
+        },
+        {
+          "key": "offline_incidents",
+          "type": "integer"
+        },
+        {
+          "key": "evidence_refs",
+          "type": "array"
+        }
+      ],
+      "complete": null,
+      "completeness": "UNKNOWN",
+      "data_as_of": null,
+      "generated_at": "<volatile>",
+      "limitation_codes": [
+        "COMPLETION_NOT_CONFIRMED",
+        "SYSTEM_NOT_ELIGIBLE_FOR_OFFLINE",
+        "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "INITIAL_STATE_UNKNOWN",
+        "MISSING_EVENT_IDENTITY",
+        "FLAPPING_NOT_EVALUATED",
+        "DATA_AS_OF_UNKNOWN"
+      ],
+      "limitation_details": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "no device sources are mapped for this building",
+            "sources": []
+          },
+          "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+        },
+        {
+          "code": "SYSTEM_NOT_ELIGIBLE_FOR_OFFLINE",
+          "details": {
+            "eligible_systems": [
+              "CCTV",
+              "NETWORKING"
+            ],
+            "unsupported_systems": [
+              "ACCESS_CONTROL",
+              "FIRE_ALARM",
+              "HVAC"
+            ]
+          },
+          "message": "These system types have no explicit offline/online transitions in the event catalogue, so no outage can be derived for them. They are absent from the result, which is not the same as zero outages."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so period boundaries may be wrong around DST changes."
+        },
+        {
+          "code": "INITIAL_STATE_UNKNOWN",
+          "details": {
+            "devices": 1
+          },
+          "message": "No earlier state was available; the device state at period start is UNKNOWN, so outages in progress at that time may be missing."
+        },
+        {
+          "code": "MISSING_EVENT_IDENTITY",
+          "details": {
+            "events_without_identity": 2
+          },
+          "message": "Some events have no source event identity, so duplicate deliveries cannot be excluded. Each is kept as its own event and none is merged by similarity."
+        },
+        {
+          "code": "FLAPPING_NOT_EVALUATED",
+          "message": "No flapping window is configured, so flapping is not evaluated. Every confirmed offline-online-offline cycle is a separate session; sessions are never merged because they are close in time."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "limitations": [
+        "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
+        "These system types have no explicit offline/online transitions in the event catalogue, so no outage can be derived for them. They are absent from the result, which is not the same as zero outages.",
+        "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so period boundaries may be wrong around DST changes.",
+        "No earlier state was available; the device state at period start is UNKNOWN, so outages in progress at that time may be missing.",
+        "Some events have no source event identity, so duplicate deliveries cannot be excluded. Each is kept as its own event and none is merged by similarity.",
+        "No flapping window is configured, so flapping is not evaluated. Every confirmed offline-online-offline cycle is a separate session; sessions are never merged because they are close in time.",
+        "No reliable data timestamp was available for this result."
+      ],
+      "parameters": {
+        "building_code": null,
+        "end_date": "2026-11-02",
+        "start_date": "2026-11-01",
+        "systems": [
+          "HVAC",
+          "NETWORKING",
+          "ACCESS_CONTROL",
+          "CCTV",
+          "FIRE_ALARM"
+        ]
+      },
+      "quality": "SOURCE_RECORDS",
+      "query_version": "0.1",
+      "result_id": "<volatile>",
+      "rows": [
+        {
+          "asset_code": "CHAR-CAM-1",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "CHAR-CAM-1",
+            "asset_external_id": "EXT-CHAR-CAM-1",
+            "asset_name": "Char CHAR-CAM-1",
+            "building_code": "MAIN-TOWER",
+            "downtime_seconds_in_period": 5400,
+            "duplicate_events_ignored": 0,
+            "duration_is_lower_bound": false,
+            "evidence_refs": [
+              {
+                "event_type": "camera_offline",
+                "id": "960",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T03:00:00Z"
+              },
+              {
+                "event_type": "camera_online",
+                "id": "961",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T04:00:00Z"
+              },
+              {
+                "event_type": "camera_offline",
+                "id": "962",
+                "kind": "event_record",
+                "observed_at": "2026-11-02T03:00:00Z"
+              },
+              {
+                "event_type": "camera_online",
+                "id": "963",
+                "kind": "event_record",
+                "observed_at": "2026-11-02T03:30:00Z"
+              }
+            ],
+            "flapping": "not_evaluated",
+            "initial_state": "UNKNOWN",
+            "initial_state_evidence_refs": [],
+            "ongoing_at_start": false,
+            "open_at_period_end": false,
+            "orphan_offline_end_count": 0,
+            "orphan_offline_end_refs": [],
+            "outages_ongoing_at_period_start": 0,
+            "outages_started_in_period": 2,
+            "sessions": [
+              {
+                "cutoff_reason": null,
+                "cutoff_utc": null,
+                "duration_is_lower_bound": false,
+                "duration_seconds": 3600,
+                "end_utc": "2026-11-01T04:00:00Z",
+                "evidence_refs": [
+                  {
+                    "event_type": "camera_offline",
+                    "id": "960",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T03:00:00Z"
+                  },
+                  {
+                    "event_type": "camera_online",
+                    "id": "961",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T04:00:00Z"
+                  }
+                ],
+                "ongoing_at_period_start": false,
+                "open": false,
+                "overlap_end_utc": "2026-11-01T04:00:00Z",
+                "overlap_seconds": 3600,
+                "overlap_start_utc": "2026-11-01T03:00:00Z",
+                "recovery_observed": true,
+                "repeated_start_events": 0,
+                "start_utc": "2026-11-01T03:00:00Z",
+                "started_in_period": true
+              },
+              {
+                "cutoff_reason": null,
+                "cutoff_utc": null,
+                "duration_is_lower_bound": false,
+                "duration_seconds": 1800,
+                "end_utc": "2026-11-02T03:30:00Z",
+                "evidence_refs": [
+                  {
+                    "event_type": "camera_offline",
+                    "id": "962",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-02T03:00:00Z"
+                  },
+                  {
+                    "event_type": "camera_online",
+                    "id": "963",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-02T03:30:00Z"
+                  }
+                ],
+                "ongoing_at_period_start": false,
+                "open": false,
+                "overlap_end_utc": "2026-11-02T03:30:00Z",
+                "overlap_seconds": 1800,
+                "overlap_start_utc": "2026-11-02T03:00:00Z",
+                "recovery_observed": true,
+                "repeated_start_events": 0,
+                "start_utc": "2026-11-02T03:00:00Z",
+                "started_in_period": true
+              }
+            ],
+            "source_code": "SRC-CHAR-CHAT",
+            "state_at_period_end": "UNKNOWN",
+            "system_type": "CCTV"
+          },
+          "device": "Char CHAR-CAM-1",
+          "evidence_refs": [
+            {
+              "event_id": 960,
+              "event_type": "camera_offline",
+              "id": "960",
+              "kind": "event_record",
+              "observed_at": "2026-11-01T03:00:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "C1"
+            },
+            {
+              "event_id": 962,
+              "event_type": "camera_offline",
+              "id": "962",
+              "kind": "event_record",
+              "observed_at": "2026-11-02T03:00:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "C3"
+            }
+          ],
+          "offline_incidents": 2
+        },
+        {
+          "asset_code": "CCTV-CAM-02",
+          "building_code": "DATA-CENTER-ANNEX",
+          "canonical_values": {
+            "asset_code": "CCTV-CAM-02",
+            "asset_external_id": null,
+            "asset_name": "Control Room Camera",
+            "building_code": "DATA-CENTER-ANNEX",
+            "downtime_seconds_in_period": 3600,
+            "duplicate_events_ignored": 0,
+            "duration_is_lower_bound": false,
+            "evidence_refs": [
+              {
+                "event_type": "camera_offline",
+                "id": "943",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T15:00:00Z"
+              },
+              {
+                "event_type": "camera_online",
+                "id": "944",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T16:00:00Z"
+              }
+            ],
+            "flapping": "not_evaluated",
+            "initial_state": "UNKNOWN",
+            "initial_state_evidence_refs": [],
+            "ongoing_at_start": false,
+            "open_at_period_end": false,
+            "orphan_offline_end_count": 0,
+            "orphan_offline_end_refs": [],
+            "outages_ongoing_at_period_start": 0,
+            "outages_started_in_period": 1,
+            "sessions": [
+              {
+                "cutoff_reason": null,
+                "cutoff_utc": null,
+                "duration_is_lower_bound": false,
+                "duration_seconds": 3600,
+                "end_utc": "2026-11-01T16:00:00Z",
+                "evidence_refs": [
+                  {
+                    "event_type": "camera_offline",
+                    "id": "943",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T15:00:00Z"
+                  },
+                  {
+                    "event_type": "camera_online",
+                    "id": "944",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T16:00:00Z"
+                  }
+                ],
+                "ongoing_at_period_start": false,
+                "open": false,
+                "overlap_end_utc": "2026-11-01T16:00:00Z",
+                "overlap_seconds": 3600,
+                "overlap_start_utc": "2026-11-01T15:00:00Z",
+                "recovery_observed": true,
+                "repeated_start_events": 0,
+                "start_utc": "2026-11-01T15:00:00Z",
+                "started_in_period": true
+              }
+            ],
+            "source_code": null,
+            "state_at_period_end": "UNKNOWN",
+            "system_type": "CCTV"
+          },
+          "device": "Control Room Camera",
+          "evidence_refs": [
+            {
+              "event_id": 943,
+              "event_type": "camera_offline",
+              "id": "943",
+              "kind": "event_record",
+              "observed_at": "2026-11-01T15:00:00Z",
+              "source_code": null,
+              "source_event_id": null
+            }
+          ],
+          "offline_incidents": 1
+        },
+        {
+          "asset_code": "CHAR-CAM-2",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "CHAR-CAM-2",
+            "asset_external_id": "EXT-CHAR-CAM-2",
+            "asset_name": "Char CHAR-CAM-2",
+            "building_code": "MAIN-TOWER",
+            "downtime_seconds_in_period": 3600,
+            "duplicate_events_ignored": 0,
+            "duration_is_lower_bound": false,
+            "evidence_refs": [
+              {
+                "event_type": "camera_offline",
+                "id": "964",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T10:00:00Z"
+              },
+              {
+                "event_type": "camera_online",
+                "id": "965",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T11:00:00Z"
+              }
+            ],
+            "flapping": "not_evaluated",
+            "initial_state": "UNKNOWN",
+            "initial_state_evidence_refs": [],
+            "ongoing_at_start": false,
+            "open_at_period_end": false,
+            "orphan_offline_end_count": 0,
+            "orphan_offline_end_refs": [],
+            "outages_ongoing_at_period_start": 0,
+            "outages_started_in_period": 1,
+            "sessions": [
+              {
+                "cutoff_reason": null,
+                "cutoff_utc": null,
+                "duration_is_lower_bound": false,
+                "duration_seconds": 3600,
+                "end_utc": "2026-11-01T11:00:00Z",
+                "evidence_refs": [
+                  {
+                    "event_type": "camera_offline",
+                    "id": "964",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T10:00:00Z"
+                  },
+                  {
+                    "event_type": "camera_online",
+                    "id": "965",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-01T11:00:00Z"
+                  }
+                ],
+                "ongoing_at_period_start": false,
+                "open": false,
+                "overlap_end_utc": "2026-11-01T11:00:00Z",
+                "overlap_seconds": 3600,
+                "overlap_start_utc": "2026-11-01T10:00:00Z",
+                "recovery_observed": true,
+                "repeated_start_events": 0,
+                "start_utc": "2026-11-01T10:00:00Z",
+                "started_in_period": true
+              }
+            ],
+            "source_code": "SRC-CHAR-CHAT",
+            "state_at_period_end": "UNKNOWN",
+            "system_type": "CCTV"
+          },
+          "device": "Char CHAR-CAM-2",
+          "evidence_refs": [
+            {
+              "event_id": 964,
+              "event_type": "camera_offline",
+              "id": "964",
+              "kind": "event_record",
+              "observed_at": "2026-11-01T10:00:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "C5"
+            }
+          ],
+          "offline_incidents": 1
+        },
+        {
+          "asset_code": "NET-SW-01",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "NET-SW-01",
+            "asset_external_id": null,
+            "asset_name": "Core Switch 1",
+            "building_code": "MAIN-TOWER",
+            "downtime_seconds_in_period": 1800,
+            "duplicate_events_ignored": 0,
+            "duration_is_lower_bound": false,
+            "evidence_refs": [
+              {
+                "event_type": "link_down",
+                "id": "946",
+                "kind": "event_record",
+                "observed_at": "2026-11-02T05:00:00Z"
+              },
+              {
+                "event_type": "link_up",
+                "id": "947",
+                "kind": "event_record",
+                "observed_at": "2026-11-02T05:30:00Z"
+              }
+            ],
+            "flapping": "not_evaluated",
+            "initial_state": "UNKNOWN",
+            "initial_state_evidence_refs": [],
+            "ongoing_at_start": false,
+            "open_at_period_end": false,
+            "orphan_offline_end_count": 0,
+            "orphan_offline_end_refs": [],
+            "outages_ongoing_at_period_start": 0,
+            "outages_started_in_period": 1,
+            "sessions": [
+              {
+                "cutoff_reason": null,
+                "cutoff_utc": null,
+                "duration_is_lower_bound": false,
+                "duration_seconds": 1800,
+                "end_utc": "2026-11-02T05:30:00Z",
+                "evidence_refs": [
+                  {
+                    "event_type": "link_down",
+                    "id": "946",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-02T05:00:00Z"
+                  },
+                  {
+                    "event_type": "link_up",
+                    "id": "947",
+                    "kind": "event_record",
+                    "observed_at": "2026-11-02T05:30:00Z"
+                  }
+                ],
+                "ongoing_at_period_start": false,
+                "open": false,
+                "overlap_end_utc": "2026-11-02T05:30:00Z",
+                "overlap_seconds": 1800,
+                "overlap_start_utc": "2026-11-02T05:00:00Z",
+                "recovery_observed": true,
+                "repeated_start_events": 0,
+                "start_utc": "2026-11-02T05:00:00Z",
+                "started_in_period": true
+              }
+            ],
+            "source_code": null,
+            "state_at_period_end": "UNKNOWN",
+            "system_type": "NETWORKING"
+          },
+          "device": "Core Switch 1",
+          "evidence_refs": [
+            {
+              "event_id": 946,
+              "event_type": "link_down",
+              "id": "946",
+              "kind": "event_record",
+              "observed_at": "2026-11-02T05:00:00Z",
+              "source_code": null,
+              "source_event_id": null
+            }
+          ],
+          "offline_incidents": 1
+        }
+      ],
+      "source_ids": [
+        "SRC-CHAR-CHAT"
+      ],
+      "status": "PARTIAL",
+      "tool": "devices.offline_frequency",
+      "total_rows": 4,
+      "trace_id": "<volatile>",
+      "truncated": false
+    },
+    "source": "DETERMINISTIC_ANALYTICS",
+    "sources": [
+      {
+        "ref": "E1",
+        "text": "Core event_id=960; source_event_id=C1; source=SRC-CHAR-CHAT"
+      },
+      {
+        "ref": "E2",
+        "text": "Core event_id=962; source_event_id=C3; source=SRC-CHAR-CHAT"
+      },
+      {
+        "ref": "E3",
+        "text": "Core event_id=943; source_event_id=None; source=None"
+      },
+      {
+        "ref": "E4",
+        "text": "Core event_id=964; source_event_id=C5; source=SRC-CHAR-CHAT"
+      },
+      {
+        "ref": "E5",
+        "text": "Core event_id=946; source_event_id=None; source=None"
+      }
+    ],
+    "tool_routing": "DETERMINISTIC_FALLBACK",
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}
