@@ -16,7 +16,8 @@ import subprocess
 import uuid
 
 TEST_DB = "anzma_api_test"
-HOST, PORT = os.getenv("PGHOST", "localhost"), os.getenv("PGPORT", "5432")
+from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 18000-19999
+HOST, PORT = require_disposable_pg()
 USER, PASSWORD = os.getenv("PGUSER", "postgres"), os.getenv("PGPASSWORD", "")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)

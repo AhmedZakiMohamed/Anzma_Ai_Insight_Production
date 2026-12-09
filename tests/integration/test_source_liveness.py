@@ -14,6 +14,7 @@ from app.adapters.database import db_adapter as da
 from app.services.freshness import run_once
 from app.config.source_liveness import SourceLivenessConfig
 
+from pg_guard import require_disposable_pg  # noqa: E402
 
 DATABASE = os.environ.get("ANZMA_E4B_TEST_DATABASE", "")
 NOW = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=5)
@@ -24,9 +25,8 @@ class SourceLivenessTests(unittest.TestCase):
     def setUpClass(cls):
         if not DATABASE.startswith("anzma_e4b_"):
             raise RuntimeError("ANZMA_E4B_TEST_DATABASE must name a disposable anzma_e4b_* database")
-        if os.environ.get("PGHOST") != "127.0.0.1" or os.environ.get("PGPORT") != "25443":
-            raise RuntimeError("set PGHOST=127.0.0.1 and PGPORT=25443 for the disposable database")
-        cls.db = psycopg.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
+        require_disposable_pg()
+        cls.db = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
                                  user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
         cls.metric_id = cls.db.execute("SELECT metric_id FROM metric_types WHERE name='temperature'").fetchone()[0]
         cls.system_type_id = cls.db.execute("SELECT system_type_id FROM system_types WHERE code='HVAC'").fetchone()[0]
@@ -117,7 +117,7 @@ class SourceLivenessTests(unittest.TestCase):
 
     def run_job(self, now=NOW, config=None):
         self.db.commit()
-        conn = da.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
+        conn = da.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
                           user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
         try:
             return run_once(conn, now, source_config=config)

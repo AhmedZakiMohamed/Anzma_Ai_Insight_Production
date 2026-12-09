@@ -13,8 +13,10 @@ import psycopg
 
 
 DATABASE = os.getenv("ANZMA_E5_TEST_DATABASE", "")
-if not DATABASE.startswith("anzma_e5_") or os.getenv("PGHOST") != "127.0.0.1" or os.getenv("PGPORT") != "25443":
-    raise RuntimeError("E5 integration tests require disposable anzma_e5_* on 127.0.0.1:25443")
+from pg_guard import require_disposable_pg  # noqa: E402
+PGHOST, PGPORT = require_disposable_pg()
+if not DATABASE.startswith("anzma_e5_"):
+    raise RuntimeError("E5 integration tests require a disposable anzma_e5_* database")
 
 TOKEN = secrets.token_urlsafe(32)
 SERVICE_TOKEN = "e5-integration-service-token-not-for-deployment-2026"
@@ -26,7 +28,7 @@ import app.main as App  # noqa: E402
 class FreshnessApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.db = psycopg.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
+        cls.db = psycopg.connect(host=PGHOST, port=int(PGPORT), dbname=DATABASE,
                                  user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
                                  autocommit=True)
         cls.client = TestClient(App.api)

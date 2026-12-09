@@ -1,0 +1,466 @@
+# Black-box architecture (Core)
+
+**Status:** APPROVED by Amr 2026-12-08 (decisions in §12a; O12 written CEO confirmation still open) — step 2 of `docs/plans/work-orders/2026-12-08-black-box-structure.md` · 2026-12-08 · branch `boxes/structure` @ `073d282`
+**Supersedes:** `docs/MODULAR_ARCHITECTURE.md` and `docs/REPOSITORY_RESTRUCTURE_PLAN.md` (both marked, not rewritten).
+**Sources:** CEO Architecture v0.2 §3/§4/§5/§15 (`docs/product_reference/Anzma_AI_Insight_v0_2_Engineering_Architecture.md`) · decisions R3-3/5/7/9–16 (`docs/plans/PHASE1_SCOPE_CEO_CLARIFICATIONS_2026-12-08.md` §5c) · `docs/reviews/BLACK_BOX_STRUCTURE_AUDIT_2026-12-08.md` · the code at the commit above (file:line cited; line numbers move as steps land).
+
+**What this is.** The design every later step follows. We are **not swapping any box** (R3-9); we develop the existing code into boxes with the same behaviour (exceptions, each a planned behaviour change: R3-5 removals in step 6; the auth-off hardening in step 7 (§2.1); R3-3 removals in step 12; the M1 dashboard isolation fix in step 17 (§2.9); the new `503 RUNNER_UNAVAILABLE` and runner listener in step 19 (§9); the admin box-health route in step 9 (O7); and, only if the owner later decides it, removal of the chat SQL fallbacks (O2)). Each box gets one API box (an in-process Python `Protocol` plus a `CONTRACT_VERSION`); every other layer calls only API boxes (R3-10).
+
+**Labels used.** *Existing* = read in code (file:line). *Extracted* = logic exists today inside a route or `main.py`; the step moves it into a method without changing behaviour. *Proposed* = this document's choice. *Open* = not decided by any document (see §12).
+
+---
+
+## 1. Box table
+
+| # | Box | API box | Purpose | Owner note |
+|---|---|---|---|---|
+| 1 | Config | `Settings` | One typed Settings object; all `PG*/OLLAMA*/ANZMA_*` env reads in one place; module flags later (C4) | Amr (step 7). Module flags (C4): location and enforcement point **open** (§12a) |
+| 2 | DB | **A-DB** | Connections, transactions, error mapping, repositories/read models, migrations; both drivers stay behind it (R3-14) | Amr |
+| 3 | Model | **A-Model** | Provider-neutral model calls (Ollama today), provider factory, model health | Amr (`ai-engineer`) |
+| 4 | Identity & Access | **A-Identity** | Users, sessions, tokens, roles, scope enforcement, audit; keeps `users`+`user_sessions`+`rbac.py` (R3-3). R3-3 extension = **reserved slot** (Ahmed) | **Ahmed owns auth** (R3-7): Amr's steps only move/wrap; coordinate before steps 11, 12 |
+| 5 | Ingestion (+ Source Registry) | **A-Ingest** | Ingest 1.0 wire contract, source credentials, asset identity mapping, Source Registry (R3-12) | Amr; **asset/person mapping code = Ahmed** (CEO §4, owner decision 2026-12-08) |
+| 6 | Analytics / KPI | **A-Analytics** | Typed deterministic tools, result envelope, evidence + result cache (R3-11); query bounds + time zone (§10). KPI definitions/builder = **empty slot** (C1) | Ahmed leads analytics (CEO §4) |
+| 7 | Alerts & Incidents | **A-Alerts** | Rules, incidents, freshness/liveness, explanations, live push + replay. Incident presentation = **empty slot** (C5) | **Alert channels / C5 = Ahmed** (R3-7): not in scope |
+| 8 | Chat | **A-Chat** | Question -> approved tool -> grounded answer; tool routing (R3-11); per-query audit record + tracing (CEO §10; see §10 below) | Amr + Ahmed |
+| 9 | Dashboards & Reports | **A-Dashboard** | Dashboard KPI views, layouts, widgets. Reports = **empty slot** | **Front-end customisation = Ahmed** (R3-7) |
+| 10 | Connector runner | HTTP only (ingest 1.0 + registry/test endpoints) | Separate process under `connectors/`; reads vendors, pushes via HTTP (R3-12, CEO §5) | Amr |
+| 11 | UI / Console | Public REST/JSON (+ Socket.IO for live alerts) | Static pages today; React console later (paused) | Front end = Ahmed |
+| 12 | App shell | — | Builds Config + Container, mounts routers/static, hosts lifecycle; wiring only | Amr |
+
+Not boxes (R3-11): Evidence / Result Cache (inside Analytics), query gateway (scope enforcement in Identity, tool routing in Chat).
+
+**Naming trap.** CEO §4 calls `app/domain/identity` the source/building/asset mapping (Ahmed). That is *not* the user-login box. Here it is **asset identity mapping**, inside Ingestion; "Identity" means Identity & Access.
+
+---
+
+## 2. Protocol v1 signatures
+
+Rules for this section: every method wraps a function that already exists (cited); nothing new is invented except items marked NEW, EXTRACTED, TRANSITIONAL or convention (`load_settings`, `health()`/`BoxHealth`, the typed errors of §7, `DbUnavailable`). Cursor/connection arguments disappear from the signature because the box owns the connection (the cited function takes a `cur`). Names are *proposed*; behaviour must equal the cited code. All `CONTRACT_VERSION = "1.0.0"`. Every box also exposes `health() -> BoxHealth` (§7) — a convention, not a wrapped function.
+
+### 2.1 Config — `Settings`
+Today: env is read in `security.py` (23 hits), `main.py` (18), `ai_explainer.py` (9), `tool_readonly_pg.py` (6), `dashboard_core_pg.py` (5), `auth_api.py` (5) and more (grep count of `ANZMA_`/`OLLAMA`/`PG*`); `load_dotenv()` runs mid-file at `main.py:30`.
+```python
+def load_settings(environ: Mapping[str, str] | None = None) -> Settings          # NEW entry point; merges the existing from_env readers below
+class Settings:   # frozen; sections = the existing readers
+    db: DbSettings            # PG* — main.py:96,298,913; security.py:99; chat_lite.py:710; dashboard_core_pg.py:214; tool_readonly_pg.py:29
+    model: ModelSettings      # OllamaProvider.from_env  ollama_provider.py:18  (OLLAMA_HOST/MODEL/TIMEOUT)
+    auth: AuthSettings        # auth_service.py:81 ; legacy token/cookie flags security.py:39-60 ; ANZMA_AUTH_DISABLED main.py:58
+    mail: MailSettings        # email_service.py:51
+    rate_limit: RateLimitSettings   # rate_limit.py:26
+    cors: list[str]           # security.py:180 (cors_origins_from_env)
+    freshness: SourceLivenessConfig # config/source_liveness.py (from_env; used freshness.py:547); freshness_defaults.py, config/freshness_api.py
+    loops: DETECT_INTERVAL, ALERT_POLL_INTERVAL   # main.py:1005-1006
+    chat: CHAT_USE_LLM        # main.py:564
+    connectors: ANZMA_CONNECTOR_ALLOWED_ORIGINS / _ALLOW_HTTP_ORIGINS   # connector_setup_api.py:51-57
+```
+**Planned behaviour change (owner 2026-12-09, step 7):** `.env` may no longer set `ANZMA_AUTH_DISABLED` (process env only); a loud warning is logged whenever auth is off; `validate_security_configuration()` runs at import, not only at startup (`main.py:30,58,64-65`, `security.py:75`). Module flags (C4): **empty slot**. `config/reference_data.py` (`SYSTEM_CODES`) is static reference data, importable by any box.
+
+### 2.2 DB — `A-DB`
+Transitional by design: step 8 adds the connection provider; step 20 moves the remaining SQL. The cursor surface is a **separate Protocol, deleted in step 20**, so its removal is not a break of the stable contract (see §6).
+```python
+class ConnectionProvider(Protocol):                       # TRANSITIONAL (A_DB_Session), not under CONTRACT_VERSION
+    def connection(self, *, connect_timeout: int = 5) -> ContextManager[Connection]       # db_adapter.connect :37 ; main.day2_connect :295
+    def readonly_cursor(self, statement_timeout_ms: int = 15_000) -> ContextManager[Cursor]  # tool_readonly_pg.readonly_cursor :21 ; dashboard_core_pg.open_readonly :206
+    # chat_lite.py:705 opens its own psycopg2 connection -> goes through connection()
+
+class ADB(Protocol):                                      # STABLE read/write API, plain data only
+    def check_ready(self) -> bool                         # database_api.py:450
+    def get_building_id(self, building_code: str) -> int | None                  # :35
+    def get_building_codes(self, building_ids) -> list[str]                      # :45
+    def get_dashboard_filter_options(self) -> tuple[dict, list[dict]]            # :57
+    def get_dashboard_summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None) -> dict  # :68
+    def get_dashboard_overview(self, hours, system_code, building_code, *, allowed_systems=None) -> dict  # :272
+    def get_dashboard_trends(self, hours, system_code, building_code, *, allowed_systems=None) -> dict     # :357
+    def get_equipment_health_data(self, *, hours, system_codes, building_code, fault_recovery_pairs, not_counted_events, fault_events)  # :739
+    def get_alert_page / get_alert_detail / get_alerts_after / get_latest_alert_cursor / get_alert_scope_map   # :522 / :505 / :474 / :464 / :488
+    def get_source_liveness_page / get_freshness_page / get_data_gap_page                                   # :556 / :606 / :678
+    def get_chat_*(...)                                   # :78-240 (chat read models; vanish with R3-5/step 16 if unused)
+    class DatabaseUnavailable(RuntimeError)               # db_adapter.py:33 -> typed error DbUnavailable (§7)
+```
+Cursor-taking functions that become repository methods in step 20 (signatures fixed then, **not in v1**): `db_adapter.load_context :100`, `latest_ts :157`, `store_alerts :162`, `get_asset :181`, `get_alert :192`, `save_explanation :205`, `incident_engine.*`, `evidence.*`, `auth_service.*`, `account_tokens.*`, `rbac.load_authorization :96`, `ingestion.*`, `IdentityPostgresStore` (`identity_pg.py:60`), `freshness.run_once :472`, `asset_state.run_once :157`, `dashboard_core_pg.*`, `equipment_health_pg.fetch :19`, plus the SQL in `admin_api`, `auth_api`, `connector_management_api`, `chat_lite`, `dashboard_builder_api`, `main.py` (audit §2: 26 `app/` files + 8 `scripts/`; *reported*, not recounted here).
+Migrations: `db/migrations/*.sql` and `scripts/apply_migrations.py` move under the DB box in step 20. Two `014_*` files exist (housekeeping, step 21).
+
+### 2.3 Model — `A-Model`
+```python
+class ModelProvider(Protocol):
+    def complete(self, *, messages, tools=None, response_format=None, options=None, keep_alive=None) -> ModelReply   # model_provider.py:19-25
+@dataclass ModelReply(content, tool_calls: tuple[ToolCall,...], prompt_tokens)                                         # :13 ; ToolCall :7
+def provider_from_settings(settings: ModelSettings) -> ModelProvider     # wraps OllamaProvider.from_env ollama_provider.py:18 (main.py:57 builds it directly today)
+```
+Existing, kept as is: `OllamaProvider.complete` (`ollama_provider.py:25`). **Defined by step 10, not existing today:** `MODEL_PROVIDER` factory switch, typed outcomes (Ok/Unavailable/Timeout/Malformed), `Refused` type (not emitted), versioned prompt files. They are added as a MINOR bump if they only add; they are not part of v1.0.0.
+Known leak to fix in step 10: `keep_alive` (Ollama-only) is in the signature (`model_provider.py:24`); callers set `num_ctx/num_predict` (`chat_lite.py:151,584`, audit §3, *reported*).
+
+### 2.4 Identity & Access — `A-Identity`
+Existing pieces are spread over `security.py`, `auth_service.py`, `rbac.py`, `account_tokens.py`, `passwords.py`, `email_service.py`, `rate_limit.py`, `auth_api.py`, `admin_api.py`, `main.py:61-274,907-972`. Ahmed's core (auth_service, account_tokens, passwords, email_service, migrations 017–020) is identical on both lines (step 0), so v1 **wraps, does not redesign**.
+```python
+# authentication
+def resolve_principal(self, token: str | None) -> Principal | None            # security.py:171 -> SessionAuthenticator.resolve :124 -> auth_service.resolve_session :219
+def login(self, *, email, password, source_ip=None, user_agent=None) -> LoginOutcome   # auth_service.py:143 ; HTTP handler auth_api.py:484
+def logout(self, token: str | None, *, source_ip=None) -> bool                # auth_service.revoke_session :239 ; auth_api.revoke_cookie_session :554
+def revoke_user_sessions(self, user_id: int) -> int                           # auth_service.py:252
+def token_from_authorization(self, value: str | None) -> str | None           # security.py:229
+def validate_security_configuration(self) -> None                            # security.py:66 (startup check)
+# authorization / scope (the "gateway" scope enforcement, R3-11)
+def load_authorization(self, user_id: int) -> Authorization                   # rbac.py:96
+def route_permission(self, method: str, path: str)                            # rbac.py:196
+def authorize_request(self, principal, *, method, path, query, body) -> AccessDecision   # EXTRACTED (move only) from the middleware main.py:61-274:
+        # rbac.permission_denial :211, requested_building :240, requested_system :230, scope_filter_error :262,
+        # chat_scope_error :303, resource_identifier :322 + the scope SQL main.py:128-252 + audit insert main.py:254-262
+def restrict_filter_options(self, result, authz, asset_pairs) -> dict         # rbac.py:80
+def target_within_actor(self, target_user_id, authz) -> bool                  # rbac.py:176
+def alert_delivery_decision(self, principal, building_id, system_code) -> str # EXTRACTED main.py:933 (+ _load_socket_user_authorization :907)
+def authenticate_socket(self, auth, cookie_header) -> Principal | None        # security.py:252,267 ; main.py:976 connect handler
+# account lifecycle
+def issue_account_token(self, *, user_id, purpose, created_by, expires_at=None)       # account_tokens.py:59
+def accept_account_token(self, *, raw_token, password, purpose, source_ip=None, ...)  # account_tokens.py:79
+def validate_password / hash_password / verify_password                       # passwords.py:37 / :57 / :81
+def send_invitation / send_password_reset                                     # email_service.py:155 / :165
+def login_rate_limit(key) -> int | None                                       # rate_limit.py:64 (InMemoryTokenBucket.retry_after)
+# user / role / permission administration — EXTRACTED from handlers; signatures fixed in step 11
+#   admin_api.py:204-894 (permissions, roles, scope-options, user access, users CRUD, audit list), auth_api.py:325-484 (invitations, resets)
+```
+Errors present today: `AuthBackendUnavailable` (`security.py:28`), `AccountTokenError` (`account_tokens.py:28`), `PasswordPolicyError` (`passwords.py:33`), `EmailConfigurationError/EmailDeliveryError` (`email_service.py:26,30`).
+**R3-3 extension — reserved slot, Ahmed, not in v1:** customer-made permissions (R2-5), data-category scope, personnel gate, M5 fix (CEO §14: role + building + system + data-category checks). `authorize_request` will need to carry these decisions; a new method or parameter is a MINOR bump (§6).
+**R3-3 removals in step 12, not part of v1:** `authorization.py` (`is_authorized :78`, `permitted_systems :102`), `managed_identity.py`, `managed_auth_api.py`, 016 `app_users` tables, the `tool_runner` building check. Still using them today: `use_case.py` (`principal.grants`, lines 123–249) and `connector_setup_api.py:87`.
+
+### 2.5 Ingestion + Source Registry — `A-Ingest`
+HTTP wire contract (ingest 1.0) is unchanged: `POST /api/v1/ingest/batches` (`main.py:652`), `GET /api/v1/ingest/batches/{id}` (`:709`).
+```python
+def authenticate_source(self, authorization: str | None) -> SourceCredential   # ingestion.authenticate :64 (parse_key_prefix :59)
+def ingest_batch(self, source, body: dict, received_at: datetime) -> tuple[dict, bool]   # ingestion.process_batch :352 ; transaction/commit points main.py:675-701 (preserve)
+def get_batch(self, source, batch_id: str) -> dict                             # EXTRACTED main.py:709-747
+def schema_ready(self) -> bool                                                 # main.py:619 (_ingestion_schema_ready)
+def admit(self, key_prefix: str) -> int | None                                 # rate_limit.ingestion_rate_limiter.retry_after (rate_limit.py:64), used main.py:682
+def create_event(self, body) -> dict                                           # EXTRACTED legacy POST /events main.py:862 (EventCreate :838)
+# asset identity mapping (domain/identity/__init__.py)
+def map_asset / map_door(self, *, source_code, external_id, asset_code) -> MappingResult   # :130 / :133
+def resolve_asset / resolve_door(self, *, source_code, external_id)                         # :138 / :142
+def map_many(self, requests, *, dry_run=True) -> MapManyResult                              # :146
+```
+Errors: `IngestionError` (`ingestion.py:30`, own wire envelope `.response()`), `RecordRejected` (`:47`), identity errors `IdentityNotFound/IdentityConflict/InvalidExternalId` (`identity/__init__.py:12-20`).
+**Source Registry: existing data only** — `data_sources` + ingestion credentials from migrations 006–008, read through `authenticate_source`; managed by `scripts/ingestion_admin.py` (outside `app/`). Nothing else is wired. The unwired `connector_management_api.py` + migration 022 (secrets, sync runs, discovered assets) are **not** in v1 (Open question O3).
+
+### 2.6 Analytics / KPI — `A-Analytics`
+Absorbs evidence + result cache (R3-11) and the query bounds + time-zone handling of the dissolved query gateway (§10). **KPI definitions / builder (C1): empty slot** (a definition store and a generic run method will be added as a MINOR bump; never free SQL). Result cache: **empty slot** (no cache exists; `result_id` exists in the envelope but is not stable, P3 is out of scope).
+```python
+def execute(self, analysis: str, start_date: date, end_date: date, *, building_code=None,
+            after_local: time = time(20, 0), systems=None, authorization=None) -> dict   # use_case.py:165  (drops principal/cursor params: principal= is the R3-3 grants path)
+def equipment_health(self, hours: int, *, system_code=None, building_code=None, authorization=None) -> dict   # use_case.py:101
+def run_tool(self, name: str, args, auth_context) -> Envelope                  # tool_runner.py:161
+def tool_names(self) -> list[str] ; def agent_tools(self) -> list[dict]        # registry.py:40 ; :43
+def alert_evidence(self, alert_id, authorized_building_codes=None)             # evidence.py:101
+def incident_evidence(self, incident_id, authorized_building_codes=None)       # evidence.py:75
+def validate_envelope_evidence(self, result, *, authorized_building_codes=None, ...)   # envelope_evidence.py:358
+def guard_tool_answer(...) ; def run_guarded_tool(registry, tool_name, arguments, *, ...) # tool_answer_guard.py:78 ; :198
+```
+Errors: `AnalyticsAuthorizationError(code)` (`use_case.py:18`), `AnalyticsBuildingNotFound` (`:24`), `AnalyticsDataUnavailable` (`:28`), `ToolRegistryError` (`registry.py:10`).
+The two dashboard methods now on `AnalyticsUseCase` (`dashboard_overview :39`, `dashboard_trends :48`, `_dashboard_scope :58`) are assigned to **Dashboards** (O1).
+
+### 2.7 Alerts & Incidents — `A-Alerts`
+```python
+def detect(self, hours: int | None = None) -> dict                             # pipeline.detect :19 (alert_engine.run_engine :464, da.store_alerts, incident_engine.assign_incidents :72) ; HTTP POST /alerts/run main.py:750
+def explain_alert(self, alert_id: int, *, use_llm=True, persist=True) -> dict  # pipeline.explain_alert :37 ; HTTP main.py:463
+def explain_incident(self, incident_id: int, *, use_llm=True) -> dict          # pipeline.explain_incident :57
+def list_incidents(self, *, status=None, severity=None, building_code=None, system_type=None)  # incident_engine.py:164 ; HTTP main.py:392
+def get_incident(self, incident_id) -> dict | None                             # incident_engine.py:196 ; HTTP main.py:412
+def incident_evidence(self, incident_id)                                       # via A-Analytics evidence.py:75 ; HTTP main.py:427
+def set_incident_status(self, incident_id, status) -> dict                     # incident_engine.set_status :125 ; HTTP main.py:446 (404 LookupError, 409 ValueError)
+def create_alert(self, body: AlertCreate) -> dict                              # EXTRACTED legacy POST /alerts main.py:802
+def alert_page / alert_detail / alerts_after / latest_alert_cursor / alert_scope_map    # database_api.py:522 / :505 / :474 / :464 / :488 ; routes frontend_api.py:158,177 ; alert_stream_api.py:15,23
+def freshness_page / source_liveness_page / data_gap_page                      # database_api.py:606 / :556 / :678 ; routes freshness_api.py:111,163,212
+def run_freshness(self, now, batch_size=...) / run_asset_state(self, evaluated_at)   # freshness.py:472 ; services/asset_state.py:157 (jobs: scripts/freshness_job.py)
+def start_feed(self) / stop_feed(self)                                         # EXTRACTED main.py:1025-1043 (_alert_loop) + 1046-1056; per-delivery scope check main.py:949-972
+```
+**Incident presentation (C5, Ahmed): empty slot.**
+Socket.IO: the **server object and ASGI composition stay in the shell** (`main.py:903,1058`); the box owns what is sent to whom (`main.py:949-972`) via A-Identity's `alert_delivery_decision`.
+
+### 2.8 Chat — `A-Chat`
+```python
+def suggested_questions(self) -> dict                                          # chat_lite.py:890
+def answer(self, body: ChatIn, *, authorization, scoped_systems) -> dict       # EXTRACTED chat_lite.chat :905 ; ChatIn :500 ; analytics via use_case.execute chat_lite.py:626,640
+```
+Model use: `ModelProvider.complete` (tool selection prompt `chat_lite.py:66-86`, `_operational_query :526`). **Out of scope for v1:** `/ask` and `chat_facts` (removed step 6, R3-5); `Refused` behaviour (not emitted). The SQL-running fallbacks at `chat_lite.py:966-1042` stay for now (O2, §12a). **Per-query audit record** (CEO §10: intent, tool, normalized parameters, user/role, source IDs, duration, result_id, validation status) and tracing belong to Chat (§10); not built in v1.
+
+### 2.9 Dashboards & Reports — `A-Dashboard`
+Reports: **empty slot** (no report code exists).
+```python
+def filter_options(self, authorization) -> dict            # database_api.get_dashboard_filter_options :57 + rbac.restrict_filter_options :80 ; HTTP main.py:357
+def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None) -> dict   # database_api.py:68 ; HTTP main.py:371 (dashboard_core_pg.get_dashboard_summary :797)
+def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict   # use_case.dashboard_overview :39 -> database_api.get_dashboard_overview :272 ; HTTP frontend_api.py:73
+def trends(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict     # use_case.dashboard_trends :48 -> database_api.py:357 ; HTTP frontend_api.py:99
+def equipment_health(...)                                  # delegates to A-Analytics.equipment_health ; HTTP frontend_api.py:124
+def widgets / get_layout / put_layout / restore_default_layout / put_default_layout(role_id)   # EXTRACTED dashboard_builder_api.py:253,263,279,293,303 (WidgetSpec :15, DashboardLayout :25)
+```
+**M1 (step 17):** open-incident and incident-bar queries (`database_api.py:319-325`, `:330-340`) lost Ahmed's `NOT EXISTS` system/building isolation; fixed inside this box (owner decision 2026-12-08).
+
+### 2.10 Connector runner, UI/Console, App shell
+| Box | Contract |
+|---|---|
+| Connector runner | No Python Protocol. Faces Core only by HTTP: ingest 1.0 and the registry/test endpoints (§9). Internal SDK contract already exists: `connectors/sdk/contracts.py` (`ConnectorLifecycle.test_connection :216`). Imports nothing from `app/` (*reported*: audit §4; this document's AST scan covered `app/` only). **Read-only toward vendor systems** (CEO §14, scope note §4): it reads and pushes to Core; it never writes to or controls a vendor system; the §9 test call is a probe. |
+| UI / Console | The public REST/JSON API plus Socket.IO `new_alert`. The OpenAPI schema is its contract. |
+| App shell | `Container` + `build_container(settings)` (§5). |
+
+---
+
+## 3. Target folder layout (approved by owner 2026-12-08)
+
+```
+app/
+  main.py                         # shell: settings -> container -> routers -> ASGI app (wiring only, step 22)
+  shell/        container.py  lifecycle.py  health.py         # App shell box
+  api/          <box>_api.py ...  _http_errors.py             # HTTP edge: thin routers, NOT part of any box
+  boxes/
+    config/     api.py  settings.py
+    db/         api.py  errors.py  impl/  migrations/
+    model/      api.py  errors.py  impl/  prompts/
+    identity/   api.py  errors.py  impl/
+    ingestion/  api.py  errors.py  impl/
+    analytics/  api.py  errors.py  impl/
+    alerts/     api.py  errors.py  impl/
+    chat/       api.py  errors.py  impl/
+    dashboards/ api.py  errors.py  impl/
+    ui/static/                                                   # today app/dashboard/static (URLs unchanged)
+connectors/    # separate process (runner + sdk + reference_rest), imports nothing from app/
+tests/contract/<box>/  tests/fakes/<box>.py
+```
+`api.py` is the **only public module** of a box: the Protocol(s), `CONTRACT_VERSION`, plain-data DTOs, and the re-exported error classes. `errors.py` holds the typed errors. `impl/` is private. `__init__.py` files are empty (no re-exports), so every import is explicit and checkable.
+
+**Why this convention.** (1) One folder per box makes the import guard a path rule (`app/boxes/X/impl` may only be imported from X and `shell/container.py`). (2) Today a box is scattered over `domain/`, `services/`, `repositories/`, `adapters/`, `api/`, `security.py` and `main.py` (Identity touches all of them), so "all code inside its folder" (DoD b) cannot be checked by folder. (3) Routers stay in `app/api/` — the folder CEO §15 already names — as a thin edge that depends only on API boxes (R3-10).
+*Assumption A1:* DoD (b) "all the box's code inside its folder" excludes the HTTP edge in `app/api/`. If the owner wants routers inside the box, the edge rule in §4 changes to "a box's router may import its own `impl`".
+
+---
+
+## 4. Allowed import edges
+
+Rule 0: **nothing imports another box's `impl/`.** A box may import another box only through `app.boxes.<other>.api`. Any box may import `app.boxes.config.api`.
+
+| importer ↓ \ may import API of → | config | db | model | identity | ingestion | analytics | alerts | chat | dashboards |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| config | – | | | | | | | | |
+| db | ✓ | – | | | | | | | |
+| model | ✓ | | – | | | | | | |
+| identity | ✓ | ✓ | | – | | | | | |
+| ingestion | ✓ | ✓ | | ✓ | – | | | | |
+| analytics | ✓ | ✓ | | ✓ | | – | | | |
+| alerts | ✓ | ✓ | ✓ | ✓ | | ✓ | – | | |
+| chat | ✓ | | ✓ | ✓ | | ✓ | | – | |
+| dashboards | ✓ | ✓ | | ✓ | | ✓ | | | – |
+
+Other layers:
+- **`app/api/` (routers):** may import every box's `api.py` (types, errors), `shell.container`, FastAPI. Receive box objects only through the Container (§5). May not import `impl/`, drivers, `os.environ`, or another router's private helpers (today: `frontend_api._alert` is imported by `alert_stream_api.py:7` and `main.py:1018`).
+- **`app/shell/` and `main.py`:** only `container.py` may import `impl/` (to construct).
+- **Connector runner (`connectors/`):** imports nothing from `app/`; talks to Core by HTTP only. Core imports nothing from `connectors/` (today violated: `connector_setup_api.py:14`, `connector_management_api.py`).
+- **Drivers (`psycopg`, `psycopg2`) and SQL:** only inside `app/boxes/db/` (shrinking allowlist until step 20). `os.getenv/os.environ`: only inside `boxes/config`.
+- **Tests:** unit tests may import `impl/` of the box under test; contract tests import only `api.py` + fakes.
+
+**Differences from the audit's §6 "May call" column (correction):** Alerts also calls Model (`pipeline.explain_alert` takes a `ModelProvider`, `pipeline.py:37`); Chat does **not** call DB (no SQL in chat, step 16); Ingestion does not call Analytics.
+**Today's known violations** (seed the step-3 allowlist; each leaves the list when its box step lands): domain -> DB adapter (`alert_engine.py`, `evidence.py`, `incident_engine.py`, `pipeline.py` import `db_adapter`); Analytics -> Alerts (`maintenance_candidates.py` imports `alert_config`); Analytics -> Alerts/Model (`validation.py:19-22` imports `explanation`, `recommendations`, `grounding`, `ModelProvider`); Chat -> Alerts (`chat_lite.py:27,31` imports `alert_config`, `pipeline`, `inc`; `_explain_by_pipeline :483` has no caller; stays a known violation while the O2 fallbacks stay, §12a); DB -> Analytics constants (`database_api.py:11`, `dashboard_core_pg.py:25` import `FAULT_RECOVERY_PAIRS`/`NOT_COUNTED_EVENTS` from `domain/analytics/equipment_health`); route -> route (above); Core -> `connectors` (above). Allowlist counts vs audit are reconciled in step 3.
+
+---
+
+## 5. Container shape
+
+```python
+# app/shell/container.py — the only place that imports impl/
+@dataclass(frozen=True)
+class Container:
+    settings: Settings
+    db: ADB; model: ModelProvider; identity: IdentityAPI; ingest: IngestAPI
+    analytics: AnalyticsAPI; alerts: AlertsAPI; chat: ChatAPI; dashboards: DashboardAPI
+    def health(self) -> dict[str, BoxHealth]: ...
+
+def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] = {}) -> Container
+```
+- **Build order = the import matrix, bottom up:** config -> db -> model -> identity -> ingestion -> analytics -> alerts -> dashboards -> chat. Each impl receives only its allowed dependencies as constructor arguments (e.g. `AnalyticsImpl(settings.db, db, identity)`), never the whole Container.
+- **`main.py` (target, step 22):** `settings = load_settings(); container = build_container(settings); api = create_app(container)`. `create_app` mounts one router per box via `router = make_router(container.<box>)`, the static mount and the Socket.IO server, and registers lifecycle hooks. No SQL, no route logic, no module-level globals (today: `_socket_principals main.py:904`, `_background :1007`, `model_provider :57`, `analytics_use_case :554`).
+- **Routers** get their box object as a factory argument (replaces the raw callables passed today: `day2_connect`, `pipeline`, `inc` at `main.py:559-565`) or through `Depends(get_container)`.
+- **Tests swap fakes** with `build_container(overrides={"model": FakeModel(), "db": FakeDB()})`; routers are built from the resulting Container, so HTTP tests need no database or model. Contract tests (`tests/contract/<box>/`) are parametrised over {real impl on a disposable DB, fake from `tests/fakes/<box>.py`} and must pass on both (DoD d).
+
+---
+
+## 6. Versioning rule (`CONTRACT_VERSION`)
+
+String `"MAJOR.MINOR.PATCH"` in each `api.py`; every box starts at `1.0.0`.
+| Change | Bump |
+|---|---|
+| Remove/rename a method, parameter, DTO field or error class; change a type, a default's meaning, optionality or return shape; reject input that was accepted; change an error's HTTP mapping or stable `code`; change the meaning of a returned value | **MAJOR** |
+| Add a method, an optional parameter with a behaviour-preserving default, an optional DTO field, a new error subclass of an existing base | **MINOR** |
+| Bug fix or internal change with no signature or documented-behaviour change | **PATCH** (no edit to `api.py` needed) |
+- Consumers must ignore unknown DTO fields. A contract test snapshots each Protocol's signatures (`inspect`) and fails if they drift without a version bump.
+- The transitional `ConnectionProvider` (§2.2) is outside `CONTRACT_VERSION`; deleting it is not a break.
+- HTTP contracts version separately and are **unchanged** by this work: ingest 1.0 (`/api/v1/ingest/*`, `INGESTION_CONTRACT.md`), `/api/v1/analytics/execute`, the public routes.
+
+---
+
+## 7. Box Definition-of-Done conventions
+
+| Item | Rule |
+|---|---|
+| `health()` | `BoxHealth(box: str, status: "ok"\|"degraded"\|"down", contract_version: str, checks: tuple[Check,...])`, `Check(name, ok, latency_ms \| None, message)`. Never raises; bounded time (*proposal*: 2 s per check); messages carry no secrets, DSNs, tokens or emails. DB: wraps `database_api.check_ready :450`. Model: a cheap provider probe, never a generation. |
+| Typed errors | `errors.py` defines `<Box>Error(Exception)` with `code` (stable UPPER_SNAKE), `message` (safe to show), `retryable: bool`; subclasses per cause (`NotFound`, `Invalid`, `Forbidden`, `Conflict`, `Unavailable`). Boxes never import FastAPI or raise `HTTPException`. |
+| Mapping to HTTP | One registry `app/api/_http_errors.py`: class -> (status, body). Defaults: NotFound 404, Invalid 422/400, Forbidden 403, Conflict 409, Unavailable 503, anything else 500 with no detail. **Existing response bodies are kept per route** (they differ today: string `detail` vs `{code,message}` vs the ingestion envelope `IngestionError.response()`); characterisation tests (step 4) lock them. The tuple `DB_ERRORS` (`main.py:277`) becomes `DbUnavailable` -> 503. |
+| Logger | `logging.getLogger("anzma.<box>")` with `<box>` in `config, db, model, identity, ingestion, analytics, alerts, chat, dashboards, shell` (today a single `"anzma"` at `main.py:56`). No secrets/PII in log lines; truncate foreign error text (existing practice: `str(exc).strip()[:200]`, `main.py:320`). |
+| Settings | A box receives its own `Settings` section through its constructor. No `os.getenv`/`os.environ`/`load_dotenv` outside `boxes/config`. `load_settings(environ)` (§2.1) takes a mapping so tests never touch the process env. Secrets are redacted in `repr`. Defaults must equal today's (tested, step 7). |
+| Other DoD items | Work-order Box DoD (a)–(h) applies unchanged; this document's section for the box is updated in the same step ((g)). |
+
+---
+
+## 8. Module map: every file under `app/` -> exactly one box (81 files, `git ls-files app`)
+
+"Layer" = the file's role after its step. *Split* = the file's contents go to more than one place; the **owning box** is where the remainder stays.
+
+### 8.1 Application code
+| Path | Box | Note |
+|---|---|---|
+| `app/main.py` | App shell | **Split (see 8.3).** Today 1,058 lines, mostly not wiring |
+| `app/security.py` | Identity | + CORS helpers `configure_cors :214`, `cors_origins_from_env :180`, `socketio_cors_origins :224` -> Config/shell |
+| `app/domain/rbac.py`, `auth_service.py`, `account_tokens.py`, `passwords.py` | Identity | Ahmed's core (identical on both lines) |
+| `app/domain/authorization.py` | Identity | **Removed in step 12 (R3-3)** |
+| `app/services/email_service.py`, `app/services/rate_limit.py` | Identity | rate_limit is also used by ingestion (`main.py:682`): shared limiter class stays here; ingestion gets its instance via the Container |
+| `app/services/managed_identity.py` | Identity | Unwired; **removed in step 12** |
+| `app/api/auth_api.py`, `app/api/admin_api.py` | Identity (HTTP edge + SQL) | SQL moves in steps 11/20 |
+| `app/api/managed_auth_api.py` | Identity | Unwired; **removed in step 12** |
+| `app/adapters/database/db_adapter.py` | DB | Its docstring claims it is "the ONLY place" touching the DB (`db_adapter.py:2`): not true today |
+| `app/repositories/dashboard_core_pg.py`, `equipment_health_pg.py`, `tool_readonly_pg.py`, `alert_queries_pg.py` | DB | Own connection paths (`dashboard_core_pg.py:206`, `tool_readonly_pg.py:21`) go through the provider in step 8 |
+| `app/services/database_api.py` | DB | The existing "A_DB" call point (`database_api.py:1`); dashboard KPI logic inside it (`:272-440`) is Dashboards' (O1) |
+| `app/adapters/model_providers/ollama_provider.py`, `app/domain/ai/model_provider.py` | Model | |
+| `app/adapters/model_providers/ai_explainer.py` | Model | Facade, only tests/`main.py:34` import it: **housekeeping candidate (step 21)** |
+| `app/domain/ai/explanation.py`, `recommendations.py` | Alerts | Alert-explanation use case; imports Alerts internals (`alert_config`, `grounding`); prompt files go to Model in step 10 (O5) |
+| `app/domain/evidence/grounding.py` | Alerts | alert evidence packaging; imports `alert_config` |
+| `app/domain/evidence/evidence.py`, `envelope_evidence.py`, `numeric_integrity.py`, `tool_answer_guard.py` | Analytics | R3-11 |
+| `app/domain/evidence/validation.py` | Analytics | **Must be split** (imports `explanation`/`recommendations`/`grounding`/`ModelProvider`, `validation.py:19-22`, while `tool_answer_guard.py:42` needs its response contract): O4 |
+| `app/domain/alerts/alert_config.py`, `alert_engine.py` | Alerts | `alert_config` is read by Analytics and Chat today (O4/§4) |
+| `app/domain/incidents/incident_engine.py` | Alerts | |
+| `app/domain/asset_state.py`, `app/services/asset_state.py` | Alerts | shadow state, feeds alert evidence (`pipeline.py` imports `alert_evidence_context`) |
+| `app/services/pipeline.py` | Alerts | `detect :19`, `explain_alert :37`, `explain_incident :57` |
+| `app/services/freshness.py` | Alerts | run by `scripts/freshness_job.py`, no `app/` importer; O6 |
+| `app/config/freshness_api.py`, `freshness_defaults.py`, `source_liveness.py` | Config | `from_env` readers fold into `Settings` (step 7); values stay |
+| `app/config/reference_data.py` | Config | `SYSTEM_CODES`, static |
+| `app/api/freshness_api.py`, `alert_stream_api.py` | Alerts (HTTP edge) | `alert_stream_api.py:7` imports `frontend_api._alert` |
+| `app/api/frontend_api.py` | **Split:** `/dashboard/*` routes (`:73,99,124`) -> Dashboards; `/alerts*` routes (`:158,177`) + `_alert` helper -> Alerts | |
+| `app/api/dashboard_builder_api.py` | Dashboards | SQL inside; layout CRUD |
+| `app/domain/tools/{coverage,default_tools,devices_offline_frequency,doors_after_hours,envelope,maintenance_candidates,periods,production_coverage,registry,spec}.py` | Analytics | `default_tools.py:76` imports a repository; `maintenance_candidates.py` imports `alert_config`; maintenance score stays locked (R3-4) |
+| `app/domain/analytics/equipment_health.py` | Analytics | constants; also imported by `dashboard_core_pg.py` and `database_api.py` (DB reads them as parameters: `use_case.py:138-142`) |
+| `app/services/analytics/{__init__,canonical,use_case}.py` | Analytics | `use_case.py` also hosts the dashboard methods (O1) and `principal.grants` (to step 12) |
+| `app/services/analytics/operational.py` | Analytics | **No `app/` importer** (superseded by `canonical.py`; used only by two tests and `scripts/task5_parity_compare.py`): housekeeping candidate, not removed here |
+| `app/services/tool_runner.py` | Analytics | holds the separate building check removed in step 12 (`AllowListBuildingAuthorizer :85`) |
+| `app/domain/operations/event_vocabulary.py`, `integrity_rules.py` | Analytics | Event semantics; no `app/` importer (tests + scripts only) |
+| `app/api/analytics_api.py` | Analytics (HTTP edge) | |
+| `app/api/chat_lite.py` | Chat | 1,055 lines incl. SQL, prompts, dead `_agent_answer :130-195` (step 21) |
+| `app/api/chat_facts.py` | Chat | **Removed in step 6 (R3-5)** |
+| `app/services/ingestion.py`, `app/domain/identity/__init__.py`, `app/repositories/identity_pg.py` | Ingestion | `identity_pg.py` opens its own connection (`atomic :71`) |
+| `app/api/connector_setup_api.py` | Ingestion (Source Registry facade) | Core side of test-connection; imports `connectors` (`:14`): reworked in step 19 (§9) |
+| `app/api/connector_management_api.py` | Ingestion | **Unwired**; runs syncs in Core, breaks R3-12; fate = O3 |
+
+### 8.2 Static UI (UI / Console box; served by the shell from `app/dashboard/static`, today `main.py:279,284-292`)
+`app/dashboard/static/`: `account-token.html`, `account-token.js`, `auth.js`, `chart.umd.js`, `chat-widget.css`, `chat-widget.js`, `chat.html`, `dashboard.html`, `setup.html`, `style.css` — all **UI / Console**. They are Ahmed's front end (R3-7): moved only, not edited. `setup.html:64` calls `POST /api/v1/connectors/test-connection`.
+No simulator under `app/`: the simulators live in `connectors/reference_simulator/` (Connector box).
+
+### 8.3 What is inside `main.py` today -> where it goes
+| Lines | Content | Target box (step) |
+|---|---|---|
+| 1–58 | imports, `load_dotenv`, provider/CORS/auth-flag globals | Config + shell (7, 9) |
+| 61–274 | auth middleware incl. scope SQL (`:128-252`) and `audit_log` insert (`:254`) | Identity (11) |
+| 277–305 | `DB_ERRORS`, `day2_connect` (raw psycopg2) | DB (8) |
+| 284–292, 308–322 | static pages, `/health`, `/ready` | shell (9, 22) |
+| 325–354 | `/auth/session`, `/auth/logout` | Identity edge (11) |
+| 357–389 | `/dashboard/filters`, `/dashboard/summary` | Dashboards (17) |
+| 392–478 | incidents, status, explain | Alerts (15) |
+| 481–546 | `/ask` + `AskRequest` | **deleted** (6) |
+| 551–565 | router wiring, `analytics_use_case` | shell (9) |
+| 568–748 | ingestion models, routes | Ingestion (13) |
+| 750–761 | `/alerts/run` | Alerts (15) |
+| 763–902 | `POST /alerts`, `POST /events` | Alerts (15) / Ingestion (13) |
+| 903–1043 | Socket.IO, delivery authz, detection loop | Alerts (15) + Identity (11); server object stays shell |
+| 1046–1058 | startup/shutdown, `asgi_app` | shell (9, 22) |
+
+### 8.4 Dead code and housekeeping (step 21, each item needs owner approval; **not mapped here**)
+- `legacy/{chat_api,chat_engine,dashboard_api}.py` — outside `app/`, imported by nothing (audit §5, *reported*).
+- `chat_lite._agent_answer` / `AGENT_TOOLS` (`chat_lite.py:130-195`), `ai_explainer.py`, `services/analytics/operational.py` (above), duplicate `014_*` migration, `explanation_source IN ('ollama','fallback')` vendor name in the schema (`anzma_schema_and_seed.sql:99`, audit §3).
+
+---
+
+## 9. `/setup` "Test connection" after step 19 (Option B approved by owner 2026-12-08)
+
+**Today.** `POST /api/v1/connectors/test-connection` (`connector_setup_api.py:67`; policy `connectors.test`, `rbac.py:153`) validates a ≤8 KiB body, then checks `principal.grants` against `connectors.manage` (`:85-90`) — but a signed-in user's `Principal` (`auth_service.py:89-96`) has no `grants`, so this path is broken for signed-in users (*reported*; read from code, not run). It checks the endpoint origin against `ANZMA_CONNECTOR_ALLOWED_ORIGINS` (`:51-60`) and runs `ReferenceRESTConnector(origin, credential).test_connection` **inside Core** in a thread (`:102`), returning `{connector_id, ok, checked_at, latency_ms, capabilities, error_code, message}` (`:105-109`). Core imports `connectors` (`:14`), which R3-12 forbids.
+
+**Option B — recommended (minimal): synchronous call from Core to a runner HTTP endpoint.**
+1. Browser -> Core `POST /api/v1/connectors/test-connection` (same URL, body, response shape; `setup.html` unchanged).
+2. Core, as today, caps the body, checks permission via A-Identity (`connectors.test`, scoped to building+system; this replaces the broken `grants` call, closing the R3-3 "test-connection crash").
+3. Core calls the runner: `POST <RUNNER_URL>/v1/test-connection` with `{connector_id, endpoint_url, bearer_token}` over HTTPS/private network, authenticated by a service secret held in Settings (`connectors` section). Credential travels in memory only: **not written to the DB, not logged**.
+4. The runner enforces the origin allow-list and HTTPS rule (egress policy belongs where the outbound call is made, CEO §5), runs the existing `test_connection`, returns the same fields.
+5. Core relays the response unchanged and adds `latency_ms` of the whole round trip. Hard timeout (value to be agreed); runner unreachable -> `503 RUNNER_UNAVAILABLE` (new code, sanitized).
+- *User sees:* the same "checking..." state and result card as today (ok/failed, latency, capabilities, sanitized message). New: a distinct "connector service is not reachable" message, so it is not confused with a bad endpoint.
+- *Cost:* the runner needs one small inbound HTTP listener; Core needs the runner address + secret in Settings; one new typed error. No new table, no migration.
+
+**Option A — alternative: job row + runner polls.** Core inserts a `connector_test_requests` row (new table, new migration), the runner polls, writes the result, and the UI polls for it. Runner needs no inbound port, but: the credential must be stored (encrypted, as migration 022 does) even briefly, the UX becomes asynchronous (spinner + status polling), and it adds schema. Choose A only if the deployment forbids an inbound runner port.
+
+Owner decisions 2026-12-08: **Option B**; allow-list in the runner; keep the current route and the building/system-scoped `connectors.test` permission (a departure from CEO §6, see §10). Still to settle in step 19: timeout value, runner auth secret; whether the runner endpoint also serves the unwired management flow (O3).
+
+---
+
+## 10. Departures from CEO §3 / §4 / §15
+
+| CEO text | What we do instead | Decision | Reason |
+|---|---|---|---|
+| §3 diagram + §4: separate **Evidence + Result Cache** box | Inside Analytics (`evidence.py`, `envelope_evidence.py`, `tool_answer_guard.py`; cache = empty slot) | **R3-11** | Same functions, fewer boxes; evidence is only reachable through analytics results |
+| §4/§15: `app/services/query_gateway` (authorization, bounds, tracing, approved tools) | Scope enforcement in Identity (`authorize_request`); tool routing + approved tools in Chat/Analytics (`run_tool`, registry) | **R3-11** | Avoid a box that only forwards calls |
+| §15: `app/connectors/{contracts.py,registry.py,runner.py,reference_rest/}` | Runner is a separate process under top-level `connectors/`; only the Source Registry lives in Core (Ingestion) | **R3-12** | CEO §5 itself requires a separate process/container; §15 and §5 conflict, §5 wins |
+| §4/§15: `app/services/{reports,dashboards,alert_stream}` and `app/api/{...}` as services | One folder per box under `app/boxes/`, routers in `app/api/` | **Owner approved 2026-12-08**; departs from CEO §15 "keep existing app paths... unless the tests show a necessary change" | A box scattered across `domain/services/repositories/adapters` cannot be guarded by path (§3) |
+| §4: `app/domain/identity` = asset mapping | Kept as asset identity mapping inside Ingestion; "Identity" box = Identity & Access | no decision id — naming, needs owner OK | Avoid two meanings of "identity" |
+| §3: "Report Service" | Reports = empty slot inside Dashboards & Reports | work-order box list | No report code exists; no new features (work order "Not in this work order") |
+| §3/§6 transport | In-process Protocols + Container; REST/JSON for front end/connectors; Socket.IO for live alerts only | **R3-10** | 2 engineers, one deployment (audit §6) |
+| §4/§10: query gateway "bounds, time zone, tracing" + per-query audit record | Bounds + time zone in Analytics; per-query audit record + tracing in Chat | **Owner decision 2026-12-08** | Analytics validates the parameters; Chat receives every question |
+| §4: `app/domain/identity` mappings owned by Ahmed | Mapping code sits in Ingestion; **Ahmed stays its owner** | **Owner decision 2026-12-08** | Person mapping is privacy-sensitive (CEO §14) |
+| §6: `POST /api/v1/connectors/{id}/test`, admin only | Keep `POST /api/v1/connectors/test-connection` with `connectors.test` scoped to building + system (§9) | **Owner decision 2026-12-08** | Same URL for `setup.html`; finer scope than admin-only; CEO §6 routes are marked PROPOSED |
+
+Not departures: CEO §5 (separate runner), §6 ingest 1.0 route. (The `app/boxes/` move is a departure from CEO §15: row 4 above.)
+
+---
+
+## 11. Order of work and gates
+Follows the work order (steps 3–22). This document is updated in each box step ((g)): signatures that say "fixed in step N" (Identity admin, Chat, Dashboards layouts) are frozen then, and `CONTRACT_VERSION` stays `1.0.0` until a box is released (end of its step). Old docs: `docs/MODULAR_ARCHITECTURE.md` and `docs/REPOSITORY_RESTRUCTURE_PLAN.md` carry a "Superseded" banner. `docs/ARCHITECTURE.md` and `docs/CONNECTOR_ARCHITECTURE.md` were read but **not edited**; their module paths will go stale as boxes land (recommendation: refresh in step 24).
+
+---
+
+## 12. Open questions (decided 2026-12-08 except O12; see §12a)
+
+| # | Question | Where it bites | Proposed default (assumption) |
+|---|---|---|---|
+| O1 | Who owns dashboard KPI queries (`database_api.get_dashboard_overview/trends/summary`, `AnalyticsUseCase.dashboard_*`)? Audit §7 says "into Analytics"; work order step 17/step 0 say M1 is fixed "inside the Dashboards box". | Steps 14, 17 | Dashboards owns them; Analytics keeps `execute` + `equipment_health` |
+| O2 | After step 6 the live `/chat` path still runs raw-SQL deterministic fallbacks (`chat_lite.py:966-1042`: alert counts, camera, metric, incident list) through `day2_connect`/`_run_readonly_sql`. R3-5 removes only `/ask` and `chat_facts`; step 16 says "no SQL in chat". Remove them, move them behind A-Analytics as typed queries, or allowlist them? | Steps 6, 16 | None: needs owner decision (changes answers) |
+| O3 | Fate of the unwired `connector_management_api.py` + migration 022 (source secrets, sync runs, discovered assets). Core must not run syncs (R3-12). **Also:** 022 has foreign keys to the 016 `app_users` table (`022:33,53,62`), so the step-12 migration `023` that drops 016 will fail or cascade unless 022 is changed first. | Steps 12, 13, 19 | Keep the tables out of Source Registry v1; decide before writing 023 |
+| O4 | `validation.py` mixes the tool-answer response contract (needed by `tool_answer_guard.py`) with alert-explanation flow (needs `explanation`, `recommendations`, `grounding`, `ModelProvider`). `alert_config` is read by Analytics (`maintenance_candidates.py`) and Chat. Both break the §4 matrix. | Steps 14, 15, 16 | Split `validation.py` move-only (contract + constants -> Analytics; explanation flow -> Alerts); expose `alert_config` read-only through A-Alerts or move it to Config |
+| O5 | Ownership of the alert-explanation prompt (`explanation.py`): Model box ("prompts in versioned files", step 10) or Alerts? Model cannot import Alerts. | Step 10 | Alerts owns the use case; prompt text lives in a versioned file loaded through A-Model |
+| O6 | Does freshness/liveness (`freshness.py`, `freshness_api.py`, `/data-gaps`) belong to Alerts or to its own box? CEO §3 groups "Event / Alert / Freshness Services". | Step 15 | Alerts |
+| O7 | Which endpoint exposes box health? Work order step 9 says `/health` aggregates `health()`, but `/health` is liveness-only and public (`main.py:308-311`) and `/ready` returns a fixed body (`:321`); behaviour must stay unchanged. | Step 9 | Keep both bodies byte-identical; add an authenticated admin route for box health (new route: needs OK) |
+| O8 | Are HTTP routers part of a box for DoD (b)? (A1 in §3.) | Every box step | No: routers are the HTTP edge in `app/api/` |
+| O9 | Which step moves `app/dashboard/static` to `app/boxes/ui/static`? Not in the work order. | Step 22 | Step 22 (URLs unchanged); static files are Ahmed's front end |
+| O10 | Test-connection design (§9): B vs A, allow-list location, timeout, runner auth secret. | Step 19 | B, allow-list in runner |
+| O11 | Legacy `POST /alerts` and `POST /events` (`main.py:802,862`): kept as-is, owned by Alerts / Ingestion respectively? Nothing documents who uses them. | Steps 13, 15 | Keep, move only |
+| O12 | Written CEO confirmation of R3-10/11/12 (decisions are verbal, `PHASE1_SCOPE...md` header) — carried from the scope note's open question 3. | Doc approval | — |
+
+### 12a. Owner decisions (Amr, 2026-12-08, accepting the recommendations after the step-2 audit)
+| Item | Decision |
+|---|---|
+| Folder layout (§3) | Approved; recorded as a departure from CEO §15 (§10) |
+| O1 | Dashboards owns the dashboard KPI queries; Analytics keeps `execute` + `equipment_health` |
+| O2 | Keep the chat SQL fallbacks for now (no behaviour change); removal is a separate, later behaviour change. Chat -> Alerts stays a known violation until then |
+| O3 | Settle before step 12: the engineer proposes the exact migration `023` (including the 022 foreign keys to `app_users`) at step 12; owner approves it then |
+| O4, O5, O6, O9, O11 | Proposed defaults in §12 accepted |
+| O7 | `/health` and `/ready` bodies unchanged and public; add one authenticated admin route for box health |
+| O8 | Routers stay in `app/api/`, outside the boxes (A1 holds) |
+| O10 | Option B, allow-list in runner, current route + scoped permission kept (§9) |
+| Query gateway duties | Bounds + time zone -> Analytics; per-query audit record + tracing -> Chat |
+| C4 module flags | **Open**: location (Config at deploy time vs a DB-backed setting edited in the admin screen) and enforcement point; likely customer-edited |
+| Asset/person mapping code | Inside Ingestion, owned by Ahmed (CEO §4) |
+| Reserved slots | C1 KPI builder (Analytics), R3-3 extension (Identity, Ahmed), C5 incident presentation (Alerts) |
+| O12 | **Open, Amr's action**: written CEO confirmation of R3-10/11/12 |
+| "Identity" naming (§1 naming trap, §10 row 5) | Not decided separately; consistent with the mapping-owner decision. Confirm if needed |
+
+---
+
+## 13. What was verified for this document
+- **Verified (read in code at `073d282`):** every file:line above was read or located by grep; the import map in §4/§8 comes from an AST scan of all 71 `.py` files under `app/` (module -> `app.*`/`connectors.*` imports), so "no `app/` importer" statements for `freshness.py`, `operational.py`, `event_vocabulary.py`, `integrity_rules.py` and the cross-box violations are checked, except `scripts/` and `tests/` usage which was grepped by name.
+- **Reported, not re-checked:** SQL counts (26 files + 8 scripts), `legacy/` unused, `chat_lite.py:151,584` model options, `db_adapter` driver choice (audit).
+- **Not verified:** nothing was run (no tests, DB, Docker, network). `principal.grants` breakage at `connector_setup_api.py:87` is from reading, not execution. Graph (`graphify-out`) was not used for this draft; direct reads and the AST scan were used instead.

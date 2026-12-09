@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 __MACOSX/
 deploy/compose/docker-compose.override.yml
+.venv/
+.test-logs/
