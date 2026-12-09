@@ -10,6 +10,7 @@ with evidence, and says so plainly for everything else:
 The response uses the field names chat-widget.js reads (answer, language, source, grounding, sources, ...).
 """
 import json
+import logging
 import os
 import re
 import sys
@@ -21,6 +22,8 @@ from fastapi import APIRouter, HTTPException, Request
 from app.services import database_api
 from app.api import chat_facts
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 try:
     from app.domain.ai import recommendations as recs
@@ -594,14 +597,14 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                     if len(date_tokens) < 2 or args["start_date"] != date_tokens[0] or args["end_date"] != date_tokens[1]:
                         raise ValueError("tool dates must match the first explicit date range in the user's request")
                     start_date, end_date = date.fromisoformat(args["start_date"]), date.fromisoformat(args["end_date"])
-                    building_code = args.get("building_code")
+                    building_code = building_code_override or args.get("building_code")
                     if building_code is not None and (not isinstance(building_code, str) or not 1 <= len(building_code) <= 64):
                         raise ValueError("tool building_code is invalid")
                     from_model = True
         except Exception:
             # The bounded model path is optional; explicit-date deterministic routing remains available.
             start_date = end_date = None
-            building_code = None
+            building_code = building_code_override
 
     if not from_model:
         date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
@@ -683,7 +686,8 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                           "limitations": result["limitations"], "data_as_of": result["data_as_of"],
                           "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
     except ValueError as exc:
-        return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {exc}.",
+        reason = str(exc).rstrip(".")  # the message may already end with a full stop
+        return _reply(f"I cannot compute this query: {reason}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {reason}.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
     except PermissionError as exc:
         message = "This analysis is not available for the selected account scope."
@@ -923,7 +927,8 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                     with conn.cursor() as cur:
                         return _operational_query(cur, *args, **kwargs)
             except db_errors as exc:  # noqa: F821
-                raise HTTPException(503, f"Database unavailable: {exc}")
+                log.warning("chat database error: %s", type(exc).__name__)
+                raise HTTPException(503, "Database unavailable")
 
         authz = getattr(request.state, "authorization", None)
         requested_building = body.building_code
@@ -931,7 +936,8 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
             try:
                 authorized_buildings = database_api.get_building_codes(authz.building_ids)
             except db_errors as exc:  # noqa: F821
-                raise HTTPException(503, f"Database unavailable: {exc}")
+                log.warning("chat database error: %s", type(exc).__name__)
+                raise HTTPException(503, "Database unavailable")
             if len(authorized_buildings) == 1:
                 requested_building = authorized_buildings[0]
             elif len(authorized_buildings) > 1:
@@ -939,7 +945,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                     "Please choose one of your authorized buildings before I run this analysis."
                     if lang == "en" else "من فضلك اختر أحد المباني المصرح بها قبل تشغيل هذا التحليل.",
                     lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
-        if authz is not None and (not authz.has_all_systems or not authz.has_all_buildings):
+        if authz is not None and not authz.is_unrestricted:
             scoped_systems = getattr(request.state, "rbac_systems", sorted(authz.system_codes))
             scoped_answer = run_operational(
                 text, lang, model_provider=None, use_llm=False,
@@ -951,15 +957,20 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
             return scoped_answer
 
         try:
-            fixed = chat_facts.try_answer(low, lang, getattr(body, "hours", None))
+            # The older helpers below cannot filter by building: with a building chosen they refuse.
+            fixed = None if body.building_code else chat_facts.try_answer(low, lang, getattr(body, "hours", None))
             if fixed is not None:
                 return fixed
             operational = run_operational(
                 text, lang, model_provider=model_provider,
                 use_llm=use_llm_default if body.use_llm is None else body.use_llm,
-                authorization=authz)
+                building_code_override=body.building_code, authorization=authz)
             if operational is not None:
                 return operational
+            if body.building_code:
+                return _reply("The building filter is not supported for this question; ask without choosing a building."
+                              if lang == "en" else "فلتر المبنى غير مدعوم لهذا السؤال؛ اسأل دون اختيار مبنى.",
+                              lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
             with day2_connect() as conn:
                 with conn.cursor() as cur:
                     # Legacy model-authored SQL is intentionally not a fallback. Unsupported
@@ -1042,7 +1053,8 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                         extra={"session_state": {"last_assets": []}},
                     )
         except db_errors as exc:  # noqa: F821
-            raise HTTPException(503, f"Database unavailable: {exc}")
+            log.warning("chat database error: %s", type(exc).__name__)
+            raise HTTPException(503, "Database unavailable")
 
         return _reply(
             "I need one more detail to answer that accurately from the database." if lang == "en" else "أحتاج إلى تفاصيل إضافية للإجابة بدقة من قاعدة البيانات.",

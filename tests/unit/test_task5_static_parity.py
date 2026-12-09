@@ -267,9 +267,9 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         route = read("app/api/chat_lite.py").split("def chat(body: ChatIn, request: Request)", 1)[1]
         # Scoped users go through the typed analytics gate before any general facts. In the
         # deployment-wide path, fixed deterministic facts precede the typed analytics router.
-        scoped_branch = route.index("if authz is not None and (not authz.has_all_systems")
+        scoped_branch = route.index("if authz is not None and not authz.is_unrestricted")
         scoped_tool = route.index("scoped_answer = run_operational(", scoped_branch)
-        fixed_facts = route.index("fixed = chat_facts.try_answer(")
+        fixed_facts = route.index("chat_facts.try_answer(")
         deployment_tool = route.index("operational = run_operational(", fixed_facts)
         legacy_db = route.index("with day2_connect() as conn:", deployment_tool)
         self.assertLess(scoped_branch, scoped_tool)

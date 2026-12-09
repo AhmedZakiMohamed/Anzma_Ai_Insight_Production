@@ -78,10 +78,16 @@ gets exactly the response for a known building outside their scope (same status,
 
 All-buildings users pass through to the handler, which answers in its own way: 400 `Unknown building_code`
 or 200 with no items for the legacy `building_code` filter on `/api/v1/freshness`; `POST /api/v1/analytics/execute`
-returns 422 `Unknown building_code`; `POST /chat` returns a 200 "cannot compute" answer (or, for a user with
-all buildings and all systems, ignores the code). This is accepted because these users could already tell known
+returns 422 `Unknown building_code`; `POST /chat` returns a 200 "cannot compute" answer, also for a user with
+all buildings and all systems. This is accepted because these users could already tell known
 from unknown codes before this rule (200 versus 403), and codes inside an all-buildings grant are in their scope.
 Their unknown code is audited as `api.access_granted`; the handler's 400 is not audited.
+
+"Unrestricted" means one role row that covers all buildings and all systems (`Authorization.is_unrestricted`).
+Two partial rows never add up to it: a user with (building 7, all systems) and (all buildings, HVAC) is scoped.
+Chat, `restrict_filter_options`, the alert stream, `/alerts/run`, `/ask` and `/admin/audit` use that test. Chat for an
+unrestricted user passes `building_code` to the analytics tool; questions the older helpers answer (which cannot filter
+by building) are refused with "building filter is not supported" when a building is chosen.
 
 ## Verification boundary
 

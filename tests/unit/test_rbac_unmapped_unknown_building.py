@@ -12,9 +12,10 @@ CHAT = {"message": "doors after hours 2025-01-01 2025-01-02"}
 
 class _Cursor:
     def __init__(self, grants):
-        self.grants, self.audit, self._one, self._all = grants, [], None, []
+        self.grants, self.audit, self.executed, self._one, self._all = grants, [], [], None, []
 
     def execute(self, query, params=None):
+        self.executed.append(" ".join(query.split()))
         self._one, self._all = None, []
         if "SELECT DISTINCT p.permission_code" in query:
             self._all = [{"permission_code": perm, "scope_id": 1, "building_id": building,
@@ -115,13 +116,17 @@ class UnknownBuildingTests(unittest.TestCase):
             ("GET", "/api/v1/freshness?building=%s", None, [("sources.view", 7, None)]),
             ("POST", "/api/v1/analytics/execute", BODY, [("analytics.run", 7, None)]),
             ("POST", "/chat", CHAT, [("chat.use", 7, None)]),
+            ("POST", "/api/v1/analytics/execute", {**BODY, "analysis": "devices.offline_frequency"},
+             [("analytics.run", 7, None)]),
+            ("POST", "/api/v1/analytics/execute", BODY, [("analytics.run", 7, "ACCESS_CONTROL")]),
         )
         for method, url, body, grants in cases:
             seen = []
             for code in ("NOPE", "KNOWN"):
                 payload = {**body, "building_code": code} if body else None
                 response, conn = _call(method, url % code if "%s" in url else url, grants, payload)
-                seen.append((response.status_code, response.json(), conn.cur.audit[0][2], _reason(conn)))
+                seen.append((response.status_code, response.json(), conn.cur.audit[0][2], _reason(conn),
+                             conn.cur.executed))
             self.assertEqual(seen[0][0], 403, url)
             self.assertEqual(seen[0], seen[1], url)
 

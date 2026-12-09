@@ -69,6 +69,11 @@ class Authorization:
         return any(scope.system_type_code is None for scope in self.scopes)
 
     @property
+    def is_unrestricted(self) -> bool:
+        """One role row covers every building and every system. Two partial rows never add up to this."""
+        return any(s.building_id is None and s.system_type_code is None for s in self.scopes)
+
+    @property
     def system_codes(self) -> frozenset[str]:
         return frozenset(s.system_type_code for s in self.scopes if s.system_type_code is not None)
 
@@ -79,7 +84,7 @@ class Authorization:
 
 def restrict_filter_options(result: dict, authz: Authorization, asset_pairs) -> dict:
     """Limit dashboard selectors to actual building/system pairs granted to this user."""
-    if authz.has_all_buildings and authz.has_all_systems:
+    if authz.is_unrestricted:
         return result
     allowed_pairs = {(row["building_id"], row["system_code"]) for row in asset_pairs
                      if authz.allows_scope(row["building_id"], row["system_code"])}
@@ -276,14 +281,13 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
     # Deny instead of guessing a filter, because a client-supplied selector is
     # not protection unless the SQL consumes it.
     if path in {"/api/v1/alerts/stream", "/api/v1/alerts/stream/latest"}:
-        if not authz.has_all_buildings or not authz.has_all_systems:
+        if not authz.is_unrestricted:
             return "This endpoint does not yet support your assigned data scope."
-    if method.upper() == "POST" and path == "/alerts/run" and (
-            not authz.has_all_systems or not authz.has_all_buildings):
+    if method.upper() == "POST" and path == "/alerts/run" and not authz.is_unrestricted:
         return "This action is not available for a restricted scope."
-    if path == "/ask" and (not authz.has_all_systems or not authz.has_all_buildings):
+    if path == "/ask" and not authz.is_unrestricted:
         return "This legacy question endpoint does not support your assigned data scope."
-    if path == "/admin/audit" and (not authz.has_all_systems or not authz.has_all_buildings):
+    if path == "/admin/audit" and not authz.is_unrestricted:
         return "Audit listing does not support this restricted data scope."
     if is_collection_path(path) and path != "/dashboard/filters":
         if not authz.has_all_buildings and not building:
@@ -302,7 +306,7 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
 
 def chat_scope_error(authz: Authorization, payload: dict, building_id: int | None = None) -> str | None:
     """Only allow constrained chat through the deterministic, building-filtered analytics path."""
-    if authz.has_all_systems and authz.has_all_buildings:
+    if authz.is_unrestricted:
         return None
     building = payload.get("building_code")
     if not authz.has_all_buildings and not building:
