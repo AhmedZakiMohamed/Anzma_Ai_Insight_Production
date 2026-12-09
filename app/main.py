@@ -319,7 +319,7 @@ def ready():
     try:
         database_api.check_ready()
     except DB_ERRORS as exc:
-        logger.warning("readiness check failed: %s", str(exc).strip()[:200])
+        logger.warning("readiness check failed: %s", type(exc).__name__)
         return JSONResponse(status_code=503, content={"status": "not_ready", "database": "down"})
     return {"status": "ready", "database": "up"}
 
@@ -697,7 +697,7 @@ def ingest_batch(body: IngestionBatch, request: Request,
         finally:
             conn.close()
     except DB_ERRORS as exc:
-        logger.warning("ingestion database unavailable: %s", str(exc).strip()[:200])
+        logger.warning("ingestion database unavailable: %s", type(exc).__name__)
         return JSONResponse(status_code=503, content=ingestion.IngestionError(
             503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same batch_id.",
             retryable=True, batch_id=batch_id).response())
@@ -739,7 +739,7 @@ def get_ingestion_batch(batch_id: str, authorization: str | None = Header(defaul
     except ingestion.IngestionError as exc:
         return _ingestion_error_response(exc)
     except DB_ERRORS as exc:
-        logger.warning("ingestion batch lookup unavailable: %s", str(exc).strip()[:200])
+        logger.warning("ingestion batch lookup unavailable: %s", type(exc).__name__)
         return JSONResponse(status_code=503, content=ingestion.IngestionError(
             503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True, batch_id=batch_id).response())
 
@@ -1035,7 +1035,7 @@ async def _alert_loop():
             if emitted_through is not None:
                 last_id = max(last_id, emitted_through)
         except Exception as exc:                  # keep the loop alive while the database is down or starting
-            logger.warning("alert loop: %s", exc)
+            logger.warning("alert loop: %s", type(exc).__name__)
         await asyncio.sleep(POLL_INTERVAL)
         since_detect += POLL_INTERVAL
 

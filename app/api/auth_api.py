@@ -505,7 +505,7 @@ def login(body: LoginRequest, request: Request):
         return _error(503, "AUTH_UNAVAILABLE", "The sign-in service cannot reach its database. Try again shortly.")
     except Exception as exc:
         if isinstance(exc, db_error_types()):
-            logger.warning("login: database error: %s", str(exc).strip()[:200])
+            logger.warning("login: database error: %s", type(exc).__name__)
             return _error(503, "AUTH_UNAVAILABLE", "The sign-in service cannot reach its database. Try again shortly.")
         raise
     finally:
@@ -563,7 +563,7 @@ def revoke_cookie_session(token: str | None, request: Request | None = None) -> 
         conn.commit()
         return revoked
     except Exception as exc:
-        logger.warning("logout: could not revoke the session on the server: %s", str(exc).strip()[:200])
+        logger.warning("logout: could not revoke the session on the server: %s", type(exc).__name__)
         return False
     finally:
         if conn is not None:

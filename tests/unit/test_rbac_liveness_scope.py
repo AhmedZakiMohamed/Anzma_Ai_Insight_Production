@@ -1,4 +1,5 @@
 """Step 3c: the scope pair check tests what each handler's SQL really filters; 503s never echo DB text."""
+import contextlib
 import unittest
 from unittest import mock
 
@@ -41,6 +42,32 @@ class DatabaseErrorTextTests(unittest.TestCase):
         with mock.patch.object(_Cursor, "fetchone", side_effect=leak), \
              mock.patch.object(main.database_api, "get_dashboard_filter_options", side_effect=leak), \
              mock.patch.object(main.database_api, "get_dashboard_summary", side_effect=leak):
+            for url in urls:
+                response, _ = _call("GET", url, [("*", None, None)])
+                self.assertEqual(response.status_code, 503, url)
+                self.assertNotIn("hunter2", response.text, url)
+
+    def test_503_does_not_echo_driver_text_on_dashboard_and_incident_routes(self):
+        self._check_503(("/dashboard/overview", "/dashboard/trends", "/incidents",
+                         "/incidents/1", "/incidents/1/evidence", "/alerts/1"))
+
+    def test_equipment_health_503_on_raw_driver_error(self):
+        self._check_503(("/dashboard/equipment-health",))
+
+    def _check_503(self, urls, cursor_leak=True):
+        import psycopg
+        from app import main
+        from app.repositories import dashboard_core_pg
+
+        def leak(*_args, **_kwargs):
+            raise psycopg.OperationalError("connection failed password=hunter2")
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(dashboard_core_pg.psycopg, "connect", side_effect=leak))
+            stack.enter_context(mock.patch.object(main, "day2_connect", side_effect=leak))
+            stack.enter_context(mock.patch.object(main.rbac, "resource_identifier", return_value=None))  # skip record scope
+            if cursor_leak:  # alert detail reads through da.connect, which _call fakes
+                stack.enter_context(mock.patch.object(_Cursor, "fetchone", side_effect=leak))
             for url in urls:
                 response, _ = _call("GET", url, [("*", None, None)])
                 self.assertEqual(response.status_code, 503, url)
