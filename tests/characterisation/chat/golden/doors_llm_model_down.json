@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "In the Core records currently available, I found 3 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. MAIN-TOWER/Char CHAR-DOOR-1: 2; MAIN-TOWER/Char CHAR-DOOR-2: 1. Upstream history completeness is unverified.",
+    "answer": "In the Core records currently available, I found 3 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. MAIN-TOWER/Char CHAR-DOOR-1: 2; MAIN-TOWER/Char CHAR-DOOR-2: 1. Upstream history completeness is unverified.\n\nThe language model was unavailable; this answer was computed without it by the deterministic fallback.",
     "data_as_of": null,
     "data_sufficient": false,
     "grounding": {
@@ -10,7 +10,8 @@
     "limitations": [
       "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
       "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes.",
-      "No reliable data timestamp was available for this result."
+      "No reliable data timestamp was available for this result.",
+      "The language model was unavailable; this answer was computed without it by the deterministic fallback."
     ],
     "result": {
       "canonical_columns": [

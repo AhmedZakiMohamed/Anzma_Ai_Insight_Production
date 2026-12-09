@@ -526,6 +526,16 @@ def _reply(answer, lang, source, passed, sources=None, sufficient=True, hours=No
     }
 
 
+_MODEL_UNAVAILABLE = "The language model was unavailable; this answer was computed without it by the deterministic fallback."
+
+
+def _model_unavailable(response, lang):
+    """Say plainly that the model was down; the deterministic result itself is left unchanged."""
+    note = _MODEL_UNAVAILABLE if lang == "en" else "نموذج اللغة غير متاح حالياً؛ أُعدّت هذه الإجابة دونه بالمسار الحتمي."
+    return {**response, "answer": f"{response['answer']}\n\n{note}",
+            "limitations": [*(response.get("limitations") or []), _MODEL_UNAVAILABLE]}
+
+
 def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_llm=True,
                        building_code_override: str | None = None,
                        allowed_systems: list[str] | tuple[str, ...] | None = None,
@@ -571,6 +581,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
             return _reply(message, lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
 
     from_model = False
+    model_down = False
     start_date = end_date = None
     building_code = building_code_override
     if model_provider is not None and use_llm:
@@ -581,11 +592,13 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                 "Use only the supplied arguments that are directly supported by the request. "
                 "Do not write SQL, calculate values, or call any other capability."
             )
+            model_down = True                    # stays True only if the model call itself raises
             reply = model_provider.complete(
                 messages=[{"role": "system", "content": prompt}, {"role": "user", "content": text}],
                 tools=OPERATIONAL_ANALYTICS_TOOLS, keep_alive="30m",
                 options={"temperature": 0, "num_ctx": 4096, "num_predict": 120},
             )
+            model_down = False
             calls = tuple(getattr(reply, "tool_calls", ()) or ())
             expected_tool = "analyze_after_hours_doors" if door_intent else "rank_offline_devices"
             if len(calls) == 1 and calls[0].name == expected_tool and isinstance(calls[0].arguments, dict):
@@ -601,10 +614,17 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                     if building_code is not None and (not isinstance(building_code, str) or not 1 <= len(building_code) <= 64):
                         raise ValueError("tool building_code is invalid")
                     from_model = True
-        except Exception:
+        except Exception as exc:
             # The bounded model path is optional; explicit-date deterministic routing remains available.
+            model_error = type(exc).__name__
             start_date = end_date = None
             building_code = building_code_override
+        if model_down:
+            log.warning("chat model unavailable (%s); using the deterministic fallback", model_error)
+            return _model_unavailable(_operational_query(
+                cur, text, lang, use_llm=False, building_code_override=building_code_override,
+                allowed_systems=allowed_systems, analytics_use_case=analytics_use_case,
+                authorization=authorization), lang)
 
     if not from_model:
         date_tokens = re.findall(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)", text)
@@ -630,10 +650,15 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                     building_code=building_code, after_local=after_local, systems=allowed_systems,
                     authorization=authorization, cursor=cur)
             counts = Counter((row["building_code"], row["asset_code"], row["door"]) for row in result["rows"])
-            summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or "no matching stored events"
+            summary = "; ".join(f"{building}/{door}: {count}" for (building, _, door), count in sorted(counts.items())) or (
+                "no matching stored events" if lang == "en" else "لا توجد أحداث مخزنة مطابقة")
+            after = after_local.isoformat(timespec="minutes")
             answer = (f"In the Core records currently available, I found {result['total_rows']} explicit door-open events "
-                      f"at or after {after_local.isoformat(timespec='minutes')} local time from {start_date} through {end_date}. {summary}. "
-                      "Upstream history completeness is unverified.")
+                      f"at or after {after} local time from {start_date} through {end_date}. {summary}. "
+                      "Upstream history completeness is unverified." if lang == "en" else
+                      f"في سجلات Core المتاحة حالياً وجدتُ {result['total_rows']} من أحداث فتح الأبواب الصريحة "
+                      f"في الساعة {after} بالتوقيت المحلي أو بعدها من {start_date} حتى {end_date}. {summary}. "
+                      "اكتمال السجل التاريخي لدى المصدر غير متحقق منه.")
             refs = [ev for row in result["rows"] for ev in row["evidence_refs"]]
         else:
             if analytics_use_case is None:
@@ -650,10 +675,16 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                 summary = "; ".join(f"{row['device']} ({row['offline_incidents']})" for row in leaders)
                 answer = (f"In the Core records currently available from {start_date} through {end_date}, "
                           f"the highest explicit offline-incident count is {top}: {summary}. "
-                          "Repeated starts within an outage count once; upstream history completeness is unverified.")
+                          "Repeated starts within an outage count once; upstream history completeness is unverified."
+                          if lang == "en" else
+                          f"في سجلات Core المتاحة حالياً من {start_date} حتى {end_date}، "
+                          f"أعلى عدد صريح لحوادث الانقطاع هو {top}: {summary}. "
+                          "بدايات الانقطاع المتكررة خلال الانقطاع نفسه تُحسب مرة واحدة؛ اكتمال السجل التاريخي لدى المصدر غير متحقق منه.")
             else:
                 answer = (f"No explicit offline-start transitions were found in the Core records from {start_date} "
-                          f"through {end_date}. Upstream history completeness is unverified.")
+                          f"through {end_date}. Upstream history completeness is unverified." if lang == "en" else
+                          f"لم أجد بدايات انقطاع صريحة في سجلات Core من {start_date} حتى {end_date}. "
+                          "اكتمال السجل التاريخي لدى المصدر غير متحقق منه.")
             refs = [ev for row in rows for ev in row["evidence_refs"]]
         missing_row_evidence = any(not row.get("evidence_refs") for row in result.get("rows", []))
         if result.get("status") not in {"COMPLETE", "PARTIAL"} or missing_row_evidence:
@@ -1010,11 +1041,6 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                     if "crac" in low and "temperature" in low and ("high" in low or "hot" in low or "ارتفاع" in low or "مرتفعة" in low):
                         return _hvac_temp_higher_fallback(cur, body, lang)
 
-                    schema = get_schema()
-                    tables = schema.get("tables", [])
-                    if not tables:
-                        raise HTTPException(503, "Database metadata is unavailable")
-
                     if "status" in low or "حالة" in low or "building" in low or "بناء" in low:
                         open_count = _count_alerts(cur, open_only=True)
                         total_alerts = _count_alerts(cur)
@@ -1027,14 +1053,15 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                         return _alert_count_answer(cur, body, lang, text)
 
                     if any(term in low for term in ["what", "who", "why", "where", "when", "how", "ماذا", "من", "لماذا", "أين", "متى", "كيف"]):
-                        known = ", ".join(sorted(tables[:12]))
                         return _reply(
                             (
-                                "I need one more detail to answer that accurately. I can query the building data in tables such as "
-                                f"{known}. For example: assets, alerts, incidents, telemetry_records, event_records."
+                                "I need one more detail to answer that accurately. I can answer about alerts, open incidents, "
+                                "offline cameras, temperature or humidity readings, and after-hours door openings. "
+                                'For example: "How many open alerts are there?"'
                             ) if lang == "en" else (
-                                "أحتاج إلى تفاصيل إضافية للإجابة بدقة. أستطيع الاستعلام عن بيانات المبنى في جداول مثل "
-                                f"{known}. على سبيل المثال: assets، alerts، incidents، telemetry_records، event_records."
+                                "أحتاج إلى تفاصيل إضافية للإجابة بدقة. أستطيع الإجابة عن التنبيهات والحوادث المفتوحة "
+                                "والكاميرات غير المتصلة وقراءات الحرارة أو الرطوبة وفتح الأبواب بعد ساعات العمل. "
+                                'مثال: "كم عدد التنبيهات المفتوحة؟"'
                             ),
                             lang,
                             "FALLBACK",

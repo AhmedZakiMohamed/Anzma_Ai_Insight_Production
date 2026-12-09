@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "In the Core records currently available, I found 3 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. MAIN-TOWER/Char CHAR-DOOR-1: 2; MAIN-TOWER/Char CHAR-DOOR-2: 1. Upstream history completeness is unverified.",
+    "answer": "في سجلات Core المتاحة حالياً وجدتُ 3 من أحداث فتح الأبواب الصريحة في الساعة 20:00 بالتوقيت المحلي أو بعدها من 2026-11-01 حتى 2026-11-02. MAIN-TOWER/Char CHAR-DOOR-1: 2; MAIN-TOWER/Char CHAR-DOOR-2: 1. اكتمال السجل التاريخي لدى المصدر غير متحقق منه.",
     "data_as_of": null,
     "data_sufficient": false,
     "grounding": {

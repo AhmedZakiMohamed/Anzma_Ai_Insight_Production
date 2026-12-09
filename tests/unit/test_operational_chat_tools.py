@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock, patch
 
 from app.api import chat_lite
 from app.domain.ai.model_provider import ModelReply, ToolCall
@@ -125,6 +125,75 @@ class OperationalChatToolTests(unittest.TestCase):
         self.assertFalse(response["grounding"]["passed"])
         self.assertIn("start and end date", response["answer"])
         use_case.execute.assert_not_called()
+
+
+    def test_unavailable_model_says_so_in_answer_and_limitations(self):
+        for lang, text, phrase in (
+                ("en", "Which doors opened from 2026-11-01 through 2026-11-07?", "language model was unavailable"),
+                ("ar", "ما الأبواب التي فتحت بين 2026-11-01 و 2026-11-07؟", "نموذج اللغة غير متاح")):
+            use_case = analytics_use_case(door_result())
+            response = chat_lite._operational_query(
+                object(), text, lang, model_provider=FakeProvider(error=ConnectionError("down")), use_llm=True,
+                analytics_use_case=use_case)
+            self.assertEqual(response["tool_routing"], "DETERMINISTIC_FALLBACK")
+            self.assertIs(response["grounding"]["passed"], True)
+            self.assertIn(phrase, response["answer"])
+            self.assertTrue(any("language model was unavailable" in item for item in response["limitations"]))
+            self.assertEqual(response["result"]["limitations"], [])     # the tool result itself is untouched
+            use_case.execute.assert_called_once()                   # the fallback runs the analysis once, not twice
+
+    def test_model_unavailable_note_also_on_clarification(self):
+        response = chat_lite._operational_query(
+            object(), "Which doors opened after 8 PM?", "en", model_provider=FakeProvider(error=TimeoutError()),
+            use_llm=True, analytics_use_case=analytics_use_case())
+        self.assertIn("start and end date", response["answer"])
+        self.assertIn("language model was unavailable", response["answer"])
+
+    def test_model_off_or_rejected_adds_no_unavailable_note(self):
+        rejected = FakeProvider(ModelReply(tool_calls=(ToolCall("analyze_after_hours_doors", {
+            "start_date": "2026-10-01", "end_date": "2026-11-07"}),)))
+        for provider, use_llm in ((None, False), (FakeProvider(error=TimeoutError()), False), (rejected, True)):
+            response = chat_lite._operational_query(
+                object(), "Which doors opened from 2026-11-01 through 2026-11-07?", "en", model_provider=provider,
+                use_llm=use_llm, analytics_use_case=analytics_use_case(door_result()))
+            self.assertNotIn("unavailable", response["answer"])
+            self.assertFalse(any("unavailable" in item for item in response["limitations"]))
+
+    def test_arabic_question_gets_arabic_analysis_answer(self):
+        offline = {**door_result(), "tool": "devices.offline_frequency",
+                   "rows": [{"device": "Cam 1", "offline_incidents": 2,
+                             "evidence_refs": [{"event_id": 9, "source_event_id": "c-9", "source_code": "reference"}]}]}
+        empty = {**offline, "rows": [], "total_rows": 0}
+        for text, result in (("ما الأبواب التي فتحت بعد 8 مساء بين 2026-11-01 و 2026-11-07؟", door_result()),
+                             ("ما الأجهزة الأكثر انقطاعا offline بين 2026-11-01 و 2026-11-07؟", offline),
+                             ("ما الأجهزة الأكثر انقطاعا offline بين 2026-11-01 و 2026-11-07؟", empty)):
+            response = chat_lite._operational_query(object(), text, "ar", use_llm=False,
+                                                    analytics_use_case=analytics_use_case(result))
+            self.assertEqual(response["language"], "ar")
+            self.assertRegex(response["answer"], "[؀-ۿ]")
+            self.assertNotIn("Core records", response["answer"])
+            self.assertIn("2026-11-01", response["answer"])
+            self.assertIn("2026-11-07", response["answer"])
+        self.assertIn("1", chat_lite._operational_query(
+            object(), "ما الأبواب التي فتحت بعد 8 مساء بين 2026-11-01 و 2026-11-07؟", "ar", use_llm=False,
+            analytics_use_case=analytics_use_case(door_result()))["answer"])
+
+
+class NeedsDetailFallbackTests(unittest.TestCase):
+    def test_needs_detail_reply_lists_no_table_names(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        app = FastAPI()
+        app.include_router(chat_lite.create_router(MagicMock(), None, None, use_llm_default=False))
+        client = TestClient(app)
+        with patch.object(chat_lite.chat_facts, "try_answer", return_value=None),                 patch.object(chat_lite, "get_schema", side_effect=AssertionError("schema must not reach the user")):
+            for message, lang in (("What is the weather like?", "en"), ("ماذا عن الطقس؟", "ar")):
+                body = client.post("/chat", json={"message": message, "use_llm": False}).json()
+                self.assertEqual((body["source"], body["language"]), ("FALLBACK", lang))
+                self.assertIs(body["data_sufficient"], False)
+                self.assertNotRegex(body["answer"], r"[a-z]+_[a-z]+")    # no snake_case table/column names
+                for word in ("table", "جداول", "telemetry", "event_records"):
+                    self.assertNotIn(word, body["answer"])
 
 
 if __name__ == "__main__":

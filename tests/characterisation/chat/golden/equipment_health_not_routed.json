@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "I need one more detail to answer that accurately. I can query the building data in tables such as account_tokens, alerts, app_authorization_audit, app_roles, app_sessions, app_user_role_grants, app_users, asset_external_ids, asset_state_current, asset_state_history, assets, audit_log. For example: assets, alerts, incidents, telemetry_records, event_records.",
+    "answer": "I need one more detail to answer that accurately. I can answer about alerts, open incidents, offline cameras, temperature or humidity readings, and after-hours door openings. For example: \"How many open alerts are there?\"",
     "data_sufficient": false,
     "grounding": {
       "passed": false
