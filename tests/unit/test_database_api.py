@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -106,86 +106,6 @@ class DatabaseApiTests(unittest.TestCase):
         with patch.object(main.database_api, "get_dashboard_summary", return_value=summary) as get_summary:
             self.assertEqual(main.dashboard_summary(**args), summary)
         get_summary.assert_called_once_with(**args)
-
-    def test_chat_critical_alert_fact_uses_dashboard_window_and_count(self):
-        conn = MagicMock()
-        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
-        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
-        counts = {"critical_alerts": 4}
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)), \
-                patch.object(database_api.dashboard_core, "_alert_counts", return_value=counts) as alert_counts:
-            result = database_api.get_chat_critical_alerts(24)
-
-        self.assertEqual(result, {"critical_alerts": 4, "start": last - timedelta(hours=24),
-                                  "end": last + timedelta(seconds=1), "last": last})
-        alert_counts.assert_called_once_with(conn, {"system": None, "building": None,
-            "start": last - timedelta(hours=24), "end": last + timedelta(seconds=1)})
-        conn.close.assert_called_once_with()
-
-    def test_chat_repair_priorities_query_is_owned_by_database_api(self):
-        conn = MagicMock()
-        rows = [{"incident_id": 7, "title": "AHU temperature high", "severity": "critical",
-                 "status": "open", "zone": "North", "last_ts": datetime(2026, 11, 3, tzinfo=timezone.utc)}]
-        conn.execute.return_value.fetchall.return_value = rows
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn):
-            self.assertEqual(database_api.get_chat_repair_priorities(), rows)
-        query = conn.execute.call_args.args[0]
-        self.assertIn("FROM incidents i JOIN locations l", query)
-        self.assertIn("WHERE i.status <> 'resolved'", query)
-        self.assertIn("LIMIT 6", query)
-        conn.close.assert_called_once_with()
-
-    def test_chat_energy_aggregates_are_fetched_inside_database_api(self):
-        conn = MagicMock()
-        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
-        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
-        row = {"cur_avg": 110.0, "cur_n": 5, "prev_avg": 100.0, "prev_n": 4}
-        conn.execute.return_value.fetchone.return_value = row
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
-            result = database_api.get_chat_energy_comparison(24)
-
-        start, end, previous_start = last - timedelta(hours=24), last + timedelta(seconds=1), last - timedelta(hours=48)
-        self.assertEqual(result, {**row, "start": start, "end": end,
-                                  "previous_start": previous_start, "last": last})
-        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end, "pstart": previous_start})
-        self.assertIn("FROM v_telemetry_valid", conn.execute.call_args.args[0])
-        conn.close.assert_called_once_with()
-
-    def test_chat_cctv_rows_are_fetched_inside_database_api(self):
-        conn = MagicMock()
-        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
-        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
-        rows = [{"name": "Camera A", "reporting": True, "offline": False}]
-        conn.execute.return_value.fetchall.return_value = rows
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
-            result = database_api.get_chat_cctv_status(24)
-
-        start, end = last - timedelta(hours=24), last + timedelta(seconds=1)
-        self.assertEqual(result, {"rows": rows, "start": start, "end": end, "last": last})
-        self.assertIn("camera_offline", conn.execute.call_args.args[0])
-        self.assertIn("heartbeat", conn.execute.call_args.args[0])
-        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end})
-        conn.close.assert_called_once_with()
-
-    def test_chat_energy_aggregates_are_fetched_inside_database_api(self):
-        conn = MagicMock()
-        first = datetime(2026, 11, 1, tzinfo=timezone.utc)
-        last = datetime(2026, 11, 3, tzinfo=timezone.utc)
-        row = {"cur_avg": 110.0, "cur_n": 5, "prev_avg": 100.0, "prev_n": 4}
-        conn.execute.return_value.fetchone.return_value = row
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "_data_extent", return_value=(first, last)):
-            result = database_api.get_chat_energy_comparison(24)
-
-        start, end, previous_start = last - timedelta(hours=24), last + timedelta(seconds=1), last - timedelta(hours=48)
-        self.assertEqual(result, {**row, "start": start, "end": end,
-                                  "previous_start": previous_start, "last": last})
-        self.assertEqual(conn.execute.call_args.args[1], {"start": start, "end": end, "pstart": previous_start})
-        self.assertIn("FROM v_telemetry_valid", conn.execute.call_args.args[0])
-        conn.close.assert_called_once_with()
 
     def test_latest_alert_cursor_runs_query_inside_database_api(self):
         conn = MagicMock()

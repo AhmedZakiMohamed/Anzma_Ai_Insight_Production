@@ -1,5 +1,7 @@
 # Task 5 - Duplicate path comparison
 
+Update 2026-12-09 (work order 2026-12-08 step 6, owner decision R3-5): `POST /ask`, `app/api/chat_facts.py` and the unused chat SQL agent were removed. P1 and the comparisons that used it (C1-C4, C8; findings F-1, F-6 and the `chat_facts` halves of F-4/F-5/F-8) are retired; the rest of this document is kept as the Task 5 record.
+
 **Status: static comparison updated; runtime comparison on the dedicated dashboard/API fixture suite passed 42/42.**
 The model-generated SQL tool was disabled after the user approved the CEO architecture's approved-tools-only direction. Fixed parameterized SQL helpers remain for deterministic chat fallbacks.
 

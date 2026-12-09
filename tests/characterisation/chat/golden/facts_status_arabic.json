@@ -1,48 +1,17 @@
 {
   "body": {
-    "answer": "حالة المبنى (آخر 24 ساعة حتى Nov 03, 12:00 UTC):\n- التكييف: يعمل (3 أصول: 3 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف) [Q1]\n- الشبكة: يعمل (3 أصول: 3 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف) [Q2]\n- التحكم بالدخول: تحذير (4 أصول: 2 سليم، 0 تحذير، 0 حرج، 2 بلا بيانات، 0 غير معروف) [Q3]\n- الكاميرات: تحذير (4 أصول: 1 سليم، 1 تحذير، 0 حرج، 2 بلا بيانات، 0 غير معروف) [Q4]\n- إنذار الحريق: يعمل (2 أصول: 2 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف) [Q5]\n- الحوادث المفتوحة: 0 (0 حرجة) [Q6]\n- أعطال نشطة الآن: 1؛ تعافت: 5 [Q7]\n  - نشط: Control Room Camera (الكاميرات): camera_offline منذ Nov 03, 07:00 UTC\n  - تعافى: Smoke Detector Server Room (إنذار الحريق): fire_alarm_triggered تم الحل في Nov 03, 00:12 UTC\n  - تعافى: CRAC Unit 1 (التكييف): hvac_fault تم الحل في Nov 02, 16:30 UTC\n  - تعافى: Core Switch 1 (الشبكة): link_down تم الحل في Nov 02, 05:30 UTC\n  - تعافى: Char CHAR-CAM-1 (الكاميرات): camera_offline تم الحل في Nov 02, 03:30 UTC\n  - تعافى: Char CHAR-CAM-2 (الكاميرات): camera_offline تم الحل في Nov 01, 11:00 UTC\nملاحظة: حالة الأنظمة أعلاه تعكس أحداث الفترة المحددة؛ نشط / تعافى يعكس آخر حدث عطل أو تعافٍ لكل أصل.",
-    "data_sufficient": true,
+    "answer": "هذا خارج ما يمكنني الإجابة عنه من البيانات المتصلة. يمكنني الإجابة عن أسئلة حول فتح الأبواب خارج ساعات العمل، والأجهزة غير المتصلة، والتنبيهات، والحوادث المفتوحة، والكاميرات غير المتصلة، وقراءات الحرارة أو الرطوبة. مثال: \"ما الأبواب التي فُتحت خارج ساعات العمل؟ من فضلك حدّد تاريخ البداية والنهاية.\"",
+    "data_sufficient": false,
     "grounding": {
-      "passed": true
+      "passed": false
     },
     "language": "ar",
     "session_state": {
       "last_assets": []
     },
-    "source": "DATABASE",
-    "sources": [
-      {
-        "ref": "Q1",
-        "text": "Dashboard status counts for HVAC: 3 أصول: 3 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف"
-      },
-      {
-        "ref": "Q2",
-        "text": "Dashboard status counts for NETWORKING: 3 أصول: 3 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف"
-      },
-      {
-        "ref": "Q3",
-        "text": "Dashboard status counts for ACCESS_CONTROL: 4 أصول: 2 سليم، 0 تحذير، 0 حرج، 2 بلا بيانات، 0 غير معروف"
-      },
-      {
-        "ref": "Q4",
-        "text": "Dashboard status counts for CCTV: 4 أصول: 1 سليم، 1 تحذير، 0 حرج، 2 بلا بيانات، 0 غير معروف"
-      },
-      {
-        "ref": "Q5",
-        "text": "Dashboard status counts for FIRE_ALARM: 2 أصول: 2 سليم، 0 تحذير، 0 حرج، 0 بلا بيانات، 0 غير معروف"
-      },
-      {
-        "ref": "Q6",
-        "text": "SELECT ... FROM incidents WHERE status <> 'resolved' -> 0 open, 0 critical"
-      },
-      {
-        "ref": "Q7",
-        "text": "Latest fault/recovery event per asset (hvac_fault/hvac_recovered, fire_alarm_triggered/alarm_cleared, link_down/link_up, camera_offline/camera_online) -> 6 asset conditions"
-      }
-    ],
-    "window": {
-      "hours": 24
-    }
+    "source": "RULES",
+    "sources": [],
+    "window": null
   },
   "model_calls": 0,
   "status": 200

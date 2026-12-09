@@ -77,23 +77,20 @@ DB-INTERNAL | app/services/ingestion.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/pipeline.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/tool_runner.py | app.repositories.tool_readonly_pg
 
-# --- DRIVER (5) ----------------------------------------
-DRIVER | app/api/chat_lite.py | psycopg2
+# --- DRIVER (4) ----------------------------------------
 DRIVER | app/api/frontend_api.py | psycopg
 DRIVER | app/domain/alerts/alert_engine.py | psycopg2
 DRIVER | app/main.py | psycopg
 DRIVER | app/main.py | psycopg2
 
-# --- EDGE (16) ----------------------------------------
+# --- EDGE (14) ----------------------------------------
 EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.ai.explanation  # model -> alerts
 EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.ai.recommendations  # model -> alerts
 EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.evidence.grounding  # model -> alerts
-EDGE | app/api/chat_facts.py | app.services.database_api  # chat -> db
 EDGE | app/api/chat_lite.py | app.adapters.database.db_adapter  # chat -> db
 EDGE | app/api/chat_lite.py | app.domain.ai.recommendations  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.domain.alerts.alert_config  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.services.database_api  # chat -> db
-EDGE | app/api/chat_lite.py | app.services.pipeline  # chat -> alerts
 EDGE | app/domain/evidence/validation.py | app.domain.ai.explanation  # analytics -> alerts
 EDGE | app/domain/evidence/validation.py | app.domain.ai.model_provider  # analytics -> model
 EDGE | app/domain/evidence/validation.py | app.domain.ai.recommendations  # analytics -> alerts
@@ -102,12 +99,11 @@ EDGE | app/domain/tools/maintenance_candidates.py | app.domain.alerts.alert_conf
 EDGE | app/repositories/dashboard_core_pg.py | app.domain.analytics.equipment_health  # db -> analytics
 EDGE | app/services/database_api.py | app.domain.analytics.equipment_health  # db -> analytics
 
-# --- ENV (21) ----------------------------------------
+# --- ENV (20) ----------------------------------------
 ENV | app/adapters/database/db_adapter.py | os.getenv
 ENV | app/adapters/model_providers/ai_explainer.py | os.getenv
 ENV | app/adapters/model_providers/ollama_provider.py | os.getenv
 ENV | app/api/auth_api.py | os.getenv
-ENV | app/api/chat_lite.py | os.getenv
 ENV | app/api/connector_management_api.py | os.getenv
 ENV | app/api/connector_setup_api.py | os.getenv
 ENV | app/domain/account_tokens.py | os.getenv

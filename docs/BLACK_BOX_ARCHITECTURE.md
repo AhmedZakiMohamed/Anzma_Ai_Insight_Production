@@ -176,10 +176,10 @@ Socket.IO: the **server object and ASGI composition stay in the shell** (`main.p
 
 ### 2.8 Chat — `A-Chat`
 ```python
-def suggested_questions(self) -> dict                                          # chat_lite.py:890
-def answer(self, body: ChatIn, *, authorization, scoped_systems) -> dict       # EXTRACTED chat_lite.chat :905 ; ChatIn :500 ; analytics via use_case.execute chat_lite.py:626,640
+def suggested_questions(self) -> dict                                          # chat_lite.create_router.questions
+def answer(self, body: ChatIn, *, authorization, scoped_systems) -> dict       # EXTRACTED chat_lite.chat ; ChatIn ; analytics via use_case.execute in chat_lite._operational_query
 ```
-Model use: `ModelProvider.complete` (tool selection prompt `chat_lite.py:66-86`, `_operational_query :526`). **Out of scope for v1:** `/ask` and `chat_facts` (removed step 6, R3-5); `Refused` behaviour (not emitted). The SQL-running fallbacks at `chat_lite.py:966-1042` stay for now (O2, §12a). **Per-query audit record** (CEO §10: intent, tool, normalized parameters, user/role, source IDs, duration, result_id, validation status) and tracing belong to Chat (§10); not built in v1.
+Model use: `ModelProvider.complete` (tool selection prompt `chat_lite.OPERATIONAL_ANALYTICS_TOOLS`, `chat_lite._operational_query`). **Out of scope for v1:** `/ask` and `chat_facts` (removed step 6, R3-5); `Refused` behaviour (not emitted). The SQL-running fallbacks in the `chat` route of `chat_lite.create_router` (alert counts, cameras, metrics, incident list, CRAC threshold, playbook) stay for now (O2, §12a). **Per-query audit record** (CEO §10: intent, tool, normalized parameters, user/role, source IDs, duration, result_id, validation status) and tracing belong to Chat (§10); not built in v1.
 
 ### 2.9 Dashboards & Reports — `A-Dashboard`
 Reports: **empty slot** (no report code exists).
@@ -254,7 +254,7 @@ Other layers:
 - **Tests:** unit tests may import `impl/` of the box under test; contract tests import only `api.py` + fakes.
 
 **Differences from the audit's §6 "May call" column (correction):** Alerts also calls Model (`pipeline.explain_alert` takes a `ModelProvider`, `pipeline.py:37`); Chat does **not** call DB (no SQL in chat, step 16); Ingestion does not call Analytics.
-**Today's known violations** (seed the step-3 allowlist; each leaves the list when its box step lands): domain -> DB adapter (`alert_engine.py`, `evidence.py`, `incident_engine.py`, `pipeline.py` import `db_adapter`); Analytics -> Alerts (`maintenance_candidates.py` imports `alert_config`); Analytics -> Alerts/Model (`validation.py:19-22` imports `explanation`, `recommendations`, `grounding`, `ModelProvider`); Chat -> Alerts (`chat_lite.py:27,31` imports `alert_config`, `pipeline`, `inc`; `_explain_by_pipeline :483` has no caller; stays a known violation while the O2 fallbacks stay, §12a); DB -> Analytics constants (`database_api.py:11`, `dashboard_core_pg.py:25` import `FAULT_RECOVERY_PAIRS`/`NOT_COUNTED_EVENTS` from `domain/analytics/equipment_health`); route -> route (above); Core -> `connectors` (above). **Enforced by** `tests/unit/test_box_boundaries.py` (step 3; AST scan, stdlib only; every `app/` file must be mapped to a box). Known violations are the shrink-only list `tests/unit/box_boundaries_allowlist.txt` (67 entries at `0b2d6be`; its header reconciles the counts with the audit and with this list): when you fix one the test fails and names the lines to delete; a new violation fails and must be fixed, not added. Two transitional rules go beyond the matrix: `DB-INTERNAL` (non-DB code importing `db_adapter`/repositories instead of `database_api`) and the ENV/DRIVER rules; once files move under `app/boxes/`, rule 0 (`R0-IMPL`, `R0-PUBLIC`) applies automatically.
+**Today's known violations** (seed the step-3 allowlist; each leaves the list when its box step lands): domain -> DB adapter (`alert_engine.py`, `evidence.py`, `incident_engine.py`, `pipeline.py` import `db_adapter`); Analytics -> Alerts (`maintenance_candidates.py` imports `alert_config`); Analytics -> Alerts/Model (`validation.py:19-22` imports `explanation`, `recommendations`, `grounding`, `ModelProvider`); Chat -> Alerts (`chat_lite` imports `alert_config` and `recommendations`; the `pipeline` import and the uncalled `_explain_by_pipeline` were removed in step 6; stays a known violation while the O2 fallbacks stay, §12a); DB -> Analytics constants (`database_api.py:11`, `dashboard_core_pg.py:25` import `FAULT_RECOVERY_PAIRS`/`NOT_COUNTED_EVENTS` from `domain/analytics/equipment_health`); route -> route (above); Core -> `connectors` (above). **Enforced by** `tests/unit/test_box_boundaries.py` (step 3; AST scan, stdlib only; every `app/` file must be mapped to a box). Known violations are the shrink-only list `tests/unit/box_boundaries_allowlist.txt` (67 entries at `0b2d6be`; its header reconciles the counts with the audit and with this list): when you fix one the test fails and names the lines to delete; a new violation fails and must be fixed, not added. Two transitional rules go beyond the matrix: `DB-INTERNAL` (non-DB code importing `db_adapter`/repositories instead of `database_api`) and the ENV/DRIVER rules; once files move under `app/boxes/`, rule 0 (`R0-IMPL`, `R0-PUBLIC`) applies automatically.
 
 ---
 
@@ -346,7 +346,7 @@ String `"MAJOR.MINOR.PATCH"` in each `api.py`; every box starts at `1.0.0`.
 | `app/services/tool_runner.py` | Analytics | holds the separate building check removed in step 12 (`AllowListBuildingAuthorizer :85`) |
 | `app/domain/operations/event_vocabulary.py`, `integrity_rules.py` | Analytics | Event semantics; no `app/` importer (tests + scripts only) |
 | `app/api/analytics_api.py` | Analytics (HTTP edge) | |
-| `app/api/chat_lite.py` | Chat | 1,055 lines incl. SQL, prompts, dead `_agent_answer :130-195` (step 21) |
+| `app/api/chat_lite.py` | Chat | SQL fallbacks, prompts (the dead `_agent_answer` was deleted in step 6) |
 | `app/api/chat_facts.py` | Chat | **Removed in step 6 (R3-5)** |
 | `app/services/ingestion.py`, `app/domain/identity/__init__.py`, `app/repositories/identity_pg.py` | Ingestion | `identity_pg.py` opens its own connection (`atomic :71`) |
 | `app/api/connector_setup_api.py` | Ingestion (Source Registry facade) | Core side of test-connection; imports `connectors` (`:14`): reworked in step 19 (§9) |
@@ -376,7 +376,7 @@ No simulator under `app/`: the simulators live in `connectors/reference_simulato
 
 ### 8.4 Dead code and housekeeping (step 21, each item needs owner approval; **not mapped here**)
 - `legacy/{chat_api,chat_engine,dashboard_api}.py` — outside `app/`, imported by nothing (audit §5, *reported*).
-- `chat_lite._agent_answer` / `AGENT_TOOLS` (`chat_lite.py:130-195`), `ai_explainer.py`, `services/analytics/operational.py` (above), duplicate `014_*` migration, `explanation_source IN ('ollama','fallback')` vendor name in the schema (`anzma_schema_and_seed.sql:99`, audit §3).
+- `ai_explainer.py`, `services/analytics/operational.py` (above), duplicate `014_*` migration, `explanation_source IN ('ollama','fallback')` vendor name in the schema (`anzma_schema_and_seed.sql:99`, audit §3).
 
 ---
 
@@ -428,7 +428,7 @@ Follows the work order (steps 3–22). This document is updated in each box step
 | # | Question | Where it bites | Proposed default (assumption) |
 |---|---|---|---|
 | O1 | Who owns dashboard KPI queries (`database_api.get_dashboard_overview/trends/summary`, `AnalyticsUseCase.dashboard_*`)? Audit §7 says "into Analytics"; work order step 17/step 0 say M1 is fixed "inside the Dashboards box". | Steps 14, 17 | Dashboards owns them; Analytics keeps `execute` + `equipment_health` |
-| O2 | After step 6 the live `/chat` path still runs raw-SQL deterministic fallbacks (`chat_lite.py:966-1042`: alert counts, camera, metric, incident list) through `day2_connect`/`_run_readonly_sql`. R3-5 removes only `/ask` and `chat_facts`; step 16 says "no SQL in chat". Remove them, move them behind A-Analytics as typed queries, or allowlist them? | Steps 6, 16 | None: needs owner decision (changes answers) |
+| O2 | After step 6 the live `/chat` path still runs raw-SQL deterministic fallbacks (the `chat` route of `chat_lite.create_router`: alert counts, camera, metric, incident list) through `day2_connect`/`_run_readonly_sql`. R3-5 removes only `/ask` and `chat_facts`; step 16 says "no SQL in chat". Remove them, move them behind A-Analytics as typed queries, or allowlist them? | Steps 6, 16 | None: needs owner decision (changes answers) |
 | O3 | Fate of the unwired `connector_management_api.py` + migration 022 (source secrets, sync runs, discovered assets). Core must not run syncs (R3-12). **Also:** 022 has foreign keys to the 016 `app_users` table (`022:33,53,62`), so the step-12 migration `023` that drops 016 will fail or cascade unless 022 is changed first. | Steps 12, 13, 19 | Keep the tables out of Source Registry v1; decide before writing 023 |
 | O4 | `validation.py` mixes the tool-answer response contract (needed by `tool_answer_guard.py`) with alert-explanation flow (needs `explanation`, `recommendations`, `grounding`, `ModelProvider`). `alert_config` is read by Analytics (`maintenance_candidates.py`) and Chat. Both break the §4 matrix. | Steps 14, 15, 16 | Split `validation.py` move-only (contract + constants -> Analytics; explanation flow -> Alerts); expose `alert_config` read-only through A-Alerts or move it to Config |
 | O5 | Ownership of the alert-explanation prompt (`explanation.py`): Model box ("prompts in versioned files", step 10) or Alerts? Model cannot import Alerts. | Step 10 | Alerts owns the use case; prompt text lives in a versioned file loaded through A-Model |
@@ -445,7 +445,7 @@ Follows the work order (steps 3–22). This document is updated in each box step
 |---|---|
 | Folder layout (§3) | Approved; recorded as a departure from CEO §15 (§10) |
 | O1 | Dashboards owns the dashboard KPI queries; Analytics keeps `execute` + `equipment_health` |
-| O2 | Keep the chat SQL fallbacks for now (no behaviour change); removal is a separate, later behaviour change. Chat -> Alerts stays a known violation until then |
+| O2 | Keep the chat SQL fallbacks for now (no behaviour change); removal is a separate, later behaviour change. Chat -> Alerts stays a known violation until then. Owner decided 2026-12-09 that R3-5 governs the former `chat_facts` question types (status, building, fault, issue, critical alerts): their fallbacks were removed and they get the out-of-scope reply; the other fallbacks stay. |
 | O3 | Settle before step 12: the engineer proposes the exact migration `023` (including the 022 foreign keys to `app_users`) at step 12; owner approves it then |
 | O4, O5, O6, O9, O11 | Proposed defaults in §12 accepted |
 | O7 | `/health` and `/ready` bodies unchanged and public; add one authenticated admin route for box health |

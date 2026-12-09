@@ -32,5 +32,5 @@ def test_no_case_for_a_removed_route():
 
 
 def test_exclusions_are_only_chat_routes():
-    assert all(key.split(" ", 1)[1] in {"/ask", "/chat", "/chat/questions"} for key in EXCLUDED)
+    assert all(key.split(" ", 1)[1] in {"/chat", "/chat/questions"} for key in EXCLUDED)
     assert set(EXCLUDED) <= _app_routes()

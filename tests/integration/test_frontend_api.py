@@ -479,9 +479,7 @@ def _():
         overview = client.get("/dashboard/overview", params={"hours": 1}).json()
         hvac = next(system for system in overview["systems"] if system["type"] == "HVAC")
         assert hvac["unknown"] >= 1 and hvac["no_data"] >= 1 and hvac["status"] != "OK"
-        chat = client.post("/chat", json={"message": "What is the current building status?", "hours": 1,
-                                          "use_llm": False}).json()
-        assert chat["source"] == "DATABASE" and "1 unknown" in chat["answer"]
+        # The chat per-system status answer (chat_facts) was removed in step 6 (R3-5); chat no longer reports this.
     finally:
         DB.execute("DELETE FROM telemetry_records WHERE asset_id = ANY(%s)", ([stale_id, never_id],))
         DB.execute("DELETE FROM assets WHERE asset_id = ANY(%s)", ([stale_id, never_id],))
@@ -574,7 +572,8 @@ def _():
     assert q["questions"]
     hv = client.post("/chat", json={"message": "Why is CRAC 1 temperature high?", "use_llm": False}).json()
     assert hv["source"] == "FALLBACK" and hv["grounding"]["passed"] is True and hv["sources"]
-    assert all("verified in database" in s["text"] for s in hv["sources"]) and "[F1]" in hv["answer"]
+    assert hv["sources"][0]["text"].startswith("Temperature readings for ") and "[F1]" in hv["answer"]
+    assert not any("SELECT" in s["text"] or "_temp_warn" in s["text"] for s in hv["sources"])   # G-18
     from app.domain.alerts.alert_config import T
     latest_crac = one("""SELECT a.name, l.name AS zone FROM telemetry_records t
                         JOIN assets a USING (asset_id) JOIN locations l USING (location_id)
@@ -584,7 +583,7 @@ def _():
     configured_threshold = T["server_temp_warn"] if latest_crac["zone"] == "Server Room" else T["hvac_temp_warn"]
     assert latest_crac["name"] in hv["answer"] and f"{configured_threshold:g}C" in hv["answer"]
     assert "configured" in hv["answer"] and "hardcoded" not in hv["answer"].lower()
-    inc = client.post("/chat", json={"message": "What is wrong with the building?", "use_llm": False}).json()
+    inc = client.post("/chat", json={"message": "Are there any open incidents?", "use_llm": False}).json()
     assert inc["answer"].startswith("Open incidents") and "CRAC" in inc["answer"]
     other = client.post("/chat", json={"message": "tell me a joke please", "use_llm": False}).json()
     assert other["source"] == "RULES" and other["grounding"]["passed"] is False

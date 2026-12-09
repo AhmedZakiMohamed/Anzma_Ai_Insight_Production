@@ -2,7 +2,8 @@
 
 Each case = (route key, label, user, method, url, expected status, request kwargs). `url` and kwargs may be callables
 of the seeded context. Order matters: reads first, then the writes that change state, the user deletion last.
-Excluded on purpose (see EXCLUDED): /ask and the chat routes (step 5), the framework docs routes and the /static mount.
+Excluded on purpose (see EXCLUDED): the chat routes (step 5), the framework docs routes and the /static mount.
+POST /ask was removed in step 6 (R3-5); tests/characterisation/chat/test_chat_step6_flips.py records its responses now.
 """
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ from datetime import datetime, timedelta, timezone
 
 Case = namedtuple("Case", "key label user method url status kwargs")
 EXCLUDED = {  # route key -> why there is no case
-    "POST /ask": "chat path, step 5",
     "POST /chat": "chat path, step 5",
     "GET /chat/questions": "chat path, step 5",
 }

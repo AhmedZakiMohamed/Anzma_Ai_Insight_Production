@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "I can answer from the stored building data. Please ask for a specific asset, alert, incident, camera, or telemetry value.",
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
     "data_sufficient": false,
     "grounding": {
       "passed": false

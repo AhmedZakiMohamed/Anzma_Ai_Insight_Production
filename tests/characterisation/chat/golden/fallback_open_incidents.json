@@ -11,7 +11,7 @@
     "sources": [
       {
         "ref": "F1",
-        "text": "verified in database: SELECT COUNT(*) FROM incidents WHERE status <> 'resolved'; result=0"
+        "text": "Incident records — 0 open incidents"
       }
     ],
     "window": null

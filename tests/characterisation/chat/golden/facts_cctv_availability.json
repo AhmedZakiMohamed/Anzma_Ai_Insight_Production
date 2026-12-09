@@ -1,24 +1,17 @@
 {
   "body": {
-    "answer": "CCTV availability: 25.0% (1 of 4 cameras available, last 24 h) [Q1]\n- Char CHAR-CAM-1: no data in the window\n- Char CHAR-CAM-2: no data in the window\n- Control Room Camera: offline",
-    "data_sufficient": true,
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
+    "data_sufficient": false,
     "grounding": {
-      "passed": true
+      "passed": false
     },
     "language": "en",
     "session_state": {
       "last_assets": []
     },
-    "source": "DATABASE",
-    "sources": [
-      {
-        "ref": "Q1",
-        "text": "Cameras (CCTV assets): available = reporting telemetry/heartbeat in the window and not last seen as camera_offline"
-      }
-    ],
-    "window": {
-      "hours": 24
-    }
+    "source": "RULES",
+    "sources": [],
+    "window": null
   },
   "model_calls": 0,
   "status": 200

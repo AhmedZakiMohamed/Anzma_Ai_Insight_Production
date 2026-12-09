@@ -16,7 +16,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "verified in database: \n        WITH latest AS (\n            SELECT er.asset_id,\n                   er.ts,\n                   et.name AS event_type,\n                   ROW_NUMBER() OVER (PARTITION BY er.asset_id, et.name ORDER BY er.ts DESC) AS rn\n            FROM event_records er\n            JOIN event_types et ON et.event_type_id = er.event_type_id\n            WHERE et.name IN ('camera_offline', 'camera_online')\n        )\n        SELECT a.asset_id, a.name AS asset_name,\n               MAX(CASE WHEN l.event_type = 'camera_offline' THEN l.ts END) AS last_offline,\n               MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END) AS last_online\n        FROM latest l\n        JOIN assets a ON a.asset_id = l.asset_id\n        WHERE l.rn = 1\n        GROUP BY a.asset_id, a.name\n        HAVING MAX(CASE WHEN l.event_type = 'camera_offline' THEN l.ts END) > MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END)\n            OR MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END) IS NULL\n        ORDER BY a.name\n    ; result=1 offline camera assets"
+        "text": "Camera status events — 1 offline cameras"
       }
     ],
     "window": null

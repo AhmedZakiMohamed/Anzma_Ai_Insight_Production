@@ -84,7 +84,7 @@
 1. **C5 delivery channels for phase 1:** owned by the teammate (R2-3); the channel list is still to be agreed with them.
 2. ~~EBO timing~~: decided, IN phase 1 (R2-4).
 5. **Gate set:** Arch G0–G4 or BP G0–G5, or a merged list?
-6. **D1/D2 model choice, maintenance-policy approver, chat_facts and `/ask` removal:** Claude recommended options on 2026-12-08; awaiting Amr's choice.
+6. ~~D1/D2 model choice, maintenance-policy approver, chat_facts and `/ask` removal~~: decided in §5c (R3-3, R3-4, R3-5). R3-5 done on 2026-12-09 (step 6 of `docs/plans/work-orders/2026-12-08-black-box-structure.md`).
 3. **Written CEO confirmation** of §2–§4 items marked [beyond docs], since they widen the PROPOSED v0.2 document.
 4. **Smart-city scale:** one customer company per installation with many sites, or several customers on one installation (multi-tenant)?
 

@@ -15,7 +15,7 @@
     "sources": [
       {
         "ref": "F1",
-        "text": "verified in database: \n        SELECT a.asset_id, a.name AS asset_name, l.name AS zone, st.code AS system,\n               m.name AS metric_name, t.ts, t.value\n        FROM telemetry_records t\n        JOIN metric_types m ON m.metric_id = t.metric_id\n        JOIN assets a ON a.asset_id = t.asset_id\n        JOIN locations l ON l.location_id = a.location_id\n        JOIN system_types st ON st.system_type_id = a.system_type_id\n        WHERE st.code = 'HVAC' AND a.name ILIKE %s AND m.name = 'temperature'\n        ORDER BY t.ts DESC, t.telemetry_id DESC\n        LIMIT 1\n    ; latest_temp=24.23C at 2026-11-03 12:00:00+00:00; configured hvac_temp_warn=29C from alert_config.T"
+        "text": "Temperature readings for CRAC Unit 1 — latest 24.23C at 2026-11-03 12:00:00+00:00; configured warning threshold 29C"
       }
     ],
     "threshold": 29.0,

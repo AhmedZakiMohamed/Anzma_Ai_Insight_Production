@@ -179,21 +179,20 @@ class OperationalChatToolTests(unittest.TestCase):
             analytics_use_case=analytics_use_case(door_result()))["answer"])
 
 
-class NeedsDetailFallbackTests(unittest.TestCase):
-    def test_needs_detail_reply_lists_no_table_names(self):
+class OutOfScopeReplyTests(unittest.TestCase):
+    def test_out_of_scope_reply_lists_no_table_names(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         app = FastAPI()
         app.include_router(chat_lite.create_router(MagicMock(), None, None, use_llm_default=False))
         client = TestClient(app)
-        with patch.object(chat_lite.chat_facts, "try_answer", return_value=None),                 patch.object(chat_lite, "get_schema", side_effect=AssertionError("schema must not reach the user")):
-            for message, lang in (("What is the weather like?", "en"), ("ماذا عن الطقس؟", "ar")):
-                body = client.post("/chat", json={"message": message, "use_llm": False}).json()
-                self.assertEqual((body["source"], body["language"]), ("FALLBACK", lang))
-                self.assertIs(body["data_sufficient"], False)
-                self.assertNotRegex(body["answer"], r"[a-z]+_[a-z]+")    # no snake_case table/column names
-                for word in ("table", "جداول", "telemetry", "event_records"):
-                    self.assertNotIn(word, body["answer"])
+        for message, lang in (("What is the weather like?", "en"), ("ماذا عن الطقس؟", "ar")):
+            body = client.post("/chat", json={"message": message, "use_llm": False}).json()
+            self.assertEqual((body["source"], body["language"]), ("RULES", lang))
+            self.assertIs(body["data_sufficient"], False)
+            self.assertNotRegex(body["answer"], r"[a-z]+_[a-z]+")    # no snake_case table/column names
+            for word in ("table", "جداول", "telemetry", "event_records"):
+                self.assertNotIn(word, body["answer"])
 
 
 if __name__ == "__main__":

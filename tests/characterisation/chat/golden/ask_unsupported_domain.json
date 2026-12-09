@@ -1,7 +1,10 @@
 {
   "body": {
-    "detail": "This Day 2 demo supports CRAC, HVAC, temperature, and cooling questions. Other domains will be added in Day 3."
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "API endpoint has no registered permission policy."
+    }
   },
   "model_calls": 0,
-  "status": 501
+  "status": 403
 }

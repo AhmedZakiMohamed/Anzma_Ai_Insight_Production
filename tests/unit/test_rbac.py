@@ -35,7 +35,7 @@ class RoutePermissionMatrixTests(unittest.TestCase):
             "/incidents/8", "/incidents/8/evidence", "/chat/questions", "/api/v1/alerts/stream",
             "/api/v1/alerts/stream/latest", "/api/v1/freshness", "/api/v1/sources/liveness",
             "/api/v1/data-gaps")] + [("POST", path) for path in (
-            "/alerts", "/alerts/8/explain", "/alerts/run", "/incidents/8/status", "/chat", "/ask",
+            "/alerts", "/alerts/8/explain", "/alerts/run", "/incidents/8/status", "/chat",
             "/api/v1/analytics/execute", "/api/v1/connectors/test-connection", "/events",
             "/auth/forgot-password",
             "/admin/users/invitations", "/admin/users/8/invitation/resend",

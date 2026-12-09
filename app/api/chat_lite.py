@@ -1,45 +1,32 @@
 """
 POST /chat, GET /chat/questions - the building assistant widget, answering from the unified schema.
 
-The full six-tool router is not part of this change. This module answers the questions the Day 2 pipeline can answer
-with evidence, and says so plainly for everything else:
-  * CRAC / HVAC / temperature  -> detect(), then the grounded explanation + playbook recommendations of the latest
-                                  HVAC_HIGH_TEMP alert (Ollama if available, deterministic fallback otherwise)
-  * wrong / problem / incident / alert / status -> ranked list of the open incidents read from the database
-  * anything else               -> a fixed message listing what is supported (source RULES)
+  * doors after hours / devices offline -> typed analytics tools (model picks the tool if available, else deterministic)
+  * alert counts (not critical: see OUT_OF_SCOPE), open incidents, offline cameras, temperature / humidity, CRAC
+    temperature vs its configured threshold, playbook suggestions for the last alert -> fixed read-only queries
+    (no model-written SQL)
+  * anything else -> OUT_OF_SCOPE (source RULES), which lists what chat can answer
 The response uses the field names chat-widget.js reads (answer, language, source, grounding, sources, ...).
 """
-import json
 import logging
-import os
 import re
-import sys
-from datetime import datetime, timezone
-from functools import lru_cache
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from app.services import database_api
-from app.api import chat_facts
 from pydantic import BaseModel, Field
 
 log = logging.getLogger(__name__)
 
 try:
     from app.domain.ai import recommendations as recs
-    from app.services import pipeline
     from app.adapters.database import db_adapter as da
-    from app.domain.evidence import evidence
-    from app.domain.evidence import validation as val
     from app.domain.alerts import alert_config as alert_cfg
 except Exception:  # pragma: no cover - fallback if a submodule is unavailable in a minimal env
     import traceback
     traceback.print_exc()          # never hide a failed import: it silently disables the grounded HVAC answer
     recs = None
-    pipeline = None
     da = None
-    evidence = None
-    val = None
     alert_cfg = None
 
 def _grounding_compute(success: bool, *, rows=None, allow_empty=True):
@@ -52,19 +39,7 @@ def _grounding_compute(success: bool, *, rows=None, allow_empty=True):
     return bool(rows)
 
 
-# ======================================================================================================
-# LLM agent: model calls go through the injected provider contract.
-# ======================================================================================================
-AGENT_TOOLS = [
-    {
-        "name": "explain_alert",
-        "description": "Explain one alert (cause + playbook actions) using verified evidence.",
-        "parameters": {"type": "object", "properties": {"alert_id": {"type": "integer"}}, "required": ["alert_id"]},
-    },
-]
-
-# The first universal-platform slice uses only these typed operational tools.
-# Keep this registry separate from the legacy SQL agent: model output selects a
+# The first universal-platform slice uses only these typed operational tools: model output selects a
 # calculation and parameters, while the analytics service remains authoritative.
 OPERATIONAL_ANALYTICS_TOOLS = [
     {
@@ -86,117 +61,6 @@ OPERATIONAL_ANALYTICS_TOOLS = [
         }, "required": ["start_date", "end_date"]},
     },
 ]
-
-
-_SCHEMA_TXT = None
-
-
-def _schema_text():
-    """Schema text for the system prompt, built once. The DB fallback schema is never cached."""
-    global _SCHEMA_TXT
-    if _SCHEMA_TXT:
-        return _SCHEMA_TXT
-    schema = get_schema()
-    txt = "\n".join(f"{t}({', '.join(cols)})" for t, cols in schema.get("columns", {}).items())
-    if _schema_snapshot():                # only cache when it came from the real database
-        _SCHEMA_TXT = txt
-    return txt
-
-
-def _agent_system_prompt(hours=None):
-    return (
-        "You are the operations assistant for a smart-building monitoring platform. Be natural, short, and direct. "
-        "Reply only in the user's language: Arabic or English.\n\n"
-        "RULES:\n"
-        "1. Use only approved typed analytics tools selected by the application. Never write, request, or execute SQL.\n"
-        "2. Explain an alert only through the approved explain_alert tool and only from its returned evidence.\n"
-        "3. If the supported tools cannot answer a building-data question, say it is not supported yet. Do not invent "
-        "numbers, names, times, statuses, or causes.\n"
-        "4. Greetings and general explanations that need no building data may be answered directly.\n"
-        "5. Follow-ups refer to earlier messages, but do not infer missing evidence.\n"
-        f"Selected time window: {'last %s hours' % hours if hours else 'all data'}."
-    )
-
-
-def _numbers_grounded(answer, evidence_text, row_counts):
-    """True if every number in the answer appears (rounding allowed) in the SQL results or is a row count / column total."""
-    answer = re.sub(r"(?m)^\s*\d+[.)]\s", "", answer)          # ignore list numbering
-    ev = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", evidence_text)] + [float(c) for c in row_counts]
-    for token in re.findall(r"\d+(?:\.\d+)?", answer):
-        val = float(token)
-        tol = 0.5 * 10 ** -(len(token.split(".")[1]) if "." in token else 0) + 1e-9
-        if not any(abs(val - e) <= tol for e in ev):
-            return False
-    return True
-
-
-def _agent_answer(message, history, session_state, lang, cur, conn, body, pipeline=None, model_provider=None):
-    """Let the local model answer by calling SQL tools in a loop. Returns None if the model is unavailable or
-    gives up, so the caller can fall back to the rule-based answers."""
-    if body.use_llm is False or model_provider is None:
-        return None
-    messages = [{"role": "system", "content": _agent_system_prompt(getattr(body, "hours", None))}]
-    turns = list(history or [])[-4:]
-    if turns and turns[-1].get("role") == "user" and (turns[-1].get("text") or "").strip() == message.strip():
-        turns = turns[:-1]                                       # widget already put the current message in history
-    for turn in turns:
-        txt = (turn.get("text") or "").strip()
-        if txt:
-            messages.append({"role": "assistant" if turn.get("role") in ("bot", "assistant") else "user", "content": txt})
-    messages.append({"role": "user", "content": message})
-
-    sources, evidence, row_counts = [], [], []
-    lang_fixed = False
-    try:
-        for _ in range(5):                                       # max 5 tool rounds
-            reply = model_provider.complete(
-                messages=messages, tools=AGENT_TOOLS, keep_alive="30m",
-                options={"temperature": 0.2, "num_ctx": 4096, "num_predict": 300},
-            )
-            print("[chat] prompt_tokens =", reply.prompt_tokens, flush=True)
-            calls = [{"name": call.name, "arguments": call.arguments} for call in reply.tool_calls]
-            msg = {"role": "assistant", "content": reply.content}
-            if calls:
-                msg["tool_calls"] = calls
-            if not calls:
-                answer = (reply.content or "").strip()
-                if not answer:
-                    return None
-                if not evidence or "```sql" in answer or re.match(r"(?is)^\s*(select|with)\b", answer):
-                    return None
-                if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", answer):   # Chinese/Japanese/Korean drift
-                    if not lang_fixed:
-                        lang_fixed = True
-                        messages.append(msg)
-                        messages.append({"role": "user", "content":
-                            "Answer again in Arabic only." if lang == "ar" else "Answer again in English only."})
-                        continue
-                    return None
-                passed = bool(evidence) and _numbers_grounded(answer, " ".join(evidence), row_counts)
-                return _reply(answer, lang, "LLM", passed, sources, extra={"session_state": {"last_assets": []}})
-            messages.append(msg)
-            for call in calls:
-                name, args = call.get("name"), call.get("arguments") or {}
-                try:
-                    if name == "explain_alert" and pipeline is not None:
-                        result = json.dumps(pipeline.explain_alert(cur, int(args.get("alert_id")), use_llm=False, persist=False),
-                                            default=str, ensure_ascii=False)
-                        evidence.append(result)
-                        sources.append({"ref": f"Q{len(sources) + 1}", "text": f"explain_alert({args.get('alert_id')})"})
-                    else:
-                        result = "ERROR: unknown or unavailable tool"
-                except Exception as exc:
-                    try:
-                        cur.connection.rollback()
-                    except Exception:
-                        pass
-                    result = f"ERROR: {type(exc).__name__}. This approved tool could not complete."
-                messages.append({"role": "tool", "name": name, "content": result[:2500]})
-        return None
-    except Exception as exc:                                     # Ollama down / timeout / bad JSON
-        print(f"[chat] LLM agent failed: {exc!r}", flush=True)
-        return None
-
 
 
 def _lookup_asset_name(cur, needle):
@@ -226,7 +90,9 @@ def _metric_latest(cur, metric_name, needle):
     if not needle:
         return None, "no_target"
     asset_name = _lookup_asset_name(cur, needle)
-    location_name = _lookup_location_name(cur, needle) if asset_name is None else None
+    location_name = _lookup_location_name(cur, needle)
+    if location_name and (asset_name or "").lower() != needle.lower():
+        asset_name = None              # "server room" means the room, not the "Server Room Reader" asset
     where = []
     params = [metric_name]
     if asset_name:
@@ -290,14 +156,14 @@ def _camera_question(cur, body, lang, msg_low):
     passed = _grounding_compute(True, rows=rows)
     if not rows:
         answer = "There are no offline cameras in the database right now." if lang == "en" else "لا توجد كاميرات غير متصلة في قاعدة البيانات الآن."
-        return _reply(answer, lang, "DATABASE", passed, sources=[{"ref": "Q1", "text": f"verified in database: {sql}; result=0 rows"}], extra={"count": 0, "session_state": {"last_assets": []}})
+        return _reply(answer, lang, "DATABASE", passed, sources=[{"ref": "Q1", "text": "Camera status events — 0 offline cameras"}], extra={"count": 0, "session_state": {"last_assets": []}})
 
     total = len(rows)
     names = ", ".join(r["asset_name"] for r in rows[:5])
     answer = (
         f"There are {total} offline cameras: {names}." if lang == "en" else f"يوجد {total} كاميرا غير متصلة: {names}."
     )
-    sources = [{"ref": "Q1", "text": f"verified in database: {sql}; result={total} offline camera assets"}]
+    sources = [{"ref": "Q1", "text": f"Camera status events — {total} offline cameras"}]
     return _reply(answer, lang, "DATABASE", passed, sources, extra={"count": total, "session_state": {"last_assets": [r["asset_name"] for r in rows]}})
 
 
@@ -320,7 +186,7 @@ def _metric_question(cur, body, lang, msg_low):
     if status == "no_data":
         label = "humidity" if metric == "humidity" else "temperature"
         answer = f"There is no {label} data for that asset or zone in the database." if lang == "en" else f"لا توجد بيانات {label} لهذا الأصل أو المنطقة في قاعدة البيانات."
-        return _reply(answer, lang, "DATABASE", True, sources=[{"ref": "Q1", "text": f"verified in database: no rows for {metric} for target='{target}'"}], extra={"count": 0, "metric": metric, "target": target})
+        return _reply(answer, lang, "DATABASE", True, sources=[{"ref": "Q1", "text": f"{metric.capitalize()} readings for that asset or zone — no readings"}], extra={"count": 0, "metric": metric, "target": target})
     timestamp = row["ts"]
     value = float(row["value"])
     label = "humidity" if metric == "humidity" else "temperature"
@@ -328,7 +194,7 @@ def _metric_question(cur, body, lang, msg_low):
         f"The latest {label} reading for {row['asset_name']} is {value:.2f} at {timestamp}." if lang == "en" else f"آخر قراءة {label} لـ {row['asset_name']} هي {value:.2f} في {timestamp}."
     )
     passed = _grounding_compute(True, rows=[row])
-    return _reply(answer, lang, "DATABASE", passed, [{"ref": "Q1", "text": f"verified in database: latest {metric} for {row['asset_name']} = {value:.2f} at {timestamp}"}], extra={"count": 1, "metric": metric, "value": value, "ts": str(timestamp), "asset_name": row["asset_name"]})
+    return _reply(answer, lang, "DATABASE", passed, [{"ref": "Q1", "text": f"{metric.capitalize()} readings for {row['asset_name']} — latest {value:.2f} at {timestamp}"}], extra={"count": 1, "metric": metric, "value": value, "ts": str(timestamp), "asset_name": row["asset_name"]})
 
 
 def _alert_count_answer(cur, body, lang, message):
@@ -352,6 +218,10 @@ def _alert_count_answer(cur, body, lang, message):
 
     if has_alert and (("open" in low and "alert" in low) or ("مفتوح" in low and ("تنبيه" in low or "إنذار" in low or "الرت" in low or "الالت" in low))):
         open_only = True
+    if severity == "critical":
+        # owner 2026-12-09 (G-24): the dashboard counts critical events, this would count alert records; the two
+        # disagree until "alert" has one definition, so chat does not answer it
+        return _out_of_scope(lang)
 
     count = _count_alerts(cur, severity=severity, open_only=open_only, hours=body.hours)
     label = {
@@ -367,23 +237,20 @@ def _alert_count_answer(cur, body, lang, message):
         if body.hours is not None:
             answer += f" خلال آخر {body.hours} ساعة."
         else:
-            answer += " في قاعدة البيانات."
+            answer += " في كل السجلات المخزنة."
     else:
         answer = f"There are {count} {label}"
         if body.hours is not None:
             answer += f" in the last {body.hours} hours."
         else:
-            answer += " in the database."
+            answer += " in the database (all time)."
 
-    sql_text = "SELECT COUNT(*) FROM alerts WHERE 1=1"
-    if body.hours is not None:
-        sql_text += " AND detected_ts >= NOW() - %s * interval '1 hour'"
-    if open_only:
-        sql_text += " AND status <> 'resolved'"
-    if severity is not None:
-        sql_text += f" AND severity = '{severity}'"
+    checked = [severity] if severity else []
+    checked += ["open"] if open_only else []
+    checked += [f"last {body.hours} hours" if body.hours is not None else "all time"]
     passed = _grounding_compute(True, rows=[{"n": count}])
-    sources = [{"ref": "Q1", "text": f"verified in database: {sql_text}; result={count}"}]
+    sources = [{"ref": "Q1", "text": "Alert records" + (f" ({', '.join(checked)})" if checked else "")
+                                     + f" — {count} match{'' if count == 1 else 'es'}"}]
     return _reply(answer, lang, "DATABASE", passed, sources, hours=body.hours, extra={"count": count, "severity": severity, "open_only": open_only, "session_state": {"last_assets": []}})
 
 
@@ -403,7 +270,7 @@ def _incident_list(cur, body, lang):
     passed = _grounding_compute(True, rows=rows)
     if not rows:
         text = "There are no open incidents in the database." if lang == "en" else "لا توجد حوادث مفتوحة في قاعدة البيانات."
-        return _reply(text, lang, "FALLBACK", passed, sources=[{"ref": "F1", "text": "verified in database: SELECT COUNT(*) FROM incidents WHERE status <> 'resolved'; result=0"}], extra={"count": 0})
+        return _reply(text, lang, "FALLBACK", passed, sources=[{"ref": "F1", "text": "Incident records — 0 open incidents"}], extra={"count": 0})
 
     lines = ["Open incidents, most severe first:" if lang == "en" else "الحوادث المفتوحة، الأكثر خطورة أولاً:"]
     sources = []
@@ -411,7 +278,8 @@ def _incident_list(cur, body, lang):
         alert_ids = row["alert_ids"] or []
         fact_ref = f"F{idx}"
         lines.append(f"- [{fact_ref}] {row['severity'].upper()}: {row['title']}")
-        sources.append({"ref": fact_ref, "text": f"verified in database: incident {row['incident_id']} | {row['status']} | {row['first_ts']} to {row['last_ts']} | alerts {alert_ids}"})
+        linked = ", ".join(str(a) for a in alert_ids) or "none"
+        sources.append({"ref": fact_ref, "text": f"Incident {row['incident_id']} — {row['status']} from {row['first_ts']} to {row['last_ts']}; linked alerts: {linked}"})
     return _reply("\n".join(lines), lang, "FALLBACK", passed, sources, extra={"count": len(rows), "session_state": {"last_incident_id": rows[0]["incident_id"]}})
 
 
@@ -442,7 +310,7 @@ def _hvac_temp_higher_fallback(cur, body, lang):
             lang,
             "FALLBACK",
             False,
-            sources=[{"ref": "F1", "text": f"verified in database: {sql}; result=0 rows"}],
+            sources=[{"ref": "F1", "text": "Temperature readings for CRAC units — no readings"}],
             sufficient=False,
         )
 
@@ -451,7 +319,7 @@ def _hvac_temp_higher_fallback(cur, body, lang):
     if alert_cfg is None:
         return _reply("The configured HVAC temperature rule is unavailable, so I cannot validate a threshold." if lang == "en" else "قاعدة حد حرارة التكييف غير متاحة، لذلك لا أستطيع التحقق من الحد.",
                        lang, "FALLBACK", False,
-                       sources=[{"ref": "F1", "text": f"verified in database: {sql}; latest reading={latest_temp} at {latest['ts']}"}],
+                       sources=[{"ref": "F1", "text": f"Temperature readings for {latest['asset_name']} — latest {latest_temp:.2f}C at {latest['ts']}"}],
                        sufficient=False)
     threshold_key = "server_temp_warn" if latest["zone"] == "Server Room" else "hvac_temp_warn"
     threshold = float(alert_cfg.T[threshold_key])
@@ -472,32 +340,15 @@ def _hvac_temp_higher_fallback(cur, body, lang):
     )
     if alert is not None and high:
         answer += (" The HVAC_HIGH_TEMP alert was raised at " if lang == "en" else " وتم إنشاء تنبيه HVAC_HIGH_TEMP في ") + f"{alert['first_ts']} [F2]."
-    sources = [{"ref": "F1", "text": f"verified in database: {sql}; latest_temp={latest_temp:.2f}C at {latest['ts']}; "
-                                         f"configured {threshold_key}={threshold:g}C from alert_config.T"}]
+    sources = [{"ref": "F1", "text": f"Temperature readings for {asset_name} — latest {latest_temp:.2f}C at {latest['ts']}; "
+                                         f"configured warning threshold {threshold:g}C"}]
     if alert is not None:
-        sources.append({"ref": "F2", "text": f"verified in database: {alert_sql}; title={alert['title']} | first_ts={alert['first_ts']}"})
+        sources.append({"ref": "F2", "text": f"High-temperature alert for {asset_name} — {alert['title']}, first raised {alert['first_ts']}"})
     extra = {"count": 1, "asset_name": asset_name, "threshold": threshold,
              "session_state": {"last_alert_id": alert['alert_id'] if alert else None}}
     if alert is not None and alert['alert_id']:
         extra['alert_id'] = int(alert['alert_id'])
     return _reply(answer, lang, "FALLBACK", passed, sources, hours=body.hours, extra=extra)
-
-
-def _explain_by_pipeline(cur, conn, alert_id, lang):
-    if pipeline is None or not hasattr(pipeline, "explain_alert"):
-        return _reply("The explanation tool is unavailable in this environment." if lang == "en" else "أداة الشرح غير متاحة في هذا البيئة.", lang, "FALLBACK", False, sources=[], sufficient=False)
-    try:
-        result = pipeline.explain_alert(cur, alert_id, use_llm=False, persist=False)
-        extra = {"alert_id": int(alert_id), "session_state": {"last_alert_id": int(alert_id)}}
-        sources = []
-        for idx, item in enumerate(result.get("evidence") or [], 1):
-            ref = f"F{idx}"
-            sources.append({"ref": ref, "text": f"verified in database: {item.get('ref')} | {item.get('ts')} | {item.get('value')}"})
-        if not sources:
-            sources = [{"ref": "F1", "text": "verified in database: alert evidence rows"}]
-        return _reply(result.get("answer") or ("I could not verify a grounded explanation for this alert." if lang == "en" else "لم أستطع التحقق من شرح موثوق لهذا التنبيه."), lang, "FALLBACK", bool(result.get("validation", {}).get("status") == "grounding_supported"), sources, extra=extra)
-    except Exception:
-        return _reply("I could not verify a grounded explanation for this alert." if lang == "en" else "لم أستطع التحقق من شرح موثوق لهذا التنبيه.", lang, "FALLBACK", False, sources=[{"ref": "F1", "text": "explain_alert failed"}], sufficient=False)
 
 
 class ChatIn(BaseModel):
@@ -524,6 +375,22 @@ def _reply(answer, lang, source, passed, sources=None, sufficient=True, hours=No
         "window": {"hours": hours} if hours else None,
         **(extra or {}),
     }
+
+
+# Wording owner-approved 2026-12-09 (Arabic not yet native-reviewed): change it here only.
+OUT_OF_SCOPE = {
+    "en": "That is outside what I can answer from the connected data. I can answer questions about after-hours door "
+          "openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. "
+          "For example: \"Which doors opened after hours? Please give a start and end date.\"",
+    "ar": "هذا خارج ما يمكنني الإجابة عنه من البيانات المتصلة. يمكنني الإجابة عن أسئلة حول فتح الأبواب خارج ساعات "
+          "العمل، والأجهزة غير المتصلة، والتنبيهات، والحوادث المفتوحة، والكاميرات غير المتصلة، وقراءات الحرارة أو "
+          "الرطوبة. مثال: \"ما الأبواب التي فُتحت خارج ساعات العمل؟ من فضلك حدّد تاريخ البداية والنهاية.\"",
+}
+# G-21: analytics reasons/limitations are English; say so inside Arabic replies instead of translating them here.
+AR_REASON_NOTE = "السبب (بالإنجليزية):"
+
+def _out_of_scope(lang):
+    return _reply(OUT_OF_SCOPE[lang], lang, "RULES", False, sufficient=False, extra={"session_state": {"last_assets": []}})
 
 
 _MODEL_UNAVAILABLE = "The language model was unavailable; this answer was computed without it by the deterministic fallback."
@@ -635,7 +502,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
         try:
             start_date, end_date = date.fromisoformat(date_tokens[0]), date.fromisoformat(date_tokens[1])
         except ValueError as exc:
-            return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {exc}.",
+            return _reply(f"I cannot compute this query: {exc}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام. {AR_REASON_NOTE} {exc}.",
                           lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
 
     try:
@@ -691,7 +558,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
             reason = ("A result row is missing its source evidence references." if missing_row_evidence else
                       (result.get("limitations") or ["The available data cannot support this analysis."])[0])
             answer = (f"I cannot compute this analysis: {reason}" if lang == "en" else
-                      f"لا أستطيع حساب هذا التحليل: {reason}")
+                      f"لا أستطيع حساب هذا التحليل. {AR_REASON_NOTE} {reason}")
             limitations = list(result["limitations"])
             if missing_row_evidence:
                 limitations.append(reason)
@@ -718,56 +585,12 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
                           "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
     except ValueError as exc:
         reason = str(exc).rstrip(".")  # the message may already end with a full stop
-        return _reply(f"I cannot compute this query: {reason}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام: {reason}.",
+        return _reply(f"I cannot compute this query: {reason}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام. {AR_REASON_NOTE} {reason}.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
     except PermissionError as exc:
         message = "This analysis is not available for the selected account scope."
         return _reply(message if lang == "en" else "هذا التحليل غير متاح ضمن نطاق حسابك.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
-
-
-_SCHEMA_ROWS = None
-
-
-def _schema_snapshot():
-    """Column list of the public schema. Cached only after a successful fetch, so a failed first
-    connection is retried on the next request instead of being remembered forever."""
-    global _SCHEMA_ROWS
-    if _SCHEMA_ROWS:                      # already fetched successfully
-        return _SCHEMA_ROWS
-    rows = []
-    try:
-        from psycopg2 import connect
-    except Exception:  # pragma: no cover
-        return rows
-
-    dsn = (
-        f"host={os.getenv('PGHOST', 'localhost')} "
-        f"port={os.getenv('PGPORT', '5432')} "
-        f"dbname={os.getenv('PGDATABASE', 'anzma')} "
-        f"user={os.getenv('PGUSER', 'postgres')} "
-        f"password={os.getenv('PGPASSWORD', '')}"
-    )
-    try:
-        conn = connect(dsn)
-    except Exception:
-        return rows
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT table_name, column_name, data_type
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                ORDER BY table_name, ordinal_position
-                """
-            )
-            rows = cur.fetchall()
-    finally:
-        conn.close()
-    if rows:
-        _SCHEMA_ROWS = rows               # cache only on success
-    return rows
 
 
 def _safe_sql(sql_text: str) -> str:
@@ -805,28 +628,6 @@ def _run_readonly_sql(cur, sql_text: str, params=None):
     except Exception:
         cur.connection.rollback()
         raise
-
-
-def get_schema():
-    rows = _schema_snapshot()
-    if not rows:
-        return {
-            "tables": [
-                "assets", "locations", "system_types", "metric_types", "event_types",
-                "telemetry_records", "event_records", "alerts", "incidents",
-            ],
-            "columns": {
-                "assets": ["asset_id", "name", "asset_code", "system_type_id", "location_id"],
-                "telemetry_records": ["telemetry_id", "asset_id", "ts", "metric_id", "value"],
-                "event_records": ["event_id", "asset_id", "ts", "event_type_id", "severity", "details"],
-                "alerts": ["alert_id", "rule_id", "severity", "status", "asset_id", "detected_ts", "incident_id"],
-                "incidents": ["incident_id", "status", "severity", "first_ts", "last_ts"],
-            },
-        }
-    by_table = {}
-    for table_name, column_name, data_type in rows:
-        by_table.setdefault(table_name, []).append({"column": column_name, "type": data_type})
-    return {"tables": sorted(by_table), "columns": {k: [x["column"] for x in v] for k, v in sorted(by_table.items())}}
 
 
 def _count_alerts(cur, *, severity=None, open_only=False, hours=None):
@@ -909,7 +710,9 @@ def _alert_fix(cur, conn, body, lang, alert_id):
         state = "APPROVED" if item.get("status") == "approved" and item.get("approver") and item.get("approval_reference") else "PROVISIONAL"
         suffix = f" — {reason}" if reason else ""
         lines.append(f"- [Q{idx}] [{state}] {text}{suffix}")
-        sources.append({"ref": f"Q{idx}", "text": f"{state} playbook suggestion: {text}; reason: {reason}; derived_by={item.get('derived_by', 'PLAYBOOK')}"})
+        origin = str(item.get("derived_by") or "PLAYBOOK").replace("_", " ").lower()
+        sources.append({"ref": f"Q{idx}", "text": f"{state} playbook suggestion: {text}" + (f" — reason: {reason}" if reason else "")
+                                                  + f"; source: {origin}"})
 
     response = _reply("\n".join(lines), lang, "DATABASE", True, sources, hours=body.hours, extra={
         "alert_id": alert_id,
@@ -923,16 +726,22 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
     router = APIRouter(prefix="/chat", tags=["Chat"])
 
     @router.get("/questions", summary="Suggested questions for the widget")
-    def questions():
+    def questions(request: Request):
+        suggested = [   # each one reaches a checked path (tests/unit/test_chat_step6.py)
+            "Which doors opened after hours from 2026-11-01 to 2026-11-07?",
+            "Which devices went offline most often from 2026-11-01 to 2026-11-07?",
+            "How many open alerts are there?",
+            "Are there any open incidents?",
+            "Which cameras are offline right now?",
+            "What is the temperature of CRAC Unit 1?",
+        ]
+        authz = getattr(request.state, "authorization", None)
+        if authz is not None and not authz.is_unrestricted:
+            # restricted chat answers only the two scoped tools (anything else is 403): offer only those in scope
+            needs = ({"ACCESS_CONTROL"}, {"NETWORKING", "CCTV"})
+            suggested = [q for q, need in zip(suggested, needs) if authz.has_all_systems or need & authz.system_codes]
         return {
-            "questions": [
-                "What is the current building status?",
-                "What were the recent faults?",
-                "What is the CCTV availability percentage?",
-                "Are there any network issues?",
-                "What are the repair priorities?",
-                "How did energy consumption change?",
-            ],
+            "questions": suggested,
             "extra": [],
             "intents": ["grounded_db_questions"],
         }
@@ -988,17 +797,13 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
             return scoped_answer
 
         try:
-            # The older helpers below cannot filter by building: with a building chosen they refuse.
-            fixed = None if body.building_code else chat_facts.try_answer(low, lang, getattr(body, "hours", None))
-            if fixed is not None:
-                return fixed
             operational = run_operational(
                 text, lang, model_provider=model_provider,
                 use_llm=use_llm_default if body.use_llm is None else body.use_llm,
                 building_code_override=body.building_code, authorization=authz)
             if operational is not None:
                 return operational
-            if body.building_code:
+            if body.building_code:  # the older helpers below cannot filter by building: refuse
                 return _reply("The building filter is not supported for this question; ask without choosing a building."
                               if lang == "en" else "فلتر المبنى غير مدعوم لهذا السؤال؛ اسأل دون اختيار مبنى.",
                               lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
@@ -1035,50 +840,16 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                         if humidity_answer is not None:
                             return humidity_answer
 
-                    if "incident" in low or "الحوادث" in low or "حوادث" in low or "wrong" in low or "problem" in low or "issue" in low or "مشكل" in low or "مشكلة" in low or "عطل" in low:
+                    if "incident" in low or "الحوادث" in low or "حوادث" in low:
                         return _incident_list(cur, body, lang)
 
                     if "crac" in low and "temperature" in low and ("high" in low or "hot" in low or "ارتفاع" in low or "مرتفعة" in low):
                         return _hvac_temp_higher_fallback(cur, body, lang)
 
-                    if "status" in low or "حالة" in low or "building" in low or "بناء" in low:
-                        open_count = _count_alerts(cur, open_only=True)
-                        total_alerts = _count_alerts(cur)
-                        answer = (
-                            f"Open alerts: {open_count}. Total alerts: {total_alerts}." if lang == "en" else f"التنبيهات المفتوحة: {open_count}. إجمالي التنبيهات: {total_alerts}."
-                        )
-                        return _reply(answer, lang, "DATABASE", True, [{"ref": "Q1", "text": f"SELECT count(*) FROM alerts ... open={open_count}, total={total_alerts}"}], extra={"count": total_alerts, "session_state": {"last_assets": []}})
-
-                    if "alert" in low or "تنبيه" in low or "إنذار" in low or "fault" in low or "الرت" in low or "الالت" in low:
+                    if "alert" in low or "تنبيه" in low or "إنذار" in low or "الرت" in low or "الالت" in low:
                         return _alert_count_answer(cur, body, lang, text)
 
-                    if any(term in low for term in ["what", "who", "why", "where", "when", "how", "ماذا", "من", "لماذا", "أين", "متى", "كيف"]):
-                        return _reply(
-                            (
-                                "I need one more detail to answer that accurately. I can answer about alerts, open incidents, "
-                                "offline cameras, temperature or humidity readings, and after-hours door openings. "
-                                'For example: "How many open alerts are there?"'
-                            ) if lang == "en" else (
-                                "أحتاج إلى تفاصيل إضافية للإجابة بدقة. أستطيع الإجابة عن التنبيهات والحوادث المفتوحة "
-                                "والكاميرات غير المتصلة وقراءات الحرارة أو الرطوبة وفتح الأبواب بعد ساعات العمل. "
-                                'مثال: "كم عدد التنبيهات المفتوحة؟"'
-                            ),
-                            lang,
-                            "FALLBACK",
-                            False,
-                            sufficient=False,
-                            extra={"session_state": {"last_assets": []}},
-                        )
-
-                    return _reply(
-                        "I can answer from the stored building data. Please ask for a specific asset, alert, incident, camera, or telemetry value."
-                        if lang == "en" else "أستطيع الإجابة من بيانات المبنى المخزنة. اسأل عن أصل محدد أو تنبيه أو حادث أو كاميرا أو قيمة قياس محددة.",
-                        lang,
-                        "RULES",
-                        False,
-                        sufficient=False,
-                        extra={"session_state": {"last_assets": []}},
-                    )
+                    return _out_of_scope(lang)
         except db_errors as exc:  # noqa: F821
             log.warning("chat database error: %s", type(exc).__name__)
             raise HTTPException(503, "Database unavailable")

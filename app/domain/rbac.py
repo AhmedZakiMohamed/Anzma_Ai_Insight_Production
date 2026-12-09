@@ -145,7 +145,6 @@ _POLICIES = (
     ("GET", re.compile(r"^/incidents$"), "incidents.view"),
     ("GET", re.compile(r"^/incidents/\d+(?:/evidence)?$"), "incidents.view"),
     ("POST", re.compile(r"^/incidents/\d+/status$"), ("incidents.ack", "incidents.resolve")),
-    ("POST", re.compile(r"^/ask$"), "chat.use"),
     ("GET", re.compile(r"^/chat/questions$"), "chat.use"),
     ("POST", re.compile(r"^/chat$"), "chat.use"),
     ("POST", re.compile(r"^/api/v1/analytics/execute$"), "analytics.run"),
@@ -299,8 +298,6 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
             return "This endpoint does not yet support your assigned data scope."
     if method.upper() == "POST" and path == "/alerts/run" and not authz.is_unrestricted:
         return "This action is not available for a restricted scope."
-    if path == "/ask" and not authz.is_unrestricted:
-        return "This legacy question endpoint does not support your assigned data scope."
     if path == "/admin/audit" and not authz.is_unrestricted:
         return "Audit listing does not support this restricted data scope."
     if is_collection_path(path) and path != "/dashboard/filters":

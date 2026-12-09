@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "I need one more detail to answer that accurately. I can answer about alerts, open incidents, offline cameras, temperature or humidity readings, and after-hours door openings. For example: \"How many open alerts are there?\"",
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
     "data_sufficient": false,
     "grounding": {
       "passed": false
@@ -9,7 +9,7 @@
     "session_state": {
       "last_assets": []
     },
-    "source": "FALLBACK",
+    "source": "RULES",
     "sources": [],
     "window": null
   },

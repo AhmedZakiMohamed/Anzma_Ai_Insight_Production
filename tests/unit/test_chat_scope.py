@@ -62,15 +62,15 @@ class UnrestrictedDefinitionTests(unittest.TestCase):
 
 class ChatPathTests(unittest.TestCase):
     def test_mixed_user_never_takes_the_unscoped_path(self):
-        with mock.patch.object(chat_lite.chat_facts, "try_answer", return_value={"answer": "ALL"}) as facts:
+        with mock.patch.object(chat_lite, "_run_readonly_sql") as legacy_sql:
             for question in ("how many alerts today", "list incidents"):
                 response = _client(MIXED).post("/chat", json={"message": question})
                 self.assertEqual(response.status_code, 403, question)
                 self.assertEqual(response.json()["detail"]["code"], "AUTH_SCOPE_REQUIRED")
-            facts.assert_not_called()
+        legacy_sql.assert_not_called()
 
     def test_unrestricted_user_still_takes_the_unscoped_path(self):
-        with mock.patch.object(chat_lite.chat_facts, "try_answer", return_value={"answer": "ALL"}):
+        with mock.patch.object(chat_lite, "_alert_count_answer", return_value={"answer": "ALL"}):
             response = _client(ALL).post("/chat", json={"message": "how many alerts today"})
         self.assertEqual(response.json(), {"answer": "ALL"})
 
@@ -85,9 +85,9 @@ class ChatPathTests(unittest.TestCase):
         self.assertEqual(response.json()["answer"], "I cannot compute this query: Unknown building_code: NOPE.")
 
     def test_unrestricted_building_filter_on_unsupported_question_is_refused_not_ignored(self):
-        with mock.patch.object(chat_lite.chat_facts, "try_answer", return_value={"answer": "ALL"}) as facts:
+        with mock.patch.object(chat_lite, "_run_readonly_sql") as legacy_sql:
             response = _client(ALL).post("/chat", json={"message": "how many alerts today", "building_code": "B7"})
-        facts.assert_not_called()
+        legacy_sql.assert_not_called()
         self.assertIn("building filter is not supported", response.json()["answer"])
 
     def test_database_error_text_is_not_sent_to_the_client(self):

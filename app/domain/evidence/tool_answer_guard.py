@@ -1,7 +1,7 @@
 """tool_answer_guard.py (Task 7): the single validation seam for answers about a Tool Envelope result.
 
 Implemented and tested: ``guard_tool_answer`` and ``run_guarded_tool`` (below).
-NOT implemented (reserved for Amr's integration): calling them from ``chat_lite._agent_answer``. Chat does not consume
+NOT implemented (reserved for Amr's integration): calling them from the chat layer (``app/api/chat_lite.py``). Chat does not consume
 the Tool Registry yet (``DEFAULT_REGISTRY`` is empty), so *no production request path reaches this module today*. The
 only active production path changed by Task 7 is the alert evidence check (``pipeline.explain_alert`` ->
 ``evidence.alert_evidence`` -> building scope). See docs/EVIDENCE_VALIDATION.md, "Execution paths".

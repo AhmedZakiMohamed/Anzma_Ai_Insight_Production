@@ -70,7 +70,7 @@ python -m pytest -q tests/integration/test_envelope_evidence_validation.py tests
 python tests/integration/test_day2_integration.py
 python tests/integration/test_frontend_api.py
 python tests/unit/test_day2_ahmed.py
-python tests/integration/test_chat_consistency.py http://127.0.0.1:18000
+# test_chat_consistency.py was removed on 2026-12-09 with chat_facts (R3-5); historical result below
 ```
 
 Results from the final applicable runs: unit selection 67 passed; Task 7 PostgreSQL tests 5 passed; combined PostgreSQL

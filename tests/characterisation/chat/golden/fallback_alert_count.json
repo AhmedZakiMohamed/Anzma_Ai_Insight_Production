@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are 0 warning alerts in the database.",
+    "answer": "There are 0 warning alerts in the database (all time).",
     "count": 0,
     "data_sufficient": true,
     "grounding": {
@@ -16,7 +16,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "verified in database: SELECT COUNT(*) FROM alerts WHERE 1=1 AND severity = 'warning'; result=0"
+        "text": "Alert records (warning, all time) — 0 matches"
       }
     ],
     "window": null

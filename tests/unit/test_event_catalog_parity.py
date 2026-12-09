@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
 import unittest
 
 from app.adapters.database import db_adapter
-from app.api import chat_facts
 from app.domain.operations import integrity_rules
 from app.repositories import dashboard_core_pg as core
 
@@ -48,20 +46,6 @@ class CatalogueShapeTests(unittest.TestCase):
 class LegacyListParityTests(unittest.TestCase):
     def test_dashboard_fault_recovery_pairs_match(self):
         self.assertEqual(set(core.FAULT_RECOVERY_PAIRS), expected_pairs())
-
-    def test_chat_facts_pairs_match(self):
-        self.assertEqual(set(chat_facts.PAIRS), expected_pairs())
-
-    def test_database_api_fault_state_query_uses_the_same_openers_and_closers(self):
-        from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
-
-        source = (ROOT / "app/services/database_api.py").read_text(encoding="utf-8")
-        start = source.index("def _chat_conditions(")
-        body = source[start:source.index("\n@db_adapter.guard", start)]
-        self.assertIn("for fault, recovery in FAULT_RECOVERY_PAIRS", body)
-        self.assertIn("pairs p ON et.name = p.fault OR et.name = p.recov", body)
-        self.assertIn("VALUES {pair_values}", body)
-        self.assertEqual(set(FAULT_RECOVERY_PAIRS), expected_pairs())
 
     def test_integrity_rule_closers_match_after_name_translation(self):
         """CLOSERS uses engine names and omits hvac (the engine has no HVAC pair); translate through EVENT_MAP."""

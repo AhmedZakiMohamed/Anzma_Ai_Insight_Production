@@ -93,7 +93,7 @@ _M: dict[str, tuple[str, ...]] = {
                "app/domain/alerts/alert_engine.py", "app/domain/incidents/incident_engine.py",
                "app/domain/asset_state.py", "app/services/asset_state.py", "app/services/pipeline.py",
                "app/services/freshness.py", "app/api/freshness_api.py", "app/api/alert_stream_api.py"),
-    "chat": ("app/api/chat_lite.py", "app/api/chat_facts.py"),
+    "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
     "shell": ("app/main.py",),
 }

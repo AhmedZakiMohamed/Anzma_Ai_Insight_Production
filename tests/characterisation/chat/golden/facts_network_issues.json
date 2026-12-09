@@ -1,36 +1,17 @@
 {
   "body": {
-    "answer": "Network: Operational - 3 assets: 3 ok, 0 warning, 0 critical, 0 no data, 0 unknown (last 24 h, until Nov 03, 12:00 UTC) [Q1]\nNo events other than heartbeats were recorded for Network in the window [Q2].\nCurrent condition: 0 active, 1 recovered [Q4]\n  - RECOVERED: Core Switch 1: link_down cleared at Nov 02, 05:30 UTC\nNo open incidents for this system [Q3].",
-    "data_sufficient": true,
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
+    "data_sufficient": false,
     "grounding": {
-      "passed": true
+      "passed": false
     },
     "language": "en",
     "session_state": {
       "last_assets": []
     },
-    "source": "DATABASE",
-    "sources": [
-      {
-        "ref": "Q1",
-        "text": "Dashboard status counts for NETWORKING"
-      },
-      {
-        "ref": "Q2",
-        "text": "SELECT ... FROM event_records (NETWORKING, not heartbeat) GROUP BY type, severity -> 0 rows"
-      },
-      {
-        "ref": "Q3",
-        "text": "SELECT ... FROM incidents joined to alerts on NETWORKING assets, not resolved -> 0 rows"
-      },
-      {
-        "ref": "Q4",
-        "text": "Latest fault/recovery event per NETWORKING asset -> 1 rows"
-      }
-    ],
-    "window": {
-      "hours": 24
-    }
+    "source": "RULES",
+    "sources": [],
+    "window": null
   },
   "model_calls": 0,
   "status": 200

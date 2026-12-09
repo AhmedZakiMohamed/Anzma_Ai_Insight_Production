@@ -26,7 +26,7 @@ authentication and is separate from operator RBAC.
 | `POST /alerts/{alert_id}/explain` | `alerts.explain` | alerts | Resource scope is checked. |
 | `GET /incidents`, `GET /incidents/{incident_id}`, `GET /incidents/{incident_id}/evidence` | `incidents.view` | incidents | Incident building and linked evidence scopes are checked. |
 | `POST /incidents/{incident_id}/status` | `incidents.ack` or `incidents.resolve` | incidents | Required permission depends on requested status. |
-| `POST /ask`, `GET /chat/questions`, `POST /chat` | `chat.use` | chat | Chat/analytics inputs are restricted to authorized scope. |
+| `GET /chat/questions`, `POST /chat` | `chat.use` | chat | Chat/analytics inputs are restricted to authorized scope. |
 | `POST /api/v1/analytics/execute` | `analytics.run` | analytics | Trusted building/system scope is enforced. |
 | `GET /api/v1/alerts/stream`, `GET /api/v1/alerts/stream/latest` | `alerts.view` | alerts | Stream results are scoped to the user's current authorization. |
 | `GET /api/v1/freshness`, `GET /api/v1/sources/liveness`, `GET /api/v1/data-gaps` | `sources.view` | sources | Freshness and data gaps are filtered by building and system in SQL. Liveness is source-level and denied to system-restricted users. |

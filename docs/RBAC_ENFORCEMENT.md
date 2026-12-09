@@ -89,7 +89,7 @@ Their unknown code is audited as `api.access_granted`; the handler's 400 is not 
 
 "Unrestricted" means one role row that covers all buildings and all systems (`Authorization.is_unrestricted`).
 Two partial rows never add up to it: a user with (building 7, all systems) and (all buildings, HVAC) is scoped.
-Chat, `restrict_filter_options`, the alert stream, `/alerts/run`, `/ask` and `/admin/audit` use that test. Chat for an
+Chat, `restrict_filter_options`, the alert stream, `/alerts/run` and `/admin/audit` use that test. Chat for an
 unrestricted user passes `building_code` to the analytics tool; questions the older helpers answer (which cannot filter
 by building) are refused with "building filter is not supported" when a building is chosen.
 

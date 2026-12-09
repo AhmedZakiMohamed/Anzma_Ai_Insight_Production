@@ -12,7 +12,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "verified in database: no rows for temperature for target='server room'"
+        "text": "Temperature readings for that asset or zone — no readings"
       }
     ],
     "target": "server room",

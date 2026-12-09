@@ -2,7 +2,7 @@
   "body": {
     "detail": {
       "code": "AUTH_FORBIDDEN",
-      "message": "This legacy question endpoint does not support your assigned data scope."
+      "message": "API endpoint has no registered permission policy."
     }
   },
   "model_calls": 0,

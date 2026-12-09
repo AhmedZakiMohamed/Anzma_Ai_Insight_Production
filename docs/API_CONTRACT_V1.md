@@ -32,8 +32,7 @@
 | GET | `/incidents/{incident_id}` | Retrieve incident | Implemented |
 | POST | `/incidents/{incident_id}/status` | Update incident status | Implemented |
 | GET | `/incidents/{incident_id}/evidence` | Retrieve incident evidence | Implemented |
-| GET | `/chat/questions` | Example supported questions | Implemented |
-| POST | `/ask` | Ask narrow HVAC/CRAC question | Bounded domain |
+| GET | `/chat/questions` | Example supported questions (each one is answered by a checked path) | Implemented |
 | POST | `/chat` | Ask assistant | See section 5 |
 | POST | `/events` | Submit one operational event | Not a general sensor telemetry API; see section 3 |
 

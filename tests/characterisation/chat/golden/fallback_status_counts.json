@@ -1,22 +1,16 @@
 {
   "body": {
-    "answer": "Open alerts: 0. Total alerts: 0.",
-    "count": 0,
-    "data_sufficient": true,
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
+    "data_sufficient": false,
     "grounding": {
-      "passed": true
+      "passed": false
     },
     "language": "en",
     "session_state": {
       "last_assets": []
     },
-    "source": "DATABASE",
-    "sources": [
-      {
-        "ref": "Q1",
-        "text": "SELECT count(*) FROM alerts ... open=0, total=0"
-      }
-    ],
+    "source": "RULES",
+    "sources": [],
     "window": null
   },
   "model_calls": 0,
