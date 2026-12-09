@@ -125,3 +125,7 @@ Swapping any box; C1 KPI builder, C4 module toggles, C5 incident config; reports
   - G-11 (new, Low test gap): 503 no-text test lacks overview, trends, equipment-health, incidents, alert/incident detail.
   - G-12 (new, Low): log lines still carry 200 chars of driver text: auth_api.py:508,566; main.py:322,707,749.
   - G-13 (new, Low, unverified): explanation.py:75 puts provider error text into llm_error; check whether /alerts/{id}/explain returns it (AI step).
+- 2026-12-09 · Step 4 done (software-engineer): `tests/characterisation/routes/` covers 64 of 67 routes (3 chat routes are step 5), 225 tests, 64 goldens, route-list guard, seed pinned to 2026-11-03 12:00Z; runner group H_characterisation added. Orchestrator verified: 64 goldens; both runner logs show 0 route failures; the only H failures are 4 chat goldens changed by in-progress 3d (expected; 3d re-records them). Committed locally.
+  - G-14 (new, tests): scoped liveness with system_type not characterised (recorded without it while 3c was in flight) — add now that 3c is committed.
+  - G-15 (new, tests): role id from POST /admin/roles not normalised; PGDATABASE session fixture relies on chat modules sorting first; goldens not checked across days (wall clock drives 'recent' normalisation and ingest timestamp).
+  - G-16 (new, tests): not exercised — connector test-connection success, mail send success, auth rate limiters, 503 DB-down paths on routes.

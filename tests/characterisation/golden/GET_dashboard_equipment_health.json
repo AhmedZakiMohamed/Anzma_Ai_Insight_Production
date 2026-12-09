@@ -1,0 +1,284 @@
+{
+  "admin": {
+    "body": {
+      "items": [
+        {
+          "active_criticals": 1,
+          "asset_id": 7,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 3,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Server Room Reader",
+          "reason": "1 active critical condition(s)",
+          "status": "CRITICAL",
+          "system_type": "ACCESS",
+          "warnings": 0,
+          "zone": "Server Room"
+        },
+        {
+          "active_criticals": 1,
+          "asset_id": 11,
+          "building": "Main Tower",
+          "criticals": 1,
+          "events": 2,
+          "faults": 1,
+          "floor": 3,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Smoke Detector Server Room",
+          "reason": "1 active critical condition(s)",
+          "status": "CRITICAL",
+          "system_type": "FIRE_ALARM",
+          "warnings": 0,
+          "zone": "Server Room"
+        },
+        {
+          "active_criticals": 2,
+          "asset_id": 4,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 3,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Core Switch 1",
+          "reason": "2 active critical condition(s)",
+          "status": "CRITICAL",
+          "system_type": "NETWORK",
+          "warnings": 0,
+          "zone": "Server Room"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 6,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 1,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Main Door Reader",
+          "reason": "1 active warning condition(s)",
+          "status": "WARNING",
+          "system_type": "ACCESS",
+          "warnings": 0,
+          "zone": "Lobby"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 9,
+          "building": "Data Center Annex",
+          "criticals": 0,
+          "events": 1,
+          "faults": 1,
+          "floor": 1,
+          "last_seen": "2026-11-03T07:00:00Z",
+          "name": "Control Room Camera",
+          "reason": "3 active warning condition(s)",
+          "status": "WARNING",
+          "system_type": "CCTV",
+          "warnings": 0,
+          "zone": "Control Room"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 2,
+          "building": "Data Center Annex",
+          "criticals": 1,
+          "events": 2,
+          "faults": 1,
+          "floor": 2,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "CRAC Unit 1",
+          "reason": "2 active warning condition(s)",
+          "status": "WARNING",
+          "system_type": "HVAC",
+          "warnings": 0,
+          "zone": "Cold Aisle A"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 8,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 1,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Lobby Camera",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "CCTV",
+          "warnings": 0,
+          "zone": "Lobby"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 10,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 2,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Fire Panel Main",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "FIRE_ALARM",
+          "warnings": 0,
+          "zone": "Corridor 2"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 1,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 5,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Air Handler 1",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "HVAC",
+          "warnings": 0,
+          "zone": "Roof Plant"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 3,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 5,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Chiller 1",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "HVAC",
+          "warnings": 0,
+          "zone": "Roof Plant"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 5,
+          "building": "Main Tower",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 1,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Access Point Lobby",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "NETWORK",
+          "warnings": 0,
+          "zone": "Lobby"
+        },
+        {
+          "active_criticals": 0,
+          "asset_id": 12,
+          "building": "Data Center Annex",
+          "criticals": 0,
+          "events": 0,
+          "faults": 0,
+          "floor": 1,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "Annex Switch",
+          "reason": "No warning or critical events",
+          "status": "OK",
+          "system_type": "NETWORK",
+          "warnings": 0,
+          "zone": "Control Room"
+        }
+      ],
+      "window": {
+        "from": "2026-11-02T12:00:00Z",
+        "hours": 24,
+        "to": "2026-11-03T12:00:00Z"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Select an authorized building to view this data."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "items": [
+        {
+          "active_criticals": 0,
+          "asset_id": 2,
+          "building": "Data Center Annex",
+          "criticals": 1,
+          "events": 2,
+          "faults": 1,
+          "floor": 2,
+          "last_seen": "2026-11-03T12:00:00Z",
+          "name": "CRAC Unit 1",
+          "reason": "2 active warning condition(s)",
+          "status": "WARNING",
+          "system_type": "HVAC",
+          "warnings": 0,
+          "zone": "Cold Aisle A"
+        }
+      ],
+      "window": {
+        "from": "2026-11-02T12:00:00Z",
+        "hours": 24,
+        "to": "2026-11-03T12:00:00Z"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "validation-hours": {
+    "body": {
+      "detail": [
+        {
+          "input": "abc",
+          "loc": [
+            "query",
+            "hours"
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "type": "int_parsing"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

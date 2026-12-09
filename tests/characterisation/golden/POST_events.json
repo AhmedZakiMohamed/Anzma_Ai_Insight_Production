@@ -1,0 +1,58 @@
+{
+  "admin": {
+    "body": {
+      "asset_id": 1,
+      "event_type": "hvac_fault",
+      "id": 956,
+      "severity": "WARNING",
+      "ts": "2025-06-01T08:00:00Z"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 201
+  },
+  "duplicate-409": {
+    "body": {
+      "detail": "This event already exists (same asset, event_type and ts)."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 409
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-unknown-type": {
+    "body": {
+      "detail": "Unknown event_type 'no_such_type'."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "admin-exchange": {
+    "body": {
+      "status": "authenticated"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "set-cookie": [
+        "anzma_session=<value>; HttpOnly; Max-Age=28800; Path=/; SameSite=strict"
+      ]
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

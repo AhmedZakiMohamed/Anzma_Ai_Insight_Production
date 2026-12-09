@@ -1,0 +1,194 @@
+{
+  "admin": {
+    "body": {
+      "count": 10,
+      "items": [
+        {
+          "asset_id": 9,
+          "asset_name": "Control Room Camera",
+          "detected_ts": "2026-11-03T07:15:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-03T07:00:00Z",
+          "id": 10,
+          "incident_id": 8,
+          "last_ts": "2026-11-03T07:00:00Z",
+          "rule_id": "CCTV_OFFLINE_LONG",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "Control Room Camera (Control Room) was offline for 300 min and has not recovered.",
+          "system_type": "CCTV",
+          "title": "Camera offline too long - Control Room Camera",
+          "zone": "Control Room"
+        },
+        {
+          "asset_id": 11,
+          "asset_name": "Smoke Detector Server Room",
+          "detected_ts": "2026-11-03T00:00:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-03T00:00:00Z",
+          "id": 9,
+          "incident_id": 7,
+          "last_ts": "2026-11-03T00:12:00Z",
+          "rule_id": "FIRE_SMOKE",
+          "severity": "CRITICAL",
+          "status": "OPEN",
+          "summary": "Smoke Detector Server Room (Server Room): smoke detected.",
+          "system_type": "FIRE_ALARM",
+          "title": "Smoke detected - Smoke Detector Server Room",
+          "zone": "Server Room"
+        },
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "detected_ts": "2026-11-02T15:30:00Z",
+          "detection_method": "ANOMALY",
+          "first_ts": "2026-11-02T15:00:00Z",
+          "id": 8,
+          "incident_id": 6,
+          "last_ts": "2026-11-02T16:30:00Z",
+          "rule_id": "HVAC_TEMP_ANOMALY",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "CRAC Unit 1 (Cold Aisle A): high deviation, peak 31.9 °C vs a normal 24.7 °C for working hours (robust z = 6.9) over 7 readings.",
+          "system_type": "HVAC",
+          "title": "HVAC temperature anomaly - CRAC Unit 1",
+          "zone": "Cold Aisle A"
+        },
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "detected_ts": "2026-11-02T15:00:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-02T15:00:00Z",
+          "id": 7,
+          "incident_id": 6,
+          "last_ts": "2026-11-02T16:30:00Z",
+          "rule_id": "HVAC_HIGH_TEMP",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "CRAC Unit 1 (Cold Aisle A): temperature peaked at 31.9 °C, above the 29 °C warning threshold, across 7 reading(s) over 90 min.",
+          "system_type": "HVAC",
+          "title": "HVAC temperature above threshold - CRAC Unit 1",
+          "zone": "Cold Aisle A"
+        },
+        {
+          "asset_id": 7,
+          "asset_name": "Server Room Reader",
+          "detected_ts": "2026-11-02T10:10:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-02T10:00:00Z",
+          "id": 6,
+          "incident_id": 5,
+          "last_ts": "2026-11-02T10:10:00Z",
+          "rule_id": "ACC_DENIAL_SPIKE",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "Server Room Reader (Server Room): 3 denied attempts over 10 min (3 within 15 min) using 1 distinct card(s).",
+          "system_type": "ACCESS",
+          "title": "Burst of denied access attempts - Server Room Reader",
+          "zone": "Server Room"
+        }
+      ],
+      "limit": 5,
+      "offset": 0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Select an authorized building to view this data."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "count": 2,
+      "items": [
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "detected_ts": "2026-11-02T15:30:00Z",
+          "detection_method": "ANOMALY",
+          "first_ts": "2026-11-02T15:00:00Z",
+          "id": 8,
+          "incident_id": 6,
+          "last_ts": "2026-11-02T16:30:00Z",
+          "rule_id": "HVAC_TEMP_ANOMALY",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "CRAC Unit 1 (Cold Aisle A): high deviation, peak 31.9 °C vs a normal 24.7 °C for working hours (robust z = 6.9) over 7 readings.",
+          "system_type": "HVAC",
+          "title": "HVAC temperature anomaly - CRAC Unit 1",
+          "zone": "Cold Aisle A"
+        },
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "detected_ts": "2026-11-02T15:00:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-02T15:00:00Z",
+          "id": 7,
+          "incident_id": 6,
+          "last_ts": "2026-11-02T16:30:00Z",
+          "rule_id": "HVAC_HIGH_TEMP",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "CRAC Unit 1 (Cold Aisle A): temperature peaked at 31.9 °C, above the 29 °C warning threshold, across 7 reading(s) over 90 min.",
+          "system_type": "HVAC",
+          "title": "HVAC temperature above threshold - CRAC Unit 1",
+          "zone": "Cold Aisle A"
+        }
+      ],
+      "limit": 50,
+      "offset": 0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "validation-limit": {
+    "body": {
+      "detail": [
+        {
+          "ctx": {
+            "ge": 1
+          },
+          "input": "0",
+          "loc": [
+            "query",
+            "limit"
+          ],
+          "msg": "Input should be greater than or equal to 1",
+          "type": "greater_than_equal"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

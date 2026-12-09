@@ -1,0 +1,203 @@
+{
+  "admin": {
+    "body": {
+      "incidents": [
+        {
+          "alert_ids": [
+            9
+          ],
+          "building": "Main Tower",
+          "first_ts": "2026-11-03T00:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 7,
+          "last_ts": "2026-11-03T00:12:00+00:00",
+          "location_id": 2,
+          "rank": 1,
+          "severity": "critical",
+          "status": "open",
+          "title": "Smoke detected - Smoke Detector Server Room at Server Room",
+          "zone": "Server Room"
+        },
+        {
+          "alert_ids": [
+            4,
+            5
+          ],
+          "building": "Main Tower",
+          "first_ts": "2026-11-02T05:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 4,
+          "last_ts": "2026-11-02T05:30:00+00:00",
+          "location_id": 2,
+          "rank": 2,
+          "severity": "critical",
+          "status": "open",
+          "title": "Network link down - Core Switch 1 at Server Room (+1 related alert)",
+          "zone": "Server Room"
+        },
+        {
+          "alert_ids": [
+            1
+          ],
+          "building": "Main Tower",
+          "first_ts": "2026-11-01T10:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 1,
+          "last_ts": "2026-11-01T10:00:00+00:00",
+          "location_id": 2,
+          "rank": 3,
+          "severity": "critical",
+          "status": "open",
+          "title": "Door forced open - Server Room Reader at Server Room",
+          "zone": "Server Room"
+        },
+        {
+          "alert_ids": [
+            10
+          ],
+          "building": "Data Center Annex",
+          "first_ts": "2026-11-03T07:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 8,
+          "last_ts": "2026-11-03T07:00:00+00:00",
+          "location_id": 4,
+          "rank": 4,
+          "severity": "warning",
+          "status": "open",
+          "title": "Camera offline too long - Control Room Camera at Control Room",
+          "zone": "Control Room"
+        },
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "building": "Data Center Annex",
+          "first_ts": "2026-11-02T15:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 6,
+          "last_ts": "2026-11-02T16:30:00+00:00",
+          "location_id": 5,
+          "rank": 5,
+          "severity": "warning",
+          "status": "open",
+          "title": "HVAC temperature above threshold - CRAC Unit 1 at Cold Aisle A (+1 related alert)",
+          "zone": "Cold Aisle A"
+        },
+        {
+          "alert_ids": [
+            6
+          ],
+          "building": "Main Tower",
+          "first_ts": "2026-11-02T10:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 5,
+          "last_ts": "2026-11-02T10:10:00+00:00",
+          "location_id": 2,
+          "rank": 6,
+          "severity": "warning",
+          "status": "open",
+          "title": "Burst of denied access attempts - Server Room Reader at Server Room",
+          "zone": "Server Room"
+        },
+        {
+          "alert_ids": [
+            3
+          ],
+          "building": "Main Tower",
+          "first_ts": "2026-11-01T20:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 3,
+          "last_ts": "2026-11-01T20:00:00+00:00",
+          "location_id": 1,
+          "rank": 7,
+          "severity": "warning",
+          "status": "open",
+          "title": "Door held open too long - Main Door Reader at Lobby",
+          "zone": "Lobby"
+        },
+        {
+          "alert_ids": [
+            2
+          ],
+          "building": "Data Center Annex",
+          "first_ts": "2026-11-01T15:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 2,
+          "last_ts": "2026-11-01T16:00:00+00:00",
+          "location_id": 4,
+          "rank": 8,
+          "severity": "warning",
+          "status": "open",
+          "title": "Camera offline too long - Control Room Camera at Control Room",
+          "zone": "Control Room"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Select an authorized building to view this data."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope (step 17: M1 incident isolation)": {
+    "body": {
+      "incidents": [
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "building": "Data Center Annex",
+          "first_ts": "2026-11-02T15:00:00+00:00",
+          "grouping_rule": "same_asset_or_system_within_15_min",
+          "id": 6,
+          "last_ts": "2026-11-02T16:30:00+00:00",
+          "location_id": 5,
+          "rank": 1,
+          "severity": "warning",
+          "status": "open",
+          "title": "HVAC temperature above threshold - CRAC Unit 1 at Cold Aisle A (+1 related alert)",
+          "zone": "Cold Aisle A"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "validation-unknown-building": {
+    "body": {
+      "detail": "Unknown building_code: NOPE."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  }
+}

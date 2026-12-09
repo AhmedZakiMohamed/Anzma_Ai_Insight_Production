@@ -1,0 +1,63 @@
+{
+  "admin": {
+    "body": {
+      "can_delete": false,
+      "can_disable": true,
+      "created_at": "<now>",
+      "disabled_at": null,
+      "display_name": "Char Victim Renamed",
+      "email": "char-victim@example.test",
+      "expires_at": null,
+      "last_login_at": null,
+      "roles": [
+        {
+          "name": "Operation",
+          "role_id": 2
+        }
+      ],
+      "status": "active",
+      "user_id": "<victim>"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-status": {
+    "body": {
+      "detail": {
+        "code": "USER_STATUS_INVALID",
+        "message": "Choose pending, active, or disabled."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

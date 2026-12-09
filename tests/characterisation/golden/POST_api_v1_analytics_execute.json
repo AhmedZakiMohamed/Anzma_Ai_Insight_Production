@@ -1,0 +1,136 @@
+{
+  "admin": {
+    "body": {
+      "canonical_columns": [
+        "building_code",
+        "source_code",
+        "door_external_id",
+        "asset_code",
+        "asset_name",
+        "opening_count",
+        "uncounted_door_forced_events"
+      ],
+      "canonical_complete": false,
+      "canonical_query_version": "1",
+      "canonical_result_ids": [
+        "res_1bd7493d3ebc577eff7da561c979da1e"
+      ],
+      "canonical_source_ids": [],
+      "columns": [
+        {
+          "key": "building_code",
+          "type": "string"
+        },
+        {
+          "key": "door",
+          "type": "string"
+        },
+        {
+          "key": "location",
+          "type": "string"
+        },
+        {
+          "key": "observed_at_local",
+          "type": "datetime"
+        },
+        {
+          "key": "timezone",
+          "type": "string"
+        },
+        {
+          "key": "evidence_refs",
+          "type": "array"
+        }
+      ],
+      "complete": null,
+      "completeness": "UNKNOWN",
+      "data_as_of": null,
+      "generated_at": "<now>",
+      "limitation_codes": [
+        "COMPLETION_NOT_CONFIRMED",
+        "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "DATA_AS_OF_UNKNOWN"
+      ],
+      "limitation_details": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "no door sources are mapped for this building",
+            "sources": []
+          },
+          "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "limitations": [
+        "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
+        "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes.",
+        "No reliable data timestamp was available for this result."
+      ],
+      "parameters": {
+        "after_local": "20:00",
+        "building_code": "MAIN-TOWER",
+        "end_date": "2025-06-30",
+        "start_date": "2025-06-01"
+      },
+      "quality": "SOURCE_RECORDS",
+      "query_version": "0.1",
+      "result_id": "<volatile>",
+      "rows": [],
+      "source_ids": [],
+      "status": "PARTIAL",
+      "tool": "doors.after_hours",
+      "total_rows": 0,
+      "trace_id": "<volatile>",
+      "truncated": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-system-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "The requested analysis is outside your assigned system scope."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-dates": {
+    "body": {
+      "detail": "end_date must be on or after start_date"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

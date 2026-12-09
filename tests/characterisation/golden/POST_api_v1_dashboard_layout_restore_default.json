@@ -1,0 +1,189 @@
+{
+  "admin": {
+    "body": {
+      "layout": {
+        "theme": "system",
+        "version": 1,
+        "widgets": [
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "overview",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "trends",
+            "x": 6,
+            "y": 0
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "equipment_health",
+            "x": 0,
+            "y": 4
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "alerts",
+            "x": 6,
+            "y": 4
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "incidents",
+            "x": 0,
+            "y": 8
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "freshness",
+            "x": 6,
+            "y": 8
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "source_liveness",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "data_gaps",
+            "x": 6,
+            "y": 12
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "chat",
+            "x": 0,
+            "y": 16
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "analytics",
+            "x": 6,
+            "y": 16
+          }
+        ]
+      },
+      "source": "role_default"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted": {
+    "body": {
+      "layout": {
+        "theme": "system",
+        "version": 1,
+        "widgets": [
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "overview",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "trends",
+            "x": 6,
+            "y": 0
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "equipment_health",
+            "x": 0,
+            "y": 4
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "alerts",
+            "x": 6,
+            "y": 4
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "incidents",
+            "x": 0,
+            "y": 8
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "freshness",
+            "x": 6,
+            "y": 8
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "source_liveness",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "data_gaps",
+            "x": 6,
+            "y": 12
+          }
+        ]
+      },
+      "source": "role_default"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

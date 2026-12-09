@@ -1,0 +1,44 @@
+{
+  "empty-body": {
+    "body": {
+      "detail": {
+        "code": "AUTH_INVALID_CREDENTIALS",
+        "message": "Email or password is incorrect."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  },
+  "success": {
+    "body": {
+      "expires_at": "<now>",
+      "status": "authenticated",
+      "user": {
+        "display_name": "Char Login",
+        "email": "char-login@example.test",
+        "user_id": "<login>"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "set-cookie": [
+        "anzma_session=<value>; HttpOnly; Max-Age=28799; Path=/; SameSite=strict"
+      ]
+    },
+    "status": 200
+  },
+  "wrong-password": {
+    "body": {
+      "detail": {
+        "code": "AUTH_INVALID_CREDENTIALS",
+        "message": "Email or password is incorrect."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  }
+}

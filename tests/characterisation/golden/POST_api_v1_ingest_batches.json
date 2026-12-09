@@ -1,0 +1,116 @@
+{
+  "conflict-same-id-new-content": {
+    "body": {
+      "batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11",
+      "error": {
+        "code": "BATCH_ID_REUSED",
+        "message": "batch_id was previously used with a different payload.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 409
+  },
+  "no-credentials": {
+    "body": {
+      "error": {
+        "code": "AUTH_MISSING",
+        "message": "A source API key is required.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  },
+  "replay-same-batch": {
+    "body": {
+      "batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11",
+      "contract_version": "1.0",
+      "counts": {
+        "accepted": 1,
+        "duplicate": 0,
+        "received": 1,
+        "rejected": 0
+      },
+      "received_at": "<now>",
+      "rejected": [],
+      "rejected_truncated": false,
+      "results": [
+        {
+          "index": 0,
+          "outcome": "ACCEPTED",
+          "record_id": 4670,
+          "record_type": "telemetry"
+        }
+      ],
+      "status": "ACCEPTED",
+      "transaction": "COMMITTED",
+      "warnings": []
+    },
+    "headers": {
+      "content-type": "application/json",
+      "idempotent-replay": "true"
+    },
+    "status": 200
+  },
+  "source-key-accepted": {
+    "body": {
+      "batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11",
+      "contract_version": "1.0",
+      "counts": {
+        "accepted": 1,
+        "duplicate": 0,
+        "received": 1,
+        "rejected": 0
+      },
+      "received_at": "<now>",
+      "rejected": [],
+      "rejected_truncated": false,
+      "results": [
+        {
+          "index": 0,
+          "outcome": "ACCEPTED",
+          "record_id": 4670,
+          "record_type": "telemetry"
+        }
+      ],
+      "status": "ACCEPTED",
+      "transaction": "COMMITTED",
+      "warnings": []
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "user-token-is-not-a-source-key": {
+    "body": {
+      "error": {
+        "code": "AUTH_INVALID",
+        "message": "A valid source API key is required.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  },
+  "validation-bad-body": {
+    "body": {
+      "error": {
+        "code": "SCHEMA_INVALID",
+        "message": "Request validation failed at field 'contract_version'.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

@@ -1,0 +1,511 @@
+{
+  "admin": {
+    "body": {
+      "alerts": [
+        {
+          "alert_id": 7,
+          "events": [
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3419,
+              "ref": "E1",
+              "source": "telemetry",
+              "telemetry_id": 3419,
+              "ts": "2026-11-02T15:00:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3434,
+              "ref": "E2",
+              "source": "telemetry",
+              "telemetry_id": 3434,
+              "ts": "2026-11-02T15:15:00+00:00",
+              "unit": "°C",
+              "value": 31.69,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3449,
+              "ref": "E3",
+              "source": "telemetry",
+              "telemetry_id": 3449,
+              "ts": "2026-11-02T15:30:00+00:00",
+              "unit": "°C",
+              "value": 31.83,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3464,
+              "ref": "E4",
+              "source": "telemetry",
+              "telemetry_id": 3464,
+              "ts": "2026-11-02T15:45:00+00:00",
+              "unit": "°C",
+              "value": 31.88,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3479,
+              "ref": "E5",
+              "source": "telemetry",
+              "telemetry_id": 3479,
+              "ts": "2026-11-02T16:00:00+00:00",
+              "unit": "°C",
+              "value": 31.68,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3494,
+              "ref": "E6",
+              "source": "telemetry",
+              "telemetry_id": 3494,
+              "ts": "2026-11-02T16:15:00+00:00",
+              "unit": "°C",
+              "value": 31.85,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3509,
+              "ref": "E7",
+              "source": "telemetry",
+              "telemetry_id": 3509,
+              "ts": "2026-11-02T16:30:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            }
+          ],
+          "evidence_count": 7,
+          "facts": {
+            "duration_min": 90.0,
+            "fan_off": false,
+            "filter_fault": false,
+            "max_value": 31.88,
+            "readings": 7,
+            "rise_c_per_10min": 0.0,
+            "sustained": true,
+            "unit": "°C",
+            "zone": "Cold Aisle A"
+          },
+          "rule_id": "HVAC_HIGH_TEMP"
+        },
+        {
+          "alert_id": 8,
+          "events": [
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3419,
+              "ref": "E1",
+              "source": "telemetry",
+              "telemetry_id": 3419,
+              "ts": "2026-11-02T15:00:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3434,
+              "ref": "E2",
+              "source": "telemetry",
+              "telemetry_id": 3434,
+              "ts": "2026-11-02T15:15:00+00:00",
+              "unit": "°C",
+              "value": 31.69,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3449,
+              "ref": "E3",
+              "source": "telemetry",
+              "telemetry_id": 3449,
+              "ts": "2026-11-02T15:30:00+00:00",
+              "unit": "°C",
+              "value": 31.83,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3464,
+              "ref": "E4",
+              "source": "telemetry",
+              "telemetry_id": 3464,
+              "ts": "2026-11-02T15:45:00+00:00",
+              "unit": "°C",
+              "value": 31.88,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3479,
+              "ref": "E5",
+              "source": "telemetry",
+              "telemetry_id": 3479,
+              "ts": "2026-11-02T16:00:00+00:00",
+              "unit": "°C",
+              "value": 31.68,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3494,
+              "ref": "E6",
+              "source": "telemetry",
+              "telemetry_id": 3494,
+              "ts": "2026-11-02T16:15:00+00:00",
+              "unit": "°C",
+              "value": 31.85,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3509,
+              "ref": "E7",
+              "source": "telemetry",
+              "telemetry_id": 3509,
+              "ts": "2026-11-02T16:30:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            }
+          ],
+          "evidence_count": 7,
+          "facts": {
+            "baseline_mad": 0.7,
+            "baseline_median": 24.68,
+            "direction": "high",
+            "duration_min": 90.0,
+            "fan_off": false,
+            "filter_fault": false,
+            "peak_robust_z": 6.9,
+            "peak_value": 31.88,
+            "readings": 7,
+            "regime": "working hours",
+            "sustained": true,
+            "unit": "°C",
+            "zone": "Cold Aisle A"
+          },
+          "rule_id": "HVAC_TEMP_ANOMALY"
+        }
+      ],
+      "incident_id": 6,
+      "total": 14,
+      "unverified": [],
+      "verified": 14
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-foreign-record-404": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "alerts": [
+        {
+          "alert_id": 7,
+          "events": [
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3419,
+              "ref": "E1",
+              "source": "telemetry",
+              "telemetry_id": 3419,
+              "ts": "2026-11-02T15:00:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3434,
+              "ref": "E2",
+              "source": "telemetry",
+              "telemetry_id": 3434,
+              "ts": "2026-11-02T15:15:00+00:00",
+              "unit": "°C",
+              "value": 31.69,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3449,
+              "ref": "E3",
+              "source": "telemetry",
+              "telemetry_id": 3449,
+              "ts": "2026-11-02T15:30:00+00:00",
+              "unit": "°C",
+              "value": 31.83,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3464,
+              "ref": "E4",
+              "source": "telemetry",
+              "telemetry_id": 3464,
+              "ts": "2026-11-02T15:45:00+00:00",
+              "unit": "°C",
+              "value": 31.88,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3479,
+              "ref": "E5",
+              "source": "telemetry",
+              "telemetry_id": 3479,
+              "ts": "2026-11-02T16:00:00+00:00",
+              "unit": "°C",
+              "value": 31.68,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3494,
+              "ref": "E6",
+              "source": "telemetry",
+              "telemetry_id": 3494,
+              "ts": "2026-11-02T16:15:00+00:00",
+              "unit": "°C",
+              "value": 31.85,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3509,
+              "ref": "E7",
+              "source": "telemetry",
+              "telemetry_id": 3509,
+              "ts": "2026-11-02T16:30:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            }
+          ],
+          "evidence_count": 7,
+          "facts": {
+            "duration_min": 90.0,
+            "fan_off": false,
+            "filter_fault": false,
+            "max_value": 31.88,
+            "readings": 7,
+            "rise_c_per_10min": 0.0,
+            "sustained": true,
+            "unit": "°C",
+            "zone": "Cold Aisle A"
+          },
+          "rule_id": "HVAC_HIGH_TEMP"
+        },
+        {
+          "alert_id": 8,
+          "events": [
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3419,
+              "ref": "E1",
+              "source": "telemetry",
+              "telemetry_id": 3419,
+              "ts": "2026-11-02T15:00:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3434,
+              "ref": "E2",
+              "source": "telemetry",
+              "telemetry_id": 3434,
+              "ts": "2026-11-02T15:15:00+00:00",
+              "unit": "°C",
+              "value": 31.69,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3449,
+              "ref": "E3",
+              "source": "telemetry",
+              "telemetry_id": 3449,
+              "ts": "2026-11-02T15:30:00+00:00",
+              "unit": "°C",
+              "value": 31.83,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3464,
+              "ref": "E4",
+              "source": "telemetry",
+              "telemetry_id": 3464,
+              "ts": "2026-11-02T15:45:00+00:00",
+              "unit": "°C",
+              "value": 31.88,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3479,
+              "ref": "E5",
+              "source": "telemetry",
+              "telemetry_id": 3479,
+              "ts": "2026-11-02T16:00:00+00:00",
+              "unit": "°C",
+              "value": 31.68,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3494,
+              "ref": "E6",
+              "source": "telemetry",
+              "telemetry_id": 3494,
+              "ts": "2026-11-02T16:15:00+00:00",
+              "unit": "°C",
+              "value": 31.85,
+              "verified": true
+            },
+            {
+              "details": {},
+              "event_type": "TEMPERATURE_READING",
+              "problem": null,
+              "record_id": 3509,
+              "ref": "E7",
+              "source": "telemetry",
+              "telemetry_id": 3509,
+              "ts": "2026-11-02T16:30:00+00:00",
+              "unit": "°C",
+              "value": 31.73,
+              "verified": true
+            }
+          ],
+          "evidence_count": 7,
+          "facts": {
+            "baseline_mad": 0.7,
+            "baseline_median": 24.68,
+            "direction": "high",
+            "duration_min": 90.0,
+            "fan_off": false,
+            "filter_fault": false,
+            "peak_robust_z": 6.9,
+            "peak_value": 31.88,
+            "readings": 7,
+            "regime": "working hours",
+            "sustained": true,
+            "unit": "°C",
+            "zone": "Cold Aisle A"
+          },
+          "rule_id": "HVAC_TEMP_ANOMALY"
+        }
+      ],
+      "incident_id": 6,
+      "total": 14,
+      "unverified": [],
+      "verified": 14
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "unknown-incident": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

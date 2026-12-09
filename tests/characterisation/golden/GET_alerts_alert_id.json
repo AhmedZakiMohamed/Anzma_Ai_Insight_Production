@@ -1,0 +1,285 @@
+{
+  "admin": {
+    "body": {
+      "asset_id": 2,
+      "asset_name": "CRAC Unit 1",
+      "detected_ts": "2026-11-02T15:00:00Z",
+      "detection_method": "THRESHOLD",
+      "evidence": {
+        "event_count": 7,
+        "events": [
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3419,
+            "ref": "E1",
+            "source": "telemetry",
+            "telemetry_id": 3419,
+            "ts": "2026-11-02T15:00:00+00:00",
+            "unit": "°C",
+            "value": 31.73
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3434,
+            "ref": "E2",
+            "source": "telemetry",
+            "telemetry_id": 3434,
+            "ts": "2026-11-02T15:15:00+00:00",
+            "unit": "°C",
+            "value": 31.69
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3449,
+            "ref": "E3",
+            "source": "telemetry",
+            "telemetry_id": 3449,
+            "ts": "2026-11-02T15:30:00+00:00",
+            "unit": "°C",
+            "value": 31.83
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3464,
+            "ref": "E4",
+            "source": "telemetry",
+            "telemetry_id": 3464,
+            "ts": "2026-11-02T15:45:00+00:00",
+            "unit": "°C",
+            "value": 31.88
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3479,
+            "ref": "E5",
+            "source": "telemetry",
+            "telemetry_id": 3479,
+            "ts": "2026-11-02T16:00:00+00:00",
+            "unit": "°C",
+            "value": 31.68
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3494,
+            "ref": "E6",
+            "source": "telemetry",
+            "telemetry_id": 3494,
+            "ts": "2026-11-02T16:15:00+00:00",
+            "unit": "°C",
+            "value": 31.85
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3509,
+            "ref": "E7",
+            "source": "telemetry",
+            "telemetry_id": 3509,
+            "ts": "2026-11-02T16:30:00+00:00",
+            "unit": "°C",
+            "value": 31.73
+          }
+        ],
+        "facts": {
+          "duration_min": 90.0,
+          "fan_off": false,
+          "filter_fault": false,
+          "max_value": 31.88,
+          "readings": 7,
+          "rise_c_per_10min": 0.0,
+          "sustained": true,
+          "unit": "°C",
+          "zone": "Cold Aisle A"
+        },
+        "thresholds": {
+          "crit": 32.0,
+          "unit": "°C",
+          "warn": 29.0
+        }
+      },
+      "explanation": null,
+      "explanation_source": null,
+      "first_ts": "2026-11-02T15:00:00Z",
+      "id": 7,
+      "incident_id": 6,
+      "last_ts": "2026-11-02T16:30:00Z",
+      "rule_id": "HVAC_HIGH_TEMP",
+      "severity": "WARNING",
+      "status": "OPEN",
+      "summary": "CRAC Unit 1 (Cold Aisle A): temperature peaked at 31.9 °C, above the 29 °C warning threshold, across 7 reading(s) over 90 min.",
+      "system_type": "HVAC",
+      "title": "HVAC temperature above threshold - CRAC Unit 1",
+      "zone": "Cold Aisle A"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-foreign-record-404": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "asset_id": 2,
+      "asset_name": "CRAC Unit 1",
+      "detected_ts": "2026-11-02T15:00:00Z",
+      "detection_method": "THRESHOLD",
+      "evidence": {
+        "event_count": 7,
+        "events": [
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3419,
+            "ref": "E1",
+            "source": "telemetry",
+            "telemetry_id": 3419,
+            "ts": "2026-11-02T15:00:00+00:00",
+            "unit": "°C",
+            "value": 31.73
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3434,
+            "ref": "E2",
+            "source": "telemetry",
+            "telemetry_id": 3434,
+            "ts": "2026-11-02T15:15:00+00:00",
+            "unit": "°C",
+            "value": 31.69
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3449,
+            "ref": "E3",
+            "source": "telemetry",
+            "telemetry_id": 3449,
+            "ts": "2026-11-02T15:30:00+00:00",
+            "unit": "°C",
+            "value": 31.83
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3464,
+            "ref": "E4",
+            "source": "telemetry",
+            "telemetry_id": 3464,
+            "ts": "2026-11-02T15:45:00+00:00",
+            "unit": "°C",
+            "value": 31.88
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3479,
+            "ref": "E5",
+            "source": "telemetry",
+            "telemetry_id": 3479,
+            "ts": "2026-11-02T16:00:00+00:00",
+            "unit": "°C",
+            "value": 31.68
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3494,
+            "ref": "E6",
+            "source": "telemetry",
+            "telemetry_id": 3494,
+            "ts": "2026-11-02T16:15:00+00:00",
+            "unit": "°C",
+            "value": 31.85
+          },
+          {
+            "details": {},
+            "event_type": "TEMPERATURE_READING",
+            "record_id": 3509,
+            "ref": "E7",
+            "source": "telemetry",
+            "telemetry_id": 3509,
+            "ts": "2026-11-02T16:30:00+00:00",
+            "unit": "°C",
+            "value": 31.73
+          }
+        ],
+        "facts": {
+          "duration_min": 90.0,
+          "fan_off": false,
+          "filter_fault": false,
+          "max_value": 31.88,
+          "readings": 7,
+          "rise_c_per_10min": 0.0,
+          "sustained": true,
+          "unit": "°C",
+          "zone": "Cold Aisle A"
+        },
+        "thresholds": {
+          "crit": 32.0,
+          "unit": "°C",
+          "warn": 29.0
+        }
+      },
+      "explanation": null,
+      "explanation_source": null,
+      "first_ts": "2026-11-02T15:00:00Z",
+      "id": 7,
+      "incident_id": 6,
+      "last_ts": "2026-11-02T16:30:00Z",
+      "rule_id": "HVAC_HIGH_TEMP",
+      "severity": "WARNING",
+      "status": "OPEN",
+      "summary": "CRAC Unit 1 (Cold Aisle A): temperature peaked at 31.9 °C, above the 29 °C warning threshold, across 7 reading(s) over 90 min.",
+      "system_type": "HVAC",
+      "title": "HVAC temperature above threshold - CRAC Unit 1",
+      "zone": "Cold Aisle A"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "unknown-alert": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

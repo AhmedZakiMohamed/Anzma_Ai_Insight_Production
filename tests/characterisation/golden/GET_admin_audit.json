@@ -1,0 +1,81 @@
+{
+  "admin": {
+    "body": {
+      "items": [],
+      "limit": 50,
+      "next_offset": null,
+      "offset": 0,
+      "total": 0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "admin-after-writes": {
+    "body": {
+      "items": [
+        {
+          "action": "role.created",
+          "actor_email": "char-admin@example.test",
+          "actor_user_id": "<admin>",
+          "audit_id": "<volatile>",
+          "detail": {
+            "name": "char-new-role",
+            "permission_codes": [],
+            "scopes": []
+          },
+          "occurred_at": "<now>",
+          "source_ip": "testclient",
+          "target_id": "10",
+          "target_type": "role"
+        }
+      ],
+      "limit": 50,
+      "next_offset": null,
+      "offset": 0,
+      "total": 1
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-range": {
+    "body": {
+      "detail": {
+        "code": "AUDIT_FILTER_INVALID",
+        "message": "occurred_after must not be later than occurred_before."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

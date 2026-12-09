@@ -1,0 +1,355 @@
+{
+  "admin": {
+    "body": {
+      "incident_bars": [
+        {
+          "asset_id": 6,
+          "asset_name": "Main Door Reader",
+          "critical": 0,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "ACCESS",
+          "warning": 1
+        },
+        {
+          "asset_id": 7,
+          "asset_name": "Server Room Reader",
+          "critical": 1,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "ACCESS",
+          "warning": 1
+        },
+        {
+          "asset_id": 9,
+          "asset_name": "Control Room Camera",
+          "critical": 0,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "CCTV",
+          "warning": 2
+        },
+        {
+          "asset_id": 11,
+          "asset_name": "Smoke Detector Server Room",
+          "critical": 1,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "FIRE_ALARM",
+          "warning": 0
+        },
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "critical": 0,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "HVAC",
+          "warning": 1
+        },
+        {
+          "asset_id": 4,
+          "asset_name": "Core Switch 1",
+          "critical": 1,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "NETWORK",
+          "warning": 0
+        }
+      ],
+      "kpis": [
+        {
+          "definition": "Number of assets that match the system and building filters. COUNT(*) over assets joined to system_types and locations.",
+          "key": "monitored_assets",
+          "label": "Monitored assets",
+          "sub": null,
+          "unit": "assets",
+          "value": 12
+        },
+        {
+          "definition": "Assets with status Normal divided by monitored assets, times 100. Status rules: Critical = a critical fault still active at the end of the period, an unrecoverable critical point event in the period, or an open/acknowledged critical alert; No data = the asset normally sends telemetry or heartbeats but sent none in the period; Unknown = the asset has never sent telemetry or an event; Warning = an open/acknowledged warning alert, an active paired warning fault, or an unresolved warning event in the period; otherwise Normal. Incident status is reflected through linked alert status. Resolving an alert clears fault events covered by that alert; newer matching fault events can make the asset unhealthy again.",
+          "key": "healthy_assets_pct",
+          "label": "Healthy assets",
+          "sub": "6 normal, 3 warning, 3 critical, 0 no data, 0 unknown",
+          "unit": "%",
+          "value": 50.0
+        },
+        {
+          "definition": "Events with severity warning or critical in the period. COUNT(*) over event_records where severity IN ('warning','critical') and start <= ts < end.",
+          "key": "alerts_raised",
+          "label": "Alerts raised",
+          "sub": "warning and critical events",
+          "unit": "alerts",
+          "value": 3
+        },
+        {
+          "definition": "Events with severity critical in the period. COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
+          "key": "critical_alerts",
+          "label": "Critical alerts",
+          "sub": null,
+          "unit": "alerts",
+          "value": 2
+        },
+        {
+          "definition": "Alerts raised divided by the length of the selected period in hours.",
+          "key": "alert_rate_per_hour",
+          "label": "Alert rate",
+          "sub": null,
+          "unit": "alerts/hour",
+          "value": 0.125
+        },
+        {
+          "definition": "AVG(value) of the temperature metric in the period. Only HVAC assets report it; N/A for other systems.",
+          "key": "avg_zone_temp",
+          "label": "Average zone temperature",
+          "sub": null,
+          "unit": "C",
+          "value": 17.879450171821304
+        },
+        {
+          "definition": "AVG(value) of the packet_loss metric in the period. Only network switches report it; N/A for other systems.",
+          "key": "avg_packet_loss",
+          "label": "Average packet loss",
+          "sub": null,
+          "unit": "%",
+          "value": 0.19639175257731953
+        },
+        {
+          "definition": "Heartbeat events received divided by heartbeat events expected, times 100 (capped at 100). Expected = heartbeat-sending assets times the number of hourly heartbeat opportunities in the intersection of the selected period and available dataset coverage. Heartbeats occur once per hour, and both the first and last possible heartbeat timestamps are included.",
+          "key": "heartbeat_compliance",
+          "label": "Heartbeat compliance",
+          "sub": "294 of 300 expected",
+          "unit": "%",
+          "value": 98.0
+        },
+        {
+          "definition": "Incidents that are not resolved (open or acknowledged), whatever the selected window or system. An incident groups related alerts.",
+          "key": "open_incidents",
+          "label": "Open incidents",
+          "sub": "3 critical",
+          "unit": "incidents",
+          "value": 8
+        }
+      ],
+      "systems": [
+        {
+          "assets": 3,
+          "critical": 0,
+          "no_data": 0,
+          "ok": 2,
+          "status": "WARNING",
+          "type": "HVAC",
+          "unknown": 0,
+          "warning": 1
+        },
+        {
+          "assets": 3,
+          "critical": 1,
+          "no_data": 0,
+          "ok": 2,
+          "status": "CRITICAL",
+          "type": "NETWORK",
+          "unknown": 0,
+          "warning": 0
+        },
+        {
+          "assets": 2,
+          "critical": 1,
+          "no_data": 0,
+          "ok": 0,
+          "status": "CRITICAL",
+          "type": "ACCESS",
+          "unknown": 0,
+          "warning": 1
+        },
+        {
+          "assets": 2,
+          "critical": 0,
+          "no_data": 0,
+          "ok": 1,
+          "status": "WARNING",
+          "type": "CCTV",
+          "unknown": 0,
+          "warning": 1
+        },
+        {
+          "assets": 2,
+          "critical": 1,
+          "no_data": 0,
+          "ok": 1,
+          "status": "CRITICAL",
+          "type": "FIRE_ALARM",
+          "unknown": 0,
+          "warning": 0
+        }
+      ],
+      "window": {
+        "as_of": "2026-11-03T12:00:00Z",
+        "from": "2026-11-02T12:00:00Z",
+        "hours": 24,
+        "reference": "latest stored record",
+        "to": "2026-11-03T12:00:00Z"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Select an authorized building to view this data."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope (step 17: tiles narrowed by system_type, failure 3)": {
+    "body": {
+      "incident_bars": [
+        {
+          "asset_id": 2,
+          "asset_name": "CRAC Unit 1",
+          "critical": 0,
+          "info": 0,
+          "resolved": 0,
+          "system_type": "HVAC",
+          "warning": 1
+        }
+      ],
+      "kpis": [
+        {
+          "definition": "Number of assets that match the system and building filters. COUNT(*) over assets joined to system_types and locations.",
+          "key": "monitored_assets",
+          "label": "Monitored assets",
+          "sub": null,
+          "unit": "assets",
+          "value": 1
+        },
+        {
+          "definition": "Assets with status Normal divided by monitored assets, times 100. Status rules: Critical = a critical fault still active at the end of the period, an unrecoverable critical point event in the period, or an open/acknowledged critical alert; No data = the asset normally sends telemetry or heartbeats but sent none in the period; Unknown = the asset has never sent telemetry or an event; Warning = an open/acknowledged warning alert, an active paired warning fault, or an unresolved warning event in the period; otherwise Normal. Incident status is reflected through linked alert status. Resolving an alert clears fault events covered by that alert; newer matching fault events can make the asset unhealthy again.",
+          "key": "healthy_assets_pct",
+          "label": "Healthy assets",
+          "sub": "0 normal, 1 warning, 0 critical, 0 no data, 0 unknown",
+          "unit": "%",
+          "value": 0.0
+        },
+        {
+          "definition": "Events with severity warning or critical in the period. COUNT(*) over event_records where severity IN ('warning','critical') and start <= ts < end.",
+          "key": "alerts_raised",
+          "label": "Alerts raised",
+          "sub": "warning and critical events",
+          "unit": "alerts",
+          "value": 1
+        },
+        {
+          "definition": "Events with severity critical in the period. COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
+          "key": "critical_alerts",
+          "label": "Critical alerts",
+          "sub": null,
+          "unit": "alerts",
+          "value": 1
+        },
+        {
+          "definition": "Alerts raised divided by the length of the selected period in hours.",
+          "key": "alert_rate_per_hour",
+          "label": "Alert rate",
+          "sub": null,
+          "unit": "alerts/hour",
+          "value": 0.0417
+        },
+        {
+          "definition": "AVG(value) of the temperature metric in the period. Only HVAC assets report it; N/A for other systems.",
+          "key": "avg_zone_temp",
+          "label": "Average zone temperature",
+          "sub": null,
+          "unit": "C",
+          "value": 24.651443298969074
+        },
+        {
+          "definition": "AVG(value) of the packet_loss metric in the period. Only network switches report it; N/A for other systems.",
+          "key": "avg_packet_loss",
+          "label": "Average packet loss",
+          "sub": null,
+          "unit": "%",
+          "value": null
+        },
+        {
+          "definition": "Heartbeat events received divided by heartbeat events expected, times 100 (capped at 100). Expected = heartbeat-sending assets times the number of hourly heartbeat opportunities in the intersection of the selected period and available dataset coverage. Heartbeats occur once per hour, and both the first and last possible heartbeat timestamps are included.",
+          "key": "heartbeat_compliance",
+          "label": "Heartbeat compliance",
+          "sub": "25 of 25 expected",
+          "unit": "%",
+          "value": 100.0
+        },
+        {
+          "definition": "Incidents that are not resolved (open or acknowledged), whatever the selected window or system. An incident groups related alerts.",
+          "key": "open_incidents",
+          "label": "Open incidents",
+          "sub": "0 critical",
+          "unit": "incidents",
+          "value": 1
+        }
+      ],
+      "systems": [
+        {
+          "assets": 1,
+          "critical": 0,
+          "no_data": 0,
+          "ok": 0,
+          "status": "WARNING",
+          "type": "HVAC",
+          "unknown": 0,
+          "warning": 1
+        }
+      ],
+      "window": {
+        "as_of": "2026-11-03T12:00:00Z",
+        "from": "2026-11-02T12:00:00Z",
+        "hours": 24,
+        "reference": "latest stored record",
+        "to": "2026-11-03T12:00:00Z"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "validation-hours": {
+    "body": {
+      "detail": [
+        {
+          "input": "abc",
+          "loc": [
+            "query",
+            "hours"
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "type": "int_parsing"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

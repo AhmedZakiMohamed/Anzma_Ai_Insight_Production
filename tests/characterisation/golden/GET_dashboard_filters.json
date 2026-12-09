@@ -1,0 +1,82 @@
+{
+  "admin": {
+    "body": {
+      "buildings": [
+        {
+          "building_code": "MAIN-TOWER",
+          "building_id": 1,
+          "name": "Main Tower"
+        },
+        {
+          "building_code": "DATA-CENTER-ANNEX",
+          "building_id": 2,
+          "name": "Data Center Annex"
+        }
+      ],
+      "data_end_exclusive": "2026-11-03T12:00:01Z",
+      "data_start": "2026-10-31T06:00:00Z",
+      "systems": [
+        {
+          "assets": 3,
+          "code": "HVAC"
+        },
+        {
+          "assets": 3,
+          "code": "NETWORKING"
+        },
+        {
+          "assets": 2,
+          "code": "ACCESS_CONTROL"
+        },
+        {
+          "assets": 2,
+          "code": "CCTV"
+        },
+        {
+          "assets": 2,
+          "code": "FIRE_ALARM"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted": {
+    "body": {
+      "buildings": [
+        {
+          "building_code": "DATA-CENTER-ANNEX",
+          "building_id": 2,
+          "name": "Data Center Annex"
+        }
+      ],
+      "data_end_exclusive": null,
+      "data_start": null,
+      "systems": [
+        {
+          "assets": null,
+          "code": "HVAC"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

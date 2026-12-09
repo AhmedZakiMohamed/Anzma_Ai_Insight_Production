@@ -1,0 +1,71 @@
+{
+  "admin": {
+    "body": {
+      "layout": {
+        "theme": "dark",
+        "version": 1,
+        "widgets": [
+          {
+            "config": {},
+            "h": 4,
+            "w": 6,
+            "widget_id": "overview",
+            "x": 0,
+            "y": 0
+          }
+        ]
+      },
+      "source": "user"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "unknown-widget": {
+    "body": {
+      "detail": "Unknown dashboard widget: no-such-widget."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  },
+  "validation-widget": {
+    "body": {
+      "detail": [
+        {
+          "ctx": {
+            "le": 11
+          },
+          "input": 99,
+          "loc": [
+            "body",
+            "widgets",
+            0,
+            "x"
+          ],
+          "msg": "Input should be less than or equal to 11",
+          "type": "less_than_equal"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

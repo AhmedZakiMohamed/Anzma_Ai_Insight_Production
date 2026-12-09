@@ -28,7 +28,7 @@ c = psycopg.connect(host="db", port=5432, dbname="postgres", user=os.environ["PG
                     password=os.environ["PGPASSWORD"], autocommit=True)
 for name in ["anzma_e2_it", "anzma_e3_it", "anzma_e4a_it", "anzma_e4b_it", "anzma_e5_it", "anzma_g3_template",
              "anzma_account_tokens_test", "anzma_admin_api_test", "anzma_personal_access_test",
-             "anzma_dashboard_builder_test", "anzma_g1_it"]:
+             "anzma_dashboard_builder_test", "anzma_g1_it", "anzma_char_it"]:
     c.execute(f'CREATE DATABASE "{name}" TEMPLATE "anzma"')
     print("created", name)
 PY
@@ -96,6 +96,9 @@ g1() {
       "${PT[@]}" $I/test_connector_checkpoint_e2e.py $I/test_g1_connected_chat.py
 }
 start G1_core_api g1
+
+# Characterisation tests (step 4 routes/, step 5 chat/): own database anzma_char_it, auth ON (pre-check above), tests seed their own users.
+start H_characterisation env PGDATABASE=anzma_char_it ANZMA_CHARACTERISATION_TESTS=1 "${PT[@]}" tests/characterisation
 
 wait
 FAILED=0

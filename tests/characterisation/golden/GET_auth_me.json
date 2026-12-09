@@ -1,0 +1,100 @@
+{
+  "admin": {
+    "body": {
+      "display_name": "Char Admin",
+      "effective": {
+        "permissions": [
+          "alerts.explain",
+          "alerts.run_detection",
+          "alerts.view",
+          "analytics.run",
+          "audit.view",
+          "chat.use",
+          "connectors.test",
+          "dashboard.customize",
+          "dashboard.view",
+          "equipment.view",
+          "incidents.ack",
+          "incidents.resolve",
+          "incidents.view",
+          "roles.manage",
+          "sources.manage",
+          "sources.view",
+          "users.manage"
+        ],
+        "scopes": [
+          {
+            "building_id": null,
+            "system_type_code": null
+          }
+        ]
+      },
+      "email": "char-admin@example.test",
+      "kind": "user",
+      "roles": [
+        "Administrator"
+      ],
+      "user": {
+        "display_name": "Char Admin",
+        "email": "char-admin@example.test",
+        "user_id": "<admin>"
+      },
+      "user_id": "<admin>"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted": {
+    "body": {
+      "display_name": "Char Restricted",
+      "effective": {
+        "permissions": [
+          "alerts.view",
+          "analytics.run",
+          "dashboard.customize",
+          "dashboard.view",
+          "equipment.view",
+          "incidents.ack",
+          "incidents.view",
+          "sources.view"
+        ],
+        "scopes": [
+          {
+            "building_id": 2,
+            "system_type_code": "HVAC"
+          }
+        ]
+      },
+      "email": "char-restricted@example.test",
+      "kind": "user",
+      "roles": [
+        "char-restricted"
+      ],
+      "user": {
+        "display_name": "Char Restricted",
+        "email": "char-restricted@example.test",
+        "user_id": "<restricted>"
+      },
+      "user_id": "<restricted>"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}
