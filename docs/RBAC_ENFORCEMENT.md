@@ -34,7 +34,11 @@ record filters, and apply it in SQL through the asset's system type. Source live
 source-level, not per-system: one source can feed several systems, and its counts,
 `last_error` and `connector_status` describe the whole source. It therefore has no system
 filter, and users restricted to specific systems are denied it (fixed 2026-12-07; the
-earlier text described a per-system liveness filter that was not implemented). Alert
+earlier text described a per-system liveness filter that was not implemented). The scope
+check is route-aware: `requested_system(path, query)` returns a system only for routes whose handler
+applies `system_type` in SQL (`SYSTEM_FILTER_ROUTES`), so for liveness a `system_type` query is ignored
+and the pair check tests (building, no system): a user with all systems in one building and one system in
+every building must pick that building, and gets 403 for any other or none (step 3c). Alert
 stream replay has no safe building/system filter yet; users with restricted scopes are
 denied access to it.
 

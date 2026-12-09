@@ -14,6 +14,8 @@ Rules of this module
   * "Now" is the latest stored record (as_of), not the wall clock, exactly like the Day 2 pipeline.
   * Database codes are translated to the names the page uses in ONE place (SYSTEM_TO_UI / SYSTEM_FROM_UI).
 """
+import logging
+
 from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import OperationalError
 
@@ -23,6 +25,8 @@ from app.adapters.database import db_adapter
 from app.services import database_api
 from app.services.analytics.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
                                               AnalyticsDataUnavailable)
+
+LOGGER = logging.getLogger("anzma.dashboard")
 
 # database system code <-> name used by the page / API contract
 SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS", "CCTV": "CCTV",
@@ -63,6 +67,11 @@ def _alert(r):
 
 
 
+def _db_unavailable(exc: Exception) -> HTTPException:
+    LOGGER.warning("dashboard database error: %s", type(exc).__name__)  # driver text can carry credentials
+    return HTTPException(503, "Database unavailable")
+
+
 def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_alert_detail,
                   get_alert_page=database_api.get_alert_page, analytics_use_case=None,
                   get_dashboard_overview=database_api.get_dashboard_overview,
@@ -91,9 +100,9 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
         except core.DashboardError as exc:
             raise HTTPException(400, str(exc))
         except db_adapter.DatabaseUnavailable as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}") from exc
+            raise _db_unavailable(exc) from exc
         except OperationalError as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}")
+            raise _db_unavailable(exc)
 
     # ------------------------------------------------------------------ trends
     @router.get("/dashboard/trends", summary="Time series for the charts")
@@ -117,9 +126,9 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
         except core.DashboardError as exc:
             raise HTTPException(400, str(exc))
         except db_adapter.DatabaseUnavailable as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}") from exc
+            raise _db_unavailable(exc) from exc
         except OperationalError as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}")
+            raise _db_unavailable(exc)
     # ------------------------------------------------------------------ equipment health
     @router.get("/dashboard/equipment-health", summary="One row per asset")
     def equipment_health(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
@@ -138,7 +147,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
         except AnalyticsDataUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except db_adapter.DatabaseUnavailable as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}") from exc
+            raise _db_unavailable(exc) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
@@ -168,7 +177,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
             page = get_alert_page(limit, offset, severity.lower() if severity else None, code,
                                   status.lower() if status else None, building)
         except db_adapter.DatabaseUnavailable as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}")
+            raise _db_unavailable(exc)
         if page is None:
             raise HTTPException(400, f"Unknown building_code: {building}.")
         total, rows = page
@@ -179,7 +188,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
         try:
             detail = get_alert_detail(alert_id)
         except db_adapter.DatabaseUnavailable as exc:
-            raise HTTPException(503, f"Database unavailable: {exc}")
+            raise _db_unavailable(exc)
         if detail is None:
             raise HTTPException(404, "Alert not found")
         return {**_alert(detail), "evidence": detail["evidence"], "explanation": detail["explanation"],

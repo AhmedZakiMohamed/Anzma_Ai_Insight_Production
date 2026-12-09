@@ -94,12 +94,13 @@ def _connector_status(value: Any) -> tuple[Any, bool]:
 
 def _system_filter(system_type: str | None) -> dict[str, str]:
     """The system filter the scope middleware checked, normalized the same way (one owner: rbac)."""
-    code = rbac.requested_system({"system_type": system_type} if system_type else {})
+    code = rbac.normalize_system(system_type)
     return {"system_type_code": code} if code else {}
 
 
 def _http_db_error(exc: Exception) -> HTTPException:
-    return HTTPException(503, f"Database unavailable: {str(exc).strip()[:200]}")
+    LOGGER.warning("freshness database error: %s", type(exc).__name__)  # driver text can carry credentials
+    return HTTPException(503, "Database unavailable")
 
 
 def create_router(clock=lambda: datetime.now(timezone.utc),

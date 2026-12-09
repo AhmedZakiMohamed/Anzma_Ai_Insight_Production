@@ -88,7 +88,7 @@ class DataGapsEndpointAPITests(unittest.TestCase):
             raise DatabaseUnavailable("offline")
         response = self.client_for(unavailable).get("/api/v1/data-gaps")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json(), {"detail": "Database unavailable: offline"})
+        self.assertEqual(response.json(), {"detail": "Database unavailable"})
 
 
 if __name__ == "__main__":

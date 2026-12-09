@@ -122,7 +122,7 @@ async def authenticate_user_api(request: Request, call_next):
                                 authz = authz.for_permissions(route_permissions)
 
                         building_kind, building = rbac.requested_building(path, request.query_params)
-                        system = rbac.requested_system(request.query_params)
+                        system = rbac.requested_system(path, request.query_params)
                         building_id = None
                         if denied is None and (building or system):
                             if building_kind == "code":
@@ -273,6 +273,11 @@ async def authenticate_user_api(request: Request, call_next):
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
 DB_ERRORS = (OperationalError, psycopg2.OperationalError, da.DatabaseUnavailable)
 
+
+def _db_unavailable(exc: Exception) -> HTTPException:
+    logger.warning("database error: %s", type(exc).__name__)  # driver text can carry credentials
+    return HTTPException(status_code=503, detail="Database unavailable")
+
 api.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 api.include_router(auth_api.router)
 api.include_router(admin_api.router)
@@ -359,10 +364,10 @@ def dashboard_filters(request: Request):
         if authz is not None:
             result = rbac.restrict_filter_options(result, authz, pairs)
         return result
-    except (NoDataError, *DB_ERRORS) as exc:
+    except NoDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
-    except da.DatabaseUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except DB_ERRORS as exc:
+        raise _db_unavailable(exc)
 
 
 @api.get("/dashboard/summary")
@@ -381,9 +386,7 @@ def dashboard_summary(
     except NoDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
-    except da.DatabaseUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _db_unavailable(exc)
 
 
 @api.get("/incidents")
@@ -395,15 +398,12 @@ def list_incidents(building: str | None = Query(default=None), system_type: str 
                     cur.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building,))
                     if cur.fetchone() is None:
                         raise HTTPException(status_code=400, detail=f"Unknown building_code: {building}.")
-                system_code = None
-                if system_type:
-                    system_code = {"NETWORK": "NETWORKING", "ACCESS": "ACCESS_CONTROL"}.get(
-                        system_type.upper(), system_type.upper())
+                system_code = rbac.normalize_system(system_type)
                 return {"incidents": inc.list_incidents(cur, building_code=building, system_type=system_code)}
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 
 @api.get("/incidents/{incident_id}")
@@ -418,7 +418,7 @@ def get_incident(incident_id: int):
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 
 @api.get("/incidents/{incident_id}/evidence")
@@ -433,7 +433,7 @@ def get_incident_evidence(incident_id: int):
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 
 class IncidentStatusIn(BaseModel):
@@ -454,7 +454,7 @@ def set_incident_status(incident_id: int, body: IncidentStatusIn):
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 
 @api.post("/alerts/{alert_id}/explain")
@@ -472,7 +472,7 @@ def explain_alert(alert_id: int, use_llm: bool = Query(default=False)):
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 
 class AskRequest(BaseModel):
@@ -540,7 +540,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 # ======================================================================================================
 # Dashboard page, assistant widget, detection and live alerts
@@ -755,7 +755,7 @@ def run_detection(hours: int | None = Query(default=None, ge=1, le=720)):
                 conn.commit()
                 return jsonable_encoder(result)
     except DB_ERRORS as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise _db_unavailable(exc)
 
 SEVERITIES = ("INFO", "WARNING", "CRITICAL")
 FUTURE_TOLERANCE = timedelta(minutes=5)          # same rule as API_CONTRACT.md: now + 5 min at most
@@ -829,7 +829,7 @@ def create_alert(body: AlertCreate):
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(503, str(exc))
+        raise _db_unavailable(exc)
 
 
 class EventCreate(BaseModel):
@@ -896,7 +896,7 @@ def create_event(body: EventCreate):
     except HTTPException:
         raise
     except DB_ERRORS as exc:
-        raise HTTPException(503, str(exc))
+        raise _db_unavailable(exc)
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=socketio_cors_origins(CORS_ALLOWED_ORIGINS))
 _socket_principals = {}
 

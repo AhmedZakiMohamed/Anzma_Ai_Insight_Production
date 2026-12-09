@@ -232,14 +232,28 @@ def permission_denial(authz: Authorization, method: str, path: str,
 UNMAPPED = object()
 
 
-def requested_system(query_params) -> str | None:
-    # Operational API handlers consume `system_type`; accepting an ignored
-    # `system` alias here would make a scoped request appear filtered while SQL
-    # actually returns every system.
-    value = query_params.get("system_type")
+# Handlers that read `system_type` and apply it in SQL. Source liveness is deliberately absent (one
+# source can feed several systems); the alert streams and /dashboard/filters do not read it either.
+SYSTEM_FILTER_ROUTES = frozenset({"/dashboard/summary", "/dashboard/overview", "/dashboard/trends",
+                                  "/dashboard/equipment-health", "/alerts", "/incidents", "/api/v1/freshness",
+                                  "/api/v1/data-gaps"})
+
+
+def normalize_system(value: str | None) -> str | None:
     if not value:
         return None
     return {"NETWORK": "NETWORKING", "ACCESS": "ACCESS_CONTROL"}.get(value.upper(), value.upper())
+
+
+def requested_system(path: str, query_params) -> str | None:
+    """The system the handler's SQL will really filter by; None when the handler ignores `system_type`.
+
+    Returning a selector the handler ignores would make the scope pair check pass on a filter that
+    never narrows the data (mixed-scope liveness leak, step 3c).
+    """
+    if path not in SYSTEM_FILTER_ROUTES:
+        return None
+    return normalize_system(query_params.get("system_type"))
 
 
 def requested_building(path: str, query_params) -> tuple[str | None, str | None]:
@@ -271,7 +285,7 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
     without those filters fail closed for restricted roles until given a scope.
     """
     _, building = requested_building(path, query_params)
-    system = requested_system(query_params)
+    system = requested_system(path, query_params)
     if building and not authz.has_all_buildings:
         # Building-code -> ID resolution is done below in middleware's DB check.
         pass
@@ -294,13 +308,6 @@ def scope_filter_error(authz: Authorization, path: str, query_params, method: st
             return "Select an authorized building to view this data."
         if not authz.has_all_systems and not system:
             return "Select an authorized system to view this data."
-        system_filter_routes = {"/dashboard/summary", "/dashboard/overview", "/dashboard/trends",
-                                "/dashboard/equipment-health", "/alerts", "/incidents", "/api/v1/freshness",
-                                "/api/v1/data-gaps"}
-        # /api/v1/sources/liveness is deliberately absent: liveness is per data source, and one
-        # source can feed several systems, so it cannot be narrowed to a system scope.
-        if system and path not in system_filter_routes and not authz.has_all_systems:
-            return "This endpoint does not yet apply a system filter."
     return None
 
 

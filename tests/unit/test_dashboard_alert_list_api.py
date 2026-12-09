@@ -51,7 +51,7 @@ class DashboardAlertListAPITests(unittest.TestCase):
             raise DatabaseUnavailable("offline")
         response = self.client_for(unavailable).get("/alerts")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json(), {"detail": "Database unavailable: offline"})
+        self.assertEqual(response.json(), {"detail": "Database unavailable"})
 
 
 if __name__ == "__main__":
