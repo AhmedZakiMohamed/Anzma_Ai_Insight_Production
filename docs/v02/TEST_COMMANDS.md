@@ -91,7 +91,9 @@ which the per-gate scripts expect. That setup is not documented in one place; re
 Full per-test list for this run was produced with `-rfEs` (saved only in the agent scratchpad, not in the repo).
 
 ## (c) Integration suite in the isolated runner (trusted integration baseline)
-Baseline: commit `073d282` (branch `boxes/structure`) plus the uncommitted step-1/1b changes. Re-run 2026-12-09.
+**Baseline commit: `0b2d6be`** (branch `boxes/structure`; tooling and this section committed there; the run below was made on the
+identical working tree before the commit). Expected result at `0b2d6be`: runner exit 1 with 3 failures (#1, #2, #3); after step 3a: only #3 (deferred to step 17).
+Re-run 2026-12-09.
 
 ### Command (Git Bash, repo root; needs Docker; nothing else)
 ```
@@ -141,31 +143,28 @@ unchanged. Matrix test: `tests/unit/test_pg_guard.py` (9 tests: marker valid/inv
 |---|---|---|
 | A_main / A_sql1 / A_sql2 / A_sql3 | remaining integration files | 21 / 23 / 17 / 9 passed |
 | A_e2, A_e3, A_e4a, A_e4b, A_g3 | gate-DB files | 12, 8, 5, 6, 6 passed |
-| A_e5 | test_freshness_api | 4 passed, 2 FAILED (see below) |
+| A_e5 | test_freshness_api | 6 passed |
 | B, C, D, E | account_tokens, admin_api, personal_access, dashboard_builder | 10, 8, 7, 2 passed |
 | G1_core_api | connector e2e + connected chat | 4 passed (were 4 skipped) |
 | F | test_multibuilding_g4 | NOT RUN (see below) |
-| G | test_data_integrity / test_day2_integration / test_frontend_api | 23/23, 44/44, 42/43 |
+| G | test_data_integrity / test_day2_integration / test_frontend_api | 23/23, 44/44, 42/43 (1 failed, see below) |
 
-Total pytest: 142 passed, 2 failed, 0 skipped. Scripts: 109 passed, 1 failed. Runtime: 97 s (the old runner needed 33 min for
+Source: `.test-logs/run-3a-final.log` (post-3a). Total pytest: 144 passed, 0 failed, 0 skipped. Scripts: 109 passed, 1 failed.
+Runner exit 1. Runtime: 80 s. The `0b2d6be` baseline had 142 passed / 2 failed + scripts 109/1 (the old runner needed 33 min for
 run A alone). Most of the cost was fsync on the Docker volume plus about 1.2 s of database creation per test.
 Teardown evidence is printed by the script after `down -v`: containers, volumes and networks removed; the three filtered lists were empty.
 The built image `anzma-boxes-it-tests` stays in the local cache.
 
-### Remaining failures (product side; tests and product code NOT changed)
-The earlier 200 != 401 and "user API auth" failures were caused by the developer `.env` (auth disabled); fixed in the tooling.
-With auth on, three checks fail:
-- `test_freshness_api::test_freshness_filters_pagination_and_external_identifiers_only`: `GET /api/v1/freshness?building_code=DOES-NOT-EXIST`
-  returns `403 AUTH_FORBIDDEN "The requested data scope is not available to this account."`; the test expects 200 with 0 items. Fails alone too.
-- `test_freshness_api::test_retired_asset_omitted_snapshot_metadata_and_post_rejected`: `POST /api/v1/freshness` returns 503 (test expects 405).
-  App log: `authorization lookup/audit unavailable: TypeError` from `app/main.py:259` (json.dumps of the audit detail:
-  `Object of type object is not JSON serializable`, the bare `object()` is the `rbac.UNMAPPED` sentinel carried in `required_permission`, `main.py:111-113`).
-Diagnosis (security-reviewer, 2026-12-09, read-only): #1 ambiguous (middleware denies unknown building codes for every user; contract
-not decided), #2 product bug (every unmapped route gives 503 and is not audited; correct answer is 403, not 405), #3 product bug from
-`80c4577` (`use_case.py:95-96` narrows tiles by `system_type` for restricted users; same family as M1). All three fail closed.
-Fixes need an owner decision; see the work-order log.
-- `test_frontend_api` "real PostgreSQL RBAC ...": the assert that `systems` equals `["HVAC", "ACCESS"]` fails; the response had only the HVAC tile
-  although the fixture role has HVAC and ACCESS_CONTROL scopes in MAIN-TOWER.
+### Remaining failures (after step 3a, 2026-12-09)
+Only one check still fails (runner exit 1, `G_test_frontend_api` 42/43):
+- `test_frontend_api` "real PostgreSQL RBAC ...": the assert `[item["type"] for item in allowed.json()["systems"]] == ["HVAC", "ACCESS"]`
+  (`tests/integration/test_frontend_api.py:281`, a bare assert, hence the empty AssertionError in the log) fails; found by reading the code, not by re-running:
+  the request passes `system_type=HVAC`, and `use_case.py:95-96` then keeps only HVAC; the response had only the HVAC tile
+  although the fixture role has HVAC and ACCESS_CONTROL scopes in MAIN-TOWER. Product bug from `80c4577` (`use_case.py:95-96` narrows tiles
+  by `system_type` for restricted users; same family as M1). Deferred to step 17.
+Fixed in step 3a (owner-approved contract, see `docs/RBAC_ENFORCEMENT.md`): unmapped routes now give 403 `AUTH_FORBIDDEN` plus an audit row
+(was 503, no audit; `test_freshness_api` now expects 403, not 405); an unknown building code is denied only for users without all-buildings
+scope (all-buildings users reach the handler: 200/0 items for legacy `building_code`).
 
 ### Not run: `test_multibuilding_g4.py` (run F)
 Needs (1) `ANZMA_USER_SESSION_TOKEN` (feasible: create a user with `create_first_admin.py`, sign in as for G1) and (2) the H0 dump

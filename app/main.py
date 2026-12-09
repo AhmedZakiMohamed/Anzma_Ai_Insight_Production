@@ -109,7 +109,8 @@ async def authenticate_user_api(request: Request, call_next):
                                                    == "resolved" else "incidents.ack")
                         denied = rbac.permission_denial(authz, request.method, path, permission_override)
                         required_permission = permission_override or (
-                            ",".join(permission) if isinstance(permission, tuple) else permission
+                            "unmapped" if permission is rbac.UNMAPPED  # sentinel is not JSON-serializable
+                            else ",".join(permission) if isinstance(permission, tuple) else permission
                         ) or "identity.authenticated"
                         if denied is None:
                             # From here on, only the scopes of the roles granting this route's
@@ -127,10 +128,10 @@ async def authenticate_user_api(request: Request, call_next):
                             if building_kind == "code":
                                 cur.execute("SELECT building_id FROM buildings WHERE building_code=%s", (building,))
                                 row = cur.fetchone()
-                                if row is None:
-                                    denied = "The requested data scope is not available to this account."
-                                else:
+                                if row is not None:
                                     building_id = row["building_id"]
+                                elif not authz.has_all_buildings:  # same 403 as not-permitted: no existence oracle
+                                    denied = "The requested data scope is not available to this account."
                             elif building_kind == "id":
                                 try:
                                     building_id = int(building)
@@ -170,10 +171,9 @@ async def authenticate_user_api(request: Request, call_next):
                                 if building_code:
                                     cur.execute("SELECT building_id FROM buildings WHERE building_code=%s", (building_code,))
                                     b_row = cur.fetchone()
-                                    if b_row is None:
-                                        denied = "The requested data scope is not available to this account."
-                                    else:
-                                        analytic_building_id = b_row["building_id"]
+                                    # Unknown code: id stays None so restricted users get the same denial as for a
+                                    # known building they may not see; all-buildings users reach the tool's own rejection.
+                                    analytic_building_id = b_row["building_id"] if b_row else None
                                 else:
                                     analytic_building_id = None
                                 if (analysis == "doors.after_hours" and not authz.has_all_systems
@@ -198,10 +198,7 @@ async def authenticate_user_api(request: Request, call_next):
                                 if building_code:
                                     cur.execute("SELECT building_id FROM buildings WHERE building_code=%s", (building_code,))
                                     b_row = cur.fetchone()
-                                    if b_row is None:
-                                        denied = "The requested data scope is not available to this account."
-                                    else:
-                                        chat_building_id = b_row["building_id"]
+                                    chat_building_id = b_row["building_id"] if b_row else None  # as for analytics above
                                 if denied is None:
                                     denied = rbac.chat_scope_error(authz, payload, chat_building_id)
                                     if denied is None:

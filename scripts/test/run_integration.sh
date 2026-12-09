@@ -10,7 +10,8 @@
 # are passed only through the process environment, and are never written to a file.
 set -u
 cd "$(dirname "$0")/../.."
-PROJECT=anzma-boxes-it
+PROJECT=${ANZMA_TEST_PROJECT:-anzma-boxes-it}   # a second disposable name lets two runs go in parallel
+case "$PROJECT" in anzma-boxes-*) ;; *) echo "refusing: project must start with anzma-boxes-"; exit 2;; esac
 mkdir -p .test-logs
 LOG="${1:-.test-logs/integration-run.log}"
 FILES=(-f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml)

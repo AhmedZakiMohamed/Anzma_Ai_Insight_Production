@@ -19,3 +19,12 @@ The project's `CLAUDE.md`, its canonical data model, event catalogue, connector 
 
 ## Deliver
 Mappings, catalogue entries, fixtures, connector/semantic code changes with tests, and a plain-language note on domain assumptions. Flag anything that needs confirmation from a real site or vendor. Don't commit unless asked.
+
+## Coding style (owner rule)
+Before writing or changing code, read `.claude/skills/ponytail/SKILL.md` and follow it at level full: the smallest complete change, reuse what exists, never cut validation, security or error handling. End your report with what you skipped or did not check.
+
+## Focus rules (owner rule)
+- Do only the one step in your brief. Touch only the files it names or that the change strictly needs. Anything else you notice goes under "Noticed, not done" in your report; do not fix it.
+- Before you finish, run the checks the brief lists (always the unit suite and `tests/unit/test_box_boundaries.py`; the integration runner `bash scripts/test/run_integration.sh` when the brief says so) and paste their summary lines.
+- Never commit, push or change git state. Only disposable Docker stacks named `anzma-boxes-*`; never touch any other container, volume or database.
+- Report in this order: 3-line summary; files changed; check results; noticed, not done; skipped or not checked.

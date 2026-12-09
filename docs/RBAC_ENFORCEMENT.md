@@ -66,6 +66,23 @@ session, `alerts.view` permission, and current scopes. Session and role state ar
 rechecked when alert batches are delivered. Legacy service credentials and explicit
 `ANZMA_AUTH_DISABLED=true` retain the prior global-delivery behavior.
 
+## Unknown building codes and unmapped routes
+
+A request for a route with no registered policy is denied with 403 `AUTH_FORBIDDEN` and an
+`api.access_denied` audit row (permission recorded as `unmapped`). An unknown building code is
+denied with the same 403 only for users without all-buildings scope, so restricted users cannot
+tell an unknown building from one they may not see. This applies to query-string building
+selectors (`requested_building`) and to the body selectors of `POST /chat` and
+`POST /api/v1/analytics/execute`: for an unknown code the building id stays unset, so a restricted user
+gets exactly the response for a known building outside their scope (same status, body and audit reason).
+
+All-buildings users pass through to the handler, which answers in its own way: 400 `Unknown building_code`
+or 200 with no items for the legacy `building_code` filter on `/api/v1/freshness`; `POST /api/v1/analytics/execute`
+returns 422 `Unknown building_code`; `POST /chat` returns a 200 "cannot compute" answer (or, for a user with
+all buildings and all systems, ignores the code). This is accepted because these users could already tell known
+from unknown codes before this rule (200 versus 403), and codes inside an all-buildings grant are in their scope.
+Their unknown code is audited as `api.access_granted`; the handler's 400 is not audited.
+
 ## Verification boundary
 
 The automated role matrix and middleware tests are unit tests. They verify route-policy

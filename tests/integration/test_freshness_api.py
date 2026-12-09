@@ -287,7 +287,9 @@ class FreshnessApiTests(unittest.TestCase):
         self.assertIn(response.json()["state_counts"]["STALE"], (0, 1))
         self.assertIn("evaluation_age_seconds", response.json())
         for path in ("/api/v1/freshness", "/api/v1/data-gaps", "/api/v1/sources/liveness"):
-            self.assertEqual(self.client.post(path, headers=self.auth()).status_code, 405)
+            denied = self.client.post(path, headers=self.auth())  # unmapped route: fail closed, audited (owner-approved)
+            self.assertEqual(denied.status_code, 403)
+            self.assertEqual(denied.json()["detail"]["code"], "AUTH_FORBIDDEN")
         before = self._hashes()
         self.client.get("/api/v1/freshness", headers=self.auth())
         self.client.get("/api/v1/sources/liveness", headers=self.auth())
