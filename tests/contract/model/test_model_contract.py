@@ -201,3 +201,10 @@ def test_load_prompt_rejects_paths():
 def test_provider_repr_hides_host_credentials():
     from app.boxes.model.impl.ollama import OllamaProvider
     assert "secret" not in repr(OllamaProvider(host="http://user:secret@ollama:11434"))
+
+
+@pytest.mark.parametrize("host", ["file:///etc/passwd", "ftp://example.org", "ollama:11434", "http://"])
+def test_non_http_host_is_refused_at_build_time(host):
+    s = config_box().model()
+    with pytest.raises(api.ModelError):
+        api.model_box(ModelSettings(**{**s.__dict__, "host": host}))

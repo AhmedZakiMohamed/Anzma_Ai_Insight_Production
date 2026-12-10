@@ -8,6 +8,7 @@ Prompts are versioned text files in ``prompts/`` read with ``load_prompt()``.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -52,6 +53,9 @@ def model_box(settings: ModelSettings) -> ModelAPI:
     provider = (settings.provider or "").strip().lower()
     if provider == "ollama":
         from app.boxes.model.impl.ollama import OllamaProvider   # lazy: impl imports the DTOs above
+        parsed = urlparse(settings.host)
+        if settings.host and (parsed.scheme not in ("http", "https") or not parsed.hostname):   # urllib would also open file:// and ftp://; empty = unset, as before
+            raise ModelError("the Ollama host must be an http(s) URL with a host name")
         return OllamaProvider(host=settings.host.rstrip("/"), model=settings.model, timeout=settings.timeout,
                               contract_version=CONTRACT_VERSION)
     raise UnknownProvider(f"unknown model provider {str(settings.provider)[:40]!r}; supported: {', '.join(PROVIDERS)}")
