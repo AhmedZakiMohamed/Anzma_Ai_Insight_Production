@@ -89,7 +89,7 @@ services:
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
       ANZMA_API_TOKEN: ${ANZMA_API_TOKEN:?Set ANZMA_API_TOKEN in .env}
       ANZMA_ENVIRONMENT: ${ANZMA_ENVIRONMENT:-development}
-      ANZMA_AUTH_DISABLED: ${ANZMA_AUTH_DISABLED:-false}
+      ANZMA_AUTH_DISABLED: "false"  # fixed: compose reads .env for ${...}, and .env must not switch auth off
       ANZMA_LEGACY_TOKEN_ENABLED: ${ANZMA_LEGACY_TOKEN_ENABLED:-true}
       ANZMA_COOKIE_SECURE: ${ANZMA_COOKIE_SECURE:-false}
       ANZMA_SESSION_HOURS: ${ANZMA_SESSION_HOURS:-8}
