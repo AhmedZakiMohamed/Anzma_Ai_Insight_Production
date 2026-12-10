@@ -30,7 +30,7 @@ def _client(use_case=None, authz=None):
             request.state.authorization = authz
         return await call_next(request)
 
-    app.include_router(chat_lite.create_router(mock.MagicMock(), None, None, use_llm_default=False,
+    app.include_router(chat_lite.create_router(mock.MagicMock(), use_llm_default=False,
                                                analytics_use_case=use_case))
     return TestClient(app)
 

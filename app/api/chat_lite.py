@@ -738,7 +738,7 @@ def _alert_fix(cur, conn, body, lang, alert_id):
     return response
 
 
-def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), model_provider=None,
+def create_router(db, use_llm_default, db_errors=(), model_provider=None,
                   analytics_use_case=None):
     router = APIRouter(prefix="/chat", tags=["Chat"])
 
@@ -781,7 +781,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
             try:
                 if analytics_use_case is not None:
                     return _operational_query(None, *args, analytics_use_case=analytics_use_case, **kwargs)
-                with day2_connect() as conn:
+                with db.connection() as conn:
                     with conn.cursor() as cur:
                         return _operational_query(cur, *args, **kwargs)
             except db_errors as exc:  # noqa: F821
@@ -825,7 +825,7 @@ def create_router(day2_connect, pipeline, inc, use_llm_default, db_errors=(), mo
                 return _reply("The building filter is not supported for this question; ask without choosing a building."
                               if lang == "en" else "فلتر المبنى غير مدعوم لهذا السؤال؛ اسأل دون اختيار مبنى.",
                               lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
-            with day2_connect() as conn:
+            with db.connection() as conn:
                 with conn.cursor() as cur:
                     # Legacy model-authored SQL is intentionally not a fallback. Unsupported
                     # questions continue through the deterministic handlers below and otherwise

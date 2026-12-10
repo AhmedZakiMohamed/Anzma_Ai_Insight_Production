@@ -51,7 +51,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
 
     def test_analytics_route_delegates_managed_request_to_shared_use_case(self):
         use_case = SimpleNamespace(execute=Mock(return_value={"status": "PARTIAL"}))
-        route = next(route for route in analytics_api.create_router(lambda: None, analytics_use_case=use_case).routes
+        route = next(route for route in analytics_api.create_router(SimpleNamespace(connection=lambda: None), analytics_use_case=use_case).routes
                      if route.path == "/api/v1/analytics/execute")
         user = Principal("u-1", "operator@example.com", "Operator",
                          (grant("operation_team", {"BLD-A"}, {"CCTV"}, {"operations"}),))
@@ -63,7 +63,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
             building_code="BLD-A", after_local=request.after_local, systems=None, principal=user)
 
     def test_analytics_denies_out_of_scope_building_before_database_access(self):
-        route = next(route for route in analytics_api.create_router(lambda: None).routes
+        route = next(route for route in analytics_api.create_router(SimpleNamespace(connection=lambda: None)).routes
                      if route.path == "/api/v1/analytics/execute")
         user = Principal("u-1", "operator@example.com", "Operator",
                          (grant("operation_team", {"BLD-A"}, {"CCTV"}, {"operations"}),))
@@ -75,7 +75,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 403)
 
     def test_security_analysis_requires_security_grant(self):
-        route = next(route for route in analytics_api.create_router(lambda: None).routes
+        route = next(route for route in analytics_api.create_router(SimpleNamespace(connection=lambda: None)).routes
                      if route.path == "/api/v1/analytics/execute")
         user = Principal("u-1", "guard@example.com", "Guard",
                          (grant("security_guard", {"BLD-A"}, {"ACCESS_CONTROL"}, {"security"}),))
@@ -83,7 +83,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
             start_date=date(2026, 11, 1), end_date=date(2026, 11, 2), building_code="BLD-A")
         http_request = SimpleNamespace(state=SimpleNamespace(principal=user))
         use_case = SimpleNamespace(execute=Mock(return_value={"status": "PARTIAL"}))
-        route = next(route for route in analytics_api.create_router(lambda: None, analytics_use_case=use_case).routes
+        route = next(route for route in analytics_api.create_router(SimpleNamespace(connection=lambda: None), analytics_use_case=use_case).routes
                      if route.path == "/api/v1/analytics/execute")
         result = route.endpoint(request, http_request)
         self.assertEqual(result["status"], "PARTIAL")
@@ -134,7 +134,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def cursor(self): return self
-        router = chat_lite.create_router(Connection, None, None, use_llm_default=False,
+        router = chat_lite.create_router(SimpleNamespace(connection=Connection), use_llm_default=False,
                                          analytics_use_case=use_case)
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
@@ -154,7 +154,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
 
         analytics_response = {"answer": "ok", "data_sufficient": True}
         use_case = SimpleNamespace(execute=Mock())
-        router = chat_lite.create_router(unexpected_connection, None, None, use_llm_default=False,
+        router = chat_lite.create_router(SimpleNamespace(connection=unexpected_connection), use_llm_default=False,
                                          analytics_use_case=use_case)
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
@@ -175,7 +175,7 @@ class ManagedAuthorizationTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def cursor(self): return self
-        router = chat_lite.create_router(Connection, None, None, use_llm_default=False,
+        router = chat_lite.create_router(SimpleNamespace(connection=Connection), use_llm_default=False,
                                          analytics_use_case=use_case)
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))

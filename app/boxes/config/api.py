@@ -1,15 +1,16 @@
 """Public contract of the Config box (docs/BLACK_BOX_ARCHITECTURE.md section 2.1). The only module other code may import.
 
-Until the Container exists (step 9) other modules call the section loaders (``load_db_settings`` ...) at call time: they
-read the process environment exactly as the ``os.getenv`` calls they replaced, so behaviour and test patching are unchanged.
+Other modules read one section at a time through the box (``config_box().db()`` ...) at call time: it reads the process
+environment exactly as the ``os.getenv`` calls it replaced, so behaviour and test patching are unchanged.
 """
 from __future__ import annotations
 
+import logging
 from typing import Mapping, Protocol
 
 from app.boxes.config.errors import (ConfigError, InsecureConfiguration, InvalidSetting,  # noqa: F401  (re-exported)
-                                     MailConfigurationError)
-from app.boxes.config.impl.box import BoxHealth, Check, ConfigBox  # noqa: F401
+                                     MailConfigurationError, MissingSecret)
+from app.boxes.config.impl.box import ConfigBox
 from app.boxes.config.impl.dotenv_filter import load_dotenv_file, load_process_dotenv  # noqa: F401
 from app.boxes.config.impl.freshness_defaults import (BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS,  # noqa: F401
                                                       WORK_END_LOCAL, WORK_START_LOCAL)
@@ -18,19 +19,37 @@ from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings
                                             ChatSettings, ConnectorSettings, DbSettings, FreshnessSettings,
                                             LoginSettings, LoopSettings, MailSettings, ModelSettings,
                                             RateLimits, RateLimitSettings, Settings, SourceLivenessConfig,
-                                            auth_off_warning, load_account_link_rate_limit, load_auth_settings,
-                                            load_connector_settings, load_cors_origins,
-                                            load_coverage_attestations_file, load_db_settings, load_login_rate_limit,
-                                            load_model_settings, load_settings, snapshot_max_age_seconds,
+                                            auth_off_warning, load_settings, snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
 
 
 class ConfigAPI(Protocol):
     def load_settings(self, environ: Mapping[str, str] | None = None) -> Settings: ...
 
-    def health(self) -> BoxHealth: ...
+    # Section readers (call time; ``environ`` None = the process environment).
+    def db(self, environ: Mapping[str, str] | None = None) -> DbSettings: ...
+
+    def model(self, environ: Mapping[str, str] | None = None) -> ModelSettings: ...
+
+    def auth(self, environ: Mapping[str, str] | None = None) -> AuthSettings: ...
+
+    def connectors(self, environ: Mapping[str, str] | None = None) -> ConnectorSettings: ...
+
+    def login_rate_limit(self, environ: Mapping[str, str] | None = None) -> RateLimitSettings: ...
+
+    def account_link_rate_limit(self, environ: Mapping[str, str] | None = None,
+                                log: logging.Logger | None = None) -> RateLimitSettings: ...
+
+    def cors_origins(self, environ: Mapping[str, str] | None = None,
+                     log: logging.Logger | None = None) -> tuple[str, ...]: ...
+
+    def coverage_attestations_file(self, environ: Mapping[str, str] | None = None) -> str: ...
+
+    def health(self) -> dict:
+        """Plain data, never raises: {"box", "status": ok|degraded|down, "contract_version",
+        "checks": [{"name", "ok", "latency_ms", "message"}]}. The shell turns it into its BoxHealth."""
 
 
 def config_box(environ: Mapping[str, str] | None = None) -> ConfigAPI:

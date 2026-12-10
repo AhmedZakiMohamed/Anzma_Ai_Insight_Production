@@ -80,6 +80,7 @@ class DbSettings:
     user: str = "postgres"
     password: str | None = field(default=None, repr=False)   # None = PGPASSWORD not set (callers keep their own fallback)
     driver: str = ""                                          # ANZMA_DRIVER: "psycopg2" | "psycopg" forces one driver
+    environment: str = "development"                          # ANZMA_ENVIRONMENT: only "local" may run without PGPASSWORD (G-42)
 
     def connect_kwargs(self) -> dict:
         return {"host": self.host, "port": self.port, "dbname": self.dbname, "user": self.user,
@@ -90,7 +91,8 @@ def load_db_settings(environ: Mapping[str, str] | None = None) -> DbSettings:
     v = _env(environ)
     return DbSettings(host=v.get("PGHOST", "localhost"), port=v.get("PGPORT", "5432"),
                       dbname=v.get("PGDATABASE", "anzma"), user=v.get("PGUSER", "postgres"),
-                      password=v.get("PGPASSWORD"), driver=v.get("ANZMA_DRIVER", "").lower())
+                      password=v.get("PGPASSWORD"), driver=v.get("ANZMA_DRIVER", "").lower(),
+                      environment=v.get("ANZMA_ENVIRONMENT", "development").strip().lower())
 
 
 # ---------------------------------------------------------------- model

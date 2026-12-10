@@ -7,17 +7,18 @@ from __future__ import annotations
 
 from typing import Any, ContextManager, Protocol
 
-from app.boxes.config.api import BoxHealth, DbSettings
+from app.boxes.config.api import DbSettings
 from app.boxes.db.errors import DbError, DbUnavailable  # noqa: F401  (re-exported)
 from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param  # noqa: F401
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):
     """Stable part of the contract (slice 1: only health; the ADB read/write API arrives with step 20)."""
 
-    def health(self) -> BoxHealth: ...
+    def health(self) -> dict:
+        """Plain data like the Config box: {"box", "status", "contract_version", "checks": [{name, ok, latency_ms, message}]}."""
 
 
 class ConnectionProvider(Protocol):

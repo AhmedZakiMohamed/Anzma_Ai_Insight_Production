@@ -13,7 +13,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from app.boxes.config.api import load_auth_settings
+from app.boxes.config.api import config_box
 from app.domain.authorization import RoleGrant
 
 
@@ -86,7 +86,7 @@ def secret_hash(secret: str) -> str:
 
 
 def authenticate_deployment_token(value: str | None) -> bool:
-    expected = load_auth_settings().api_token
+    expected = config_box().auth().api_token
     return bool(value and len(expected) >= 32 and hmac.compare_digest(expected, value))
 
 

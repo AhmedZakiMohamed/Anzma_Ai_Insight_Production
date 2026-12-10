@@ -25,7 +25,7 @@ def _post(message, rows=None, **body):
         return []
 
     app = FastAPI()
-    app.include_router(chat_lite.create_router(mock.MagicMock(), None, None, use_llm_default=False))
+    app.include_router(chat_lite.create_router(mock.MagicMock(), use_llm_default=False))
     with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=fake) as sql:
         body = TestClient(app).post("/chat", json={"message": message, "use_llm": False, **body}).json()
     return body, sql

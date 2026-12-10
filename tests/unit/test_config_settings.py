@@ -167,6 +167,22 @@ def test_day2_connect_is_pinned_to_psycopg2_without_a_timeout_whatever_anzma_dri
             seen["kw"] = kw
 
     monkeypatch.setenv("ANZMA_DRIVER", "psycopg")
-    monkeypatch.setattr(main, "db_box", Box)
+    monkeypatch.setattr("app.shell.container.db_box", Box)
     main.day2_connect()
     assert seen == {"driver": "psycopg2", "kw": {"connect_timeout": 0}}
+
+
+def test_db_settings_carry_the_environment_and_an_unset_password_stays_none():
+    """G-42: the DB box decides on these two fields (fails closed unless the environment is exactly 'local')."""
+    for env, expected in ((None, "development"), ("local", "local"), (" Production ", "production")):
+        s = api.config_box({} if env is None else {"ANZMA_ENVIRONMENT": env}).db()
+        assert (s.password, s.environment) == (None, expected)
+
+
+def test_unset_password_fails_closed_through_the_real_box_unless_local():
+    import pytest
+    from app.boxes.db.api import db_box
+    for env in ("development", "production"):
+        with pytest.raises(api.MissingSecret) as err:
+            db_box(api.config_box({"ANZMA_ENVIRONMENT": env}).db()).dashboard_connection()
+        assert isinstance(err.value, api.ConfigError) and "PGPASSWORD" in err.value.message

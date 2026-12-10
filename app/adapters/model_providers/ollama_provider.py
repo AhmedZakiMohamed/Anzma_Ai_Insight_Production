@@ -4,7 +4,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
-from app.boxes.config.api import load_model_settings
+from app.boxes.config.api import config_box
 from app.domain.ai.model_provider import ModelReply, ModelProvider, ToolCall
 
 
@@ -16,7 +16,7 @@ class OllamaProvider:
 
     @classmethod
     def from_env(cls) -> "OllamaProvider":
-        s = load_model_settings()
+        s = config_box().model()
         return cls(host=s.host.rstrip("/"), model=s.model, timeout=s.timeout)
 
     def complete(self, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,

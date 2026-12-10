@@ -10,7 +10,7 @@ Metric names match the seeded data: temperature, packet_loss, bandwidth_util.
 from datetime import datetime, timedelta, timezone
 
 
-from app.boxes.config.api import SYSTEM_CODES, load_db_settings, load_process_dotenv
+from app.boxes.config.api import SYSTEM_CODES, load_process_dotenv, config_box
 from app.boxes.db.api import db_box
 
 
@@ -208,7 +208,7 @@ def open_readonly():
     Connection parameters come from environment variables.
     """
     # dict rows, session forced to UTC, psycopg v3: all done by the DB box
-    return db_box(load_db_settings()).dashboard_connection()
+    return db_box(config_box().db()).dashboard_connection()
 
 
 

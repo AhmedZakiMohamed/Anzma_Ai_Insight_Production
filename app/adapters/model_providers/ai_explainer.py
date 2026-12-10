@@ -5,14 +5,14 @@ provider through the ``ModelProvider`` contract. Ollama's HTTP implementation
 lives in ``ollama_provider.py``.
 """
 from app.adapters.model_providers.ollama_provider import OllamaProvider
-from app.boxes.config.api import load_model_settings
+from app.boxes.config.api import config_box
 from app.domain.ai.explanation import explain as _explain
 from app.domain.ai.recommendations import eligible
 from app.domain.evidence.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 
-_MODEL = load_model_settings()
+_MODEL = config_box().model()
 OLLAMA_HOST = _MODEL.host
 OLLAMA_MODEL = _MODEL.model
 OLLAMA_TIMEOUT = _MODEL.timeout

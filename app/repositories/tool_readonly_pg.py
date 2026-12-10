@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import ContextManager
 
-from app.boxes.config.api import load_db_settings
+from app.boxes.config.api import config_box
 from app.boxes.db.api import db_box
 
 DEFAULT_STATEMENT_TIMEOUT_MS = 15_000
@@ -20,7 +20,7 @@ DEFAULT_STATEMENT_TIMEOUT_MS = 15_000
 
 def readonly_cursor(statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS) -> ContextManager[object]:
     """The cursor itself now lives in the DB box (app/boxes/db/impl); settings are read at call time."""
-    return db_box(load_db_settings()).readonly_cursor(statement_timeout_ms)
+    return db_box(config_box().db()).readonly_cursor(statement_timeout_ms)
 
 
 def default_readonly_cursor_factory():

@@ -17,7 +17,7 @@ from typing import Protocol
 from fastapi import HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.boxes.config.api import load_auth_settings, load_cors_origins, validate_security
+from app.boxes.config.api import validate_security, config_box
 from app.domain.auth_service import AuthSettings, Principal, looks_like_session_token, resolve_session, utcnow
 
 SERVICE_PRINCIPAL = Principal(kind="service")
@@ -33,11 +33,11 @@ class Authenticator(Protocol):
 
 def cookie_secure(environ=None) -> bool:
     """Whether browser session cookies carry the Secure flag (required behind HTTPS)."""
-    return load_auth_settings(environ).cookie_secure
+    return config_box().auth(environ).cookie_secure
 
 
 def legacy_token_enabled(environ=None) -> bool:
-    return load_auth_settings(environ).legacy_token_enabled
+    return config_box().auth(environ).legacy_token_enabled
 
 
 _SERVICE_ROUTES = frozenset({("POST", "/events"), ("POST", "/alerts/run")})
@@ -55,7 +55,7 @@ def validate_security_configuration(environ=None) -> None:
     install as a local demo (ANZMA_ENVIRONMENT=local). The "development" default is not
     enough, so a real site cannot boot with no RBAC or audit by accident (review finding H6).
     """
-    validate_security(load_auth_settings(environ))
+    validate_security(config_box().auth(environ))
 
 
 def db_error_types() -> tuple:
@@ -82,7 +82,7 @@ class EnvironmentBearerAuthenticator:
     def authenticate(self, token: str | None) -> bool:
         if not legacy_token_enabled():
             return False
-        expected = load_auth_settings().api_token
+        expected = config_box().auth().api_token
         return bool(len(expected) >= 32 and token and hmac.compare_digest(expected, token))
 
 
@@ -152,7 +152,7 @@ def resolve_principal(token: str | None, auth=None) -> Principal | None:
 
 def cors_origins_from_env(environ=None, log: logging.Logger | None = None) -> list[str]:
     """Return exact valid HTTP(S) origins; invalid entries are ignored with a warning (the reader lives in the Config box)."""
-    return list(load_cors_origins(environ, log))
+    return list(config_box().cors_origins(environ, log))
 
 
 def configure_cors(app, origins: list[str]) -> None:
@@ -181,7 +181,7 @@ def token_from_authorization(value: str | None) -> str | None:
 
 def require_api_auth(request: Request) -> None:
     """FastAPI dependency for ordinary user/control API routes."""
-    if load_auth_settings().disabled:
+    if config_box().auth().disabled:
         return
     authorization = request.headers.get("authorization")
     token = token_from_authorization(authorization)
@@ -209,7 +209,7 @@ def socket_token_from_auth(auth: dict | None, cookie_header: str | None = None) 
 
 
 def socket_authenticate(auth: dict | None, cookie_header: str | None = None) -> bool:
-    if load_auth_settings().disabled:
+    if config_box().auth().disabled:
         return True
     token = socket_token_from_auth(auth, cookie_header)
     try:

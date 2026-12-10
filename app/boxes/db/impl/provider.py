@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from time import perf_counter
 from typing import Iterator
 
-from app.boxes.config.api import BoxHealth, Check, DbSettings
+from app.boxes.config.api import DbSettings, MissingSecret
 from app.boxes.db.errors import DbUnavailable
 
 logger = logging.getLogger("anzma.db")
@@ -41,7 +41,18 @@ class PgDatabase:
         # psycopg2 first, then psycopg; ANZMA_DRIVER forces one if installed
         self.driver = settings.driver if settings.driver in _DRIVERS else next(iter(_DRIVERS))
 
+    def require_password(self) -> bool:
+        """G-42, one check for every connection path. An unset or blank PGPASSWORD raises MissingSecret before any
+        connect unless ANZMA_ENVIRONMENT=local (then it warns on anzma.db). Returns True when a password is set."""
+        if (self._s.password or "").strip():
+            return True
+        if self._s.environment != "local":
+            raise MissingSecret("PGPASSWORD is not set; it is required unless ANZMA_ENVIRONMENT=local.")
+        logger.warning("PGPASSWORD is not set; connecting without a password (ANZMA_ENVIRONMENT=local only).")
+        return False
+
     def connection(self, *, connect_timeout: int = 5):
+        self.require_password()
         try:
             if self.driver == "psycopg2":
                 import psycopg2.extras
@@ -68,11 +79,15 @@ class PgDatabase:
         return _DRIVERS["psycopg"]
 
     def dashboard_connection(self):
-        """As dashboard_core_pg.open_readonly did ('change-me' when PGPASSWORD is unset); connect errors -> DbUnavailable."""
+        """As dashboard_core_pg.open_readonly did, but an unset PGPASSWORD no longer becomes 'change-me' (G-42): outside
+        ANZMA_ENVIRONMENT=local it raises MissingSecret before any connect; in local it warns and sends no password.
+        Connect errors -> DbUnavailable."""
         from psycopg.rows import dict_row
         s = self._s
-        conn = self._connect_v3(host=s.host, port=s.port, dbname=s.dbname, user=s.user,
-                                password="change-me" if s.password is None else s.password, row_factory=dict_row)
+        conninfo = {"host": s.host, "port": s.port, "dbname": s.dbname, "user": s.user}
+        if self.require_password():
+            conninfo["password"] = s.password
+        conn = self._connect_v3(**conninfo, row_factory=dict_row)
         conn.execute("SET TIME ZONE 'UTC'")
         return conn
 
@@ -85,7 +100,7 @@ class PgDatabase:
             raise ValueError("statement_timeout_ms must be positive")
         s = self._s
         conninfo = {"host": s.host, "port": s.port, "dbname": s.dbname, "user": s.user}
-        if s.password:
+        if self.require_password():
             conninfo["password"] = s.password
         conn = self._connect_v3(**conninfo, row_factory=dict_row, options=f"-c statement_timeout={timeout}")
         try:
@@ -99,8 +114,8 @@ class PgDatabase:
             finally:
                 conn.close()
 
-    def health(self) -> BoxHealth:
-        """Never raises; the message names the failure type only."""
+    def health(self) -> dict:
+        """Never raises; plain data (the shell turns it into its BoxHealth); the message names the failure type only."""
         start = perf_counter()
         try:
             conn = self.connection(connect_timeout=2)
@@ -110,7 +125,9 @@ class PgDatabase:
                     cur.fetchone()
             finally:
                 conn.close()
-            check = Check("connect", True, round((perf_counter() - start) * 1000, 1), "reachable")
+            check = {"name": "connect", "ok": True, "latency_ms": round((perf_counter() - start) * 1000, 1),
+                     "message": "reachable"}
         except Exception as exc:
-            check = Check("connect", False, None, type(exc).__name__)
-        return BoxHealth("db", "ok" if check.ok else "down", self._version, (check,))
+            check = {"name": "connect", "ok": False, "latency_ms": None, "message": type(exc).__name__}
+        return {"box": "db", "status": "ok" if check["ok"] else "down", "contract_version": self._version,
+                "checks": [check]}

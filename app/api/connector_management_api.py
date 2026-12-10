@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.connector_setup_api import _approved_origin
-from app.boxes.config.api import SYSTEM_CODES, load_connector_settings
+from app.boxes.config.api import SYSTEM_CODES, config_box
 from app.domain.authorization import is_authorized
 from connectors.reference_rest.connector import (ConnectorError, ReferenceRESTConnector,
     run_checkpointed_sync)
@@ -359,7 +359,7 @@ def _run_sync(connect, run_id: str, source_code: str, building_code: str, start:
             cur.execute("UPDATE connector_sync_runs SET status='RUNNING',started_at=now() WHERE run_id=%s", (run_id,))
             endpoint_origin, upstream_token, core_token = row["endpoint_origin"], row["upstream_token"], row["core_token"]
         connector = ReferenceRESTConnector(endpoint_origin, upstream_token)
-        connector_settings = load_connector_settings()
+        connector_settings = config_box().connectors()
         checkpoint_dir = Path(connector_settings.state_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
         checkpoint = SyncCheckpointStore(str(checkpoint_dir / f"source-{source_id}.sqlite3"))
@@ -478,7 +478,7 @@ def _user_id(principal):
 
 
 def _encryption_key() -> tuple[str, str]:
-    connector_settings = load_connector_settings()
+    connector_settings = config_box().connectors()
     key, key_id = connector_settings.encryption_key, connector_settings.encryption_key_id
     if len(key) < 32 or len(key_id) > 80:
         raise HTTPException(503, detail={"code": "CONNECTOR_VAULT_UNAVAILABLE",

@@ -11,7 +11,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from app.boxes.config.api import load_auth_settings
+from app.boxes.config.api import config_box
 from app.domain import auth_service
 from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
 
@@ -34,7 +34,7 @@ class AccountTokenError(ValueError):
 
 def token_expiry(purpose: str, now: datetime) -> datetime:
     """Return the configured, purpose-specific expiry while retaining invite TTL compatibility."""
-    auth = load_auth_settings()
+    auth = config_box().auth()
     if purpose == "password_reset":
         return now + timedelta(minutes=auth.password_reset_token_minutes)
     return now + timedelta(hours=auth.invitation_token_hours)

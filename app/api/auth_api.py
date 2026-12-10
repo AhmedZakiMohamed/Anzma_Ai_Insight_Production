@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from app.boxes.config.api import load_account_link_rate_limit, load_login_rate_limit
+from app.boxes.config.api import config_box
 from app.domain import account_tokens, auth_service, rbac
 from app.security import AuthBackendUnavailable, cookie_secure, db_error_types, default_connection
 from app.services.email_service import EmailConfigurationError, EmailDeliveryError, MailSettings, email_service
@@ -30,11 +30,11 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _login_rate_settings() -> RateLimitSettings:
-    return load_login_rate_limit()
+    return config_box().login_rate_limit()
 
 
 def _account_link_rate_settings() -> RateLimitSettings:
-    return load_account_link_rate_limit(log=logger)
+    return config_box().account_link_rate_limit(log=logger)
 
 
 # Per client address, per process. Behind a reverse proxy every request may share the proxy's address: see

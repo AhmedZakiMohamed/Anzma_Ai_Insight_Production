@@ -3,10 +3,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-from app.boxes.config.api import BoxHealth, Check
 from app.boxes.db.errors import DbUnavailable
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"
 
 
 class FakeCursor:
@@ -86,6 +85,6 @@ class FakeDb:
             conn.rollback()
             conn.close()
 
-    def health(self) -> BoxHealth:
-        return BoxHealth("db", "down" if self.down else "ok", CONTRACT_VERSION,
-                         (Check("connect", not self.down, None, "fake"),))
+    def health(self) -> dict:
+        return {"box": "db", "status": "down" if self.down else "ok", "contract_version": CONTRACT_VERSION,
+                "checks": [{"name": "connect", "ok": not self.down, "latency_ms": None, "message": "fake"}]}

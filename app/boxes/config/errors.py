@@ -23,3 +23,8 @@ class MailConfigurationError(InvalidSetting):
 class InsecureConfiguration(ConfigError, RuntimeError):
     """The combination of settings is not allowed for this environment (the app must not start)."""
     code = "CONFIG_INSECURE"
+
+
+class MissingSecret(ConfigError, RuntimeError):
+    """A required secret is not set (the message names the setting, never a value). The caller must not connect."""
+    code = "CONFIG_MISSING_SECRET"

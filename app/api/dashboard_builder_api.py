@@ -231,13 +231,13 @@ def _default_layout(cur, authz: Authorization, role_ids: list[int]) -> dict[str,
     return {"version": 1, "theme": selected_theme, "widgets": widgets}
 
 
-def create_router(connect, db_errors=()):
+def create_router(db, db_errors=()):
     router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard Builder"])
 
     def db_call(fn):
         conn = None
         try:
-            conn = connect()
+            conn = db.connection()
             with conn:
                 with conn.cursor() as cur:
                     result = fn(conn, cur)

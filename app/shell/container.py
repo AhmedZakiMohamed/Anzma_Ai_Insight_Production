@@ -1,0 +1,66 @@
+"""The Container (docs/BLACK_BOX_ARCHITECTURE.md section 5): builds the boxes and hands their APIs to routers and handlers.
+
+The only shell module that may import a box's ``impl/`` (it needs none yet: ``config_box`` / ``db_box`` are the
+public factories). Wiring only, no behaviour of its own.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from typing import Mapping
+
+from app.boxes.config.api import ConfigAPI, Settings, config_box
+from app.boxes.db.api import db_box
+from app.shell.health import BoxHealth
+
+logger = logging.getLogger("anzma.shell")
+
+
+class OperationalDb:
+    """Connections for the operational routes (what ``main.day2_connect`` was): psycopg2 whatever ANZMA_DRIVER says,
+    no connect timeout (0 = no limit there; on psycopg v3 it would mean 130 s). The PG* settings are read at call time,
+    as before."""
+
+    def __init__(self, config: ConfigAPI):
+        self._config = config
+
+    def connection(self, *, connect_timeout: int = 0):
+        return db_box(replace(self._config.db(), driver="psycopg2")).connection(connect_timeout=connect_timeout)
+
+
+class Container:
+    def __init__(self, config: ConfigAPI, settings: Settings, db=None):
+        self.config = config
+        self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
+        self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
+
+    @property
+    def db(self):
+        """DB box API (health today; the ADB read/write API arrives with step 20)."""
+        return self._db if self._db is not None else db_box(self.config.db())
+
+    @property
+    def operational_db(self):
+        """ConnectionProvider for routers/handlers that still run SQL themselves (transitional, deleted with step 20)."""
+        return self._db if self._db is not None else OperationalDb(self.config)
+
+    def health(self) -> dict[str, BoxHealth]:
+        """Every box's ``health()`` as BoxHealth. Never raises: a box that fails to answer is reported "down"."""
+        report = {}
+        for name, box in (("config", self.config), ("db", self.db)):
+            try:
+                report[name] = BoxHealth.from_box(box.health())
+            except Exception as exc:
+                logger.warning("health of box %s failed: %s", name, type(exc).__name__)
+                report[name] = BoxHealth.failed(name, type(exc).__name__)
+        return report
+
+
+def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
+    """Build order follows the import matrix, bottom up: config -> db. ``overrides`` swaps in fakes (keys "config", "db")."""
+    overrides = dict(overrides or {})
+    unknown = set(overrides) - {"config", "db"}
+    if unknown:
+        raise ValueError(f"unknown box override: {sorted(unknown)}")
+    config = overrides.get("config") or config_box()
+    return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"))

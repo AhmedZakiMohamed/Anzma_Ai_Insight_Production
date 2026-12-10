@@ -132,7 +132,9 @@ def test_chat_database_unavailable(chat_env, fake_model, monkeypatch):
         def connection(self, **_kwargs):
             raise psycopg2.OperationalError("connection refused by the characterisation test")
 
-    # main.db_box is used only by main.day2_connect (the chat handler's connection); auth uses db_adapter's own
-    monkeypatch.setattr(chat_env.main, "db_box", lambda _settings: DownDb())
+    # shell.container.db_box is used only by the Container's operational DB (the chat handler's connection);
+    # auth uses db_adapter's own
+    import app.shell.container as shell_container
+    monkeypatch.setattr(shell_container, "db_box", lambda _settings: DownDb())
     response = chat_env.post("/chat", {"message": "Show me the alerts", "use_llm": False})
     check_golden("database_unavailable", response, model_calls=len(fake_model.calls))

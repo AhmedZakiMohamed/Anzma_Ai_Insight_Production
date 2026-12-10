@@ -8,12 +8,9 @@ from uuid import UUID
 
 import asyncio
 import logging
-from dataclasses import replace
 
 import socketio
-from app.boxes.config.api import (auth_off_warning, load_auth_settings, load_db_settings, load_process_dotenv,
-                                   load_settings, validate_security)
-from app.boxes.db.api import db_box
+from app.boxes.config.api import auth_off_warning, load_process_dotenv, validate_security
 
 load_process_dotenv()   # .env first (it cannot set ANZMA_AUTH_DISABLED); modules imported below read the environment
 
@@ -42,6 +39,7 @@ from app.services import ingestion
 from app.services import rate_limit
 from app.services import database_api
 from app.api import admin_api, auth_api, connector_setup_api
+from app.shell.container import build_container
 from app.security import (AuthBackendUnavailable, authenticator, configure_cors, cors_origins_from_env,
                           legacy_token_enabled, resolve_principal, service_route_allowed,
                           socketio_cors_origins, validate_security_configuration,
@@ -50,7 +48,8 @@ from app.security import (AuthBackendUnavailable, authenticator, configure_cors,
 
 # Settings are read once here. A forbidden combination (auth off outside ANZMA_ENVIRONMENT=local, production without
 # secure cookies or a token) stops the app at import, not only when the server starts.
-SETTINGS = load_settings()
+container = build_container()
+SETTINGS = container.settings
 validate_security(SETTINGS.auth)
 
 
@@ -308,9 +307,8 @@ def connector_setup_page():
 
 
 def day2_connect():
-    """Dict-row connection for Ahmed's Day 2 engine, through the DB box. Pinned to psycopg2 with no connect timeout
-    (0 = no limit there), exactly as before; on psycopg v3 0 would mean 130 s, so ANZMA_DRIVER must not change it."""
-    return db_box(replace(load_db_settings(), driver="psycopg2")).connection(connect_timeout=0)
+    """Dict-row connection for Ahmed's Day 2 engine: the Container's operational DB (psycopg2, no connect timeout)."""
+    return container.operational_db.connection()
 
 
 @api.get("/health", dependencies=[])
@@ -492,12 +490,12 @@ analytics_use_case = AnalyticsUseCase(day2_connect)
 api.include_router(frontend_api.create_router(analytics_use_case=analytics_use_case))
 api.include_router(connector_setup_api.create_router())
 api.include_router(freshness_api.create_router())
-api.include_router(dashboard_builder_api.create_router(day2_connect, db_errors=DB_ERRORS))
+api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=DB_ERRORS))
 api.include_router(alert_stream_api.create_router())
-api.include_router(analytics_api.create_router(day2_connect, db_errors=DB_ERRORS,
+api.include_router(analytics_api.create_router(container.operational_db, db_errors=DB_ERRORS,
                                                analytics_use_case=analytics_use_case))
 api.include_router(chat_lite.create_router(
-    day2_connect, pipeline, inc, use_llm_default=SETTINGS.chat.use_llm_default,
+    container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
     db_errors=DB_ERRORS, model_provider=model_provider, analytics_use_case=analytics_use_case))
 
 
@@ -980,7 +978,8 @@ async def _alert_loop():
 async def _startup():
     validate_security_configuration()
     _warn_if_auth_off()
-    if not AUTH_DISABLED and legacy_token_enabled() and len(load_auth_settings().api_token) < 32:
+    container.db.require_password()   # G-42: fail closed at startup too (no connect is made)
+    if not AUTH_DISABLED and legacy_token_enabled() and len(container.config.auth().api_token) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
     _background.append(asyncio.create_task(_alert_loop()))
 

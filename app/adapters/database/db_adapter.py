@@ -15,7 +15,7 @@ import functools
 import logging
 from datetime import timezone
 
-from app.boxes.config.api import load_db_settings
+from app.boxes.config.api import config_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box, json_param  # noqa: F401  (re-exported)
 
 logger = logging.getLogger("anzma.db")
@@ -28,7 +28,7 @@ DatabaseUnavailable = DbUnavailable
 def connect(connect_timeout=5, **overrides):
     """Dict-row connection on the selected driver, from the PG* settings read now. ``overrides`` replace single
     DbSettings fields (host, port, dbname, user, password), as the scripts pass them. Raises DatabaseUnavailable."""
-    return db_box(dataclasses.replace(load_db_settings(), **overrides)).connection(connect_timeout=connect_timeout)
+    return db_box(dataclasses.replace(config_box().db(), **overrides)).connection(connect_timeout=connect_timeout)
 
 
 def guard(fn):

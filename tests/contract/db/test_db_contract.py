@@ -12,7 +12,7 @@ import psycopg2.extras
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.db)
-from app.boxes.config.api import BoxHealth, DbSettings  # noqa: E402
+from app.boxes.config.api import ConfigError, DbSettings, MissingSecret  # noqa: E402
 from app.boxes.db import api  # noqa: E402
 from app.boxes.db.impl import provider as impl  # noqa: E402
 from fakes.db import FakeConnection, FakeDb  # noqa: E402
@@ -59,7 +59,7 @@ def down_db(request, drivers):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "2.0.0"
     conn = inspect.signature(api.ConnectionProvider.connection).parameters
     assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
     ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters
@@ -99,12 +99,12 @@ def test_dashboard_connection_is_a_connection(db):
 
 def test_health_is_plain_data_and_never_raises(db):
     h = db.health()
-    assert isinstance(h, BoxHealth) and (h.box, h.status) == ("db", "ok") and h.checks[0].ok
+    assert isinstance(h, dict) and (h["box"], h["status"]) == ("db", "ok") and h["checks"][0]["ok"]
 
 
 def test_health_down_names_only_the_failure_type(down_db):
     h = down_db.health()
-    assert h.status == "down" and not h.checks[0].ok and SECRET not in repr(h)
+    assert h["status"] == "down" and not h["checks"][0]["ok"] and SECRET not in repr(h)
 
 
 # ---- real implementation only: what is sent to the drivers (identical to the code it replaced) ----
@@ -137,15 +137,28 @@ def test_real_readonly_cursor_is_read_only_with_timeout_and_rolled_back(drivers)
     assert ("SET TIME ZONE 'UTC'", None) in conn.cursor_obj.executed
 
 
-def test_real_unset_password_is_omitted_for_readonly_and_defaulted_for_dashboard(drivers):
+def test_real_unset_password_is_omitted_for_readonly_and_for_dashboard_only_in_local(drivers, caplog):
     _, rec3 = drivers
-    unset = replace(SETTINGS, password=None)
+    unset = replace(SETTINGS, password=None, environment="local")
     with api.db_box(unset).readonly_cursor():
         pass
     assert "password" not in rec3.calls[0][1]
-    api.db_box(unset).dashboard_connection()
-    assert rec3.calls[1][1]["password"] == "change-me"
+    with caplog.at_level(logging.WARNING, logger="anzma.db"):
+        api.db_box(unset).dashboard_connection()
+    assert "password" not in rec3.calls[1][1] and "change-me" not in repr(rec3.calls)    # G-42: no hard-coded default
+    assert "PGPASSWORD is not set" in caplog.text
     assert ("SET TIME ZONE 'UTC'", None) in rec3.conns[1].cursor_obj.executed
+
+
+@pytest.mark.parametrize("environment", ["development", "production", "staging", ""])
+def test_real_unset_password_fails_closed_outside_local_before_any_connect(drivers, environment):
+    _, rec3 = drivers
+    unset = replace(SETTINGS, password=None, environment=environment)
+    with pytest.raises(MissingSecret) as err:
+        api.db_box(unset).dashboard_connection()
+    assert not rec3.calls and err.value.code == "CONFIG_MISSING_SECRET"
+    assert isinstance(err.value, ConfigError)
+    assert "PGPASSWORD" in err.value.message and SECRET not in err.value.message
 
 
 def test_real_readonly_and_dashboard_connect_errors_are_typed_without_driver_text(drivers, caplog):
@@ -170,3 +183,27 @@ def test_real_driver_errors_other_than_operational_pass_through_unchanged(driver
 
 def test_operational_errors_cover_both_drivers():
     assert psycopg2.OperationalError in impl.OPERATIONAL_ERRORS and psycopg.OperationalError in impl.OPERATIONAL_ERRORS
+
+
+@pytest.mark.parametrize("password", [None, "", "   "])
+@pytest.mark.parametrize("path", ["connection", "readonly", "dashboard", "startup"])
+def test_every_path_fails_closed_on_unset_or_blank_password_outside_local(drivers, path, password):
+    rec2, rec3 = drivers
+    box = api.db_box(replace(SETTINGS, password=password, environment="development"))
+    call = {"connection": box.connection, "readonly": lambda: box.readonly_cursor().__enter__(),
+            "dashboard": box.dashboard_connection, "startup": box.require_password}[path]
+    with pytest.raises(MissingSecret) as err:
+        call()
+    assert not rec2.calls and not rec3.calls and "PGPASSWORD" in err.value.message
+
+
+@pytest.mark.parametrize("path", ["connection", "readonly", "dashboard"])
+def test_every_path_warns_but_connects_in_local_without_password(drivers, caplog, path):
+    box = api.db_box(replace(SETTINGS, password="  ", environment="local"))
+    with caplog.at_level(logging.WARNING, logger="anzma.db"):
+        if path == "readonly":
+            with box.readonly_cursor():
+                pass
+        else:
+            getattr(box, "connection" if path == "connection" else "dashboard_connection")()
+    assert "PGPASSWORD is not set" in caplog.text

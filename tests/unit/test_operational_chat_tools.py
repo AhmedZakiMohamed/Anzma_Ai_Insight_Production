@@ -184,7 +184,7 @@ class OutOfScopeReplyTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         app = FastAPI()
-        app.include_router(chat_lite.create_router(MagicMock(), None, None, use_llm_default=False))
+        app.include_router(chat_lite.create_router(MagicMock(), use_llm_default=False))
         client = TestClient(app)
         for message, lang in (("What is the weather like?", "en"), ("ماذا عن الطقس؟", "ar")):
             body = client.post("/chat", json={"message": message, "use_llm": False}).json()

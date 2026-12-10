@@ -144,7 +144,7 @@ class ScopeIsolationTests(unittest.TestCase):
             request.state.rbac_systems = ["CCTV"]
             return await call_next(request)
 
-        app.include_router(chat_lite.create_router(lambda: Connection(), object(), object(), False))
+        app.include_router(chat_lite.create_router(SimpleNamespace(connection=lambda: Connection()), False))
         client = TestClient(app)
         good = {"message": "Most offline devices from 2026-01-01 to 2026-01-02", "building_code": "BLDG-A"}
         result = {"status": "COMPLETE", "rows": [], "total_rows": 0, "limitations": [],

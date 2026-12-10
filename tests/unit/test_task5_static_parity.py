@@ -131,7 +131,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         scoped_branch = route.index("if authz is not None and not authz.is_unrestricted")
         scoped_tool = route.index("scoped_answer = run_operational(", scoped_branch)
         deployment_tool = route.index("operational = run_operational(", scoped_tool)
-        legacy_db = route.index("with day2_connect() as conn:", deployment_tool)
+        legacy_db = route.index("with db.connection() as conn:", deployment_tool)
         self.assertLess(scoped_branch, scoped_tool)
         self.assertLess(deployment_tool, legacy_db)
         self.assertIn("_operational_query(None, *args, analytics_use_case=analytics_use_case", route)

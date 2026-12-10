@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
-from app.boxes.config.api import load_connector_settings
+from app.boxes.config.api import config_box
 from app.domain.authorization import is_authorized
 from connectors.reference_rest.connector import ReferenceRESTConnector
 
@@ -48,7 +48,7 @@ def _approved_origin(endpoint: str) -> str:
         raise HTTPException(422, detail={"code": "ENDPOINT_INVALID",
                                           "message": "Enter a valid HTTP(S) origin without a path or embedded credentials."}) from None
 
-    connectors = load_connector_settings()
+    connectors = config_box().connectors()
     approved = connectors.allowed_origins
     if origin not in approved:
         raise HTTPException(422, detail={"code": "ENDPOINT_NOT_APPROVED",

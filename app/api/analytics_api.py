@@ -18,9 +18,9 @@ class AnalyticsRequest(BaseModel):
     after_local: time = time(20, 0)
 
 
-def create_router(day2_connect, db_errors=(), analytics_use_case: AnalyticsUseCase | None = None):
+def create_router(db, db_errors=(), analytics_use_case: AnalyticsUseCase | None = None):
     router = APIRouter(prefix="/api/v1/analytics", tags=["Analytics"])
-    use_case = analytics_use_case or AnalyticsUseCase(day2_connect)
+    use_case = analytics_use_case or AnalyticsUseCase(db.connection)
 
     @router.post("/execute")
     def execute(body: AnalyticsRequest, request: Request):
