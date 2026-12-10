@@ -186,3 +186,12 @@ def test_unset_password_fails_closed_through_the_real_box_unless_local():
         with pytest.raises(api.MissingSecret) as err:
             db_box(api.config_box({"ANZMA_ENVIRONMENT": env}).db()).dashboard_connection()
         assert isinstance(err.value, api.ConfigError) and "PGPASSWORD" in err.value.message
+
+
+def test_dotenv_cannot_set_environment_local_but_can_set_stricter_values(tmp_path):
+    for text in ("ANZMA_ENVIRONMENT=local\n", "export ANZMA_ENVIRONMENT= Local \n"):
+        environ = {}
+        assert dotenv_filter.load_dotenv_file(_dotenv(tmp_path, text), environ) != [] and environ == {}
+    environ = {}
+    assert dotenv_filter.load_dotenv_file(_dotenv(tmp_path, "ANZMA_ENVIRONMENT=production\n"), environ) == []
+    assert environ == {"ANZMA_ENVIRONMENT": "production"}

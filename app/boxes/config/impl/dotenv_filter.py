@@ -12,6 +12,9 @@ logger = logging.getLogger("anzma.config")
 # Owner decision 2026-12-09: auth can be turned off only by the real process environment, never by a file that may be
 # copied between machines. Compared case-insensitively because Windows environment names are.
 GUARDED_KEYS = frozenset({"ANZMA_AUTH_DISABLED"})
+# Owner decision 2026-12-10 (G-53): "local" relaxes the PGPASSWORD and security checks, so a .env file may not set it
+# either. Other values (development, production) from a file stay allowed: they only make things stricter.
+_LOCAL_ONLY_KEYS = frozenset({"ANZMA_ENVIRONMENT"})
 _process_loaded = False
 
 
@@ -26,10 +29,11 @@ def load_dotenv_file(path: str | None = None, environ: MutableMapping[str, str] 
         return []
     ignored = []
     for key, value in dotenv_values(path).items():
-        if key.strip().upper() in GUARDED_KEYS:
+        name = key.strip().upper()
+        if name in GUARDED_KEYS or (name in _LOCAL_ONLY_KEYS and (value or "").strip().lower() == "local"):
             ignored.append(key)
-            sink.warning("Ignored %s in the .env file: authentication can only be switched off in the process "
-                         "environment, never from a .env file.", key)
+            sink.warning("Ignored %s in the .env file: authentication can only be switched off and the "
+                         "environment set to local in the process environment, never from a .env file.", key)
         elif value is not None and key not in target:
             target[key] = value
     return ignored
