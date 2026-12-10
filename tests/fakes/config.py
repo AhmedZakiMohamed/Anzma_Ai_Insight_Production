@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.config.api import Settings, load_settings
 
-CONTRACT_VERSION = "2.1.0"
+CONTRACT_VERSION = "2.2.0"
 
 
 class FakeConfig:

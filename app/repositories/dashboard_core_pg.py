@@ -19,7 +19,7 @@ load_process_dotenv()
 
 
 
-from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
+from app.boxes.config.api import FAULT_RECOVERY_PAIRS
 
 
 

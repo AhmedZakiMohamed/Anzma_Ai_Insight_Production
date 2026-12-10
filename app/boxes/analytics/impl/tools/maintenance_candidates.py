@@ -22,7 +22,7 @@ import json
 import math
 from typing import Any, Callable, Mapping, Sequence
 
-from app.domain.alerts.alert_config import T
+from app.boxes.config.api import ALERT_THRESHOLDS as T
 from app.boxes.analytics.impl.tools.coverage import SourceCoverage
 from app.boxes.analytics.impl.tools.devices_offline_frequency import run_devices_offline_frequency
 from app.boxes.analytics.impl.tools.doors_after_hours import BACKFILL_DEFAULT_TIMEZONE

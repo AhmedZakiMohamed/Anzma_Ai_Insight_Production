@@ -73,9 +73,9 @@ _M: dict[str, tuple[str, ...]] = {
                  "app/api/auth_api.py", "app/api/admin_api.py", "app/api/managed_auth_api.py"),
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
                   "app/api/connector_management_api.py"),
-    # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder). equipment_health.py stays here
-    # because the DB box still imports its constants (two allowlisted EDGE entries, step 20).
-    "analytics": ("app/domain/analytics/equipment_health.py", "app/api/analytics_api.py"),
+    # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).
+    # G-68: equipment_health.py is gone; its constants live in the Config box (reference_data).
+    "analytics": ("app/api/analytics_api.py",),
     "alerts": ("app/domain/ai/explanation.py", "app/domain/ai/recommendations.py", "app/domain/ai/ai_explainer.py",
                "app/domain/ai/alert_validation.py",
                "app/domain/evidence/grounding.py", "app/domain/alerts/alert_config.py",

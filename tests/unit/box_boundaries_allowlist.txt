@@ -7,6 +7,8 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# G-68/G-69 (2026-12-10): 28 -> 25 entries (EDGE 7 -> 4): equipment_health constants and the alert T thresholds now live in the
+# Config box (reference_data); alert_config.T is the same dict. Counts in the tables below are historical, from before this change.
 # Step 14 (Analytics box): 35 -> 28 entries (DB-INTERNAL 16 -> 12: evidence, default_tools, tool_runner, freshness now use the DB box api;
 # EDGE 10 -> 7: validation.py split, its alert flow went to Alerts; the maintenance_candidates -> alert_config entry only changed its path).
 # Step 13 (Ingestion box): 36 -> 35 entries (DB-INTERNAL 17 -> 16: services/ingestion.py moved into app/boxes/ingestion). The
@@ -79,14 +81,11 @@ DB-INTERNAL | app/services/pipeline.py | app.adapters.database.db_adapter
 # --- DRIVER (1; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 DRIVER | app/domain/alerts/alert_engine.py | psycopg2  # legacy store_alerts() Json/execute_values, not a connection (step 20)
 
-# --- EDGE (7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
+# --- EDGE (4, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
 EDGE | app/api/chat_lite.py | app.adapters.database.db_adapter  # chat -> db
 EDGE | app/api/chat_lite.py | app.domain.ai.recommendations  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.domain.alerts.alert_config  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.services.database_api  # chat -> db
-EDGE | app/boxes/analytics/impl/tools/maintenance_candidates.py | app.domain.alerts.alert_config  # analytics -> alerts (O4: T thresholds)
-EDGE | app/repositories/dashboard_core_pg.py | app.domain.analytics.equipment_health  # db -> analytics
-EDGE | app/services/database_api.py | app.domain.analytics.equipment_health  # db -> analytics
 
 
 # --- ROUTER-PRIVATE (4) ----------------------------------------

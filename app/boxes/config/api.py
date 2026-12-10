@@ -14,7 +14,8 @@ from app.boxes.config.impl.box import ConfigBox
 from app.boxes.config.impl.dotenv_filter import load_dotenv_file, load_process_dotenv  # noqa: F401
 from app.boxes.config.impl.freshness_defaults import (BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS,  # noqa: F401
                                                       WORK_END_LOCAL, WORK_START_LOCAL)
-from app.boxes.config.impl.reference_data import SYSTEM_CODES  # noqa: F401
+from app.boxes.config.impl.reference_data import (ALERT_THRESHOLDS, FAULT_EVENTS, FAULT_RECOVERY_PAIRS,  # noqa: F401
+                                                  NOT_COUNTED_EVENTS, SYSTEM_CODES)
 from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings, AuthSettings,  # noqa: F401
                                             ChatSettings, ConnectorSettings, DbSettings, FreshnessSettings,
                                             LoginSettings, LoopSettings, MailSettings, ModelSettings,
@@ -22,7 +23,8 @@ from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings
                                             auth_off_warning, load_settings, snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "2.1.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+CONTRACT_VERSION = "2.2.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+#                              2.2.0: ALERT_THRESHOLDS + fault-event reference constants re-exported (G-68/G-69, MINOR)
 #                              2.1.0: ModelSettings.provider (MODEL_PROVIDER, default "ollama") for the Model box (MINOR)
 
 
