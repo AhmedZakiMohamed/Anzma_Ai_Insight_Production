@@ -196,3 +196,8 @@ def test_load_prompt_rejects_paths():
             api.load_prompt(bad)
     with pytest.raises(ValueError):
         api.load_prompt("chat_tool_router", 0)
+
+
+def test_provider_repr_hides_host_credentials():
+    from app.boxes.model.impl.ollama import OllamaProvider
+    assert "secret" not in repr(OllamaProvider(host="http://user:secret@ollama:11434"))

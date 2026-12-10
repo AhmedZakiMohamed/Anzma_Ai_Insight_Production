@@ -23,7 +23,7 @@ def _transport_error(exc: BaseException):
 
 @dataclass(frozen=True)
 class OllamaProvider:
-    host: str = "http://localhost:11434"
+    host: str = field(default="http://localhost:11434", repr=False)   # OLLAMA_HOST may carry user:pass@ (G-57)
     model: str = "qwen2.5:3b"
     timeout: int = 120
     contract_version: str = field(default="", compare=False, repr=False)

@@ -1,7 +1,7 @@
 """ToolSpec: the declaration Amr's chat layer consumes (design note: docs/TOOL_REGISTRY_DESIGN.md).
 
 A ToolSpec is converted to the *existing* ``AGENT_TOOLS`` dict shape (``name``/``description``/``parameters``),
-so ``ModelProvider`` and ``OllamaProvider`` are untouched. ``handler`` and ``version`` never reach the model.
+so the Model box (``ModelAPI``) is untouched. ``handler`` and ``version`` never reach the model.
 """
 from __future__ import annotations
 
