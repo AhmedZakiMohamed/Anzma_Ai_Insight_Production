@@ -62,7 +62,7 @@ in the auth service. Anonymous and invalid-credential denials are not written by
 middleware.
 
 The legacy deployment bearer token remains a global service principal for compatibility
-and is not restricted by per-user roles or building scopes. `ANZMA_AUTH_DISABLED=true` (accepted only with `ANZMA_ENVIRONMENT=local`; startup refuses it otherwise)
+and is not restricted by per-user roles or building scopes. `ANZMA_AUTH_DISABLED=true` (accepted only with `ANZMA_ENVIRONMENT=local`; the import of `app.main` refuses it otherwise)
 continues to bypass authentication and RBAC for development. These two settings must
 not be treated as least-privilege operator accounts. Socket.IO delivery is filtered
 per alert against the alert's database-derived building/system and the user's current

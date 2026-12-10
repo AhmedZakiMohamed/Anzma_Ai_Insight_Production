@@ -44,7 +44,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings         
 class Settings:   # frozen; sections = the existing readers
     db: DbSettings            # PG* — main.py:96,298,913; security.py:99; chat_lite.py:710; dashboard_core_pg.py:214; tool_readonly_pg.py:29
     model: ModelSettings      # OllamaProvider.from_env  ollama_provider.py:18  (OLLAMA_HOST/MODEL/TIMEOUT)
-    auth: AuthSettings        # auth_service.py:81 ; legacy token/cookie flags security.py:39-60 ; ANZMA_AUTH_DISABLED main.py:58
+    auth: AuthSettings        # auth_service.py:81 ; legacy token/cookie flags security.py:39-60 ; ANZMA_AUTH_DISABLED main.py:74
     mail: MailSettings        # email_service.py:51
     rate_limit: RateLimitSettings   # rate_limit.py:26
     cors: list[str]           # security.py:180 (cors_origins_from_env)
@@ -56,7 +56,7 @@ class Settings:   # frozen; sections = the existing readers
 **Shipped in step 7 (2026-12-09/10), `CONTRACT_VERSION` 1.0.0.** Files: `app/boxes/config/api.py` (Protocol `ConfigAPI`, `config_box()`, re-exports), `errors.py` (`ConfigError`, `InvalidSetting`, `MailConfigurationError`, `InsecureConfiguration`), `impl/settings.py` (all readers, `Settings`, `load_settings`, `validate_security`, `auth_off_warning`), `impl/dotenv_filter.py`, `impl/box.py` (`ConfigBox`, `BoxHealth`, `Check`), `impl/freshness_defaults.py`, `impl/reference_data.py` (`app/config/` is gone; `SYSTEM_CODES` and the freshness defaults are importable from `api`). Logger `anzma.config` (the two freshness warnings keep `anzma.freshness`). Tests: `tests/unit/test_config_settings.py` (defaults equal the old code, `.env` filter, warning, import-time check), `tests/contract/config/` (real + `tests/fakes/config.py`). The import guard ENV category is 0; `BoxHealth`/`Check` live here until the shell (step 9) takes them.
 Deliberate differences from the sketch above: (1) mail is **not** a field of `Settings`; `MailSettings.from_env` validates on demand because the app starts without SMTP. (2) Until the Container exists (step 9), non-shell modules call the section loaders (`load_db_settings()`, `load_auth_settings()`, `load_connector_settings()` ...) at call time instead of receiving a section: they read the process environment exactly as the replaced `os.getenv` calls did (tests and the characterisation runner change `PGDATABASE` per run). Step 9 replaces these calls with constructor arguments. (3) Settings classes that existed elsewhere moved here and are re-exported from their old modules (`RateLimitSettings`, `MailSettings`, `auth_service.AuthSettings` = `LoginSettings`, `SourceLivenessConfig`).
 **Still open: C4 module flags** (empty slot, no field, location and enforcement point undecided, §12a).
-**Behaviour change (owner 2026-12-09, done in step 7):** `.env` may no longer set `ANZMA_AUTH_DISABLED` (process env only); a loud warning is logged whenever auth is off; `validate_security_configuration()` runs at import, not only at startup (`main.py:30,58,64-65`, `security.py:75`). Module flags (C4): **empty slot**. `app/boxes/config/impl/reference_data.py` (`SYSTEM_CODES`, also via `api`) is static reference data, importable by any box.
+**Behaviour change (owner 2026-12-09, done in step 7):** `.env` may no longer set `ANZMA_AUTH_DISABLED` (process env only); a loud warning is logged whenever auth is off; `validate_security_configuration()` runs at import, not only at startup (`main.py:18` .env filter, `:55` validation, `:64` warning). Module flags (C4): **empty slot**. `app/boxes/config/impl/reference_data.py` (`SYSTEM_CODES`, also via `api`) is static reference data, importable by any box.
 
 ### 2.2 DB — `A-DB`
 Transitional by design: step 8 adds the connection provider; step 20 moves the remaining SQL. The cursor surface is a **separate Protocol, deleted in step 20**, so its removal is not a break of the stable contract (see §6).
@@ -337,8 +337,8 @@ String `"MAJOR.MINOR.PATCH"` in each `api.py`; every box starts at `1.0.0`.
 | `app/domain/asset_state.py`, `app/services/asset_state.py` | Alerts | shadow state, feeds alert evidence (`pipeline.py` imports `alert_evidence_context`) |
 | `app/services/pipeline.py` | Alerts | `detect :19`, `explain_alert :37`, `explain_incident :57` |
 | `app/services/freshness.py` | Alerts | run by `scripts/freshness_job.py`, no `app/` importer; O6 |
-| `app/config/freshness_api.py`, `freshness_defaults.py`, `source_liveness.py` | Config | `from_env` readers fold into `Settings` (step 7); values stay |
-| `app/config/reference_data.py` | Config | `SYSTEM_CODES`, static |
+| `app/config/freshness_api.py`, `freshness_defaults.py`, `source_liveness.py` | Config | moved in step 7 to `app/boxes/config/` (`impl/settings.py`, `impl/freshness_defaults.py`) |
+| `app/config/reference_data.py` | Config | moved in step 7 to `app/boxes/config/impl/reference_data.py` (`SYSTEM_CODES`, static) |
 | `app/api/freshness_api.py`, `alert_stream_api.py` | Alerts (HTTP edge) | `alert_stream_api.py:7` imports `frontend_api._alert` |
 | `app/api/frontend_api.py` | **Split:** `/dashboard/*` routes (`:73,99,124`) -> Dashboards; `/alerts*` routes (`:158,177`) + `_alert` helper -> Alerts | |
 | `app/api/dashboard_builder_api.py` | Dashboards | SQL inside; layout CRUD |

@@ -87,6 +87,12 @@ class ComparisonHelperTests(unittest.TestCase):
 class DocumentedStaticFactsTests(unittest.TestCase):
     """Facts stated in docs/TASK5_DUPLICATE_PATH_COMPARISON.md section 3 (identity) and 5 (findings)."""
 
+    def test_dashboard_sql_keys_on_asset_id_not_asset_names(self):
+        text = read("app/repositories/dashboard_core_pg.py")
+        self.assertNotRegex(text, r"(?i)ILIKE")
+        self.assertNotRegex(text, r"a\.name\s*(=|IN)")
+        self.assertIn("s.asset_id = er.asset_id", text)
+
     def test_chat_lite_still_has_the_documented_name_based_lookups(self):
         text = read("app/api/chat_lite.py")
         for marker in ("def _lookup_asset_name", "a.name ILIKE %s", '"last_assets": [r["asset_name"] for r in rows]'):
