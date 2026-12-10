@@ -5,42 +5,22 @@ dict-row cursor inside a READ ONLY transaction, with a statement timeout (the of
 one). Unlike ``dashboard_core_pg.open_readonly`` ("read-only-style"), the session here really is read-only, which is
 also what ``validate_envelope_evidence`` requires before it resolves any reference.
 
-Connection settings come from the same ``PG*`` variables as the rest of the application. ``psycopg`` is imported when a
-cursor is opened, so importing this module (and the tool wiring that references it) needs no database driver.
+Connection settings come from the same ``PG*`` variables as the rest of the application. The driver is
+imported by the DB box.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from typing import Iterator
+from typing import ContextManager
 
 from app.boxes.config.api import load_db_settings
+from app.boxes.db.api import db_box
 
 DEFAULT_STATEMENT_TIMEOUT_MS = 15_000
 
 
-@contextmanager
-def readonly_cursor(statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS) -> Iterator[object]:
-    import psycopg
-    from psycopg.rows import dict_row
-
-    timeout = int(statement_timeout_ms)
-    if timeout < 1:
-        raise ValueError("statement_timeout_ms must be positive")
-    db = load_db_settings()
-    conninfo = {"host": db.host, "port": db.port, "dbname": db.dbname, "user": db.user}
-    if db.password:
-        conninfo["password"] = db.password
-    conn = psycopg.connect(**conninfo, row_factory=dict_row, options=f"-c statement_timeout={timeout}")
-    try:
-        conn.read_only = True                    # must precede the first statement of the transaction
-        conn.execute("SET TIME ZONE 'UTC'")
-        with conn.cursor() as cur:
-            yield cur
-    finally:
-        try:
-            conn.rollback()
-        finally:
-            conn.close()
+def readonly_cursor(statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS) -> ContextManager[object]:
+    """The cursor itself now lives in the DB box (app/boxes/db/impl); settings are read at call time."""
+    return db_box(load_db_settings()).readonly_cursor(statement_timeout_ms)
 
 
 def default_readonly_cursor_factory():

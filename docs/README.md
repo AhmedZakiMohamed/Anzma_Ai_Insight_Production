@@ -224,6 +224,7 @@ All settings come from environment variables (names listed in [`deploy/examples/
 | Path | Responsibility |
 |---|---|
 | [`app/boxes/config/`](../app/boxes/config/) | Config box: the only code that reads environment variables or `.env` (see Configuration below). |
+| [`app/boxes/db/`](../app/boxes/db/) | DB box, slice 1 (connections only): the only code that imports `psycopg` / `psycopg2` and opens connections; `db_adapter.connect` and friends delegate to it. The SQL moves in step 20. |
 | [`app/main.py`](../app/main.py) | FastAPI application, routes, startup detection, and live alert broadcast. |
 | [`app/api/frontend_api.py`](../app/api/frontend_api.py) | Dashboard, alert, trend, incident-chart, and equipment-health API responses. |
 | [`app/domain/alerts/`](../app/domain/alerts/) | Alert rules, thresholds, and detection behavior. |

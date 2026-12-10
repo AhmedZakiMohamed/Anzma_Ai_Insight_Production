@@ -15,7 +15,7 @@ Rules (each violation is a triple: rule, importer file, imported module or forbi
   DB-INTERNAL     (transitional, today's layout only) a non-DB file imports the DB adapter or a
                   repository instead of ``database_api``; replaced by R0-IMPL once the DB box has
                   ``app/boxes/db/``
-  DRIVER          ``psycopg`` / ``psycopg2`` imported outside the DB box
+  DRIVER          ``psycopg`` / ``psycopg2`` imported outside ``app/boxes/db/`` (step 8: not even by the old DB-box files)
   ENV             ``os.getenv`` / ``os.environ`` / ``dotenv.load_dotenv`` used outside Config
   ROUTER-PRIVATE  a private (leading underscore) name of an ``app.api.*`` module used by another
                   module
@@ -250,7 +250,7 @@ def analyze(sources: Mapping[str, str], box_map: Mapping[str, tuple[str, ...]] =
 
         for module, _name, _bound in imports:
             root = module.split(".")[0]
-            if in_app and root in DRIVERS and "db" not in my_boxes:
+            if in_app and root in DRIVERS and not _inside_box(path, "db"):
                 violations.add(("DRIVER", path, root))
             if in_app and root == "connectors":
                 violations.add(("CORE-CONNECTORS", path, module))
@@ -411,6 +411,7 @@ def test_checker_today_layout_matrix():
 def test_checker_driver_env_connectors_and_private_helpers():
     files = {
         "app/services/database_api.py": "import psycopg2\nimport os\nx = os.environ\n",
+        "app/boxes/db/impl/provider.py": "import psycopg2\nimport psycopg\n",
         "app/domain/rbac.py": "import psycopg2.extras\nfrom os import getenv\nimport os as _o\n_o.getenv('A')\n",
         "app/boxes/config/impl/settings.py": "import os\nos.getenv('A')\nfrom dotenv import load_dotenv\n",
         "app/api/frontend_api.py": "def _alert(): pass\n",
@@ -421,7 +422,8 @@ def test_checker_driver_env_connectors_and_private_helpers():
         "connectors/sdk/__init__.py": "from app.domain import rbac\n",
     }
     got = analyze(files)[0]
-    assert not [v for v in got if v[0] == "DRIVER" and v[1] == "app/services/database_api.py"]
+    assert ("DRIVER", "app/services/database_api.py", "psycopg2") in got   # old DB-box files too since step 8
+    assert not [v for v in got if v[0] == "DRIVER" and v[1].startswith("app/boxes/db/")]
     assert ("ENV", "app/services/database_api.py", "os.environ") in got
     assert ("DRIVER", "app/domain/rbac.py", "psycopg2") in got
     assert ("ENV", "app/domain/rbac.py", "os.getenv") in got

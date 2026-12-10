@@ -127,14 +127,12 @@ def test_app_model_provider_is_the_fake(chat_env, fake_model):
 def test_chat_database_unavailable(chat_env, fake_model, monkeypatch):
     """A database error inside the chat handler (3b: fixed 503 text, no driver detail)."""
     import psycopg2
-    real_connect = psycopg2.connect
 
-    def failing_day2_connect(*args, **kwargs):
-        # shortcut: day2_connect calls connect(host=...) with keywords only; auth (db_adapter) passes a dsn positionally
-        if not args:
+    class DownDb:
+        def connection(self, **_kwargs):
             raise psycopg2.OperationalError("connection refused by the characterisation test")
-        return real_connect(*args, **kwargs)
 
-    monkeypatch.setattr(psycopg2, "connect", failing_day2_connect)
+    # main.db_box is used only by main.day2_connect (the chat handler's connection); auth uses db_adapter's own
+    monkeypatch.setattr(chat_env.main, "db_box", lambda _settings: DownDb())
     response = chat_env.post("/chat", {"message": "Show me the alerts", "use_llm": False})
     check_golden("database_unavailable", response, model_calls=len(fake_model.calls))

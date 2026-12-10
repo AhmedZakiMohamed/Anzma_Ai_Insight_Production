@@ -140,3 +140,33 @@ def test_importing_the_app_with_safe_settings_is_silent_about_auth():
     r = _import_app({"ANZMA_ENVIRONMENT": "development"})
     assert r.returncode == 0, r.stderr
     assert "SECURITY WARNING" not in r.stderr
+
+
+def test_no_secret_value_appears_in_repr_or_str_of_settings():
+    """G-38: OLLAMA_HOST may carry user:pass@; G-39 (open): asdict()/vars() still hold the plain values."""
+    secrets = {"PGPASSWORD": "pw-s3cret", "ANZMA_API_TOKEN": "tok-s3cret" * 4, "ANZMA_CONNECTOR_ENCRYPTION_KEY": "key-s3cret",
+               "OLLAMA_HOST": "http://olu:olp-s3cret@ollama:11434"}
+    s = api.load_settings(dict(secrets, ANZMA_ENVIRONMENT="development"))
+    for text in (repr(s), str(s), repr(s.model), repr(s.db), repr(s.auth), repr(s.connectors)):
+        for value in ("pw-s3cret", "tok-s3cret", "key-s3cret", "olp-s3cret", "olu:"):
+            assert value not in text, value
+    assert "ollama:11434" in repr(s.model) and s.model.host == secrets["OLLAMA_HOST"]   # redacted only for display
+    for url, shown in (("user:pw@h:1", "***@h:1"), ("https://a@h/x", "https://***@h/x"), ("http://h:1", "http://h:1")):
+        assert repr(api.ModelSettings(host=url)) == f"ModelSettings(host={shown!r}, model='qwen2.5:3b', timeout=120)"
+
+
+def test_day2_connect_is_pinned_to_psycopg2_without_a_timeout_whatever_anzma_driver_says(monkeypatch):
+    from app import main
+    seen = {}
+
+    class Box:
+        def __init__(self, settings):
+            seen["driver"] = settings.driver
+
+        def connection(self, **kw):
+            seen["kw"] = kw
+
+    monkeypatch.setenv("ANZMA_DRIVER", "psycopg")
+    monkeypatch.setattr(main, "db_box", Box)
+    main.day2_connect()
+    assert seen == {"driver": "psycopg2", "kw": {"connect_timeout": 0}}

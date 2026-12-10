@@ -17,8 +17,7 @@ from typing import Protocol
 from fastapi import HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.boxes.config.api import (load_auth_settings, load_cors_origins, load_db_settings,
-                                   validate_security)
+from app.boxes.config.api import load_auth_settings, load_cors_origins, validate_security
 from app.domain.auth_service import AuthSettings, Principal, looks_like_session_token, resolve_session, utcnow
 
 SERVICE_PRINCIPAL = Principal(kind="service")
@@ -72,9 +71,9 @@ def default_connection():
     """Open a dict-row connection from the PG* environment variables, like the rest of the Core."""
     from app.adapters.database import db_adapter as da
     try:
-        return da.connect(**load_db_settings().connect_kwargs())
+        return da.connect()
     except da.DatabaseUnavailable as exc:
-        raise AuthBackendUnavailable(str(exc)) from exc
+        raise AuthBackendUnavailable("database unavailable") from exc
 
 
 class EnvironmentBearerAuthenticator:
@@ -109,7 +108,7 @@ class SessionAuthenticator:
             raise
         except Exception as exc:
             if isinstance(exc, db_error_types()):
-                raise AuthBackendUnavailable(str(exc)[:200]) from exc
+                raise AuthBackendUnavailable("database unavailable") from exc  # no driver text (G-17)
             raise
         finally:
             if conn is not None:

@@ -11,13 +11,12 @@ from datetime import datetime, timedelta, timezone
 
 
 from app.boxes.config.api import SYSTEM_CODES, load_db_settings, load_process_dotenv
+from app.boxes.db.api import db_box
 
 
 load_process_dotenv()
 
 
-import psycopg
-from psycopg.rows import dict_row
 
 
 from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
@@ -208,28 +207,8 @@ def open_readonly():
 
     Connection parameters come from environment variables.
     """
-    db = load_db_settings()
-    conninfo = {
-        "host": db.host,
-        "port": db.port,
-        "dbname": db.dbname,
-        "user": db.user,
-        "password": "change-me" if db.password is None else db.password,
-    }
-
-
-
-    # dict_row makes every row behave like a dictionary (row["column"]).
-    conn = psycopg.connect(**conninfo, row_factory=dict_row)
-
-
-
-    # Force the session to UTC so TIMESTAMPTZ behaves predictably.
-    conn.execute("SET TIME ZONE 'UTC'")
-
-
-
-    return conn
+    # dict rows, session forced to UTC, psycopg v3: all done by the DB box
+    return db_box(load_db_settings()).dashboard_connection()
 
 
 

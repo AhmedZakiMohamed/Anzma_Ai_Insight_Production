@@ -10,42 +10,25 @@ Naming translation (DATA_MODEL.md "Names"): NETWORKING->NETWORK, ACCESS_CONTROL-
 database -> UPPERCASE in the engine/API, locations.name -> zone. When Amr's db_map.py is merged, replace the maps
 below with imports from it; nothing else in the engine changes.
 """
+import dataclasses
 import functools
+import logging
 from datetime import timezone
 
 from app.boxes.config.api import load_db_settings
+from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box, json_param  # noqa: F401  (re-exported)
 
-# ---- driver: psycopg2 or psycopg (v3), whichever is installed (ANZMA_DRIVER=psycopg2|psycopg forces one) ----------
-_DRIVERS = {}
-for _name in ("psycopg2", "psycopg"):
-    try:
-        _DRIVERS[_name] = __import__(_name)
-    except ImportError:
-        pass
-if not _DRIVERS:
-    raise ImportError("install psycopg2-binary or psycopg[binary]")
-_FORCED = load_db_settings().driver
-DRIVER = _FORCED if _FORCED in _DRIVERS else next(iter(_DRIVERS))   # psycopg2 first, then psycopg
+logger = logging.getLogger("anzma.db")
 
-# every "database is not reachable / connection is gone" error of every installed driver
-OPERATIONAL_ERRORS = tuple(c for m in _DRIVERS.values() for c in (m.OperationalError, m.InterfaceError))
+# Thin wrappers over the DB box (app/boxes/db): many callers still use these names. Driver text never goes into the
+# exception message (G-17); only the exception type name is logged.
+DatabaseUnavailable = DbUnavailable
 
 
-class DatabaseUnavailable(RuntimeError):
-    """The database cannot be reached or the connection was lost. Callers map it to HTTP 503 DATA_UNAVAILABLE."""
-
-
-def connect(dsn="", connect_timeout=5, **kw):
-    """Connection with dict rows on the selected driver. Raises DatabaseUnavailable if the server is unreachable."""
-    try:
-        if DRIVER == "psycopg2":
-            import psycopg2.extras
-            return _DRIVERS["psycopg2"].connect(dsn, cursor_factory=psycopg2.extras.RealDictCursor,
-                                                connect_timeout=connect_timeout, **kw)
-        from psycopg.rows import dict_row
-        return _DRIVERS["psycopg"].connect(dsn, row_factory=dict_row, connect_timeout=connect_timeout, **kw)
-    except OPERATIONAL_ERRORS as exc:
-        raise DatabaseUnavailable(f"database unavailable: {str(exc).strip()[:200]}") from exc
+def connect(connect_timeout=5, **overrides):
+    """Dict-row connection on the selected driver, from the PG* settings read now. ``overrides`` replace single
+    DbSettings fields (host, port, dbname, user, password), as the scripts pass them. Raises DatabaseUnavailable."""
+    return db_box(dataclasses.replace(load_db_settings(), **overrides)).connection(connect_timeout=connect_timeout)
 
 
 def guard(fn):
@@ -55,17 +38,12 @@ def guard(fn):
         try:
             return fn(*a, **kw)
         except OPERATIONAL_ERRORS as exc:
-            raise DatabaseUnavailable(f"database unavailable: {str(exc).strip()[:200]}") from exc
+            logger.warning("database unavailable: %s", type(exc).__name__)
+            raise DatabaseUnavailable() from exc
     return wrapper
 
 
-def Json(cur, obj):
-    """JSONB parameter for the driver that owns this cursor."""
-    if type(cur).__module__.startswith("psycopg2"):
-        from psycopg2.extras import Json as J
-        return J(obj)
-    from psycopg.types.json import Jsonb
-    return Jsonb(obj)
+Json = json_param
 
 SYSTEM_TO_API = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}

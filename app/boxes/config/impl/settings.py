@@ -94,11 +94,19 @@ def load_db_settings(environ: Mapping[str, str] | None = None) -> DbSettings:
 
 
 # ---------------------------------------------------------------- model
-@dataclass(frozen=True)
+def _redact_userinfo(url: str) -> str:
+    """``http://user:pass@host`` -> ``http://***@host`` (also without a scheme)."""
+    return re.sub(r"^((?:[a-z][a-z0-9+.-]*://)?)[^/@]*@", r"\1***@", url, flags=re.I)
+
+
+@dataclass(frozen=True, repr=False)
 class ModelSettings:
-    host: str = "http://localhost:11434"
+    host: str = "http://localhost:11434"        # OLLAMA_HOST may carry user:pass@ -> redacted in repr (G-38)
     model: str = "qwen2.5:3b"
     timeout: int = 120
+
+    def __repr__(self) -> str:
+        return f"ModelSettings(host={_redact_userinfo(self.host)!r}, model={self.model!r}, timeout={self.timeout!r})"
 
 
 def load_model_settings(environ: Mapping[str, str] | None = None) -> ModelSettings:

@@ -17,7 +17,6 @@ Rules of this module
 import logging
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from psycopg import OperationalError
 
 from app.repositories import dashboard_core_pg as core
 from app.boxes.config.api import SYSTEM_CODES
@@ -101,7 +100,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
             raise HTTPException(400, str(exc))
         except db_adapter.DatabaseUnavailable as exc:
             raise _db_unavailable(exc) from exc
-        except OperationalError as exc:
+        except db_adapter.OPERATIONAL_ERRORS as exc:
             raise _db_unavailable(exc)
 
     # ------------------------------------------------------------------ trends
@@ -127,7 +126,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
             raise HTTPException(400, str(exc))
         except db_adapter.DatabaseUnavailable as exc:
             raise _db_unavailable(exc) from exc
-        except OperationalError as exc:
+        except db_adapter.OPERATIONAL_ERRORS as exc:
             raise _db_unavailable(exc)
     # ------------------------------------------------------------------ equipment health
     @router.get("/dashboard/equipment-health", summary="One row per asset")

@@ -8,12 +8,12 @@ from uuid import UUID
 
 import asyncio
 import logging
+from dataclasses import replace
 
-import psycopg2
-import psycopg2.extras
 import socketio
 from app.boxes.config.api import (auth_off_warning, load_auth_settings, load_db_settings, load_process_dotenv,
                                    load_settings, validate_security)
+from app.boxes.db.api import db_box
 
 load_process_dotenv()   # .env first (it cannot set ANZMA_AUTH_DISABLED); modules imported below read the environment
 
@@ -24,7 +24,6 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from psycopg import OperationalError
 
 from app.repositories.dashboard_core_pg import (
     DashboardError,
@@ -109,7 +108,7 @@ async def authenticate_user_api(request: Request, call_next):
             permission = rbac.route_permission(request.method, path)
             authz = None
             try:
-                with da.connect(**load_db_settings().connect_kwargs()) as auth_conn:
+                with da.connect() as auth_conn:
                     with auth_conn.cursor() as cur:
                         authz = rbac.load_authorization(cur, principal.user_id)
                         permission_override = None
@@ -285,7 +284,7 @@ async def authenticate_user_api(request: Request, call_next):
     return await call_next(request)
 
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
-DB_ERRORS = (OperationalError, psycopg2.OperationalError, da.DatabaseUnavailable)
+DB_ERRORS = (*da.OPERATIONAL_ERRORS, da.DatabaseUnavailable)
 
 
 def _db_unavailable(exc: Exception) -> HTTPException:
@@ -308,13 +307,10 @@ def connector_setup_page():
     return FileResponse(os.path.join(STATIC_DIR, "setup.html"))
 
 
-def day2_connect(**options):
-    """Open a psycopg2 connection for Ahmed's Day 2 engine (options, e.g. connect_timeout, go to psycopg2)."""
-    return psycopg2.connect(
-        **load_db_settings().connect_kwargs(),
-        cursor_factory=psycopg2.extras.RealDictCursor,
-        **options,
-    )
+def day2_connect():
+    """Dict-row connection for Ahmed's Day 2 engine, through the DB box. Pinned to psycopg2 with no connect timeout
+    (0 = no limit there), exactly as before; on psycopg v3 0 would mean 130 s, so ANZMA_DRIVER must not change it."""
+    return db_box(replace(load_db_settings(), driver="psycopg2")).connection(connect_timeout=0)
 
 
 @api.get("/health", dependencies=[])
@@ -850,7 +846,7 @@ def _load_socket_user_authorization(principal):
         return None
     conn = None
     try:
-        conn = da.connect(**load_db_settings().connect_kwargs())
+        conn = da.connect()
         with conn.cursor() as cur:
             cur.execute("""SELECT EXISTS (
                              SELECT 1 FROM user_sessions s JOIN users u USING(user_id)

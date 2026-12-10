@@ -1,0 +1,172 @@
+"""Contract of the DB box slice 1 (api.py): the real implementation with fake drivers (no connection), and the fake."""
+import inspect
+import logging
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import psycopg
+import psycopg.rows
+import psycopg2
+import psycopg2.extras
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.db)
+from app.boxes.config.api import BoxHealth, DbSettings  # noqa: E402
+from app.boxes.db import api  # noqa: E402
+from app.boxes.db.impl import provider as impl  # noqa: E402
+from fakes.db import FakeConnection, FakeDb  # noqa: E402
+
+SECRET = "hunter2"
+SETTINGS = DbSettings(host="h", port="18001", dbname="d", user="u", password=SECRET, driver="")
+
+
+class _Recorder:
+    """Stands in for a driver's connect(): records the call, returns a fake connection or raises."""
+
+    def __init__(self, fail_with=None):
+        self.calls, self.conns, self.fail_with = [], [], fail_with
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        if self.fail_with:
+            raise self.fail_with
+        self.conns.append(FakeConnection([{"x": 1}]))
+        return self.conns[-1]
+
+
+@pytest.fixture
+def drivers(monkeypatch):
+    rec2, rec3 = _Recorder(), _Recorder()
+    monkeypatch.setattr(psycopg2, "connect", rec2)
+    monkeypatch.setattr(psycopg, "connect", rec3)
+    return rec2, rec3
+
+
+@pytest.fixture(params=["real", "fake"])
+def db(request, drivers):
+    return api.db_box(SETTINGS) if request.param == "real" else FakeDb(rows=[{"x": 1}])
+
+
+@pytest.fixture(params=["real", "fake"])
+def down_db(request, drivers):
+    rec2, rec3 = drivers
+    if request.param == "fake":
+        return FakeDb(down=True)
+    rec2.fail_with = psycopg2.OperationalError(f"password={SECRET}")
+    rec3.fail_with = psycopg.OperationalError(f"password={SECRET}")
+    return api.db_box(SETTINGS)
+
+
+def test_contract_version_and_protocol_shape():
+    assert api.CONTRACT_VERSION == "1.0.0"
+    conn = inspect.signature(api.ConnectionProvider.connection).parameters
+    assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
+    ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters
+    assert list(ro) == ["self", "statement_timeout_ms"] and ro["statement_timeout_ms"].default == 15_000
+    assert list(inspect.signature(api.DbAPI.health).parameters) == ["self"]
+
+
+def test_connection_gives_a_usable_connection(db):
+    conn = db.connection(connect_timeout=2)
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1")
+        assert cur.fetchone() == {"x": 1}
+    conn.close()
+
+
+def test_unreachable_database_is_a_typed_error_without_driver_text(down_db, caplog):
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(api.DbUnavailable) as err:
+            down_db.connection()
+    assert isinstance(err.value, RuntimeError) and (err.value.code, err.value.retryable) == ("DB_UNAVAILABLE", True)
+    assert SECRET not in str(err.value) and SECRET not in err.value.message
+    assert SECRET not in caplog.text
+
+
+def test_readonly_cursor_yields_a_cursor_and_rejects_a_bad_timeout(db):
+    with db.readonly_cursor(1000) as cur:
+        cur.execute("SELECT 1")
+        assert cur.fetchone() == {"x": 1}
+    with pytest.raises(ValueError):
+        with db.readonly_cursor(0):
+            pass
+
+
+def test_dashboard_connection_is_a_connection(db):
+    db.dashboard_connection().close()
+
+
+def test_health_is_plain_data_and_never_raises(db):
+    h = db.health()
+    assert isinstance(h, BoxHealth) and (h.box, h.status) == ("db", "ok") and h.checks[0].ok
+
+
+def test_health_down_names_only_the_failure_type(down_db):
+    h = down_db.health()
+    assert h.status == "down" and not h.checks[0].ok and SECRET not in repr(h)
+
+
+# ---- real implementation only: what is sent to the drivers (identical to the code it replaced) ----
+def test_real_connection_uses_psycopg2_first_with_dict_rows_and_timeout(drivers):
+    rec2, rec3 = drivers
+    api.db_box(SETTINGS).connection()
+    (args, kw), = rec2.calls
+    assert args == ("",) and not rec3.calls
+    assert kw["cursor_factory"] is psycopg2.extras.RealDictCursor
+    assert (kw["host"], kw["port"], kw["dbname"], kw["user"], kw["password"], kw["connect_timeout"]) == \
+        ("h", "18001", "d", "u", SECRET, 5)
+
+
+def test_real_connection_driver_can_be_forced_and_gets_dict_row(drivers):
+    rec2, rec3 = drivers
+    api.db_box(replace(SETTINGS, driver="psycopg")).connection(connect_timeout=0)
+    assert not rec2.calls
+    (_, kw), = rec3.calls
+    assert kw["connect_timeout"] == 0 and kw["row_factory"] is psycopg.rows.dict_row
+
+
+def test_real_readonly_cursor_is_read_only_with_timeout_and_rolled_back(drivers):
+    _, rec3 = drivers
+    with api.db_box(SETTINGS).readonly_cursor(2500):
+        conn = rec3.conns[0]
+        assert conn.read_only and not conn.closed
+    (_, kw), = rec3.calls
+    assert kw["options"] == "-c statement_timeout=2500" and kw["row_factory"] is psycopg.rows.dict_row
+    assert conn.rolled_back and conn.closed
+    assert ("SET TIME ZONE 'UTC'", None) in conn.cursor_obj.executed
+
+
+def test_real_unset_password_is_omitted_for_readonly_and_defaulted_for_dashboard(drivers):
+    _, rec3 = drivers
+    unset = replace(SETTINGS, password=None)
+    with api.db_box(unset).readonly_cursor():
+        pass
+    assert "password" not in rec3.calls[0][1]
+    api.db_box(unset).dashboard_connection()
+    assert rec3.calls[1][1]["password"] == "change-me"
+    assert ("SET TIME ZONE 'UTC'", None) in rec3.conns[1].cursor_obj.executed
+
+
+def test_real_readonly_and_dashboard_connect_errors_are_typed_without_driver_text(drivers, caplog):
+    _, rec3 = drivers
+    rec3.fail_with = psycopg.OperationalError(f"host=secret-host password={SECRET}")
+    for call in (lambda: api.db_box(SETTINGS).dashboard_connection(),
+                 lambda: api.db_box(SETTINGS).readonly_cursor().__enter__()):
+        with pytest.raises(api.DbUnavailable) as err:
+            call()
+        assert "secret-host" not in str(err.value) and SECRET not in str(err.value)
+    assert SECRET not in caplog.text and "secret-host" not in caplog.text
+    with pytest.raises(ValueError):                      # the timeout check still comes first
+        api.db_box(SETTINGS).readonly_cursor(0).__enter__()
+
+
+def test_real_driver_errors_other_than_operational_pass_through_unchanged(drivers):
+    rec2, _ = drivers
+    rec2.fail_with = psycopg2.ProgrammingError("bad")
+    with pytest.raises(psycopg2.ProgrammingError):
+        api.db_box(SETTINGS).connection()
+
+
+def test_operational_errors_cover_both_drivers():
+    assert psycopg2.OperationalError in impl.OPERATIONAL_ERRORS and psycopg.OperationalError in impl.OPERATIONAL_ERRORS

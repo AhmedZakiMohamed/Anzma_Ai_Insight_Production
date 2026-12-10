@@ -1,0 +1,116 @@
+"""The one place that imports psycopg / psycopg2 and opens connections (R3-14). Settings arrive in the constructor."""
+from __future__ import annotations
+
+import logging
+from contextlib import contextmanager
+from time import perf_counter
+from typing import Iterator
+
+from app.boxes.config.api import BoxHealth, Check, DbSettings
+from app.boxes.db.errors import DbUnavailable
+
+logger = logging.getLogger("anzma.db")
+
+# psycopg2 or psycopg (v3), whichever is installed
+_DRIVERS: dict = {}
+for _name in ("psycopg2", "psycopg"):
+    try:
+        _DRIVERS[_name] = __import__(_name)
+    except ImportError:
+        pass
+if not _DRIVERS:
+    raise ImportError("install psycopg2-binary or psycopg[binary]")
+
+# every "database is not reachable / connection is gone" error of every installed driver
+OPERATIONAL_ERRORS = tuple(c for m in _DRIVERS.values() for c in (m.OperationalError, m.InterfaceError))
+
+
+def json_param(cur, obj):
+    """JSONB parameter for the driver that owns this cursor."""
+    if type(cur).__module__.startswith("psycopg2"):
+        from psycopg2.extras import Json as J
+        return J(obj)
+    from psycopg.types.json import Jsonb
+    return Jsonb(obj)
+
+
+class PgDatabase:
+    def __init__(self, settings: DbSettings, contract_version: str = ""):
+        self._s = settings
+        self._version = contract_version
+        # psycopg2 first, then psycopg; ANZMA_DRIVER forces one if installed
+        self.driver = settings.driver if settings.driver in _DRIVERS else next(iter(_DRIVERS))
+
+    def connection(self, *, connect_timeout: int = 5):
+        try:
+            if self.driver == "psycopg2":
+                import psycopg2.extras
+                return _DRIVERS["psycopg2"].connect("", cursor_factory=psycopg2.extras.RealDictCursor,
+                                                    connect_timeout=connect_timeout, **self._s.connect_kwargs())
+            from psycopg.rows import dict_row
+            return _DRIVERS["psycopg"].connect("", row_factory=dict_row, connect_timeout=connect_timeout,
+                                               **self._s.connect_kwargs())
+        except OPERATIONAL_ERRORS as exc:
+            logger.warning("database unavailable: %s", type(exc).__name__)  # driver text can carry credentials
+            raise DbUnavailable() from exc
+
+    def _connect_v3(self, **kwargs):
+        """psycopg v3 connect; a driver error becomes DbUnavailable (the raw text carries host, user and database)."""
+        try:
+            return self._v3().connect(**kwargs)
+        except OPERATIONAL_ERRORS as exc:
+            logger.warning("database unavailable: %s", type(exc).__name__)
+            raise DbUnavailable() from exc
+
+    def _v3(self):
+        if "psycopg" not in _DRIVERS:
+            raise ImportError("psycopg (v3) is required")
+        return _DRIVERS["psycopg"]
+
+    def dashboard_connection(self):
+        """As dashboard_core_pg.open_readonly did ('change-me' when PGPASSWORD is unset); connect errors -> DbUnavailable."""
+        from psycopg.rows import dict_row
+        s = self._s
+        conn = self._connect_v3(host=s.host, port=s.port, dbname=s.dbname, user=s.user,
+                                password="change-me" if s.password is None else s.password, row_factory=dict_row)
+        conn.execute("SET TIME ZONE 'UTC'")
+        return conn
+
+    @contextmanager
+    def readonly_cursor(self, statement_timeout_ms: int = 15_000) -> Iterator[object]:
+        """As tool_readonly_pg.readonly_cursor did (password only when set); connect errors -> DbUnavailable."""
+        from psycopg.rows import dict_row
+        timeout = int(statement_timeout_ms)
+        if timeout < 1:
+            raise ValueError("statement_timeout_ms must be positive")
+        s = self._s
+        conninfo = {"host": s.host, "port": s.port, "dbname": s.dbname, "user": s.user}
+        if s.password:
+            conninfo["password"] = s.password
+        conn = self._connect_v3(**conninfo, row_factory=dict_row, options=f"-c statement_timeout={timeout}")
+        try:
+            conn.read_only = True                    # must precede the first statement of the transaction
+            conn.execute("SET TIME ZONE 'UTC'")
+            with conn.cursor() as cur:
+                yield cur
+        finally:
+            try:
+                conn.rollback()
+            finally:
+                conn.close()
+
+    def health(self) -> BoxHealth:
+        """Never raises; the message names the failure type only."""
+        start = perf_counter()
+        try:
+            conn = self.connection(connect_timeout=2)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            finally:
+                conn.close()
+            check = Check("connect", True, round((perf_counter() - start) * 1000, 1), "reachable")
+        except Exception as exc:
+            check = Check("connect", False, None, type(exc).__name__)
+        return BoxHealth("db", "ok" if check.ok else "down", self._version, (check,))

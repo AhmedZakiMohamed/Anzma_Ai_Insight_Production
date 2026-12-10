@@ -174,7 +174,7 @@ def run_tool(name: str, args: Mapping[str, Any] | None, auth_context: AuthContex
         envelope = _run_tool(name, args, auth_context, registry, authorizer, evidence_cursor_factory,
                              allow_unverified_evidence)
     except Exception as exc:                                  # last line of defence: the contract is "always an Envelope"
-        logger.exception("run_tool failed unexpectedly")
+        logger.error("run_tool failed unexpectedly: %s", type(exc).__name__)  # no traceback: it can carry host/user/db
         envelope = _refusal(name, args, None, LimitationCode.TOOL_UNAVAILABLE,
                             f"The tool call failed unexpectedly ({type(exc).__name__}); nothing was returned.")
     _audit(auth_context, name, args, envelope)

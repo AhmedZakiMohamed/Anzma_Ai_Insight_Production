@@ -63,8 +63,9 @@ Transitional by design: step 8 adds the connection provider; step 20 moves the r
 ```python
 class ConnectionProvider(Protocol):                       # TRANSITIONAL (A_DB_Session), not under CONTRACT_VERSION
     def connection(self, *, connect_timeout: int = 5) -> ContextManager[Connection]       # db_adapter.connect :37 ; main.day2_connect :295
-    def readonly_cursor(self, statement_timeout_ms: int = 15_000) -> ContextManager[Cursor]  # tool_readonly_pg.readonly_cursor :21 ; dashboard_core_pg.open_readonly :206
-    # chat_lite.py:705 opens its own psycopg2 connection -> goes through connection()
+    def readonly_cursor(self, statement_timeout_ms: int = 15_000) -> ContextManager[Cursor]  # tool_readonly_pg.readonly_cursor :21
+    def dashboard_connection(self) -> Connection          # ADDED in step 8: dashboard_core_pg.open_readonly :206 returns a psycopg v3 connection (UTC session, 'change-me' password fallback), not a cursor
+    # chat_lite.py:705 no longer opens its own connection: it receives main.day2_connect (checked in step 8)
 
 class ADB(Protocol):                                      # STABLE read/write API, plain data only
     def check_ready(self) -> bool                         # database_api.py:450
@@ -80,6 +81,8 @@ class ADB(Protocol):                                      # STABLE read/write AP
     def get_chat_*(...)                                   # :78-240 (chat read models; vanish with R3-5/step 16 if unused)
     class DatabaseUnavailable(RuntimeError)               # db_adapter.py:33 -> typed error DbUnavailable (§7)
 ```
+**Shipped in step 8 (2026-12-10), slice 1 = connections only, `CONTRACT_VERSION` 1.0.0.** Files: `app/boxes/db/api.py` (Protocols `DbAPI` = `health()` only, stable; `ConnectionProvider` = the three methods above, TRANSITIONAL; `db_box(settings: DbSettings)`, `OPERATIONAL_ERRORS`, `json_param`, re-exported `DbUnavailable`), `errors.py` (`DbError`, `DbUnavailable`: code `DB_UNAVAILABLE`, retryable, also a `RuntimeError`), `impl/provider.py` (`PgDatabase`: the only module importing `psycopg`/`psycopg2`; logger `anzma.db`). The DB settings are a constructor argument; until the Container exists (step 9) callers pass `load_db_settings()` read at call time. Thin wrappers stay because many callers use them: `db_adapter.connect(connect_timeout=5, **overrides)` (overrides replace single `DbSettings` fields, as the scripts pass them), `db_adapter.guard`/`OPERATIONAL_ERRORS`/`Json`, `db_adapter.DatabaseUnavailable` (= `DbUnavailable`), `main.day2_connect` (`connect_timeout=0` = no limit, as before), `dashboard_core_pg.open_readonly`, `tool_readonly_pg.readonly_cursor`. No driver text is kept in `DbUnavailable`, `AuthBackendUnavailable` (`security.py`) or log lines (type name only). Tests: `tests/contract/db/` (real implementation with fake drivers, and `tests/fakes/db.py`), `tests/contract/conftest.py` blocks real connects. Import guard: `DRIVER` now also applies to the old DB-box files (allowlist 4 -> 1: only `alert_engine` legacy `Json`/`execute_values`). Not done in slice 1: `alert_engine` driver import, `scripts/state_parity_report.py` and `scripts/task5_parity_compare.py` (own `psycopg.connect`), driver text inside `services/freshness.py` failure messages (:492,:536,:551).
+
 Cursor-taking functions that become repository methods in step 20 (signatures fixed then, **not in v1**): `db_adapter.load_context :100`, `latest_ts :157`, `store_alerts :162`, `get_asset :181`, `get_alert :192`, `save_explanation :205`, `incident_engine.*`, `evidence.*`, `auth_service.*`, `account_tokens.*`, `rbac.load_authorization :96`, `ingestion.*`, `IdentityPostgresStore` (`identity_pg.py:60`), `freshness.run_once :472`, `asset_state.run_once :157`, `dashboard_core_pg.*`, `equipment_health_pg.fetch :19`, plus the SQL in `admin_api`, `auth_api`, `connector_management_api`, `chat_lite`, `dashboard_builder_api`, `main.py` (audit §2: 26 `app/` files + 8 `scripts/`; *reported*, not recounted here).
 Migrations: `db/migrations/*.sql` and `scripts/apply_migrations.py` move under the DB box in step 20. Two `014_*` files exist (housekeeping, step 21).
 

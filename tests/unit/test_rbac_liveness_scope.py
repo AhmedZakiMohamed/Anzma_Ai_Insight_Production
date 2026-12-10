@@ -57,13 +57,12 @@ class DatabaseErrorTextTests(unittest.TestCase):
     def _check_503(self, urls, cursor_leak=True):
         import psycopg
         from app import main
-        from app.repositories import dashboard_core_pg
 
         def leak(*_args, **_kwargs):
             raise psycopg.OperationalError("connection failed password=hunter2")
 
         with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.object(dashboard_core_pg.psycopg, "connect", side_effect=leak))
+            stack.enter_context(mock.patch.object(psycopg, "connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main, "day2_connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main.rbac, "resource_identifier", return_value=None))  # skip record scope
             if cursor_leak:  # alert detail reads through da.connect, which _call fakes
