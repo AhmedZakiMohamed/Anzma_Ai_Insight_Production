@@ -23,14 +23,14 @@ import math
 from typing import Any, Callable, Mapping, Sequence
 
 from app.domain.alerts.alert_config import T
-from app.domain.tools.coverage import SourceCoverage
-from app.domain.tools.devices_offline_frequency import run_devices_offline_frequency
-from app.domain.tools.doors_after_hours import BACKFILL_DEFAULT_TIMEZONE
-from app.domain.tools.envelope import (Envelope, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode,
+from app.boxes.analytics.impl.tools.coverage import SourceCoverage
+from app.boxes.analytics.impl.tools.devices_offline_frequency import run_devices_offline_frequency
+from app.boxes.analytics.impl.tools.doors_after_hours import BACKFILL_DEFAULT_TIMEZONE
+from app.boxes.analytics.impl.tools.envelope import (Envelope, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode,
                                        ResultStatus, Row, cannot_compute)
-from app.domain.tools.periods import Period, PeriodError, build_period
-from app.domain.tools.spec import ToolSpec
-from app.domain.evidence.numeric_integrity import (COUNT, DURATION_S, NUMBER, MetricSpec,
+from app.boxes.analytics.impl.tools.periods import Period, PeriodError, build_period
+from app.boxes.analytics.impl.tools.spec import ToolSpec
+from app.boxes.analytics.impl.evidence.numeric_integrity import (COUNT, DURATION_S, NUMBER, MetricSpec,
                                                    register_metric_specs)
 
 TOOL_NAME = "maintenance.candidates"

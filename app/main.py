@@ -26,7 +26,6 @@ from app.repositories.dashboard_core_pg import (
 
 from app.adapters.database import db_adapter as da
 from app.domain.alerts import alert_config as cfg
-from app.domain.evidence import evidence as evd
 from app.domain.incidents import incident_engine as inc
 from app.domain import rbac
 from app.services import pipeline
@@ -426,7 +425,7 @@ def get_incident_evidence(incident_id: int):
                 incident = inc.get_incident(cur, incident_id)
                 if incident is None:
                     raise HTTPException(status_code=404, detail="Incident not found")
-                return evd.incident_evidence(cur, incident_id)
+                return container.analytics.incident_evidence(cur, incident_id)
     except HTTPException:
         raise
     except DB_ERRORS as exc:
@@ -476,20 +475,16 @@ def explain_alert(alert_id: int, use_llm: bool = Query(default=False)):
 # Dashboard page, assistant widget, detection and live alerts
 # ======================================================================================================
 from app.api import alert_stream_api, analytics_api, chat_lite, dashboard_builder_api, frontend_api, freshness_api  # noqa: E402
-from app.services.analytics.use_case import AnalyticsUseCase  # noqa: E402
 
-analytics_use_case = AnalyticsUseCase(day2_connect)
-
-api.include_router(frontend_api.create_router(analytics_use_case=analytics_use_case))
+api.include_router(frontend_api.create_router(analytics_use_case=container.analytics))
 api.include_router(connector_setup_api.create_router())
 api.include_router(freshness_api.create_router())
 api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=DB_ERRORS))
 api.include_router(alert_stream_api.create_router())
-api.include_router(analytics_api.create_router(container.operational_db, db_errors=DB_ERRORS,
-                                               analytics_use_case=analytics_use_case))
+api.include_router(analytics_api.create_router(container.analytics, db_errors=DB_ERRORS))
 api.include_router(chat_lite.create_router(
     container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
-    db_errors=DB_ERRORS, model_provider=container.model, analytics_use_case=analytics_use_case))
+    db_errors=DB_ERRORS, model_provider=container.model, analytics_use_case=container.analytics))
 api.include_router(ingestion_api.create_router(container.ingest))
 api.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
 

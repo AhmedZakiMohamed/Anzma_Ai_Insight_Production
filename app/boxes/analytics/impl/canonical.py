@@ -10,8 +10,8 @@ from datetime import date, time
 from typing import Any, Sequence
 import uuid
 
-from app.domain.tools.doors_after_hours import run_doors_after_hours
-from app.domain.tools.devices_offline_frequency import run_devices_offline_frequency
+from app.boxes.analytics.impl.tools.doors_after_hours import run_doors_after_hours
+from app.boxes.analytics.impl.tools.devices_offline_frequency import run_devices_offline_frequency
 
 
 def _event_metadata(cur, refs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

@@ -11,7 +11,7 @@ and a camera of one building. The optional ``authorized_building_codes`` argumen
 caller passes it today: the application has one deployment token and no per-user ACL); it must never be filled from
 model output or from request data. See docs/EVIDENCE_VALIDATION.md.
 """
-from app.adapters.database import db_adapter as da
+from app.boxes.db.api import EVENT_MAP
 from datetime import datetime
 
 
@@ -65,7 +65,7 @@ def _verify(cur, rows, authorized_building_codes=None):
             problems.append("timestamp differs from the stored row")
         elif e["source"] == "telemetry" and abs(row["value"] - e["value"]) > 1e-9:
             problems.append("value differs from the stored row")
-        elif e["source"] == "event" and da.EVENT_MAP.get(row["name"], (None,))[0] != e["event_type"]:
+        elif e["source"] == "event" and EVENT_MAP.get(row["name"], (None,))[0] != e["event_type"]:
             problems.append("event type differs from the stored row")
         else:
             problems.append(None)

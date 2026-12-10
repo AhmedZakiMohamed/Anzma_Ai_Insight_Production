@@ -17,14 +17,14 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.tools import maintenance_candidates as mc
-from app.domain.tools.default_tools import register_default_tools
-from app.domain.tools.envelope import EnvelopeBuilder, EvidenceRef, Row
-from app.domain.tools.production_coverage import AttestedCoverageProvider, CoverageAttestation, StaticCoverageStore
-from app.domain.tools.registry import ToolRegistry
-from app.domain.tools.spec import ToolSpec
-from app.repositories.tool_readonly_pg import readonly_cursor
-from app.services.tool_runner import AuthContext, run_tool
+from app.boxes.analytics.impl.tools import maintenance_candidates as mc
+from app.boxes.analytics.impl.tools.default_tools import register_default_tools
+from app.boxes.analytics.impl.tools.envelope import EnvelopeBuilder, EvidenceRef, Row
+from app.boxes.analytics.impl.tools.production_coverage import AttestedCoverageProvider, CoverageAttestation, StaticCoverageStore
+from app.boxes.analytics.impl.tools.registry import ToolRegistry
+from app.boxes.analytics.impl.tools.spec import ToolSpec
+from app.boxes.analytics.impl.readonly import readonly_cursor
+from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "")

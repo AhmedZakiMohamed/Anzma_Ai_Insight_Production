@@ -64,7 +64,7 @@ DB_PUBLIC_TODAY = "app/services/database_api.py"  # the existing A_DB call point
 # Doc section 8: every current app/ file -> exactly one box ("shell" = App shell).
 _M: dict[str, tuple[str, ...]] = {
     "db": ("app/adapters/database/db_adapter.py", "app/repositories/dashboard_core_pg.py",
-           "app/repositories/equipment_health_pg.py", "app/repositories/tool_readonly_pg.py",
+           "app/repositories/equipment_health_pg.py",
            "app/repositories/alert_queries_pg.py", "app/services/database_api.py"),
     "identity": ("app/security.py", "app/domain/rbac.py", "app/domain/auth_service.py",
                  "app/domain/account_tokens.py", "app/domain/passwords.py",
@@ -73,19 +73,11 @@ _M: dict[str, tuple[str, ...]] = {
                  "app/api/auth_api.py", "app/api/admin_api.py", "app/api/managed_auth_api.py"),
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
                   "app/api/connector_management_api.py"),
-    "analytics": ("app/domain/evidence/evidence.py", "app/domain/evidence/envelope_evidence.py",
-                  "app/domain/evidence/numeric_integrity.py", "app/domain/evidence/tool_answer_guard.py",
-                  "app/domain/evidence/validation.py", "app/domain/analytics/equipment_health.py",
-                  "app/domain/tools/coverage.py", "app/domain/tools/default_tools.py",
-                  "app/domain/tools/devices_offline_frequency.py", "app/domain/tools/doors_after_hours.py",
-                  "app/domain/tools/envelope.py", "app/domain/tools/maintenance_candidates.py",
-                  "app/domain/tools/periods.py", "app/domain/tools/production_coverage.py",
-                  "app/domain/tools/registry.py", "app/domain/tools/spec.py",
-                  "app/services/analytics/__init__.py", "app/services/analytics/canonical.py",
-                  "app/services/analytics/use_case.py", "app/services/analytics/operational.py",
-                  "app/services/tool_runner.py", "app/domain/operations/event_vocabulary.py",
-                  "app/domain/operations/integrity_rules.py", "app/api/analytics_api.py"),
+    # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder). equipment_health.py stays here
+    # because the DB box still imports its constants (two allowlisted EDGE entries, step 20).
+    "analytics": ("app/domain/analytics/equipment_health.py", "app/api/analytics_api.py"),
     "alerts": ("app/domain/ai/explanation.py", "app/domain/ai/recommendations.py", "app/domain/ai/ai_explainer.py",
+               "app/domain/ai/alert_validation.py",
                "app/domain/evidence/grounding.py", "app/domain/alerts/alert_config.py",
                "app/domain/alerts/alert_engine.py", "app/domain/incidents/incident_engine.py",
                "app/domain/asset_state.py", "app/services/asset_state.py", "app/services/pipeline.py",

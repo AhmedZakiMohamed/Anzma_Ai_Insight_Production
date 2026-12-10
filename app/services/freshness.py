@@ -12,9 +12,9 @@ import logging
 from typing import Any, Iterable, Mapping
 from zoneinfo import ZoneInfo
 
-from app.adapters.database import db_adapter as da
 from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
 from app.boxes.config.api import SourceLivenessConfig
+from app.boxes.db.api import json_param
 
 
 SCOPE_ORDER = {"ASSET_METRIC": 0, "ASSET_TYPE_METRIC": 1, "SOURCE": 2, "GLOBAL": 3}
@@ -439,7 +439,7 @@ def _evaluate_source_liveness(cur: Any, now: datetime, config: SourceLivenessCon
                    last_error=EXCLUDED.last_error,connector_status=EXCLUDED.connector_status""",
             (row["source_id"], state, now, received, interval, age_seconds, reason, message,
              active, stale, missing, mass_stale, row["last_success_at"], row["last_error_at"],
-             row["last_error"], da.Json(cur, row["connector_status"]) if row["connector_status"] is not None else None),
+             row["last_error"], json_param(cur, row["connector_status"]) if row["connector_status"] is not None else None),
         )
         if old_state != state:
             cur.execute(
@@ -489,7 +489,7 @@ def run_once(conn: Any, now: datetime, batch_size: int = PAGE_SIZE,
         conn.commit()
     except Exception as exc:
         conn.rollback()
-        message = f"freshness candidate snapshot failed: {type(exc).__name__}: {str(exc)}"
+        message = f"freshness candidate snapshot failed: {type(exc).__name__}"
         raise RuntimeError(message[:MAX_ERROR_CHARS]) from exc
     while True:
         page_number += 1
@@ -533,7 +533,7 @@ def run_once(conn: Any, now: datetime, batch_size: int = PAGE_SIZE,
                 conn.commit()
             except Exception:
                 conn.rollback()
-            message = f"freshness page {page_number} failed: {type(exc).__name__}: {str(exc)}"
+            message = f"freshness page {page_number} failed: {type(exc).__name__}"
             raise RuntimeError(message[:MAX_ERROR_CHARS]) from exc
     try:
         with conn.cursor() as cur:
@@ -548,6 +548,6 @@ def run_once(conn: Any, now: datetime, batch_size: int = PAGE_SIZE,
         conn.commit()
     except Exception as exc:
         conn.rollback()
-        message = f"freshness source evaluation failed: {type(exc).__name__}: {str(exc)}"
+        message = f"freshness source evaluation failed: {type(exc).__name__}"
         raise RuntimeError(message[:MAX_ERROR_CHARS]) from exc
     return {**totals, **source_totals, "states": states, "evaluated_at": instant}

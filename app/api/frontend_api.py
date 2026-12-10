@@ -22,8 +22,8 @@ from app.repositories import dashboard_core_pg as core
 from app.boxes.config.api import SYSTEM_CODES
 from app.adapters.database import db_adapter
 from app.services import database_api
-from app.services.analytics.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
-                                              AnalyticsDataUnavailable)
+from app.boxes.analytics.api import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
+                                     AnalyticsDataUnavailable)
 
 LOGGER = logging.getLogger("anzma.dashboard")
 

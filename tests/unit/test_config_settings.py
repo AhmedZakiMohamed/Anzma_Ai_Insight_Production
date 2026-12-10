@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_defaults_equal_the_values_the_old_code_used():
     s = api.load_settings({})
-    # db: main.py / security.py (password empty), dashboard_core_pg keeps its own fallback, tool_readonly_pg omits it if unset
+    # db: main.py / security.py (password empty), dashboard_core_pg keeps its own fallback, boxes/analytics/impl/readonly (via the DB box) omits it if unset
     assert (s.db.host, s.db.port, s.db.dbname, s.db.user, s.db.password, s.db.driver) == \
         ("localhost", "5432", "anzma", "postgres", None, "")
     assert s.db.connect_kwargs()["password"] == ""

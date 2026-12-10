@@ -4,29 +4,17 @@ from __future__ import annotations
 from datetime import date, time
 from typing import Any
 
+from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
+                                        AnalyticsDataUnavailable)
 from app.boxes.config.api import SYSTEM_CODES
 from app.domain.authorization import is_authorized, permitted_systems
 from app.domain.analytics.equipment_health import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED_EVENTS
-from app.domain.tools.default_tools import ensure_default_tools_registered
-from app.domain.tools.registry import DEFAULT_REGISTRY, ToolRegistry
-from app.services.analytics.canonical import legacy_result_from_envelopes
+from app.boxes.analytics.impl.tools.default_tools import ensure_default_tools_registered
+from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry
+from app.boxes.analytics.impl.canonical import legacy_result_from_envelopes
 from app.services import database_api
-from app.services.tool_runner import AuthContext, run_tool
+from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
 from app.domain.rbac import Authorization
-
-
-class AnalyticsAuthorizationError(PermissionError):
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-
-
-class AnalyticsBuildingNotFound(ValueError):
-    """The requested building code is not registered."""
-
-
-class AnalyticsDataUnavailable(RuntimeError):
-    """The data needed for an analytics operation is unavailable."""
 
 
 class AnalyticsUseCase:

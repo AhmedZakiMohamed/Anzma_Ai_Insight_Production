@@ -3,12 +3,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from app.domain.tools.envelope import Envelope, Limitation, LimitationCode, ResultStatus, cannot_compute
-from app.domain.tools.spec import ToolSpec
-
-
-class ToolRegistryError(Exception):
-    pass
+from app.boxes.analytics.errors import ToolRegistryError
+from app.boxes.analytics.impl.tools.envelope import Envelope, Limitation, LimitationCode, ResultStatus, cannot_compute
+from app.boxes.analytics.impl.tools.spec import ToolSpec
 
 
 class ToolRegistry:

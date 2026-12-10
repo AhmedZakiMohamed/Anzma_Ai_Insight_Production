@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from app.domain.evidence import validation
+from app.domain.ai import alert_validation as validation
 from app.services.asset_state import alert_evidence_context
 
 

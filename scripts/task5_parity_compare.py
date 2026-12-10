@@ -4,8 +4,8 @@
 Runs the same questions through every path that answers them and writes one comparison table:
 
     typed tools                           doors.after_hours, devices.offline_frequency
-    canonical facade                      app/services/analytics/canonical.py
-    legacy service                        app/services/analytics/operational.py
+    canonical facade                      app/boxes/analytics/impl/canonical.py
+    legacy service                        app/boxes/analytics/impl/operational.py
     dashboard repository                  app/repositories/dashboard_core_pg.py
 
 It NEVER writes to the database and NEVER deletes or edits a code path. Task 5 forbids removing any path before parity
@@ -51,15 +51,15 @@ PATH_REGISTER = [
      "symbols": ["_safe_sql", "_run_readonly_sql",
                  "_camera_question", "_alert_count_answer", "_count_alerts", "_incident_list", "_lookup_asset_name",
                  "_lookup_location_name", "_metric_latest", "_hvac_temp_higher_fallback", "_operational_query"]},
-    {"id": "P3", "file": "app/services/analytics/canonical.py",
+    {"id": "P3", "file": "app/boxes/analytics/impl/canonical.py",
      "symbols": ["execute_operational_analysis", "_legacy_result"]},
     {"id": "P4", "file": "app/api/analytics_api.py", "symbols": ["create_router"]},
-    {"id": "P5", "file": "app/domain/tools/doors_after_hours.py",
+    {"id": "P5", "file": "app/boxes/analytics/impl/tools/doors_after_hours.py",
      "symbols": ["run_doors_after_hours", "aggregate_events", "SQL_EVENTS"]},
-    {"id": "P6", "file": "app/domain/tools/devices_offline_frequency.py",
+    {"id": "P6", "file": "app/boxes/analytics/impl/tools/devices_offline_frequency.py",
      "symbols": ["run_devices_offline_frequency", "SQL_PERIOD_EVENTS", "SQL_LOOKBACK_EVENTS"]},
-    {"id": "P7", "file": "app/domain/tools/maintenance_candidates.py", "symbols": ["run_maintenance_candidates"]},
-    {"id": "P8", "file": "app/services/analytics/operational.py",
+    {"id": "P7", "file": "app/boxes/analytics/impl/tools/maintenance_candidates.py", "symbols": ["run_maintenance_candidates"]},
+    {"id": "P8", "file": "app/boxes/analytics/impl/operational.py",
      "symbols": ["doors_after_hours", "offline_frequency", "_validate_building_timezones"]},
     {"id": "P9", "file": "app/repositories/dashboard_core_pg.py",
      "symbols": ["FAULT_RECOVERY_PAIRS", "open_readonly", "_data_extent", "_monitored_assets", "_asset_status_rows",
@@ -68,8 +68,8 @@ PATH_REGISTER = [
     {"id": "P11", "file": "legacy/chat_api.py", "symbols": ["create_chat_router"]},
     {"id": "P12", "file": "legacy/chat_engine.py", "symbols": ["KEYWORDS"]},
     {"id": "P13", "file": "legacy/dashboard_api.py", "symbols": ["FAULT_TYPES", "OPENERS"]},
-    {"id": "P14", "file": "app/domain/operations/integrity_rules.py", "symbols": ["CLOSERS"]},
-    {"id": "P15", "file": "app/domain/operations/event_vocabulary.py", "symbols": ["VOCABULARY_TRANSLATION"]},
+    {"id": "P14", "file": "app/boxes/analytics/impl/operations/integrity_rules.py", "symbols": ["CLOSERS"]},
+    {"id": "P15", "file": "app/boxes/analytics/impl/operations/event_vocabulary.py", "symbols": ["VOCABULARY_TRANSLATION"]},
     {"id": "P16", "file": "db/migrations/004_chat_views.sql", "symbols": ["v_camera_status"]},
     {"id": "P17", "file": "db/migrations/014_event_catalogue_pairing.sql", "symbols": ["resolves_event_type_id"]},
     {"id": "P18", "file": "db/migrations/014_operational_analysis_events.sql", "symbols": ["offline_start", "offline_end"]},
@@ -210,9 +210,9 @@ def _external_to_code(ctx):
 
 
 def c5_offline_frequency(ctx):
-    from app.domain.tools.devices_offline_frequency import run_devices_offline_frequency
-    from app.services.analytics import operational
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.boxes.analytics.impl.tools.devices_offline_frequency import run_devices_offline_frequency
+    from app.boxes.analytics.impl import operational
+    from app.boxes.analytics.impl.canonical import execute_operational_analysis
     sd, ed = date.fromisoformat(ctx.start), date.fromisoformat(ctx.end)
     env = run_devices_offline_frequency(ctx.cur, building=ctx.building, start=ctx.start, end=ctx.end).to_dict()
     tool = {r["asset_code"]: r["outages_started_in_period"] for r in env["rows"] if r["outages_started_in_period"]}
@@ -240,9 +240,9 @@ def c5_offline_frequency(ctx):
 
 
 def c6_doors_after_hours(ctx):
-    from app.domain.tools.doors_after_hours import run_doors_after_hours
-    from app.services.analytics import operational
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.boxes.analytics.impl.tools.doors_after_hours import run_doors_after_hours
+    from app.boxes.analytics.impl import operational
+    from app.boxes.analytics.impl.canonical import execute_operational_analysis
     oracle = _oracle(ctx)
     after = (oracle or {}).get("period", {}).get("after_local", "20:00")
     after_t = time.fromisoformat(after)

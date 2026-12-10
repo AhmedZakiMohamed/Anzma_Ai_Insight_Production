@@ -16,7 +16,7 @@ import logging
 from datetime import timezone
 
 from app.boxes.config.api import config_box
-from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box, json_param  # noqa: F401  (re-exported)
+from app.boxes.db.api import EVENT_MAP, OPERATIONAL_ERRORS, DbUnavailable, db_box, json_param  # noqa: F401  (re-exported)
 
 logger = logging.getLogger("anzma.db")
 
@@ -48,13 +48,7 @@ Json = json_param
 SYSTEM_TO_API = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 
-# event_types.name -> (engine event type, unit). hvac_fault / hvac_recovered / heartbeat are not used by any rule.
-EVENT_MAP = {
-    "door_forced": ("DOOR_FORCED", None), "door_held_open": ("DOOR_HELD_OPEN", "seconds"),
-    "access_denied": ("ACCESS_DENIED", None), "link_down": ("LINK_DOWN", None), "link_up": ("LINK_UP", None),
-    "camera_offline": ("CAMERA_OFFLINE", None), "camera_online": ("CAMERA_ONLINE", None),
-    "fire_alarm_triggered": ("SMOKE_DETECTED", None), "alarm_cleared": ("ALARM_RESET", None),
-}
+# EVENT_MAP (event_types.name -> engine event type, unit) is defined in the DB box, app/boxes/db/impl/event_map.py.
 # details keys renamed on the way in (the seed writes "badge", the rules read "card_id")
 DETAIL_RENAME = {"badge": "card_id"}
 

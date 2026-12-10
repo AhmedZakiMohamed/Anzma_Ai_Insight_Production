@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Mapping, Sequence
 
-from app.domain.tools.envelope import Limitation, LimitationCode
+from app.boxes.analytics.impl.tools.envelope import Limitation, LimitationCode
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.domain.rbac import Authorization
-from app.services.analytics.use_case import AnalyticsAuthorizationError, AnalyticsUseCase
+from app.boxes.analytics.api import AnalyticsAPI, AnalyticsAuthorizationError
 
 
 class AnalyticsRequest(BaseModel):
@@ -18,9 +18,8 @@ class AnalyticsRequest(BaseModel):
     after_local: time = time(20, 0)
 
 
-def create_router(db, db_errors=(), analytics_use_case: AnalyticsUseCase | None = None):
+def create_router(analytics: AnalyticsAPI, db_errors=()):
     router = APIRouter(prefix="/api/v1/analytics", tags=["Analytics"])
-    use_case = analytics_use_case or AnalyticsUseCase(db.connection)
 
     @router.post("/execute")
     def execute(body: AnalyticsRequest, request: Request):
@@ -36,7 +35,7 @@ def create_router(db, db_errors=(), analytics_use_case: AnalyticsUseCase | None 
             if systems is None and isinstance(authz, Authorization) and not authz.has_all_systems:
                 systems = sorted(authz.system_codes)
             authorization_kwargs = {"authorization": authz} if authz is not None else {"principal": principal}
-            return use_case.execute(body.analysis, body.start_date, body.end_date,
+            return analytics.execute(body.analysis, body.start_date, body.end_date,
                 building_code=body.building_code, after_local=body.after_local,
                 systems=systems, **authorization_kwargs)
         except AnalyticsAuthorizationError as exc:

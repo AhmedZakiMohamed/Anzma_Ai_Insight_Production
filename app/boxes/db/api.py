@@ -9,6 +9,7 @@ from typing import Any, ContextManager, Protocol
 
 from app.boxes.config.api import DbSettings
 from app.boxes.db.errors import DbError, DbUnavailable  # noqa: F401  (re-exported)
+from app.boxes.db.impl.event_map import EVENT_MAP  # noqa: F401  (re-exported: not part of the Protocol)
 from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param  # noqa: F401
 
 CONTRACT_VERSION = "2.0.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)

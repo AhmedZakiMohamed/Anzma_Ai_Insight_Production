@@ -13,8 +13,8 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.evidence.envelope_evidence import validate_envelope_evidence
-from app.domain.tools import maintenance_candidates as mc
+from app.boxes.analytics.impl.evidence.envelope_evidence import validate_envelope_evidence
+from app.boxes.analytics.impl.tools import maintenance_candidates as mc
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "")

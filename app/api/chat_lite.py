@@ -427,7 +427,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
     """Route the two G1 questions through bounded tools and deterministic analytics."""
     from datetime import date, time
     from collections import Counter
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.boxes.analytics.api import execute_operational_analysis
 
     low = text.lower()
     door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(

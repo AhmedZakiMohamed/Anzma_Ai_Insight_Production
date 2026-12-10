@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Mapping, Sequence
 
-from app.domain.tools.envelope import jsonable
+from app.boxes.analytics.impl.tools.envelope import jsonable
 
 # ------------------------------------------------------------------------------------------------ fingerprint
 FINGERPRINT_POLICY = 1

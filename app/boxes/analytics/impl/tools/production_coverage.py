@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Protocol, Sequence
 
 from app.boxes.config.api import COVERAGE_FILE_ENV, config_box  # noqa: F401  (name re-exported)
-from app.domain.tools.coverage import SourceCoverage
+from app.boxes.analytics.impl.tools.coverage import SourceCoverage
 
 MAX_FUTURE_SKEW = timedelta(minutes=5)
 

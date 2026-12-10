@@ -8,9 +8,9 @@ from datetime import timedelta
 
 from app.domain.alerts import alert_engine
 from app.adapters.database import db_adapter as da
-from app.domain.evidence import evidence
+from app.boxes.analytics.api import alert_evidence, incident_evidence
 from app.domain.incidents import incident_engine as inc
-from app.domain.evidence import validation as val
+from app.domain.ai import alert_validation as val
 from app.boxes.model.api import ModelAPI
 from app.services.asset_state import alert_evidence_context
 
@@ -44,7 +44,7 @@ def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelAPI 
     if alert is None:
         raise LookupError(f"alert {alert_id} not found")
     asset = da.get_asset(cur, alert["asset_id"])
-    verification = evidence.alert_evidence(cur, alert_id)
+    verification = alert_evidence(cur, alert_id)
     alert["_g3_evidence"] = alert_evidence_context(cur, alert)
     response = val.explain_alert(alert, asset, use_llm=use_llm, verification=verification,
                                  as_of=da.latest_ts(cur), provider=provider)
@@ -59,6 +59,6 @@ def explain_incident(cur, incident_id, use_llm=True, provider: ModelAPI | None =
     incident = inc.get_incident(cur, incident_id)
     if incident is None:
         raise LookupError(f"incident {incident_id} not found")
-    return {"incident": incident, "evidence": evidence.incident_evidence(cur, incident_id),
+    return {"incident": incident, "evidence": incident_evidence(cur, incident_id),
             "explanations": {a: explain_alert(cur, a, use_llm, provider=provider)
                              for a in incident["alert_ids"]}}

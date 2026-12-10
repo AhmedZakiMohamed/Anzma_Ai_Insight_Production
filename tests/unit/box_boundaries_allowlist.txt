@@ -7,6 +7,8 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 14 (Analytics box): 35 -> 28 entries (DB-INTERNAL 16 -> 12: evidence, default_tools, tool_runner, freshness now use the DB box api;
+# EDGE 10 -> 7: validation.py split, its alert flow went to Alerts; the maintenance_candidates -> alert_config entry only changed its path).
 # Step 13 (Ingestion box): 36 -> 35 entries (DB-INTERNAL 17 -> 16: services/ingestion.py moved into app/boxes/ingestion). The
 # connector_* routers stay in app/api (CORE-CONNECTORS 4, ROUTER-PRIVATE 1): their fate is step 19 / O3.
 #
@@ -60,36 +62,29 @@ CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_res
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
 CORE-CONNECTORS | app/api/connector_setup_api.py | connectors.reference_rest.connector
 
-# --- DB-INTERNAL (17) ----------------------------------------
+# --- DB-INTERNAL (12) ----------------------------------------
 DB-INTERNAL | app/api/alert_stream_api.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/api/freshness_api.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/api/frontend_api.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/api/frontend_api.py | app.repositories.dashboard_core_pg
 DB-INTERNAL | app/domain/alerts/alert_engine.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/domain/evidence/evidence.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/domain/incidents/incident_engine.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/domain/tools/default_tools.py | app.repositories.tool_readonly_pg
 DB-INTERNAL | app/main.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/main.py | app.repositories.dashboard_core_pg
 DB-INTERNAL | app/security.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/asset_state.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/asset_state.py | app.repositories.dashboard_core_pg
-DB-INTERNAL | app/services/freshness.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/pipeline.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/services/tool_runner.py | app.repositories.tool_readonly_pg
 
 # --- DRIVER (1; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 DRIVER | app/domain/alerts/alert_engine.py | psycopg2  # legacy store_alerts() Json/execute_values, not a connection (step 20)
 
-# --- EDGE (10; step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
+# --- EDGE (7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
 EDGE | app/api/chat_lite.py | app.adapters.database.db_adapter  # chat -> db
 EDGE | app/api/chat_lite.py | app.domain.ai.recommendations  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.domain.alerts.alert_config  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.services.database_api  # chat -> db
-EDGE | app/domain/evidence/validation.py | app.domain.ai.explanation  # analytics -> alerts
-EDGE | app/domain/evidence/validation.py | app.domain.ai.recommendations  # analytics -> alerts
-EDGE | app/domain/evidence/validation.py | app.domain.evidence.grounding  # analytics -> alerts
-EDGE | app/domain/tools/maintenance_candidates.py | app.domain.alerts.alert_config  # analytics -> alerts
+EDGE | app/boxes/analytics/impl/tools/maintenance_candidates.py | app.domain.alerts.alert_config  # analytics -> alerts (O4: T thresholds)
 EDGE | app/repositories/dashboard_core_pg.py | app.domain.analytics.equipment_health  # db -> analytics
 EDGE | app/services/database_api.py | app.domain.analytics.equipment_health  # db -> analytics
 

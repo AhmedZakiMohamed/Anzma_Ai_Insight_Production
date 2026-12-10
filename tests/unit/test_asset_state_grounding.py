@@ -4,7 +4,7 @@ import unittest
 
 from app.domain.ai.explanation import explain
 from app.boxes.model.api import ModelReply
-from app.domain.evidence import validation
+from app.domain.ai import alert_validation as validation
 
 
 class FakeProvider:

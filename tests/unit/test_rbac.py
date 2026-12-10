@@ -149,7 +149,7 @@ class ScopeIsolationTests(unittest.TestCase):
         good = {"message": "Most offline devices from 2026-01-01 to 2026-01-02", "building_code": "BLDG-A"}
         result = {"status": "COMPLETE", "rows": [], "total_rows": 0, "limitations": [],
                   "data_as_of": "2026-01-02T00:00:00Z", "limitation_codes": [], "limitation_details": []}
-        with mock.patch("app.services.analytics.canonical.execute_operational_analysis", return_value=result) as execute:
+        with mock.patch("app.boxes.analytics.api.execute_operational_analysis", return_value=result) as execute:
             response = client.post("/chat", json=good)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(execute.call_args.kwargs["building_code"], "BLDG-A")

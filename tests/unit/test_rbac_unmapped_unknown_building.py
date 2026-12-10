@@ -78,7 +78,7 @@ def _call(method, url, grants, json_body=None):
     with mock.patch.object(main, "AUTH_DISABLED", False), \
          mock.patch.object(main, "authenticator", Auth()), \
          mock.patch.object(main.da, "connect", return_value=conn), \
-         mock.patch("app.services.analytics.use_case.database_api.get_building_id", return_value=None):
+         mock.patch("app.boxes.analytics.impl.use_case.database_api.get_building_id", return_value=None):
         response = TestClient(main.api, raise_server_exceptions=False).request(
             method, url, headers={"Authorization": "Bearer token"}, json=json_body)
     return response, conn

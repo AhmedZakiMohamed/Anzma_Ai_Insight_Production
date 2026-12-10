@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app.services.analytics import canonical
+from app.boxes.analytics.impl import canonical
 
 
 class Cursor:
@@ -45,7 +45,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         from app.api import analytics_api
         from types import SimpleNamespace
         use_case = SimpleNamespace(execute=Mock(return_value={"tool": "doors.after_hours", "status": "PARTIAL"}))
-        route = next(route for route in analytics_api.create_router(SimpleNamespace(connection=lambda: None), analytics_use_case=use_case).routes
+        route = next(route for route in analytics_api.create_router(use_case).routes
                      if route.path == "/api/v1/analytics/execute")
         request = analytics_api.AnalyticsRequest(analysis="doors.after_hours", start_date=date(2026, 11, 2),
                                                  end_date=date(2026, 11, 2), building_code="BLD-A")
@@ -71,7 +71,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
             request.state.authorization = authz
             return await call_next(request)
 
-        app.include_router(create_router(SimpleNamespace(connection=lambda: None), (), analytics_use_case=use_case))
+        app.include_router(create_router(use_case, ()))
         payload = {"analysis": "doors.after_hours", "start_date": "2026-11-02", "end_date": "2026-11-02",
                    "building_code": "BLD-A"}
         response = TestClient(app).post("/api/v1/analytics/execute", json=payload)
@@ -95,7 +95,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
             request.state.rbac_systems = ["CCTV"]
             return await call_next(request)
 
-        app.include_router(create_router(SimpleNamespace(connection=lambda: None), (), analytics_use_case=use_case))
+        app.include_router(create_router(use_case, ()))
         payload = {"analysis": "devices.offline_frequency", "start_date": "2026-11-02",
                    "end_date": "2026-11-02", "building_code": "BLDG-A"}
         response = TestClient(app).post("/api/v1/analytics/execute", json=payload)

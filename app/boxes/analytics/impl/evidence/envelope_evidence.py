@@ -1,7 +1,7 @@
 """envelope_evidence.py (Task 7): resolve Tool Envelope evidence references against PostgreSQL.
 
 Scope: the *Tool Envelope* reference family, i.e. ``event_record`` and ``telemetry_record`` refs emitted by
-analytical tools (``app/domain/tools/envelope.py::EvidenceRef``). The *alert*
+analytical tools (``app/boxes/analytics/impl/tools/envelope.py::EvidenceRef``). The *alert*
 JSON family (``{"source": "event", "record_id": 125}``) is verified by ``evidence.py::_verify`` and is NOT handled here.
 See docs/EVIDENCE_VALIDATION.md.
 

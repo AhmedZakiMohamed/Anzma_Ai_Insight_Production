@@ -113,8 +113,8 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertEqual(tests, ["tests/unit/test_reference_rest_g1.py"])
 
     def test_offline_vocabularies_are_disjoint(self):
-        legacy = read("app/services/analytics/operational.py")
-        tool = read("app/domain/tools/devices_offline_frequency.py")
+        legacy = read("app/boxes/analytics/impl/operational.py")
+        tool = read("app/boxes/analytics/impl/tools/devices_offline_frequency.py")
         self.assertIn("'offline_start'", legacy)
         self.assertNotIn("event_class", legacy)
         self.assertNotIn("'offline_start'", tool)

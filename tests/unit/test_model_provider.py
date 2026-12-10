@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from app.boxes.model.api import ModelReply, ToolCall
 from app.boxes.model.impl.ollama import OllamaProvider
-from app.domain.evidence.validation import explain_alert
+from app.domain.ai.alert_validation import explain_alert
 
 
 ALERT = {

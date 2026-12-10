@@ -11,7 +11,7 @@ from pathlib import Path
 import unittest
 
 from app.adapters.database import db_adapter
-from app.domain.operations import integrity_rules
+from app.boxes.analytics.impl.operations import integrity_rules
 from app.repositories import dashboard_core_pg as core
 
 ROOT = Path(__file__).resolve().parents[2]

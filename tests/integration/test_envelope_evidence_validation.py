@@ -11,8 +11,8 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.evidence import evidence as alert_evidence
-from app.domain.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
+from app.boxes.analytics.impl.evidence import evidence as alert_evidence
+from app.boxes.analytics.impl.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "")

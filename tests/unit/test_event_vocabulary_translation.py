@@ -6,8 +6,8 @@ from pathlib import Path
 import unittest
 
 from app.adapters.database import db_adapter
-from app.domain.operations import integrity_rules
-from app.domain.operations.event_vocabulary import CLASS_TRANSLATION, DIVERGENT_CLASSES, VOCABULARY_TRANSLATION
+from app.boxes.analytics.impl.operations import integrity_rules
+from app.boxes.analytics.impl.operations.event_vocabulary import CLASS_TRANSLATION, DIVERGENT_CLASSES, VOCABULARY_TRANSLATION
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOGUE = json.loads((ROOT / "tests/fixtures/event_catalog_014.json").read_text(encoding="utf-8"))["catalogue"]

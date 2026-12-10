@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api import chat_lite
 from app.domain.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
-from app.services.analytics.use_case import AnalyticsBuildingNotFound
+from app.boxes.analytics.impl.use_case import AnalyticsBuildingNotFound
 
 MIXED = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, None), Scope(None, "HVAC")))
 ALL = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(None, None),))

@@ -16,8 +16,8 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.tools import doors_after_hours as dah
-from app.domain.tools.coverage import SourceCoverage
+from app.boxes.analytics.impl.tools import doors_after_hours as dah
+from app.boxes.analytics.impl.tools.coverage import SourceCoverage
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "127.0.0.1")

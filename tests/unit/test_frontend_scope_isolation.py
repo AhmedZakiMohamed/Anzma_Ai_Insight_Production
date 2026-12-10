@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.api import frontend_api
 from app.domain.rbac import Authorization, Scope
-from app.services.analytics.use_case import AnalyticsUseCase
+from app.boxes.analytics.impl.use_case import AnalyticsUseCase
 
 
 class DashboardScopeIsolationTests(unittest.TestCase):
@@ -27,8 +27,8 @@ class DashboardScopeIsolationTests(unittest.TestCase):
                                       (Scope(11, "CCTV"),))
         client = self._client(authorization)
         expected = {"systems": [{"type": "CCTV", "assets": 1}], "kpis": [], "incident_bars": []}
-        with patch("app.services.analytics.use_case.database_api.get_building_id", return_value=11), \
-             patch("app.services.analytics.use_case.database_api.get_dashboard_overview", return_value=expected) as read:
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_building_id", return_value=11), \
+             patch("app.boxes.analytics.impl.use_case.database_api.get_dashboard_overview", return_value=expected) as read:
             response = client.get("/dashboard/overview?building=BLD-A&system_type=CCTV")
 
         self.assertEqual(response.status_code, 200)
@@ -39,8 +39,8 @@ class DashboardScopeIsolationTests(unittest.TestCase):
         authorization = Authorization(51, "cctv@example.test", frozenset({"dashboard.view"}),
                                       (Scope(11, "CCTV"),))
         client = self._client(authorization)
-        with patch("app.services.analytics.use_case.database_api.get_building_id", return_value=12), \
-             patch("app.services.analytics.use_case.database_api.get_dashboard_overview") as read:
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_building_id", return_value=12), \
+             patch("app.boxes.analytics.impl.use_case.database_api.get_dashboard_overview") as read:
             response = client.get("/dashboard/overview?building=BLD-B&system_type=CCTV")
 
         self.assertEqual(response.status_code, 403)

@@ -22,9 +22,9 @@ except ImportError:
 from app.domain.ai import ai_explainer
 from app.boxes.model.impl.ollama import OllamaProvider
 from app.domain.alerts import alert_engine
-from app.domain.operations import integrity_rules as ir
+from app.boxes.analytics.impl.operations import integrity_rules as ir
 from app.domain.ai import recommendations as recs
-from app.domain.evidence import validation as val
+from app.domain.ai import alert_validation as val
 
 RESULTS = []
 

@@ -38,9 +38,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Collection, Mapping
 
-from app.domain.evidence import numeric_integrity as ni
-from app.domain.evidence import validation as val
-from app.domain.evidence.envelope_evidence import (EnvelopeEvidenceResult, validate_envelope_evidence)
+from app.boxes.analytics.impl.evidence import numeric_integrity as ni
+from app.boxes.analytics.impl.evidence import validation as val
+from app.boxes.analytics.impl.evidence.envelope_evidence import (EnvelopeEvidenceResult, validate_envelope_evidence)
 
 EVIDENCE_RESOLUTION_UNAVAILABLE = "EVIDENCE_RESOLUTION_UNAVAILABLE"
 FALLBACK_SELF_CHECK_FAILED = "FALLBACK_SELF_CHECK_FAILED"

@@ -38,12 +38,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping, Sequence
 
-from app.domain.tools.coverage import CoverageProvider, assess_coverage
-from app.domain.tools.doors_after_hours import BACKFILL_DEFAULT_TIMEZONE
-from app.domain.tools.envelope import (EnvelopeBuilder, Envelope, EvidenceRef, Limitation, LimitationCode,
+from app.boxes.analytics.impl.tools.coverage import CoverageProvider, assess_coverage
+from app.boxes.analytics.impl.tools.doors_after_hours import BACKFILL_DEFAULT_TIMEZONE
+from app.boxes.analytics.impl.tools.envelope import (EnvelopeBuilder, Envelope, EvidenceRef, Limitation, LimitationCode,
                                        ResultStatus, Row, cannot_compute, unsupported)
-from app.domain.tools.periods import Period, PeriodError, build_period
-from app.domain.tools.spec import ToolSpec
+from app.boxes.analytics.impl.tools.periods import Period, PeriodError, build_period
+from app.boxes.analytics.impl.tools.spec import ToolSpec
 
 TOOL_NAME = "devices.offline_frequency"
 TOOL_VERSION = "1"

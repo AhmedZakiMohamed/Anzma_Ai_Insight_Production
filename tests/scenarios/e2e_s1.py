@@ -81,7 +81,7 @@ def main():
     args = ap.parse_args()
 
     from app.domain.alerts import alert_engine  # noqa: F401
-    from app.domain.evidence import evidence
+    from app.boxes.analytics.impl.evidence import evidence
     from app.domain.incidents import incident_engine as inc
     from app.services import pipeline
 

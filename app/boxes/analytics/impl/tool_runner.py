@@ -41,11 +41,11 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Callable, Collection, Mapping, Protocol
 
-from app.domain.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
-from app.domain.tools.envelope import (Envelope, Limitation, LimitationCode, ResultStatus, canonical_json,
+from app.boxes.analytics.impl.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
+from app.boxes.analytics.impl.tools.envelope import (Envelope, Limitation, LimitationCode, ResultStatus, canonical_json,
                                        cannot_compute, jsonable)
-from app.domain.tools.registry import DEFAULT_REGISTRY, ToolRegistry
-from app.domain.tools.spec import ToolSpec
+from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry
+from app.boxes.analytics.impl.tools.spec import ToolSpec
 
 BUILDING_ARGUMENT = "building"
 MAX_ECHOED_PARAMETER_CHARS = 4000
@@ -229,7 +229,7 @@ def _run_tool(name, args, auth_context, registry, authorizer, evidence_cursor_fa
     # 6. evidence verification must be available before anything runs
     if evidence_cursor_factory is None and not allow_unverified_evidence:
         try:
-            from app.repositories.tool_readonly_pg import default_readonly_cursor_factory
+            from app.boxes.analytics.impl.readonly import default_readonly_cursor_factory
             evidence_cursor_factory = default_readonly_cursor_factory()
         except Exception:
             return _refusal(name, args, spec, LimitationCode.TOOL_UNAVAILABLE,

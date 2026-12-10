@@ -8,7 +8,7 @@ from unittest.mock import patch
 from app.boxes.config.api import SYSTEM_CODES
 from app.domain.authorization import RoleGrant
 from app.repositories.equipment_health_pg import EquipmentHealthData
-from app.services.analytics.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
+from app.boxes.analytics.impl.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
                                              AnalyticsDataUnavailable, AnalyticsUseCase)
 
 
@@ -32,7 +32,7 @@ class EquipmentHealthAnalyticsTests(unittest.TestCase):
         self.use_case = AnalyticsUseCase(lambda: self.fail("A_DB owns the equipment-health connection"))
 
     def test_deployment_token_preserves_all_buildings_and_systems(self):
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data",
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data",
                    return_value=self.data) as get_data:
             result = self.use_case.equipment_health(24)
 
@@ -44,7 +44,7 @@ class EquipmentHealthAnalyticsTests(unittest.TestCase):
 
     def test_managed_user_must_select_building_before_database_access(self):
         principal = SimpleNamespace(grants=())
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data") as get_data:
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data") as get_data:
             with self.assertRaises(AnalyticsAuthorizationError) as caught:
                 self.use_case.equipment_health(24, principal=principal)
         self.assertEqual(caught.exception.code, "BUILDING_SCOPE_REQUIRED")
@@ -53,7 +53,7 @@ class EquipmentHealthAnalyticsTests(unittest.TestCase):
     def test_managed_user_cannot_request_an_ungranted_system(self):
         principal = SimpleNamespace(grants=(RoleGrant("operation_team", frozenset({"BLDG-1"}),
             frozenset({"CCTV"}), frozenset({"operations"})),))
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data") as get_data:
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data") as get_data:
             with self.assertRaises(AnalyticsAuthorizationError) as caught:
                 self.use_case.equipment_health(24, system_code="HVAC", building_code="BLDG-1",
                                                 principal=principal)
@@ -70,17 +70,17 @@ class EquipmentHealthAnalyticsTests(unittest.TestCase):
             health_row(asset_id=6, name="Normal"),
         ]
         data = EquipmentHealthData(self.first, self.last, self.data.start, self.data.end, True, rows)
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data", return_value=data):
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data", return_value=data):
             result = self.use_case.equipment_health(24, system_code="HVAC")
         self.assertEqual([item["status"] for item in result["items"]],
                          ["CRITICAL", "WARNING", "WARNING", "WARNING", "UNKNOWN", "OK"])
 
     def test_unknown_building_and_missing_data_are_distinct(self):
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data",
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data",
                    return_value=EquipmentHealthData(self.first, self.last, None, None, False, [])):
             with self.assertRaises(AnalyticsBuildingNotFound):
                 self.use_case.equipment_health(24, building_code="MISSING")
-        with patch("app.services.analytics.use_case.database_api.get_equipment_health_data",
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data",
                    return_value=EquipmentHealthData(None, None, None, None, True, [])):
             with self.assertRaises(AnalyticsDataUnavailable):
                 self.use_case.equipment_health(24)

@@ -1,10 +1,10 @@
 """Focused tests for Task 7's deterministic Tool Envelope validation."""
 import unittest
 
-from app.domain.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
-from app.domain.evidence.numeric_integrity import (deterministic_fallback, result_fingerprint,
+from app.boxes.analytics.impl.evidence.envelope_evidence import EvidenceCode, validate_envelope_evidence
+from app.boxes.analytics.impl.evidence.numeric_integrity import (deterministic_fallback, result_fingerprint,
                                                    validate_numeric_claims, verify_fingerprint)
-from app.domain.evidence.tool_answer_guard import guard_tool_answer
+from app.boxes.analytics.impl.evidence.tool_answer_guard import guard_tool_answer
 
 
 def result():

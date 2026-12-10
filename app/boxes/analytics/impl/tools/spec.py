@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
-from app.domain.tools.envelope import Envelope
+from app.boxes.analytics.impl.tools.envelope import Envelope
 
 ToolHandler = Callable[..., Envelope]
 

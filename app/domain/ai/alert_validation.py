@@ -1,5 +1,10 @@
 """
-validation.py  (Day 2 - Ahmed: evidence grounding and AI reliability)
+alert_validation.py  (Day 2 - Ahmed: evidence grounding and AI reliability)
+
+The alert-explanation flow (grounding check, sufficiency, ``explain_alert``): moved unchanged out of
+``app/domain/evidence/validation.py`` in step 14 (O4). The tool-answer response contract it builds on stays in the
+Analytics box and is imported from its ``api``. Original description:
+
 
 Aligned with API_CONTRACT.md section 8, with ONE contract change (see CONTRACT_CHANGES.md):
   validation = {"status": grounding_supported|not_validated|failed, "scope": "grounding",
@@ -16,15 +21,15 @@ Validation runs on the FINAL text whatever produced it (model or deterministic f
 checks that really ran. These checks are GROUNDING checks (values, citations, playbook membership); they are not a
 semantic check of meaning - see the note in the hand-over about DATA_MODEL rule 7.
 """
+from app.boxes.analytics.api import (COMPLETE, FAILED, GROUNDING_SUPPORTED, NO_DATA, NOT_VALIDATED, PARTIAL, SCOPE,  # noqa: F401
+                                     freshness_limitation, standard_response)
 from app.domain.ai import explanation as ai
 from app.domain.ai import recommendations as recs
 from app.domain.evidence import grounding
 import re
 
-GROUNDING_SUPPORTED, FAILED, NOT_VALIDATED = "grounding_supported", "failed", "not_validated"
-SCOPE = "grounding"
-COMPLETE, PARTIAL, NO_DATA = "complete", "partial", "no_data"
 AI_SOURCE = {"LLM": "llm", "FALLBACK": "fallback", "RULES": "rules"}
+
 
 # check names implemented for ALERT explanations (first four are shared with the chat validator in the contract;
 # the last three are alert-specific and must be added to the contract's checks_run list)
@@ -98,31 +103,10 @@ def validate_explanation(alert, asset, explanation, attempts=1):
             "checks_run": list(ALERT_CHECKS), "errors": errors, "attempts": attempts}
 
 
-def standard_response(*, answer, evidence, references, model_used, tool_used, ai_source, data_sufficiency,
-                      validation, limitations, window=None, language="en"):
-    """Contract envelope. Refuses 'grounding_supported' unless checks ran and nothing failed."""
-    status = (validation or {}).get("status", NOT_VALIDATED)
-    if status == GROUNDING_SUPPORTED and (not validation.get("checks_run") or validation.get("errors")):
-        raise ValueError("'grounding_supported' requires recorded checks and no errors")
-    return {"answer": answer, "language": language, "tool_used": tool_used, "model_used": model_used,
-            "ai_source": ai_source, "data_sufficiency": data_sufficiency, "window": window,
-            "evidence": evidence, "references": references, "validation": validation or
-            {"status": NOT_VALIDATED, "scope": SCOPE, "checks_run": [], "errors": [], "attempts": 0},
-            "limitations": limitations}
-
-
 def _refs(alert, asset):
     aid = alert.get("asset_id", asset.get("id"))
     inc = alert.get("incident_id")
     return {"assets": [aid] if aid is not None else [], "incidents": [inc] if inc is not None else []}
-
-
-def freshness_limitation(as_of):
-    """as_of: datetime or ISO string, or None."""
-    if as_of is None:
-        return None
-    text = as_of.strftime("%Y-%m-%d %H:%M") if hasattr(as_of, "strftime") else str(as_of)[:16].replace("T", " ")
-    return f"Data is current only up to {text} UTC (the latest stored record); later events are not reflected."
 
 
 def _verification_summary(verification):
