@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from app.boxes.model.api import load_prompt
 from app.services import database_api
 from pydantic import BaseModel, Field
 
@@ -41,6 +42,7 @@ def _grounding_compute(success: bool, *, rows=None, allow_empty=True):
 
 # The first universal-platform slice uses only these typed operational tools: model output selects a
 # calculation and parameters, while the analytics service remains authoritative.
+TOOL_ROUTER_PROMPT = load_prompt("chat_tool_router", 1)   # app/boxes/model/prompts/chat_tool_router.v1.txt
 OPERATIONAL_ANALYTICS_TOOLS = [
     {
         "name": "analyze_after_hours_doors",
@@ -468,17 +470,13 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
     building_code = building_code_override
     if model_provider is not None and use_llm:
         try:
-            prompt = (
-                "Select exactly one supplied operational analytics tool for the user's request. "
-                "Only use dates explicitly stated as YYYY-MM-DD; do not guess missing dates. "
-                "Use only the supplied arguments that are directly supported by the request. "
-                "Do not write SQL, calculate values, or call any other capability."
-            )
+            prompt = TOOL_ROUTER_PROMPT
             model_down = True                    # stays True only if the model call itself raises
             reply = model_provider.complete(
                 messages=[{"role": "system", "content": prompt}, {"role": "user", "content": text}],
-                tools=OPERATIONAL_ANALYTICS_TOOLS, keep_alive="30m",
-                options={"temperature": 0, "num_ctx": 4096, "num_predict": 120},
+                tools=OPERATIONAL_ANALYTICS_TOOLS,
+                # Ollama tuning, passed through by the Model box; it sends keep_alive at the request top level (G-55)
+                options={"temperature": 0, "num_ctx": 4096, "num_predict": 120, "keep_alive": "30m"},
             )
             model_down = False
             calls = tuple(getattr(reply, "tool_calls", ()) or ())

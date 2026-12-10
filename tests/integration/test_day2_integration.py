@@ -81,8 +81,8 @@ def build_database():
     return conn, before, after
 
 
-import app.adapters.model_providers.ai_explainer as ai_explainer                                       # noqa: E402
-from app.adapters.model_providers.ollama_provider import OllamaProvider                                  # noqa: E402
+import app.domain.ai.ai_explainer as ai_explainer                                                        # noqa: E402
+from app.boxes.model.impl.ollama import OllamaProvider                                                    # noqa: E402
 import app.adapters.database.db_adapter as da                                   # noqa: E402
 import app.domain.evidence.evidence as evd                                    # noqa: E402
 import app.domain.incidents.incident_engine as inc                             # noqa: E402

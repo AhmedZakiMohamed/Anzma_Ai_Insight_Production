@@ -3,7 +3,7 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.adapters.model_providers.ollama_provider import OllamaProvider
+from app.boxes.model.impl.ollama import OllamaProvider
 from app.domain.tools.envelope import (ENVELOPE_FIELDS, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode,
                                        ResultStatus, Row, cannot_compute, compute_result_id, iso_utc, unsupported,
                                        worst_quality)

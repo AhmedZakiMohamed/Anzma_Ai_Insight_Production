@@ -10,9 +10,9 @@
 #
 # By rule                         By importer box
 #   CORE-CONNECTORS   4             alerts 10   analytics 9   chat 8   db 7   identity 9
-#   DB-INTERNAL      17             ingestion 8   model 5   shell (main.py) 8
+#   DB-INTERNAL      17             ingestion 8   model 0 (was 5; step 10)   shell (main.py) 8
 #   DRIVER            1   (was 5; step 8)            frontend_api.py (split Dashboards+Alerts) 3
-#   EDGE             16
+#   EDGE             10   (was 16; 14 before step 10, which removed ai_explainer 3 + validation->model 1)
 #   ENV               0   (was 20 listed entries at step 7; the Config box now owns every env read)
 #   ROUTER-PRIVATE    4
 #
@@ -80,16 +80,12 @@ DB-INTERNAL | app/services/tool_runner.py | app.repositories.tool_readonly_pg
 # --- DRIVER (1; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 DRIVER | app/domain/alerts/alert_engine.py | psycopg2  # legacy store_alerts() Json/execute_values, not a connection (step 20)
 
-# --- EDGE (14) ----------------------------------------
-EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.ai.explanation  # model -> alerts
-EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.ai.recommendations  # model -> alerts
-EDGE | app/adapters/model_providers/ai_explainer.py | app.domain.evidence.grounding  # model -> alerts
+# --- EDGE (10; step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
 EDGE | app/api/chat_lite.py | app.adapters.database.db_adapter  # chat -> db
 EDGE | app/api/chat_lite.py | app.domain.ai.recommendations  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.domain.alerts.alert_config  # chat -> alerts
 EDGE | app/api/chat_lite.py | app.services.database_api  # chat -> db
 EDGE | app/domain/evidence/validation.py | app.domain.ai.explanation  # analytics -> alerts
-EDGE | app/domain/evidence/validation.py | app.domain.ai.model_provider  # analytics -> model
 EDGE | app/domain/evidence/validation.py | app.domain.ai.recommendations  # analytics -> alerts
 EDGE | app/domain/evidence/validation.py | app.domain.evidence.grounding  # analytics -> alerts
 EDGE | app/domain/tools/maintenance_candidates.py | app.domain.alerts.alert_config  # analytics -> alerts

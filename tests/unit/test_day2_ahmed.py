@@ -19,8 +19,8 @@ except ImportError:
     extras.Json = lambda x: x; extras.execute_values = lambda *a, **k: None
     sys.modules["psycopg2"], sys.modules["psycopg2.extras"] = pkg, extras
 
-from app.adapters.model_providers import ai_explainer
-from app.adapters.model_providers.ollama_provider import OllamaProvider
+from app.domain.ai import ai_explainer
+from app.boxes.model.impl.ollama import OllamaProvider
 from app.domain.alerts import alert_engine
 from app.domain.operations import integrity_rules as ir
 from app.domain.ai import recommendations as recs

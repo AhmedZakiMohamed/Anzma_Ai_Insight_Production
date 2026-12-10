@@ -19,7 +19,6 @@ semantic check of meaning - see the note in the hand-over about DATA_MODEL rule 
 from app.domain.ai import explanation as ai
 from app.domain.ai import recommendations as recs
 from app.domain.evidence import grounding
-from app.domain.ai.model_provider import ModelProvider
 import re
 
 GROUNDING_SUPPORTED, FAILED, NOT_VALIDATED = "grounding_supported", "failed", "not_validated"
@@ -134,7 +133,7 @@ def _verification_summary(verification):
 
 
 def explain_alert(alert, asset, use_llm=True, verification=None, as_of=None,
-                  provider: ModelProvider | None = None):
+                  provider=None):   # a Model box ModelAPI (not imported: Analytics may not import Model, doc section 4)
     """Alert -> explanation -> grounding check -> contract response (+ playbook recommendations).
 
     verification: result of evidence.alert_evidence() (rows re-read from the fact tables). When given, the evidence

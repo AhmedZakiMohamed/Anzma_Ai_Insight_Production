@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from app.domain.ai.model_provider import ModelReply, ToolCall
+from app.boxes.model.api import ModelReply, ToolCall
 
 ROOT = Path(__file__).resolve().parents[3]
 GOLDEN = Path(__file__).resolve().parent / "golden"

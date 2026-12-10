@@ -106,6 +106,7 @@ class ModelSettings:
     host: str = "http://localhost:11434"        # OLLAMA_HOST may carry user:pass@ -> redacted in repr (G-38)
     model: str = "qwen2.5:3b"
     timeout: int = 120
+    provider: str = "ollama"                    # MODEL_PROVIDER: the Model box factory switch (step 10)
 
     def __repr__(self) -> str:
         return f"ModelSettings(host={_redact_userinfo(self.host)!r}, model={self.model!r}, timeout={self.timeout!r})"
@@ -114,7 +115,7 @@ class ModelSettings:
 def load_model_settings(environ: Mapping[str, str] | None = None) -> ModelSettings:
     v = _env(environ)
     return ModelSettings(host=v.get("OLLAMA_HOST", "http://localhost:11434"), model=v.get("OLLAMA_MODEL", "qwen2.5:3b"),
-                         timeout=_strict_int(v, "OLLAMA_TIMEOUT", "120"))
+                         timeout=_strict_int(v, "OLLAMA_TIMEOUT", "120"), provider=v.get("MODEL_PROVIDER", "ollama"))
 
 
 # ---------------------------------------------------------------- auth

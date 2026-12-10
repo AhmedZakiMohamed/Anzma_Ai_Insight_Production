@@ -22,7 +22,8 @@ from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings
                                             auth_off_warning, load_settings, snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "2.0.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+CONTRACT_VERSION = "2.1.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+#                              2.1.0: ModelSettings.provider (MODEL_PROVIDER, default "ollama") for the Model box (MINOR)
 
 
 class ConfigAPI(Protocol):

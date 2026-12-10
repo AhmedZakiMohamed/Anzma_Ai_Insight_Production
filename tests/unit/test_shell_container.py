@@ -11,19 +11,21 @@ from app.shell import container as shell  # noqa: E402
 from app.shell.health import BoxHealth, Check  # noqa: E402
 from fakes.config import FakeConfig  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
+from fakes.model import FakeModel  # noqa: E402
 
 
 def test_container_builds_with_fakes_and_aggregates_health():
-    c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb()})
+    c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel()})
     report = c.health()
-    assert set(report) == {"config", "db"}
+    assert set(report) == {"config", "db", "model"}
     assert all(isinstance(h, BoxHealth) and h.status == "ok" and isinstance(h.checks[0], Check) for h in report.values())
     assert c.db is c.operational_db and c.settings == load_settings({})
 
 
 def test_a_down_box_is_reported_down_without_raising():
-    report = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(down=True)}).health()
-    assert report["db"].status == "down" and report["config"].status == "ok"
+    report = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(down=True),
+                                              "model": FakeModel(down=True)}).health()
+    assert report["db"].status == "down" and report["model"].status == "down" and report["config"].status == "ok"
 
 
 def test_a_box_whose_health_raises_or_lies_is_reported_down():
@@ -35,18 +37,19 @@ def test_a_box_whose_health_raises_or_lies_is_reported_down():
         def health(self):
             return {"box": "db", "status": "great", "contract_version": "9", "checks": []}
 
-    c = shell.build_container(overrides={"config": FakeConfig(), "db": Broken()})
+    c = shell.build_container(overrides={"config": FakeConfig(), "db": Broken(), "model": FakeModel()})
     assert c.health()["db"].status == "down" and "hunter2" not in repr(c.health())
-    assert shell.build_container(overrides={"config": FakeConfig(), "db": Lies()}).health()["db"].status == "down"
+    assert shell.build_container(overrides={"config": FakeConfig(), "db": Lies(), "model": FakeModel()}).health()["db"].status == "down"
 
 
 def test_unknown_override_is_rejected():
     with pytest.raises(ValueError):
-        shell.build_container(overrides={"model": object()})
+        shell.build_container(overrides={"identity": object()})
 
 
 def test_real_container_reports_db_down_when_nothing_answers_and_leaks_nothing():
-    report = shell.build_container(overrides={"config": FakeConfig(load_settings({"PGPASSWORD": "x"}))}).health()
+    report = shell.build_container(overrides={"config": FakeConfig(load_settings({"PGPASSWORD": "x"})),
+                                              "model": FakeModel()}).health()
     assert report["db"].status == "down" and report["db"].checks[0].message == "RuntimeError"  # the blocked connect
 
 
@@ -84,3 +87,11 @@ def test_main_gets_its_connection_and_settings_from_the_container():
     from app import main
     assert main.SETTINGS is main.container.settings and main.day2_connect.__module__ == "app.main"
     assert isinstance(main.container.config.health(), dict)
+    assert not hasattr(main, "model_provider")   # G-50: the Model box comes from the Container only
+
+
+def test_real_model_box_is_built_once_from_settings_without_a_network_call():
+    from app.boxes.model.impl.ollama import OllamaProvider
+    c = shell.build_container(overrides={"config": FakeConfig(load_settings({"OLLAMA_HOST": "http://m:1/"})),
+                                         "db": FakeDb()})
+    assert isinstance(c.model, OllamaProvider) and c.model.host == "http://m:1" and c.model is c.model

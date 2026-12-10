@@ -1,11 +1,13 @@
 """Compatibility facade for the former provider-specific alert explainer.
 
-New application/domain code uses ``app.domain.ai.explanation`` and receives a
-provider through the ``ModelProvider`` contract. Ollama's HTTP implementation
-lives in ``ollama_provider.py``.
+New application/domain code uses ``app.domain.ai.explanation`` and receives a provider through the Model box
+(``app.boxes.model.api``). Moved here from ``app/adapters/model_providers`` in step 10: it calls the Alerts explanation
+policy, so it is Alerts code (the Model box may not import Alerts). Housekeeping candidate (step 21).
 """
-from app.adapters.model_providers.ollama_provider import OllamaProvider
+from dataclasses import replace
+
 from app.boxes.config.api import config_box
+from app.boxes.model.api import model_box
 from app.domain.ai.explanation import explain as _explain
 from app.domain.ai.recommendations import eligible
 from app.domain.evidence.grounding import (
@@ -19,11 +21,11 @@ OLLAMA_TIMEOUT = _MODEL.timeout
 
 
 def _provider():
-    return OllamaProvider(host=OLLAMA_HOST.rstrip("/"), model=OLLAMA_MODEL, timeout=OLLAMA_TIMEOUT)
+    return model_box(replace(_MODEL, host=OLLAMA_HOST, model=OLLAMA_MODEL, timeout=OLLAMA_TIMEOUT))
 
 
 def call_ollama(messages):
-    """Legacy helper. Prefer injecting ``OllamaProvider`` at the application boundary."""
+    """Legacy helper. Prefer injecting the Model box at the application boundary."""
     return _provider().complete(messages=messages, response_format="json", options={"temperature": 0}).content
 
 

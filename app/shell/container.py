@@ -1,7 +1,7 @@
 """The Container (docs/BLACK_BOX_ARCHITECTURE.md section 5): builds the boxes and hands their APIs to routers and handlers.
 
-The only shell module that may import a box's ``impl/`` (it needs none yet: ``config_box`` / ``db_box`` are the
-public factories). Wiring only, no behaviour of its own.
+The only shell module that may import a box's ``impl/`` (it needs none yet: ``config_box`` / ``db_box`` / ``model_box``
+are the public factories). Wiring only, no behaviour of its own.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Mapping
 
 from app.boxes.config.api import ConfigAPI, Settings, config_box
 from app.boxes.db.api import db_box
+from app.boxes.model.api import model_box
 from app.shell.health import BoxHealth
 
 logger = logging.getLogger("anzma.shell")
@@ -29,10 +30,12 @@ class OperationalDb:
 
 
 class Container:
-    def __init__(self, config: ConfigAPI, settings: Settings, db=None):
+    def __init__(self, config: ConfigAPI, settings: Settings, db=None, model=None):
         self.config = config
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
+        # Model box: built once from settings.model, as main.py built OllamaProvider.from_env() once at import before
+        self.model = model if model is not None else model_box(settings.model)
 
     @property
     def db(self):
@@ -47,7 +50,7 @@ class Container:
     def health(self) -> dict[str, BoxHealth]:
         """Every box's ``health()`` as BoxHealth. Never raises: a box that fails to answer is reported "down"."""
         report = {}
-        for name, box in (("config", self.config), ("db", self.db)):
+        for name, box in (("config", self.config), ("db", self.db), ("model", self.model)):
             try:
                 report[name] = BoxHealth.from_box(box.health())
             except Exception as exc:
@@ -57,10 +60,12 @@ class Container:
 
 
 def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
-    """Build order follows the import matrix, bottom up: config -> db. ``overrides`` swaps in fakes (keys "config", "db")."""
+    """Build order follows the import matrix, bottom up: config -> db -> model. ``overrides`` swaps in fakes
+    (keys "config", "db", "model")."""
     overrides = dict(overrides or {})
-    unknown = set(overrides) - {"config", "db"}
+    unknown = set(overrides) - {"config", "db", "model"}
     if unknown:
         raise ValueError(f"unknown box override: {sorted(unknown)}")
     config = overrides.get("config") or config_box()
-    return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"))
+    return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"),
+                     overrides.get("model"))

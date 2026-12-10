@@ -3,8 +3,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-from app.adapters.model_providers.ollama_provider import OllamaProvider
-from app.domain.ai.model_provider import ModelReply, ToolCall
+from app.boxes.model.api import ModelReply, ToolCall
+from app.boxes.model.impl.ollama import OllamaProvider
 from app.domain.evidence.validation import explain_alert
 
 
@@ -82,7 +82,7 @@ class ModelProviderTests(unittest.TestCase):
             return Response()
 
         provider = OllamaProvider(host="http://ollama:11434", model="qwen2.5:3b", timeout=17)
-        with patch("app.adapters.model_providers.ollama_provider.urllib.request.urlopen", fake_urlopen):
+        with patch("app.boxes.model.impl.ollama.urllib.request.urlopen", fake_urlopen):
             reply = provider.complete(
                 messages=[{"role": "user", "content": "query"}],
                 tools=[{"name": "run_sql", "description": "read", "parameters": {"type": "object"}}],

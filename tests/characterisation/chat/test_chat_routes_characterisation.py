@@ -119,8 +119,8 @@ def test_injection_cannot_write_or_reach_unapproved_tool(chat_env, fake_model):
 
 def test_app_model_provider_is_the_fake(chat_env, fake_model):
     """The provider wired in app.main (and captured by the chat router) answers from the fake, never Ollama."""
-    chat_env.main.model_provider.complete(messages=[{"role": "system", "content": ROUTER_PROMPT},
-                                                    {"role": "user", "content": "probe"}])
+    chat_env.main.container.model.complete(messages=[{"role": "system", "content": ROUTER_PROMPT},
+                                                     {"role": "user", "content": "probe"}])
     assert fake_model.calls[-1]["user"] == "probe"
 
 

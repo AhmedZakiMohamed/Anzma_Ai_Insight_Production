@@ -2,21 +2,13 @@
 import json
 import re
 
-from app.domain.ai.model_provider import ModelProvider
+from app.boxes.model.api import ModelAPI, load_prompt
 from app.domain.ai.recommendations import eligible
 from app.domain.evidence.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 
-SYSTEM_PROMPT = """You are an assistant for a building operations team. You receive ONE alert as JSON evidence.
-Rules:
-1. Use only facts, numbers and times that appear in the evidence. Do not calculate new numbers, do not estimate, and do not mention devices or causes that are not in the evidence.
-2. The summary MUST cite events using ONLY refs from the evidence (e.g. [E1], [E2]). Every statement about a reading needs a citation.
-Square brackets are reserved for event refs such as [E2]. Refer to causes and actions in plain words, never with brackets or codes like [C1].
-3. Choose cause_ids and action_ids only from allowed_causes and allowed_actions. Do not write new causes or actions.
-4. Times are UTC in HH:MM form. Write times exactly as they appear in the evidence.
-5. If the evidence is not enough to name a cause, say so in the summary and return an empty cause_ids list.
-Return JSON only: {"summary": "2-3 sentences with citations", "cause_ids": [], "action_ids": [], "evidence_refs": [], "confidence": "low|medium|high"}"""
+SYSTEM_PROMPT = load_prompt("alert_explanation", 1)   # app/boxes/model/prompts/alert_explanation.v1.txt
 
 
 def parse_json(raw):
@@ -47,7 +39,7 @@ def _fallback(alert, pkg, causes, actions, note=None):
     return _finish(summary, causes, actions, pkg, "FALLBACK", confidence, grounding)
 
 
-def explain(alert, asset, *, use_llm=True, provider: ModelProvider | None = None):
+def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
     pkg = build_package(alert, asset)
     causes, actions = eligible(alert["rule_id"], alert["evidence"]["facts"])
     if not use_llm:

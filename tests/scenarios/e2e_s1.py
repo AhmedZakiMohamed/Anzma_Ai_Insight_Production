@@ -22,7 +22,8 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 from app.adapters.database import db_adapter as da
-from app.adapters.model_providers.ollama_provider import OllamaProvider
+from app.boxes.config.api import config_box
+from app.boxes.model.api import model_box
 CHECKS = []
 
 
@@ -182,7 +183,7 @@ def main():
     # ---------------------------------------------------------------- explanation, grounding check, recommendation
     section("5. Explanation, grounding check, recommendation" + (" (live model requested)" if args.llm else " (fallback path)"))
     first = next(a for a in s1 if a["rule_id"] == "HVAC_HIGH_TEMP")
-    provider = OllamaProvider.from_env() if args.llm else None
+    provider = model_box(config_box().model()) if args.llm else None
     out = pipeline.explain_alert(cur, first["alert_id"], use_llm=args.llm, provider=provider)
     conn.commit()
     v = out["validation"]

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 from app.api import chat_lite
-from app.domain.ai.model_provider import ModelReply, ToolCall
+from app.boxes.model.api import ModelReply, ToolCall
 
 
 def analytics_use_case(result=None):

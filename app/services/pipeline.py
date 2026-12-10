@@ -11,7 +11,7 @@ from app.adapters.database import db_adapter as da
 from app.domain.evidence import evidence
 from app.domain.incidents import incident_engine as inc
 from app.domain.evidence import validation as val
-from app.domain.ai.model_provider import ModelProvider
+from app.boxes.model.api import ModelAPI
 from app.services.asset_state import alert_evidence_context
 
 
@@ -34,7 +34,7 @@ def detect(cur, hours=None):
 
 
 @da.guard
-def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelProvider | None = None):
+def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelAPI | None = None):
     """Explanation + grounding check + recommendations for one stored alert.
 
     By default the response is saved on the alert. Callers that only need an ephemeral explanation can pass
@@ -54,7 +54,7 @@ def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelProv
 
 
 @da.guard
-def explain_incident(cur, incident_id, use_llm=True, provider: ModelProvider | None = None):
+def explain_incident(cur, incident_id, use_llm=True, provider: ModelAPI | None = None):
     """One grounding-checked explanation per alert of the incident, plus verified evidence and merged recommendations."""
     incident = inc.get_incident(cur, incident_id)
     if incident is None:

@@ -34,8 +34,8 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(scope="session", autouse=True)
 def no_real_model():
-    """Every OllamaProvider instance (app.main.model_provider, ai_explainer) answers from the fake."""
-    from app.adapters.model_providers.ollama_provider import OllamaProvider
+    """Every OllamaProvider instance (app.main.container.model, ai_explainer) answers from the fake."""
+    from app.boxes.model.impl.ollama import OllamaProvider
     from chat_support import FAKE
     original = OllamaProvider.complete
     OllamaProvider.complete = lambda self, **kw: FAKE.complete(**kw)

@@ -25,6 +25,7 @@ def test_defaults_equal_the_values_the_old_code_used():
     assert s.db.connect_kwargs()["password"] == ""
     # model: ollama_provider.from_env / ai_explainer
     assert (s.model.host, s.model.model, s.model.timeout) == ("http://localhost:11434", "qwen2.5:3b", 120)
+    assert s.model.provider == "ollama"   # MODEL_PROVIDER (step 10, new; default = the only provider there was)
     # auth: main.py:58, security.py, account_tokens.py, auth_service.AuthSettings
     assert (s.auth.disabled, s.auth.environment, s.auth.cookie_secure, s.auth.legacy_token_enabled, s.auth.api_token,
             s.auth.password_reset_token_minutes, s.auth.invitation_token_hours) == (False, "development", False, True, "", 30, 72)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from app.domain.ai.explanation import explain
-from app.domain.ai.model_provider import ModelReply
+from app.boxes.model.api import ModelReply
 from app.domain.evidence import validation
 
 

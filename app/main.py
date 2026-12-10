@@ -28,8 +28,6 @@ from app.repositories.dashboard_core_pg import (
 )
 
 from app.adapters.database import db_adapter as da
-from app.adapters.model_providers.ollama_provider import OllamaProvider
-from app.adapters.model_providers import ai_explainer
 from app.domain.alerts import alert_config as cfg
 from app.domain.evidence import evidence as evd
 from app.domain.incidents import incident_engine as inc
@@ -68,7 +66,6 @@ configure_cors(api, CORS_ALLOWED_ORIGINS)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "dashboard", "static")
 logger = logging.getLogger("anzma")
-model_provider = OllamaProvider.from_env()
 AUTH_DISABLED = SETTINGS.auth.disabled
 
 
@@ -470,7 +467,7 @@ def explain_alert(alert_id: int, use_llm: bool = Query(default=False)):
                 if alert is None:
                     raise HTTPException(status_code=404, detail="Alert not found")
 
-                result = pipeline.explain_alert(cur, alert_id, use_llm=use_llm, provider=model_provider)
+                result = pipeline.explain_alert(cur, alert_id, use_llm=use_llm, provider=container.model)
                 conn.commit()
                 return result
     except HTTPException:
@@ -496,7 +493,7 @@ api.include_router(analytics_api.create_router(container.operational_db, db_erro
                                                analytics_use_case=analytics_use_case))
 api.include_router(chat_lite.create_router(
     container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
-    db_errors=DB_ERRORS, model_provider=model_provider, analytics_use_case=analytics_use_case))
+    db_errors=DB_ERRORS, model_provider=container.model, analytics_use_case=analytics_use_case))
 
 
 class IngestionConnector(BaseModel):
