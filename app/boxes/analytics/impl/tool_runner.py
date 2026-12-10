@@ -50,7 +50,7 @@ from app.boxes.analytics.impl.tools.spec import ToolSpec
 BUILDING_ARGUMENT = "building"
 MAX_ECHOED_PARAMETER_CHARS = 4000
 MAX_TOOL_LABEL_CHARS = 100
-logger = logging.getLogger("anzma.tools")
+logger = logging.getLogger("anzma.analytics.tools")
 
 
 # ------------------------------------------------------------------------------------------ authorization seam

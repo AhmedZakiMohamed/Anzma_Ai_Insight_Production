@@ -475,7 +475,7 @@ def _operational_query(cur, text: str, lang: str, *, model_provider=None, use_ll
             reply = model_provider.complete(
                 messages=[{"role": "system", "content": prompt}, {"role": "user", "content": text}],
                 tools=OPERATIONAL_ANALYTICS_TOOLS,
-                # Ollama tuning, passed through by the Model box; it sends keep_alive at the request top level (G-55)
+                # Ollama tuning, passed through by the Model box; it sends keep_alive at the request top level (G-56)
                 options={"temperature": 0, "num_ctx": 4096, "num_predict": 120, "keep_alive": "30m"},
             )
             model_down = False
