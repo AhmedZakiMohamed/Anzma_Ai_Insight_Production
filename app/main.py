@@ -12,7 +12,11 @@ import logging
 import psycopg2
 import psycopg2.extras
 import socketio
-from dotenv import load_dotenv
+from app.boxes.config.api import (auth_off_warning, load_auth_settings, load_db_settings, load_process_dotenv,
+                                   load_settings, validate_security)
+
+load_process_dotenv()   # .env first (it cannot set ANZMA_AUTH_DISABLED); modules imported below read the environment
+
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -26,8 +30,6 @@ from app.repositories.dashboard_core_pg import (
     DashboardError,
     NoDataError,
 )
-
-load_dotenv()
 
 from app.adapters.database import db_adapter as da
 from app.adapters.model_providers.ollama_provider import OllamaProvider
@@ -47,6 +49,20 @@ from app.security import (AuthBackendUnavailable, authenticator, configure_cors,
                           socket_token_from_auth, token_from_authorization)
 
 
+# Settings are read once here. A forbidden combination (auth off outside ANZMA_ENVIRONMENT=local, production without
+# secure cookies or a token) stops the app at import, not only when the server starts.
+SETTINGS = load_settings()
+validate_security(SETTINGS.auth)
+
+
+def _warn_if_auth_off() -> None:
+    warning = auth_off_warning(SETTINGS.auth)
+    if warning:
+        logging.getLogger("anzma.config").warning(warning)
+
+
+_warn_if_auth_off()
+
 # Every route below is registered on `api`; `asgi_app` (bottom of the file) wraps it with Socket.IO for live alerts.
 api = FastAPI(title="Anzma Dashboard API")
 CORS_ALLOWED_ORIGINS = cors_origins_from_env()
@@ -55,7 +71,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "dashboard", "static")
 logger = logging.getLogger("anzma")
 model_provider = OllamaProvider.from_env()
-AUTH_DISABLED = os.getenv("ANZMA_AUTH_DISABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+AUTH_DISABLED = SETTINGS.auth.disabled
 
 
 @api.middleware("http")
@@ -93,9 +109,7 @@ async def authenticate_user_api(request: Request, call_next):
             permission = rbac.route_permission(request.method, path)
             authz = None
             try:
-                with da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
-                                dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                                password=os.getenv("PGPASSWORD", "")) as auth_conn:
+                with da.connect(**load_db_settings().connect_kwargs()) as auth_conn:
                     with auth_conn.cursor() as cur:
                         authz = rbac.load_authorization(cur, principal.user_id)
                         permission_override = None
@@ -297,11 +311,7 @@ def connector_setup_page():
 def day2_connect(**options):
     """Open a psycopg2 connection for Ahmed's Day 2 engine (options, e.g. connect_timeout, go to psycopg2)."""
     return psycopg2.connect(
-        host=os.getenv("PGHOST", "localhost"),
-        port=os.getenv("PGPORT", "5432"),
-        dbname=os.getenv("PGDATABASE", "anzma"),
-        user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD", ""),
+        **load_db_settings().connect_kwargs(),
         cursor_factory=psycopg2.extras.RealDictCursor,
         **options,
     )
@@ -491,7 +501,7 @@ api.include_router(alert_stream_api.create_router())
 api.include_router(analytics_api.create_router(day2_connect, db_errors=DB_ERRORS,
                                                analytics_use_case=analytics_use_case))
 api.include_router(chat_lite.create_router(
-    day2_connect, pipeline, inc, use_llm_default=os.getenv("CHAT_USE_LLM", "true").lower() == "true",
+    day2_connect, pipeline, inc, use_llm_default=SETTINGS.chat.use_llm_default,
     db_errors=DB_ERRORS, model_provider=model_provider, analytics_use_case=analytics_use_case))
 
 
@@ -840,9 +850,7 @@ def _load_socket_user_authorization(principal):
         return None
     conn = None
     try:
-        conn = da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
-                          dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                          password=os.getenv("PGPASSWORD", ""))
+        conn = da.connect(**load_db_settings().connect_kwargs())
         with conn.cursor() as cur:
             cur.execute("""SELECT EXISTS (
                              SELECT 1 FROM user_sessions s JOIN users u USING(user_id)
@@ -932,8 +940,8 @@ async def disconnect(sid):
     _socket_principals.pop(sid, None)
 
 
-DETECT_INTERVAL = int(os.getenv("DETECT_INTERVAL", "60"))        # seconds between automatic detection runs
-POLL_INTERVAL = int(os.getenv("ALERT_POLL_INTERVAL", "3"))       # seconds between checks for new alerts
+DETECT_INTERVAL = SETTINGS.loops.detect_interval        # seconds between automatic detection runs
+POLL_INTERVAL = SETTINGS.loops.alert_poll_interval       # seconds between checks for new alerts
 _background = []
 
 
@@ -975,7 +983,8 @@ async def _alert_loop():
 
 async def _startup():
     validate_security_configuration()
-    if not AUTH_DISABLED and legacy_token_enabled() and len(os.getenv("ANZMA_API_TOKEN", "")) < 32:
+    _warn_if_auth_off()
+    if not AUTH_DISABLED and legacy_token_enabled() and len(load_auth_settings().api_token) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
     _background.append(asyncio.create_task(_alert_loop()))
 

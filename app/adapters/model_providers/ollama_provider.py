@@ -1,10 +1,10 @@
 """Ollama implementation of the provider-neutral chat completion contract."""
 import json
-import os
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from app.boxes.config.api import load_model_settings
 from app.domain.ai.model_provider import ModelReply, ModelProvider, ToolCall
 
 
@@ -16,11 +16,8 @@ class OllamaProvider:
 
     @classmethod
     def from_env(cls) -> "OllamaProvider":
-        return cls(
-            host=os.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/"),
-            model=os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
-            timeout=int(os.getenv("OLLAMA_TIMEOUT", "120")),
-        )
+        s = load_model_settings()
+        return cls(host=s.host.rstrip("/"), model=s.model, timeout=s.timeout)
 
     def complete(self, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
                  response_format: str | dict[str, Any] | None = None,

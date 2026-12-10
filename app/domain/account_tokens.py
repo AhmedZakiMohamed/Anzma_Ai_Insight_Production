@@ -6,12 +6,12 @@ All functions accept a caller-owned cursor and leave transaction boundaries to t
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from app.boxes.config.api import load_auth_settings
 from app.domain import auth_service
 from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
 
@@ -34,22 +34,10 @@ class AccountTokenError(ValueError):
 
 def token_expiry(purpose: str, now: datetime) -> datetime:
     """Return the configured, purpose-specific expiry while retaining invite TTL compatibility."""
+    auth = load_auth_settings()
     if purpose == "password_reset":
-        try:
-            minutes = int(os.getenv("ANZMA_PASSWORD_RESET_TOKEN_MINUTES", "30"))
-            if not 1 <= minutes <= 1440:
-                minutes = 30
-        except (TypeError, ValueError):
-            minutes = 30
-        return now + timedelta(minutes=minutes)
-    try:
-        value = int(os.getenv("ANZMA_INVITATION_TOKEN_HOURS",
-                              os.getenv("ANZMA_ACCOUNT_TOKEN_HOURS", "72")))
-        if not 1 <= value <= 720:
-            value = 72
-    except (TypeError, ValueError):
-        value = 72
-    return now + timedelta(hours=value)
+        return now + timedelta(minutes=auth.password_reset_token_minutes)
+    return now + timedelta(hours=auth.invitation_token_hours)
 
 
 def valid_token_shape(token: object) -> bool:

@@ -10,9 +10,10 @@ cursor is opened, so importing this module (and the tool wiring that references 
 """
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from typing import Iterator
+
+from app.boxes.config.api import load_db_settings
 
 DEFAULT_STATEMENT_TIMEOUT_MS = 15_000
 
@@ -25,12 +26,10 @@ def readonly_cursor(statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS) ->
     timeout = int(statement_timeout_ms)
     if timeout < 1:
         raise ValueError("statement_timeout_ms must be positive")
-    conninfo = {
-        "host": os.getenv("PGHOST", "localhost"), "port": os.getenv("PGPORT", "5432"),
-        "dbname": os.getenv("PGDATABASE", "anzma"), "user": os.getenv("PGUSER", "postgres"),
-    }
-    if os.getenv("PGPASSWORD"):
-        conninfo["password"] = os.environ["PGPASSWORD"]
+    db = load_db_settings()
+    conninfo = {"host": db.host, "port": db.port, "dbname": db.dbname, "user": db.user}
+    if db.password:
+        conninfo["password"] = db.password
     conn = psycopg.connect(**conninfo, row_factory=dict_row, options=f"-c statement_timeout={timeout}")
     try:
         conn.read_only = True                    # must precede the first statement of the transaction

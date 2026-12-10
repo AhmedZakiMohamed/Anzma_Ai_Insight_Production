@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import html
 import logging
-import os
 import re
 import smtplib
 import ssl
@@ -17,93 +16,17 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from typing import Protocol
+
+from app.boxes.config.api import MailConfigurationError as EmailConfigurationError  # noqa: F401
+from app.boxes.config.api import MailSettings  # noqa: F401  (moved to the Config box; re-exported)
 from urllib.parse import urlsplit
 
 logger = logging.getLogger("anzma.email")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-class EmailConfigurationError(ValueError):
-    """Mail settings are absent or invalid; never includes secret values."""
-
-
 class EmailDeliveryError(RuntimeError):
     """Transport rejected or could not deliver a message."""
-
-
-@dataclass(frozen=True)
-class MailSettings:
-    provider: str
-    host: str
-    port: int
-    username: str | None
-    password: str | None
-    security: str
-    from_email: str
-    from_name: str
-    timeout_seconds: float
-    frontend_url: str
-    invitation_accept_path: str
-    password_reset_path: str
-    environment: str
-
-    @classmethod
-    def from_env(cls, environ=None) -> "MailSettings":
-        values = os.environ if environ is None else environ
-        provider = str(values.get("MAIL_PROVIDER", "smtp")).strip().lower()
-        if provider != "smtp":
-            raise EmailConfigurationError("MAIL_PROVIDER must be smtp; no other transport is configured yet.")
-
-        host = str(values.get("MAIL_HOST", "")).strip()
-        raw_port = str(values.get("MAIL_PORT", "")).strip()
-        from_email = str(values.get("MAIL_FROM_EMAIL", "")).strip()
-        username = str(values.get("MAIL_USERNAME", "")).strip() or None
-        password = str(values.get("MAIL_PASSWORD", "")) or None
-        security = str(values.get("MAIL_SECURITY", "starttls")).strip().lower()
-        from_name = str(values.get("MAIL_FROM_NAME", "Anzma")).strip()
-        raw_timeout = str(values.get("MAIL_TIMEOUT_SECONDS", "15")).strip()
-        frontend_url = str(values.get("FRONTEND_URL", "")).strip().rstrip("/")
-        invite_path = str(values.get("INVITATION_ACCEPT_PATH", "/accept-invitation")).strip()
-        reset_path = str(values.get("PASSWORD_RESET_PATH", "/reset-password")).strip()
-        environment = str(values.get("ANZMA_ENVIRONMENT", "development")).strip().lower()
-
-        if not host or any(ch in host for ch in "\r\n\x00"):
-            raise EmailConfigurationError("MAIL_HOST is required and must be a valid host name.")
-        try:
-            port = int(raw_port)
-        except ValueError as exc:
-            raise EmailConfigurationError("MAIL_PORT must be an integer from 1 through 65535.") from exc
-        if not 1 <= port <= 65535:
-            raise EmailConfigurationError("MAIL_PORT must be an integer from 1 through 65535.")
-        if security not in {"starttls", "ssl", "tls"}:
-            raise EmailConfigurationError("MAIL_SECURITY must be starttls or ssl/tls.")
-        if bool(username) != bool(password):
-            raise EmailConfigurationError("MAIL_USERNAME and MAIL_PASSWORD must be configured together.")
-        parsed_name, parsed_email = parseaddr(from_email)
-        if not parsed_email or not _EMAIL_RE.fullmatch(parsed_email) or parsed_email != from_email:
-            raise EmailConfigurationError("MAIL_FROM_EMAIL must be a valid email address.")
-        if not from_name or any(ch in from_name for ch in "\r\n\x00"):
-            raise EmailConfigurationError("MAIL_FROM_NAME must be non-empty and cannot contain line breaks.")
-        if not frontend_url:
-            raise EmailConfigurationError("FRONTEND_URL is required to build account links.")
-        parts = urlsplit(frontend_url)
-        if parts.scheme not in {"http", "https"} or not parts.netloc or parts.username or parts.password or parts.query or parts.fragment:
-            raise EmailConfigurationError("FRONTEND_URL must be an http(s) origin without credentials, query, or fragment.")
-        if environment == "production" and parts.scheme != "https":
-            raise EmailConfigurationError("FRONTEND_URL must use https in production.")
-        if environment != "production" and parts.hostname in {"0.0.0.0", "::"}:
-            raise EmailConfigurationError("FRONTEND_URL must be reachable by the email recipient.")
-        for label, path in (("INVITATION_ACCEPT_PATH", invite_path), ("PASSWORD_RESET_PATH", reset_path)):
-            if not path.startswith("/") or path.startswith("//") or any(ch in path for ch in "\r\n\x00?#"):
-                raise EmailConfigurationError(f"{label} must be an absolute application path beginning with one slash.")
-        try:
-            timeout = float(raw_timeout)
-        except ValueError as exc:
-            raise EmailConfigurationError("MAIL_TIMEOUT_SECONDS must be a positive number.") from exc
-        if not 0 < timeout <= 120:
-            raise EmailConfigurationError("MAIL_TIMEOUT_SECONDS must be greater than zero and at most 120.")
-        return cls(provider, host, port, username, password, security, from_email, from_name,
-                   timeout, frontend_url, invite_path, reset_path, environment)
 
 
 class EmailTransport(Protocol):

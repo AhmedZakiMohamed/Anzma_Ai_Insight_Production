@@ -13,8 +13,8 @@ from typing import Any, Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from app.adapters.database import db_adapter as da
-from app.config.freshness_defaults import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
-from app.config.source_liveness import SourceLivenessConfig
+from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
+from app.boxes.config.api import SourceLivenessConfig
 
 
 SCOPE_ORDER = {"ASSET_METRIC": 0, "ASSET_TYPE_METRIC": 1, "SOURCE": 2, "GLOBAL": 3}

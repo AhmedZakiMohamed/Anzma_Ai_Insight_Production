@@ -9,7 +9,9 @@ Rules (each violation is a triple: rule, importer file, imported module or forbi
   R0-IMPL         a file outside ``app/boxes/<X>/`` imports ``app.boxes.<X>.impl`` (only
                   ``app/shell/container.py`` may, besides box X itself)
   R0-PUBLIC       a file outside box X imports a module of X other than ``api`` (``api.py`` is
-                  the only public module of a box)
+                  the only public module of a box), or a name other than ``api``/``errors`` straight from
+                  the bare package (``from app.boxes.X import name``: reaching into ``impl`` or a re-export)
+  BOX-INIT        a non-empty ``__init__.py`` under ``app/boxes/`` (boxes expose their API only through ``api.py``)
   DB-INTERNAL     (transitional, today's layout only) a non-DB file imports the DB adapter or a
                   repository instead of ``database_api``; replaced by R0-IMPL once the DB box has
                   ``app/boxes/db/``
@@ -61,8 +63,6 @@ DB_PUBLIC_TODAY = "app/services/database_api.py"  # the existing A_DB call point
 
 # Doc section 8: every current app/ file -> exactly one box ("shell" = App shell).
 _M: dict[str, tuple[str, ...]] = {
-    "config": ("app/config/freshness_api.py", "app/config/freshness_defaults.py",
-               "app/config/reference_data.py", "app/config/source_liveness.py"),
     "db": ("app/adapters/database/db_adapter.py", "app/repositories/dashboard_core_pg.py",
            "app/repositories/equipment_health_pg.py", "app/repositories/tool_readonly_pg.py",
            "app/repositories/alert_queries_pg.py", "app/services/database_api.py"),
@@ -232,6 +232,8 @@ def analyze(sources: Mapping[str, str], box_map: Mapping[str, tuple[str, ...]] =
     unmapped: list[str] = []
     for path, src in sorted(sources.items()):
         in_app = path.startswith("app/")
+        if path.startswith("app/boxes/") and path.endswith("/__init__.py") and src.strip():
+            violations.add(("BOX-INIT", path, "non-empty __init__.py"))
         if in_app and boxes_of(path, box_map) is None and not (path.endswith("__init__.py") and not src.strip()):
             unmapped.append(path)
             continue
@@ -256,6 +258,9 @@ def analyze(sources: Mapping[str, str], box_map: Mapping[str, tuple[str, ...]] =
                 violations.add(("CONNECTORS-APP", path, module))
             if in_app and (module == "app" or module.startswith("app.")):
                 _check_edge(path, my_boxes, module, index, box_map, violations)
+            bare = re.fullmatch(r"app[.]boxes[.]([^.]+)", module)
+            if in_app and bare and _name and _name not in ("api", "errors") and not _inside_box(path, bare.group(1)):
+                violations.add(("R0-PUBLIC", path, f"{module}.{_name}"))
     return violations, unmapped
 
 
@@ -407,7 +412,7 @@ def test_checker_driver_env_connectors_and_private_helpers():
     files = {
         "app/services/database_api.py": "import psycopg2\nimport os\nx = os.environ\n",
         "app/domain/rbac.py": "import psycopg2.extras\nfrom os import getenv\nimport os as _o\n_o.getenv('A')\n",
-        "app/config/reference_data.py": "import os\nos.getenv('A')\nfrom dotenv import load_dotenv\n",
+        "app/boxes/config/impl/settings.py": "import os\nos.getenv('A')\nfrom dotenv import load_dotenv\n",
         "app/api/frontend_api.py": "def _alert(): pass\n",
         "app/api/alert_stream_api.py": (
             "from app.api.frontend_api import _alert\nfrom app.api import frontend_api\n"
@@ -420,7 +425,7 @@ def test_checker_driver_env_connectors_and_private_helpers():
     assert ("ENV", "app/services/database_api.py", "os.environ") in got
     assert ("DRIVER", "app/domain/rbac.py", "psycopg2") in got
     assert ("ENV", "app/domain/rbac.py", "os.getenv") in got
-    assert not [v for v in got if v[1] == "app/config/reference_data.py"]
+    assert not [v for v in got if v[1] == "app/boxes/config/impl/settings.py"]
     assert ("ROUTER-PRIVATE", "app/api/alert_stream_api.py", "app.api.frontend_api._alert") in got
     assert ("CORE-CONNECTORS", "app/api/alert_stream_api.py", "connectors.sdk") in got
     assert ("CONNECTORS-APP", "connectors/sdk/__init__.py", "app.domain.rbac") in got
@@ -429,3 +434,23 @@ def test_checker_driver_env_connectors_and_private_helpers():
 def test_checker_reports_unmapped_app_files():
     _, unmapped = analyze({"app/new_thing.py": "x = 1\n", "app/boxes/zzz/api.py": "", "app/__init__.py": ""})
     assert sorted(unmapped) == ["app/boxes/zzz/api.py", "app/new_thing.py"]
+
+
+def test_checker_flags_bare_package_names_and_non_empty_box_init():
+    files = {
+        "app/boxes/config/__init__.py": "from app.boxes.config.api import x\n",   # BOX-INIT
+        "app/boxes/db/__init__.py": "",                                           # empty is fine
+        "app/boxes/config/api.py": "",
+        "app/boxes/config/impl/settings.py": "",
+        "app/boxes/db/api.py": "from app.boxes.config import impl\nfrom app.boxes.config import load_settings\n",
+        "app/api/other_api.py": "from app.boxes.config import errors\nfrom app.boxes.config import api\n",
+        "app/boxes/config/impl/own.py": "from app.boxes.config import something\n",    # inside its own box: fine
+    }
+    box_map = dict(MODULE_BOX, **{"app/api/other_api.py": ("chat",)})
+    got = analyze(files, box_map)[0]
+    assert ("BOX-INIT", "app/boxes/config/__init__.py", "non-empty __init__.py") in got
+    assert not [v for v in got if v[1] == "app/boxes/db/__init__.py"]
+    assert ("R0-IMPL", "app/boxes/db/api.py", "app.boxes.config.impl") in got        # the module form
+    assert ("R0-PUBLIC", "app/boxes/db/api.py", "app.boxes.config.load_settings") in got  # the bare-package name form
+    assert not [v for v in got if v[1] == "app/api/other_api.py" and "api" in v[2].split(".")[-1:]]
+    assert not [v for v in got if v[1] == "app/boxes/config/impl/own.py"]

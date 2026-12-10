@@ -9,11 +9,11 @@ from dataclasses import dataclass
 import base64
 import hashlib
 import hmac
-import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from app.boxes.config.api import load_auth_settings
 from app.domain.authorization import RoleGrant
 
 
@@ -86,7 +86,7 @@ def secret_hash(secret: str) -> str:
 
 
 def authenticate_deployment_token(value: str | None) -> bool:
-    expected = os.getenv("ANZMA_API_TOKEN", "")
+    expected = load_auth_settings().api_token
     return bool(value and len(expected) >= 32 and hmac.compare_digest(expected, value))
 
 

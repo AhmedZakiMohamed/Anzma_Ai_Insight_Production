@@ -31,9 +31,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Protocol, Sequence
 
+from app.boxes.config.api import COVERAGE_FILE_ENV, load_coverage_attestations_file  # noqa: F401  (name re-exported)
 from app.domain.tools.coverage import SourceCoverage
 
-COVERAGE_FILE_ENV = "ANZMA_COVERAGE_ATTESTATIONS_FILE"
 MAX_FUTURE_SKEW = timedelta(minutes=5)
 
 
@@ -187,7 +187,6 @@ def coverage_provider_from_environment(environ: Mapping[str, str] | None = None,
     """The production provider. ``ANZMA_COVERAGE_ATTESTATIONS_FILE`` unset -> empty store -> nothing is confirmed
     (every result stays PARTIAL). Set but unreadable or malformed -> ``CoverageConfigError`` (a typo must not
     silently downgrade or, worse, upgrade completeness)."""
-    env = os.environ if environ is None else environ
-    path = (env.get(COVERAGE_FILE_ENV) or "").strip()
+    path = load_coverage_attestations_file(environ)
     store = load_attestations(path) if path else StaticCoverageStore()
     return AttestedCoverageProvider(store, clock=clock)

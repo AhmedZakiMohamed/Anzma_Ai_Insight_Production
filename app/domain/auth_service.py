@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
 import re
 import secrets
 import string
@@ -20,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
+from app.boxes.config.api import LoginSettings as AuthSettings  # the settings moved to the Config box; same name and fields
 from app.domain.passwords import MAX_LENGTH as PASSWORD_MAX_LENGTH
 from app.domain.passwords import hash_password, needs_rehash, verify_password
 
@@ -60,29 +60,6 @@ SQL_REVOKE_USER_SESSIONS = """UPDATE user_sessions SET revoked_at = %s
                                WHERE user_id = %s AND revoked_at IS NULL RETURNING session_id"""
 SQL_AUDIT = """INSERT INTO audit_log (actor_user_id, actor_email, action, target_type, target_id, detail, source_ip)
                VALUES (%s, %s, %s, 'user', %s, %s::jsonb, %s)"""
-
-
-def _positive_int(values: Mapping[str, str], name: str, default: int) -> int:
-    try:
-        value = int(values.get(name, default))
-        return value if value > 0 else default
-    except (TypeError, ValueError):
-        return default
-
-
-@dataclass(frozen=True)
-class AuthSettings:
-    max_failures: int = 5
-    lock_minutes: int = 15
-    session_hours: int = 8
-    touch_seconds: int = 60
-
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> "AuthSettings":
-        values = os.environ if environ is None else environ
-        return cls(max_failures=_positive_int(values, "ANZMA_LOGIN_MAX_FAILURES", 5),
-                   lock_minutes=_positive_int(values, "ANZMA_LOGIN_LOCK_MINUTES", 15),
-                   session_hours=_positive_int(values, "ANZMA_SESSION_HOURS", 8))
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from app.config import freshness_api
+from app.boxes.config.impl import settings as freshness_api  # the box moved the reader here
 
 
 class FreshnessApiConfigTests(unittest.TestCase):

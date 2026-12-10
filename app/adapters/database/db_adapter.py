@@ -11,8 +11,9 @@ database -> UPPERCASE in the engine/API, locations.name -> zone. When Amr's db_m
 below with imports from it; nothing else in the engine changes.
 """
 import functools
-import os
 from datetime import timezone
+
+from app.boxes.config.api import load_db_settings
 
 # ---- driver: psycopg2 or psycopg (v3), whichever is installed (ANZMA_DRIVER=psycopg2|psycopg forces one) ----------
 _DRIVERS = {}
@@ -23,7 +24,7 @@ for _name in ("psycopg2", "psycopg"):
         pass
 if not _DRIVERS:
     raise ImportError("install psycopg2-binary or psycopg[binary]")
-_FORCED = os.getenv("ANZMA_DRIVER", "").lower()
+_FORCED = load_db_settings().driver
 DRIVER = _FORCED if _FORCED in _DRIVERS else next(iter(_DRIVERS))   # psycopg2 first, then psycopg
 
 # every "database is not reachable / connection is gone" error of every installed driver

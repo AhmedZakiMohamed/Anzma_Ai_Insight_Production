@@ -7,7 +7,7 @@ import logging
 import math
 
 from app.adapters.database import db_adapter
-from app.config.reference_data import SYSTEM_CODES
+from app.boxes.config.api import SYSTEM_CODES
 from app.domain.analytics.equipment_health import NOT_COUNTED_EVENTS
 from app.repositories import dashboard_core_pg as dashboard_core
 from app.repositories.alert_queries_pg import ALERT_SQL

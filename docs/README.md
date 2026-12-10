@@ -211,10 +211,19 @@ If Ollama or its model is unavailable, database-backed dashboard features contin
 
 The v1 ingestion contract, response semantics, API-key lifecycle, and provisioning steps are in [`INGESTION_CONTRACT.md`](INGESTION_CONTRACT.md). Existing `POST /events` and `POST /alerts` routes remain supported.
 
+## Configuration
+
+All settings come from environment variables (names listed in [`deploy/examples/.env.example`](../deploy/examples/.env.example)). Only the Config box, [`app/boxes/config/`](../app/boxes/config/), reads them: `load_settings(environ)` in `api.py` returns one frozen `Settings` object (sections `db`, `model`, `auth`, `login`, `rate_limit`, `cors`, `freshness`, `loops`, `chat`, `analytics`, `connectors`). Pass a dict as `environ` in tests; `None` reads the process environment. Secrets (`PGPASSWORD`, `ANZMA_API_TOKEN`, connector key) never appear in `repr`. Mail settings are validated when a message is sent (`MailSettings.from_env`), so the app starts without SMTP. New settings: add them to `impl/settings.py` and to the defaults test `tests/unit/test_config_settings.py`; do not call `os.getenv` elsewhere (the import guard fails).
+
+- **`.env` cannot turn authentication off.** `ANZMA_AUTH_DISABLED` in a `.env` file is ignored (a warning is logged); set it only in the real process environment, and only together with `ANZMA_ENVIRONMENT=local`.
+- **Whenever authentication is off the app logs `SECURITY WARNING: authentication and role checks are OFF ...` at startup.**
+- **The security check runs when `app.main` is imported**, so a forbidden combination (auth off outside `local`, production without secure cookies or a 32-character `ANZMA_API_TOKEN`) stops the app and any script or test that imports it.
+
 ## Repository map
 
 | Path | Responsibility |
 |---|---|
+| [`app/boxes/config/`](../app/boxes/config/) | Config box: the only code that reads environment variables or `.env` (see Configuration below). |
 | [`app/main.py`](../app/main.py) | FastAPI application, routes, startup detection, and live alert broadcast. |
 | [`app/api/frontend_api.py`](../app/api/frontend_api.py) | Dashboard, alert, trend, incident-chart, and equipment-health API responses. |
 | [`app/domain/alerts/`](../app/domain/alerts/) | Alert rules, thresholds, and detection behavior. |

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.config.reference_data import SYSTEM_CODES
+from app.boxes.config.api import SYSTEM_CODES
 from app.domain.authorization import RoleGrant
 from app.repositories.equipment_health_pg import EquipmentHealthData
 from app.services.analytics.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,

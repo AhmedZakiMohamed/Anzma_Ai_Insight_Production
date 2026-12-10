@@ -7,43 +7,15 @@ from __future__ import annotations
 
 import logging
 import math
-import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Mapping, Protocol
+from typing import Callable, Protocol
+
+from app.boxes.config.api import RateLimitSettings  # noqa: F401  (moved to the Config box; re-exported)
 
 
 logger = logging.getLogger("anzma.ingestion.rate_limit")
-
-
-@dataclass(frozen=True)
-class RateLimitSettings:
-    per_minute: int = 60
-    burst: int = 10
-
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None,
-                 log: logging.Logger | None = None) -> "RateLimitSettings":
-        values = os.environ if environ is None else environ
-        sink = logger if log is None else log
-        parsed = {}
-        for name, default in (("ANZMA_INGEST_RATE_LIMIT_PER_MIN", 60),
-                              ("ANZMA_INGEST_RATE_LIMIT_BURST", 10)):
-            raw = values.get(name)
-            if raw is None:
-                parsed[name] = default
-                continue
-            try:
-                value = int(raw)
-                if value <= 0:
-                    raise ValueError
-            except (TypeError, ValueError):
-                sink.warning("Invalid %s; using safe default %d.", name, default)
-                value = default
-            parsed[name] = value
-        return cls(parsed["ANZMA_INGEST_RATE_LIMIT_PER_MIN"],
-                   parsed["ANZMA_INGEST_RATE_LIMIT_BURST"])
 
 
 class RateLimiter(Protocol):

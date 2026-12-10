@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import hmac
 import logging
-import os
 from http.cookies import SimpleCookie
 from typing import Protocol
-from urllib.parse import urlsplit
-
 from fastapi import HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.boxes.config.api import (load_auth_settings, load_cors_origins, load_db_settings,
+                                   validate_security)
 from app.domain.auth_service import AuthSettings, Principal, looks_like_session_token, resolve_session, utcnow
 
 SERVICE_PRINCIPAL = Principal(kind="service")
@@ -33,26 +32,13 @@ class Authenticator(Protocol):
     def authenticate(self, token: str | None) -> bool: ...
 
 
-_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
-
-
-def env_flag(name: str, default: bool = False, environ=None) -> bool:
-    """One parser for on/off settings, so startup validation and runtime code always agree."""
-    values = os.environ if environ is None else environ
-    raw = values.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in _TRUE_VALUES
-
-
 def cookie_secure(environ=None) -> bool:
     """Whether browser session cookies carry the Secure flag (required behind HTTPS)."""
-    return env_flag("ANZMA_COOKIE_SECURE", False, environ)
+    return load_auth_settings(environ).cookie_secure
 
 
 def legacy_token_enabled(environ=None) -> bool:
-    values = os.environ if environ is None else environ
-    return values.get("ANZMA_LEGACY_TOKEN_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+    return load_auth_settings(environ).legacy_token_enabled
 
 
 _SERVICE_ROUTES = frozenset({("POST", "/events"), ("POST", "/alerts/run")})
@@ -70,17 +56,7 @@ def validate_security_configuration(environ=None) -> None:
     install as a local demo (ANZMA_ENVIRONMENT=local). The "development" default is not
     enough, so a real site cannot boot with no RBAC or audit by accident (review finding H6).
     """
-    values = os.environ if environ is None else environ
-    environment = values.get("ANZMA_ENVIRONMENT", "development").strip().lower()
-    if env_flag("ANZMA_AUTH_DISABLED", False, values) and environment != "local":
-        raise RuntimeError("ANZMA_AUTH_DISABLED=true is allowed only with ANZMA_ENVIRONMENT=local "
-                           "(a local demo); set ANZMA_AUTH_DISABLED=false for any other install.")
-    if environment != "production":
-        return
-    if not cookie_secure(values):
-        raise RuntimeError("ANZMA_COOKIE_SECURE must be true in production behind HTTPS.")
-    if legacy_token_enabled(values) and len(values.get("ANZMA_API_TOKEN", "")) < 32:
-        raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters when service auth is enabled.")
+    validate_security(load_auth_settings(environ))
 
 
 def db_error_types() -> tuple:
@@ -96,9 +72,7 @@ def default_connection():
     """Open a dict-row connection from the PG* environment variables, like the rest of the Core."""
     from app.adapters.database import db_adapter as da
     try:
-        return da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
-                          dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                          password=os.getenv("PGPASSWORD", ""))
+        return da.connect(**load_db_settings().connect_kwargs())
     except da.DatabaseUnavailable as exc:
         raise AuthBackendUnavailable(str(exc)) from exc
 
@@ -109,7 +83,7 @@ class EnvironmentBearerAuthenticator:
     def authenticate(self, token: str | None) -> bool:
         if not legacy_token_enabled():
             return False
-        expected = os.getenv("ANZMA_API_TOKEN", "")
+        expected = load_auth_settings().api_token
         return bool(len(expected) >= 32 and token and hmac.compare_digest(expected, token))
 
 
@@ -178,37 +152,8 @@ def resolve_principal(token: str | None, auth=None) -> Principal | None:
 
 
 def cors_origins_from_env(environ=None, log: logging.Logger | None = None) -> list[str]:
-    """Return exact valid HTTP(S) origins; invalid entries are ignored with a warning."""
-    values = os.environ if environ is None else environ
-    sink = logging.getLogger("anzma") if log is None else log
-    result = []
-    for raw in values.get("ANZMA_CORS_ALLOWED_ORIGINS", "").split(","):
-        origin = raw.strip()
-        if not origin:
-            continue
-        try:
-            parsed = urlsplit(origin)
-            valid = ("*" not in origin and parsed.scheme in {"http", "https"} and bool(parsed.hostname)
-                     and parsed.username is None and parsed.password is None and parsed.path == ""
-                     and not parsed.query and not parsed.fragment and "?" not in origin and "#" not in origin
-                     and not any(ch.isspace() for ch in origin) and not parsed.netloc.endswith(":"))
-            port = parsed.port
-            if port is not None and not 1 <= port <= 65535:
-                valid = False
-            if valid:
-                hostname = parsed.hostname.lower()
-                host = f"[{hostname}]" if ":" in hostname else hostname
-                if port is not None and port != (80 if parsed.scheme == "http" else 443):
-                    host += f":{port}"
-                origin = f"{parsed.scheme.lower()}://{host}"
-        except ValueError:
-            valid = False
-        if not valid:
-            sink.warning("Ignoring invalid origin in ANZMA_CORS_ALLOWED_ORIGINS.")
-            continue
-        if origin not in result:
-            result.append(origin)
-    return result
+    """Return exact valid HTTP(S) origins; invalid entries are ignored with a warning (the reader lives in the Config box)."""
+    return list(load_cors_origins(environ, log))
 
 
 def configure_cors(app, origins: list[str]) -> None:
@@ -237,7 +182,7 @@ def token_from_authorization(value: str | None) -> str | None:
 
 def require_api_auth(request: Request) -> None:
     """FastAPI dependency for ordinary user/control API routes."""
-    if os.getenv("ANZMA_AUTH_DISABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+    if load_auth_settings().disabled:
         return
     authorization = request.headers.get("authorization")
     token = token_from_authorization(authorization)
@@ -265,7 +210,7 @@ def socket_token_from_auth(auth: dict | None, cookie_header: str | None = None) 
 
 
 def socket_authenticate(auth: dict | None, cookie_header: str | None = None) -> bool:
-    if os.getenv("ANZMA_AUTH_DISABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+    if load_auth_settings().disabled:
         return True
     token = socket_token_from_auth(auth, cookie_header)
     try:

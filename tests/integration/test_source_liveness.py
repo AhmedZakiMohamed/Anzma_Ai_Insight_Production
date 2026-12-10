@@ -12,7 +12,7 @@ import psycopg
 
 from app.adapters.database import db_adapter as da
 from app.services.freshness import run_once
-from app.config.source_liveness import SourceLivenessConfig
+from app.boxes.config.api import SourceLivenessConfig
 
 from pg_guard import require_disposable_pg  # noqa: E402
 

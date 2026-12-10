@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, time
 from typing import Any
 
-from app.config.reference_data import SYSTEM_CODES
+from app.boxes.config.api import SYSTEM_CODES
 from app.domain.authorization import is_authorized, permitted_systems
 from app.domain.analytics.equipment_health import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED_EVENTS
 from app.domain.tools.default_tools import ensure_default_tools_registered

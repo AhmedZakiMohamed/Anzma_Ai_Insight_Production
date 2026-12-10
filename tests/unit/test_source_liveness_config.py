@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from app.config.source_liveness import SourceLivenessConfig
+from app.boxes.config.api import SourceLivenessConfig
 
 
 class SourceLivenessConfigTests(unittest.TestCase):

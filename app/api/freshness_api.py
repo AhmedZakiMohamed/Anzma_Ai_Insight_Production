@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from app.adapters.database import db_adapter as da
-from app.config.freshness_api import snapshot_max_age_seconds
+from app.boxes.config.api import snapshot_max_age_seconds
 from app.domain import rbac
 from app.services import database_api
 

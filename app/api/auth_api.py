@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import json
-import os
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -17,6 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
+from app.boxes.config.api import load_account_link_rate_limit, load_login_rate_limit
 from app.domain import account_tokens, auth_service, rbac
 from app.security import AuthBackendUnavailable, cookie_secure, db_error_types, default_connection
 from app.services.email_service import EmailConfigurationError, EmailDeliveryError, MailSettings, email_service
@@ -30,30 +30,11 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _login_rate_settings() -> RateLimitSettings:
-    def read(name: str, default: int) -> int:
-        try:
-            value = int(os.getenv(name, default))
-            return value if value > 0 else default
-        except (TypeError, ValueError):
-            return default
-    return RateLimitSettings(read("ANZMA_LOGIN_RATE_LIMIT_PER_MIN", 30), read("ANZMA_LOGIN_RATE_LIMIT_BURST", 10))
+    return load_login_rate_limit()
 
 
 def _account_link_rate_settings() -> RateLimitSettings:
-    def read(name: str, default: int) -> int:
-        raw = os.getenv(name)
-        if raw is None:
-            return default
-        try:
-            value = int(raw)
-            if value > 0:
-                return value
-        except (TypeError, ValueError):
-            pass
-        logger.warning("Invalid %s; using safe default %d.", name, default)
-        return default
-    return RateLimitSettings(read("ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN", 10),
-                             read("ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST", 5))
+    return load_account_link_rate_limit(log=logger)
 
 
 # Per client address, per process. Behind a reverse proxy every request may share the proxy's address: see

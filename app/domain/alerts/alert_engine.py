@@ -15,7 +15,7 @@ except ImportError:                    # psycopg (v3) only installations
     Json = execute_values = None
 
 from app.domain.alerts import alert_config as cfg
-from app.config.freshness_defaults import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
+from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
 
 T = cfg.T
 TEMP_TYPES = ("TEMPERATURE_READING", "HIGH_TEMPERATURE")

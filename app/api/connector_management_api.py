@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import secrets
 from datetime import datetime, timezone
@@ -16,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.connector_setup_api import _approved_origin
-from app.config.reference_data import SYSTEM_CODES
+from app.boxes.config.api import SYSTEM_CODES, load_connector_settings
 from app.domain.authorization import is_authorized
 from connectors.reference_rest.connector import (ConnectorError, ReferenceRESTConnector,
     run_checkpointed_sync)
@@ -360,11 +359,12 @@ def _run_sync(connect, run_id: str, source_code: str, building_code: str, start:
             cur.execute("UPDATE connector_sync_runs SET status='RUNNING',started_at=now() WHERE run_id=%s", (run_id,))
             endpoint_origin, upstream_token, core_token = row["endpoint_origin"], row["upstream_token"], row["core_token"]
         connector = ReferenceRESTConnector(endpoint_origin, upstream_token)
-        checkpoint_dir = Path(os.getenv("ANZMA_CONNECTOR_STATE_DIR", "/var/lib/anzma-connectors"))
+        connector_settings = load_connector_settings()
+        checkpoint_dir = Path(connector_settings.state_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
         checkpoint = SyncCheckpointStore(str(checkpoint_dir / f"source-{source_id}.sqlite3"))
         result = run_checkpointed_sync(connector, checkpoint, source_code, building_code, start, end,
-            os.getenv("ANZMA_CONNECTOR_CORE_URL", "http://127.0.0.1:8000"), core_token)
+            connector_settings.core_url, core_token)
         core_results = result.get("core_results", [])
         counts = {key: sum(int((item.get("counts") or {}).get(key, 0)) for item in core_results)
                   for key in ("accepted", "duplicate", "rejected")}
@@ -478,8 +478,8 @@ def _user_id(principal):
 
 
 def _encryption_key() -> tuple[str, str]:
-    key = os.getenv("ANZMA_CONNECTOR_ENCRYPTION_KEY", "")
-    key_id = os.getenv("ANZMA_CONNECTOR_ENCRYPTION_KEY_ID", "v1")
+    connector_settings = load_connector_settings()
+    key, key_id = connector_settings.encryption_key, connector_settings.encryption_key_id
     if len(key) < 32 or len(key_id) > 80:
         raise HTTPException(503, detail={"code": "CONNECTOR_VAULT_UNAVAILABLE",
             "message": "The deployment has not configured connector credential protection."})

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import datetime, timezone
 from time import monotonic
 from urllib.parse import urlsplit
@@ -10,6 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from app.boxes.config.api import load_connector_settings
 from app.domain.authorization import is_authorized
 from connectors.reference_rest.connector import ReferenceRESTConnector
 
@@ -48,14 +48,12 @@ def _approved_origin(endpoint: str) -> str:
         raise HTTPException(422, detail={"code": "ENDPOINT_INVALID",
                                           "message": "Enter a valid HTTP(S) origin without a path or embedded credentials."}) from None
 
-    approved = {item.strip().rstrip("/") for item in
-                os.getenv("ANZMA_CONNECTOR_ALLOWED_ORIGINS", "").split(",") if item.strip()}
+    connectors = load_connector_settings()
+    approved = connectors.allowed_origins
     if origin not in approved:
         raise HTTPException(422, detail={"code": "ENDPOINT_NOT_APPROVED",
                                           "message": "This endpoint is not approved by the system operator."})
-    http_approved = {item.strip().rstrip("/") for item in
-                     os.getenv("ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS", "").split(",") if item.strip()}
-    if parsed.scheme == "http" and origin not in http_approved:
+    if parsed.scheme == "http" and origin not in connectors.allow_http_origins:
         raise HTTPException(422, detail={"code": "HTTPS_REQUIRED",
                                           "message": "The system operator has not approved HTTP for this endpoint."})
     return origin

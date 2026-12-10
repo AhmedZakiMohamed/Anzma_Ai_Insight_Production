@@ -7,21 +7,19 @@ Metric names match the seeded data: temperature, packet_loss, bandwidth_util.
 """
 
 
-import os
 from datetime import datetime, timedelta, timezone
 
 
-from dotenv import load_dotenv
+from app.boxes.config.api import SYSTEM_CODES, load_db_settings, load_process_dotenv
 
 
-load_dotenv()
+load_process_dotenv()
 
 
 import psycopg
 from psycopg.rows import dict_row
 
 
-from app.config.reference_data import SYSTEM_CODES
 from app.domain.analytics.equipment_health import FAULT_RECOVERY_PAIRS
 
 
@@ -210,12 +208,13 @@ def open_readonly():
 
     Connection parameters come from environment variables.
     """
+    db = load_db_settings()
     conninfo = {
-        "host": os.getenv("PGHOST", "localhost"),
-        "port": os.getenv("PGPORT", "5432"),
-        "dbname": os.getenv("PGDATABASE", "anzma"),
-        "user": os.getenv("PGUSER", "postgres"),
-        "password": os.getenv("PGPASSWORD", "change-me"),
+        "host": db.host,
+        "port": db.port,
+        "dbname": db.dbname,
+        "user": db.user,
+        "password": "change-me" if db.password is None else db.password,
     }
 
 

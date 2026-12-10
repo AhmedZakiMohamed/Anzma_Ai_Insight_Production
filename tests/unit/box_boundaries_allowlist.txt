@@ -13,7 +13,7 @@
 #   DB-INTERNAL      17             ingestion 8   model 5   shell (main.py) 8
 #   DRIVER            5             frontend_api.py (split Dashboards+Alerts) 3
 #   EDGE             16
-#   ENV              21
+#   ENV               0   (was 20 listed entries at step 7; the Config box now owns every env read)
 #   ROUTER-PRIVATE    4
 #
 # Reconciliation with doc section 4 "Today's known violations" and audit section 5
@@ -99,27 +99,6 @@ EDGE | app/domain/tools/maintenance_candidates.py | app.domain.alerts.alert_conf
 EDGE | app/repositories/dashboard_core_pg.py | app.domain.analytics.equipment_health  # db -> analytics
 EDGE | app/services/database_api.py | app.domain.analytics.equipment_health  # db -> analytics
 
-# --- ENV (20) ----------------------------------------
-ENV | app/adapters/database/db_adapter.py | os.getenv
-ENV | app/adapters/model_providers/ai_explainer.py | os.getenv
-ENV | app/adapters/model_providers/ollama_provider.py | os.getenv
-ENV | app/api/auth_api.py | os.getenv
-ENV | app/api/connector_management_api.py | os.getenv
-ENV | app/api/connector_setup_api.py | os.getenv
-ENV | app/domain/account_tokens.py | os.getenv
-ENV | app/domain/auth_service.py | os.environ
-ENV | app/domain/tools/production_coverage.py | os.environ
-ENV | app/main.py | dotenv.load_dotenv
-ENV | app/main.py | os.getenv
-ENV | app/repositories/dashboard_core_pg.py | dotenv.load_dotenv
-ENV | app/repositories/dashboard_core_pg.py | os.getenv
-ENV | app/repositories/tool_readonly_pg.py | os.environ
-ENV | app/repositories/tool_readonly_pg.py | os.getenv
-ENV | app/security.py | os.environ
-ENV | app/security.py | os.getenv
-ENV | app/services/email_service.py | os.environ
-ENV | app/services/managed_identity.py | os.getenv
-ENV | app/services/rate_limit.py | os.environ
 
 # --- ROUTER-PRIVATE (4) ----------------------------------------
 ROUTER-PRIVATE | app/api/alert_stream_api.py | app.api.frontend_api._alert

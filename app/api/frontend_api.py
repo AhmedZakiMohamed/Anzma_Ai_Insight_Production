@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import OperationalError
 
 from app.repositories import dashboard_core_pg as core
-from app.config.reference_data import SYSTEM_CODES
+from app.boxes.config.api import SYSTEM_CODES
 from app.adapters.database import db_adapter
 from app.services import database_api
 from app.services.analytics.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,

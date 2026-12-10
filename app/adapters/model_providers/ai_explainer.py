@@ -4,18 +4,18 @@ New application/domain code uses ``app.domain.ai.explanation`` and receives a
 provider through the ``ModelProvider`` contract. Ollama's HTTP implementation
 lives in ``ollama_provider.py``.
 """
-import os
-
 from app.adapters.model_providers.ollama_provider import OllamaProvider
+from app.boxes.config.api import load_model_settings
 from app.domain.ai.explanation import explain as _explain
 from app.domain.ai.recommendations import eligible
 from app.domain.evidence.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
+_MODEL = load_model_settings()
+OLLAMA_HOST = _MODEL.host
+OLLAMA_MODEL = _MODEL.model
+OLLAMA_TIMEOUT = _MODEL.timeout
 
 
 def _provider():
