@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tests/ (for fake
 from app.boxes.config.api import load_settings  # noqa: E402
 from app.shell import container as shell  # noqa: E402
 from app.shell.health import BoxHealth, Check  # noqa: E402
+from fakes.alerts import FakeAlerts  # noqa: E402
 from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.config import FakeConfig  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
@@ -18,9 +19,10 @@ from fakes.model import FakeModel  # noqa: E402
 
 def test_container_builds_with_fakes_and_aggregates_health():
     c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel(),
-                                         "ingestion": FakeIngest(), "analytics": FakeAnalytics()})
+                                         "ingestion": FakeIngest(), "analytics": FakeAnalytics(),
+                                         "alerts": FakeAlerts()})
     report = c.health()
-    assert set(report) == {"config", "db", "model", "ingestion", "analytics"}
+    assert set(report) == {"config", "db", "model", "ingestion", "analytics", "alerts"}
     assert all(isinstance(h, BoxHealth) and h.status == "ok" and isinstance(h.checks[0], Check) for h in report.values())
     assert c.db is c.operational_db and c.settings == load_settings({})
 

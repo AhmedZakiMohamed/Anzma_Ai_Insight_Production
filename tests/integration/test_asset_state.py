@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 
 from pg_guard import require_disposable_pg
 from app.repositories.dashboard_core_pg import asset_status_rows
-from app.services.asset_state import alert_evidence_context, run_once
+from app.boxes.alerts.impl.asset_state import alert_evidence_context, run_once
 
 
 HOST = os.getenv("PGHOST", "")
@@ -254,7 +254,7 @@ class AssetStatePersistenceTests(unittest.TestCase):
         self.conn.commit()
         run_once(self.conn, self.now)
         before = self.current()
-        with patch("app.services.asset_state.derive_asset_state", side_effect=RuntimeError("injected failure")):
+        with patch("app.boxes.alerts.impl.asset_state.derive_asset_state", side_effect=RuntimeError("injected failure")):
             with self.assertRaisesRegex(RuntimeError, "injected failure"):
                 run_once(self.conn, self.now + timedelta(seconds=1))
         self.assertEqual(self.current(), before)

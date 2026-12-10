@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from app.domain.ai.explanation import explain
+from app.boxes.alerts.impl.explanation import explain
 from app.boxes.model.api import ModelReply
-from app.domain.ai import alert_validation as validation
+from app.boxes.alerts.impl import alert_validation as validation
 
 
 class FakeProvider:

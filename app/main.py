@@ -1,7 +1,5 @@
 import os
 import json
-from typing import Any
-from datetime import datetime, timedelta, timezone
 
 
 import asyncio
@@ -17,7 +15,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.repositories.dashboard_core_pg import (
     DashboardError,
@@ -25,13 +22,9 @@ from app.repositories.dashboard_core_pg import (
 )
 
 from app.adapters.database import db_adapter as da
-from app.domain.alerts import alert_config as cfg
-from app.domain.incidents import incident_engine as inc
 from app.domain import rbac
-from app.services import pipeline
 from app.services import database_api
 from app.api import admin_api, auth_api, connector_setup_api, ingestion_api
-from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable
 from app.shell.container import build_container
 from app.security import (AuthBackendUnavailable, authenticator, configure_cors, cors_origins_from_env,
                           legacy_token_enabled, resolve_principal, service_route_allowed,
@@ -385,102 +378,18 @@ def dashboard_summary(
         raise _db_unavailable(exc)
 
 
-@api.get("/incidents")
-def list_incidents(building: str | None = Query(default=None), system_type: str | None = Query(default=None)):
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                if building not in (None, ""):
-                    cur.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building,))
-                    if cur.fetchone() is None:
-                        raise HTTPException(status_code=400, detail=f"Unknown building_code: {building}.")
-                system_code = rbac.normalize_system(system_type)
-                return {"incidents": inc.list_incidents(cur, building_code=building, system_type=system_code)}
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
-@api.get("/incidents/{incident_id}")
-def get_incident(incident_id: int):
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                incident = inc.get_incident(cur, incident_id)
-                if incident is None:
-                    raise HTTPException(status_code=404, detail="Incident not found")
-                return incident
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
-@api.get("/incidents/{incident_id}/evidence")
-def get_incident_evidence(incident_id: int):
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                incident = inc.get_incident(cur, incident_id)
-                if incident is None:
-                    raise HTTPException(status_code=404, detail="Incident not found")
-                return container.analytics.incident_evidence(cur, incident_id)
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
-class IncidentStatusIn(BaseModel):
-    status: str
-
-
-@api.post("/incidents/{incident_id}/status", tags=["Incidents"])
-def set_incident_status(incident_id: int, body: IncidentStatusIn):
-    """Move an incident along open -> acknowledged -> resolved (resolved is final); its alerts follow."""
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                inc.set_status(cur, incident_id, body.status)
-                conn.commit()
-                return inc.get_incident(cur, incident_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
-@api.post("/alerts/{alert_id}/explain")
-def explain_alert(alert_id: int, use_llm: bool = Query(default=False)):
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                alert = da.get_alert(cur, alert_id)
-                if alert is None:
-                    raise HTTPException(status_code=404, detail="Alert not found")
-
-                result = pipeline.explain_alert(cur, alert_id, use_llm=use_llm, provider=container.model)
-                conn.commit()
-                return result
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
 # ======================================================================================================
 # Dashboard page, assistant widget, detection and live alerts
 # ======================================================================================================
-from app.api import alert_stream_api, analytics_api, chat_lite, dashboard_builder_api, frontend_api, freshness_api  # noqa: E402
+from app.api import (alert_stream_api, alerts_api, analytics_api, chat_lite, dashboard_builder_api, frontend_api,  # noqa: E402
+                     freshness_api)
 
-api.include_router(frontend_api.create_router(analytics_use_case=container.analytics))
+api.include_router(alerts_api.create_router(container.alerts, container.ingest))
+api.include_router(frontend_api.create_router(container.alerts, analytics_use_case=container.analytics))
 api.include_router(connector_setup_api.create_router())
-api.include_router(freshness_api.create_router())
+api.include_router(freshness_api.create_router(container.alerts))
 api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=DB_ERRORS))
-api.include_router(alert_stream_api.create_router())
+api.include_router(alert_stream_api.create_router(container.alerts))
 api.include_router(analytics_api.create_router(container.analytics, db_errors=DB_ERRORS))
 api.include_router(chat_lite.create_router(
     container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
@@ -489,130 +398,6 @@ api.include_router(ingestion_api.create_router(container.ingest))
 api.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
 
 
-@api.post("/alerts/run", tags=["Alerts"])
-def run_detection(hours: int | None = Query(default=None, ge=1, le=720)):
-    """Run the alert rules over the stored data and group the alerts into incidents. Safe to repeat: alerts that
-    already exist are not duplicated. The live dashboard receives any new alert through Socket.IO."""
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                result = pipeline.detect(cur, hours=hours)
-                conn.commit()
-                return jsonable_encoder(result)
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-SEVERITIES = ("INFO", "WARNING", "CRITICAL")
-FUTURE_TOLERANCE = timedelta(minutes=5)          # same rule as API_CONTRACT.md: now + 5 min at most
-
-
-def _utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        raise ValueError("timestamp must include a timezone, e.g. 2026-11-11T08:00:00Z")
-    return value.astimezone(timezone.utc)
-
-
-class AlertCreate(BaseModel):
-    rule_id: str                                         # must be a key of alert_config.RULES
-    asset_id: int
-    severity: str                                        # INFO | WARNING | CRITICAL (any case)
-    summary: str = Field(min_length=1, max_length=2000)
-    title: str | None = Field(default=None, max_length=200)   # default: "<rule title> - <asset name>"
-    first_ts: datetime
-    last_ts: datetime | None = None                      # default: first_ts
-    facts: dict[str, Any] = Field(default_factory=dict)  # optional measured facts, kept in alerts.evidence
-
-    @field_validator("severity")
-    @classmethod
-    def _severity(cls, v):
-        v = v.upper()
-        if v not in SEVERITIES:
-            raise ValueError("severity must be INFO, WARNING or CRITICAL")
-        return v
-
-    @model_validator(mode="after")
-    def _times(self):
-        self.first_ts = _utc(self.first_ts)
-        self.last_ts = _utc(self.last_ts) if self.last_ts else self.first_ts
-        if self.last_ts < self.first_ts:
-            raise ValueError("last_ts must not be before first_ts")
-        if self.last_ts > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
-            raise ValueError("timestamps in the future are rejected")
-        return self
-
-
-@api.post("/alerts", status_code=201, tags=["Alerts"])
-def create_alert(body: AlertCreate):
-    """Store one alert by hand (same table, same shape as the rule engine's alerts) and group it into an incident."""
-    rule = cfg.RULES.get(body.rule_id)
-    if rule is None:
-        raise HTTPException(422, f"Unknown rule_id. Allowed: {', '.join(sorted(cfg.RULES))}.")
-    try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                asset = da.get_asset(cur, body.asset_id)
-                if asset is None:
-                    raise HTTPException(422, f"Unknown asset_id {body.asset_id}.")
-                new_ids = da.store_alerts(cur, [{
-                    "rule_id": body.rule_id,
-                    "detection_method": rule["method"],              # taken from the rule, never from the client
-                    "severity": body.severity,
-                    "asset_id": body.asset_id,
-                    "title": body.title or f"{rule['title']} - {asset['name']}",
-                    "summary": body.summary,
-                    "first_ts": body.first_ts,
-                    "last_ts": body.last_ts,
-                    "detected_ts": datetime.now(timezone.utc),
-                    "evidence": {"thresholds": {}, "facts": body.facts, "event_count": 0, "events": [],
-                                 "source": "manual"},
-                }])
-                if not new_ids:                                        # store_alerts skips duplicates silently
-                    raise HTTPException(409, "An alert with the same rule_id, asset_id and first_ts already exists.")
-                inc.assign_incidents(cur)                              # same grouping the detector uses
-                conn.commit()
-                return jsonable_encoder(da.get_alert(cur, new_ids[0]))
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
-
-
-class EventCreate(BaseModel):
-    asset_id: int
-    event_type: str                                      # event_types.name, e.g. "door_forced" (any case)
-    ts: datetime
-    severity: str = "INFO"
-    details: dict[str, Any] | None = None
-
-    @field_validator("severity")
-    @classmethod
-    def _severity(cls, v):
-        v = v.upper()
-        if v not in SEVERITIES:
-            raise ValueError("severity must be INFO, WARNING or CRITICAL")
-        return v
-
-    @field_validator("ts")
-    @classmethod
-    def _ts(cls, v):
-        v = _utc(v)
-        if v > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
-            raise ValueError("timestamps in the future are rejected")
-        return v
-
-
-@api.post("/events", status_code=201, tags=["Events"])
-def create_event(body: EventCreate):
-    """Store one event in event_records. The next detection run (automatic every DETECT_INTERVAL s) can raise alerts from it."""
-    try:
-        return container.ingest.create_event(asset_id=body.asset_id, event_type=body.event_type, ts=body.ts,
-                                             severity=body.severity, details=body.details)
-    except EventInvalid as exc:
-        raise HTTPException(422, exc.message)
-    except EventConflict as exc:
-        raise HTTPException(409, exc.message)
-    except EventUnavailable:
-        raise HTTPException(status_code=503, detail="Database unavailable")
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=socketio_cors_origins(CORS_ALLOWED_ORIGINS))
 _socket_principals = {}
 
@@ -657,30 +442,26 @@ def _socket_alert_decision(principal, building_id: int, system_code: str) -> str
     return "allow" if authorization.allows_scope(building_id, system_code) else "scope"
 
 
-def _alert_scope_map(alert_ids: list[int]) -> dict[int, dict]:
-    return database_api.get_alert_scope_map(alert_ids)
+class _SocketSink:
+    """What the Alerts box needs to deliver live alerts: the sockets, Identity's per-delivery decision and Socket.IO itself."""
+    sockets = _socket_principals
+
+    def decide(self, principal, building_id, system_code):
+        return _socket_alert_decision(principal, building_id, system_code)
+
+    async def send(self, sid, alert):
+        await sio.emit("new_alert", jsonable_encoder(alert), to=sid)
+
+    async def revoke(self, sid):
+        await sio.disconnect(sid)
+
+
+_sink = _SocketSink()
 
 
 async def _emit_scoped_alerts(alerts: list[dict], scopes: dict[int, dict]) -> int | None:
-    """Deliver each alert only to authenticated user sockets authorized for its stored asset."""
-    last_id = None
-    for alert in alerts:
-        alert_id = alert["id"]
-        scope = scopes.get(alert_id)
-        if scope is None:
-            logger.warning("Socket.IO skipped alert without resolvable asset scope: alert_id=%s", alert_id)
-            last_id = alert_id if last_id is None else max(last_id, alert_id)
-            continue
-        for sid, principal in list(_socket_principals.items()):
-            decision = await asyncio.to_thread(_socket_alert_decision, principal,
-                                                scope["building_id"], scope["system_code"])
-            if decision == "allow":
-                await sio.emit("new_alert", jsonable_encoder(alert), to=sid)
-            elif decision == "revoke":
-                _socket_principals.pop(sid, None)
-                await sio.disconnect(sid)
-        last_id = alert_id if last_id is None else max(last_id, alert_id)
-    return last_id
+    """Deliver each alert only to authenticated user sockets authorized for its stored asset (the box decides)."""
+    return await container.alerts.deliver(alerts, scopes, _sink)
 
 
 @sio.event
@@ -713,59 +494,17 @@ async def disconnect(sid):
     _socket_principals.pop(sid, None)
 
 
-DETECT_INTERVAL = SETTINGS.loops.detect_interval        # seconds between automatic detection runs
-POLL_INTERVAL = SETTINGS.loops.alert_poll_interval       # seconds between checks for new alerts
-_background = []
-
-
-def _detect_once():
-    with day2_connect() as conn:
-        with conn.cursor() as cur:
-            pipeline.detect(cur)
-            conn.commit()
-
-
-def _new_alerts(last_id):
-    return [frontend_api._alert(row) for row in database_api.get_alerts_after(last_id)]
-
-
-def _latest_alert_id():
-    return database_api.get_latest_alert_cursor()
-
-
-async def _alert_loop():
-    """Detect periodically and push every newly stored alert to the connected pages ("new_alert")."""
-    last_id, since_detect = None, DETECT_INTERVAL
-    while True:
-        try:
-            if last_id is None:
-                last_id = await asyncio.to_thread(_latest_alert_id)
-            if since_detect >= DETECT_INTERVAL:
-                await asyncio.to_thread(_detect_once)
-                since_detect = 0
-            alerts = await asyncio.to_thread(_new_alerts, last_id)
-            scopes = await asyncio.to_thread(_alert_scope_map, [alert["id"] for alert in alerts])
-            emitted_through = await _emit_scoped_alerts(alerts, scopes)
-            if emitted_through is not None:
-                last_id = max(last_id, emitted_through)
-        except Exception as exc:                  # keep the loop alive while the database is down or starting
-            logger.warning("alert loop: %s", type(exc).__name__)
-        await asyncio.sleep(POLL_INTERVAL)
-        since_detect += POLL_INTERVAL
-
-
 async def _startup():
     validate_security_configuration()
     _warn_if_auth_off()
     container.db.require_password()   # G-42: fail closed at startup too (no connect is made)
     if not AUTH_DISABLED and legacy_token_enabled() and len(container.config.auth().api_token) < 32:
         raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
-    _background.append(asyncio.create_task(_alert_loop()))
+    container.alerts.start_feed(_sink)
 
 
 async def _shutdown():
-    for task in _background:
-        task.cancel()
+    container.alerts.stop_feed()
 
 
 asgi_app = socketio.ASGIApp(sio, other_asgi_app=api, on_startup=_startup, on_shutdown=_shutdown)

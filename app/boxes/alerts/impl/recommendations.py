@@ -6,7 +6,7 @@ the facts measured for the alert satisfy that rule's condition. The language mod
 recommendation: it may only phrase an explanation. Each recommendation carries the facts that justify it and
 the evidence refs of the alert, so it can be traced back to stored events.
 """
-import app.domain.alerts.alert_config as cfg
+import app.boxes.alerts.impl.alert_config as cfg
 
 
 def eligible(rule_id, facts):

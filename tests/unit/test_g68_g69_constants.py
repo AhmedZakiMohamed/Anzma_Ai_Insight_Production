@@ -5,7 +5,7 @@ import unittest
 
 from app.boxes.analytics.impl.tools import maintenance_candidates as mc
 from app.boxes.config import api as config
-from app.domain.alerts import alert_config
+from app.boxes.alerts.impl import alert_config
 
 OLD_T = {'hvac_temp_warn': 29.0, 'hvac_temp_crit': 32.0, 'server_temp_warn': 25.0, 'server_temp_crit': 30.0,
          'reading_gap_min': 20, 'bandwidth_warn_pct': 80.0, 'bandwidth_crit_mean_pct': 90.0, 'bandwidth_sustain': 3,

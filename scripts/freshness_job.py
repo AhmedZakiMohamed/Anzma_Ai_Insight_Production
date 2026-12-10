@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.adapters.database import db_adapter as da
-from app.services.freshness import MAX_ERROR_CHARS, run_once
-from app.services import asset_state as asset_state_service
+from app.boxes.alerts.impl.freshness import MAX_ERROR_CHARS, run_once
+from app.boxes.alerts.impl import asset_state as asset_state_service
 
 LOGGER = logging.getLogger("anzma.freshness.job")
 DEFAULT_INTERVAL_SECONDS = 60

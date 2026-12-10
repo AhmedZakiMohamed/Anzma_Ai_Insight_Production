@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import frontend_api
+from tests.fakes.alerts import FakeAlerts
 from app.domain.rbac import Authorization, Scope
 from app.boxes.analytics.impl.use_case import AnalyticsUseCase
 
@@ -19,7 +20,7 @@ class DashboardScopeIsolationTests(unittest.TestCase):
             request.state.authorization = authorization
             return await call_next(request)
 
-        app.include_router(frontend_api.create_router(analytics_use_case=AnalyticsUseCase(None)))
+        app.include_router(frontend_api.create_router(FakeAlerts(), analytics_use_case=AnalyticsUseCase(None)))
         return TestClient(app)
 
     def test_overview_passes_only_authorized_building_and_system_to_database_api(self):

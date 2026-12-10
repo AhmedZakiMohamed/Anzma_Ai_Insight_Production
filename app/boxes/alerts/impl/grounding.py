@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timezone
 
-import app.domain.alerts.alert_config as cfg
+import app.boxes.alerts.impl.alert_config as cfg
 
 CITE = re.compile(r"\[([^\[\]]*)\]")
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")

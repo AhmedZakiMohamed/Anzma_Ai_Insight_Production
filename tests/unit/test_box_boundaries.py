@@ -76,12 +76,8 @@ _M: dict[str, tuple[str, ...]] = {
     # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).
     # G-68: equipment_health.py is gone; its constants live in the Config box (reference_data).
     "analytics": ("app/api/analytics_api.py",),
-    "alerts": ("app/domain/ai/explanation.py", "app/domain/ai/recommendations.py", "app/domain/ai/ai_explainer.py",
-               "app/domain/ai/alert_validation.py",
-               "app/domain/evidence/grounding.py", "app/domain/alerts/alert_config.py",
-               "app/domain/alerts/alert_engine.py", "app/domain/incidents/incident_engine.py",
-               "app/domain/asset_state.py", "app/services/asset_state.py", "app/services/pipeline.py",
-               "app/services/freshness.py", "app/api/freshness_api.py", "app/api/alert_stream_api.py"),
+    # step 15: the rest of Alerts (engines, pipeline, explanation, freshness, asset state) is under app/boxes/alerts/.
+    "alerts": ("app/api/freshness_api.py", "app/api/alert_stream_api.py", "app/api/alerts_api.py"),
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
     "shell": ("app/main.py",),
@@ -376,24 +372,25 @@ def test_checker_matrix_and_layout_rules():
 
 
 def test_checker_today_layout_matrix():
+    # Alerts files stand in for the moved modules (step 15): alerts_api = target of an edge, freshness_api / alert_stream_api = non-DB code
     files = {
-        "app/domain/alerts/alert_config.py": "",
-        "app/services/database_api.py": "from app.domain.alerts import alert_config\n",
-        "app/services/pipeline.py": "from app.services import database_api\n",
-        "app/api/chat_lite.py": "from app.services import pipeline\nfrom app.adapters.database import db_adapter\n",
+        "app/api/alerts_api.py": "",
+        "app/services/database_api.py": "from app.api import alerts_api\n",
+        "app/api/freshness_api.py": "from app.services import database_api\n",
+        "app/api/chat_lite.py": "from app.api import freshness_api\nfrom app.adapters.database import db_adapter\n",
         "app/main.py": "from app.api import chat_lite\nfrom app.adapters.database import db_adapter\n",
         "app/adapters/database/db_adapter.py": "",
-        "app/domain/incidents/incident_engine.py": "from app.adapters.database import db_adapter as da\n",
+        "app/api/alert_stream_api.py": "from app.adapters.database import db_adapter as da\n",
     }
-    files["app/services/pipeline.py"] += "from app.adapters.database import db_adapter\n"
+    files["app/api/freshness_api.py"] += "from app.adapters.database import db_adapter\n"
     got = analyze(files)[0]
     assert got == {
-        ("EDGE", "app/services/database_api.py", "app.domain.alerts.alert_config"),
-        ("EDGE", "app/api/chat_lite.py", "app.services.pipeline"),
+        ("EDGE", "app/services/database_api.py", "app.api.alerts_api"),
+        ("EDGE", "app/api/chat_lite.py", "app.api.freshness_api"),
         ("EDGE", "app/api/chat_lite.py", "app.adapters.database.db_adapter"),  # not also DB-INTERNAL
         ("DB-INTERNAL", "app/main.py", "app.adapters.database.db_adapter"),
-        ("DB-INTERNAL", "app/services/pipeline.py", "app.adapters.database.db_adapter"),
-        ("DB-INTERNAL", "app/domain/incidents/incident_engine.py", "app.adapters.database.db_adapter"),
+        ("DB-INTERNAL", "app/api/freshness_api.py", "app.adapters.database.db_adapter"),
+        ("DB-INTERNAL", "app/api/alert_stream_api.py", "app.adapters.database.db_adapter"),
     }, got
 
 

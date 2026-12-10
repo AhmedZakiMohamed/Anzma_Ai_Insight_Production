@@ -80,10 +80,10 @@ def main():
     ap.add_argument("--llm", action="store_true", help="try the live model; the deterministic fallback is used if down")
     args = ap.parse_args()
 
-    from app.domain.alerts import alert_engine  # noqa: F401
+    from app.boxes.alerts.impl import alert_engine  # noqa: F401
     from app.boxes.analytics.impl.evidence import evidence
-    from app.domain.incidents import incident_engine as inc
-    from app.services import pipeline
+    from app.boxes.alerts.impl import incident_engine as inc
+    from app.boxes.alerts.impl import pipeline
 
     conn = build(args.db) if args.build else connect(args.db)
     cur = conn.cursor()

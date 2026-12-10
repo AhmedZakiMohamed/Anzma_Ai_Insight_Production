@@ -1,6 +1,6 @@
 """Compatibility facade for the former provider-specific alert explainer.
 
-New application/domain code uses ``app.domain.ai.explanation`` and receives a provider through the Model box
+New application/domain code uses ``app.boxes.alerts.impl.explanation`` and receives a provider through the Model box
 (``app.boxes.model.api``). Moved here from ``app/adapters/model_providers`` in step 10: it calls the Alerts explanation
 policy, so it is Alerts code (the Model box may not import Alerts). Housekeeping candidate (step 21).
 """
@@ -8,9 +8,9 @@ from dataclasses import replace
 
 from app.boxes.config.api import config_box
 from app.boxes.model.api import model_box
-from app.domain.ai.explanation import explain as _explain
-from app.domain.ai.recommendations import eligible
-from app.domain.evidence.grounding import (
+from app.boxes.alerts.impl.explanation import explain as _explain
+from app.boxes.alerts.impl.recommendations import eligible
+from app.boxes.alerts.impl.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 

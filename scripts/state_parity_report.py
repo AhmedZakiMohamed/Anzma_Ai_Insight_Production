@@ -21,9 +21,9 @@ sys.path.insert(0, ROOT)
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.asset_state import OPERATIONAL_BY_BUCKET, derive_asset_state
+from app.boxes.alerts.impl.asset_state_rules import OPERATIONAL_BY_BUCKET, derive_asset_state
 from app.repositories.dashboard_core_pg import asset_status_rows
-from app.services.asset_state import _availability, _dashboard_window
+from app.boxes.alerts.impl.asset_state import _availability, _dashboard_window
 
 
 def _emit(row):

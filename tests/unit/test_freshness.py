@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.services.freshness import evaluate_state, opened_in_work_hours, resolve_expectation
+from app.boxes.alerts.impl.freshness import evaluate_state, opened_in_work_hours, resolve_expectation
 
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)

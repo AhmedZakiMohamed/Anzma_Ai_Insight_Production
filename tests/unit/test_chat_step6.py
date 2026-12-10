@@ -64,8 +64,8 @@ class LegacyPathRemovedTests(unittest.TestCase):
                                   return_value=Principal("user", 31, "admin@example.test", "Admin", 5)), \
                 mock.patch.object(main.rbac, "load_authorization", return_value=admin), \
                 mock.patch.object(main.da, "connect", return_value=mock.MagicMock()), \
-                mock.patch.object(main.pipeline, "detect", side_effect=AssertionError("handler reached")), \
-                mock.patch.object(main.pipeline, "explain_alert", side_effect=AssertionError("handler reached")):
+                mock.patch.object(main.container.alerts, "detect", side_effect=AssertionError("handler reached")), \
+                mock.patch.object(main.container.alerts, "explain_alert", side_effect=AssertionError("handler reached")):
             client = TestClient(main.api)
             anonymous = client.post("/ask", json={"question": "Why is the CRAC temperature high?"})
             signed_in = client.post("/ask", json={"question": "Why is the CRAC temperature high?"},

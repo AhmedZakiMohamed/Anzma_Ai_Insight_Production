@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import frontend_api
+from tests.fakes.alerts import FakeAlerts
 
 
 class DashboardViewAPITests(unittest.TestCase):
@@ -18,7 +19,7 @@ class DashboardViewAPITests(unittest.TestCase):
         analytics = SimpleNamespace(dashboard_overview=Mock(return_value=overview),
                                     dashboard_trends=Mock(return_value=trends))
         app = FastAPI()
-        app.include_router(frontend_api.create_router(analytics_use_case=analytics))
+        app.include_router(frontend_api.create_router(FakeAlerts(), analytics_use_case=analytics))
         client = TestClient(app)
 
         overview_response = client.get("/dashboard/overview", params={

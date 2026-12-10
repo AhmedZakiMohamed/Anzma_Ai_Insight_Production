@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import alert_stream_api
+from tests.fakes.alerts import FakeAlerts
 
 
 def alert_row(alert_id):
@@ -29,7 +30,7 @@ class AlertStreamAPITests(unittest.TestCase):
             self.replay_calls.append((after_id, limit))
             return rows
         app.include_router(alert_stream_api.create_router(
-            latest_cursor=latest_cursor, get_alerts_after=get_alerts_after))
+            FakeAlerts(latest_alert_cursor=latest_cursor, alerts_after=get_alerts_after)))
         return TestClient(app)
 
     def test_replay_is_oldest_first_and_advances_cursor(self):
@@ -58,7 +59,7 @@ class AlertStreamAPITests(unittest.TestCase):
 
         app = FastAPI()
         app.include_router(alert_stream_api.create_router(
-            latest_cursor=lambda: (_ for _ in ()).throw(DatabaseUnavailable("offline"))))
+            FakeAlerts(latest_alert_cursor=lambda: (_ for _ in ()).throw(DatabaseUnavailable("offline")))))
         response = TestClient(app).get("/api/v1/alerts/stream/latest")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})
@@ -68,7 +69,7 @@ class AlertStreamAPITests(unittest.TestCase):
 
         app = FastAPI()
         app.include_router(alert_stream_api.create_router(
-            get_alerts_after=lambda *_: (_ for _ in ()).throw(DatabaseUnavailable("offline"))))
+            FakeAlerts(alerts_after=lambda *_: (_ for _ in ()).throw(DatabaseUnavailable("offline")))))
         response = TestClient(app).get("/api/v1/alerts/stream")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})

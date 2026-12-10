@@ -64,6 +64,7 @@ class DatabaseErrorTextTests(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(psycopg, "connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main, "day2_connect", side_effect=leak))
+            stack.enter_context(mock.patch.object(main.container.alerts.db, "connection", side_effect=leak))  # the incident routes (Alerts box)
             stack.enter_context(mock.patch.object(main.rbac, "resource_identifier", return_value=None))  # skip record scope
             if cursor_leak:  # alert detail reads through da.connect, which _call fakes
                 stack.enter_context(mock.patch.object(_Cursor, "fetchone", side_effect=leak))

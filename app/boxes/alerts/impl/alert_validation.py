@@ -23,9 +23,9 @@ semantic check of meaning - see the note in the hand-over about DATA_MODEL rule 
 """
 from app.boxes.analytics.api import (COMPLETE, FAILED, GROUNDING_SUPPORTED, NO_DATA, NOT_VALIDATED, PARTIAL, SCOPE,  # noqa: F401
                                      freshness_limitation, standard_response)
-from app.domain.ai import explanation as ai
-from app.domain.ai import recommendations as recs
-from app.domain.evidence import grounding
+from app.boxes.alerts.impl import explanation as ai
+from app.boxes.alerts.impl import recommendations as recs
+from app.boxes.alerts.impl import grounding
 import re
 
 AI_SOURCE = {"LLM": "llm", "FALLBACK": "fallback", "RULES": "rules"}

@@ -14,7 +14,7 @@ try:                                   # legacy store_alerts() only; the unified
 except ImportError:                    # psycopg (v3) only installations
     Json = execute_values = None
 
-from app.domain.alerts import alert_config as cfg
+from app.boxes.alerts.impl import alert_config as cfg
 from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
 
 T = cfg.T

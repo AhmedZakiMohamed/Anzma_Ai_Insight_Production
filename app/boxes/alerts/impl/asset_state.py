@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.adapters.database import db_adapter as da
-from app.domain.asset_state import derive_asset_state
+from app.boxes.alerts.impl.asset_state_rules import derive_asset_state
 from app.repositories.dashboard_core_pg import asset_status_rows
 
 

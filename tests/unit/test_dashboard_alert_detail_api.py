@@ -8,12 +8,13 @@ from fastapi.testclient import TestClient
 
 from app.adapters.database.db_adapter import DatabaseUnavailable
 from app.api import frontend_api
+from tests.fakes.alerts import FakeAlerts
 
 
 class DashboardAlertDetailAPITests(unittest.TestCase):
     def client_for(self, get_alert_detail):
         app = FastAPI()
-        app.include_router(frontend_api.create_router(get_alert_detail=get_alert_detail))
+        app.include_router(frontend_api.create_router(FakeAlerts(alert_detail=get_alert_detail)))
         return TestClient(app)
 
     def test_detail_uses_database_api_and_preserves_response_shape(self):

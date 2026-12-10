@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.adapters.database.db_adapter import DatabaseUnavailable
 from app.api import freshness_api
+from tests.fakes.alerts import FakeAlerts
 
 
 class FreshnessEndpointAPITests(unittest.TestCase):
@@ -26,7 +27,7 @@ class FreshnessEndpointAPITests(unittest.TestCase):
     def client_for(self, get_freshness_page):
         app = FastAPI()
         app.include_router(freshness_api.create_router(
-            clock=lambda: self.now, get_freshness_page=get_freshness_page))
+            FakeAlerts(freshness_page=get_freshness_page), clock=lambda: self.now))
         return TestClient(app)
 
     def test_freshness_delegates_normalized_filters_and_preserves_response(self):

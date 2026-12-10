@@ -20,9 +20,9 @@ from pydantic import BaseModel, Field
 log = logging.getLogger(__name__)
 
 try:
-    from app.domain.ai import recommendations as recs
+    from app.boxes.alerts.api import recommendations as recs   # transitional re-exports of the Alerts api (chat -> alerts, step 16)
     from app.adapters.database import db_adapter as da
-    from app.domain.alerts import alert_config as alert_cfg
+    from app.boxes.alerts.api import alert_config as alert_cfg
 except Exception:  # pragma: no cover - fallback if a submodule is unavailable in a minimal env
     import traceback
     traceback.print_exc()          # never hide a failed import: it silently disables the grounded HVAC answer

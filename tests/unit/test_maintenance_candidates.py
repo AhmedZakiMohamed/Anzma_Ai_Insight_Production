@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.domain.alerts.alert_config import T
+from app.boxes.alerts.impl.alert_config import T
 from app.boxes.analytics.impl.tools import maintenance_candidates as mc
 from app.boxes.analytics.impl.tools.envelope import Row
 

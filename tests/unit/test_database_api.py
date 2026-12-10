@@ -435,26 +435,29 @@ class DatabaseApiTests(unittest.TestCase):
         conn.close.assert_called_once_with()
 
     def test_socket_alert_helpers_use_database_api(self):
-        from app import main
+        from app.boxes.alerts.api import alerts_box
+        from app.boxes.config.api import LoopSettings
 
+        box = alerts_box(None, None, None, LoopSettings())
         db_rows = [{"id": 8, "system": "HVAC"}]
         rendered_alert = {"id": 8}
         with patch.object(database_api, "get_alerts_after", return_value=db_rows) as get_alerts, \
                 patch.object(database_api, "get_latest_alert_cursor", return_value=8) as get_cursor, \
-                patch.object(main.frontend_api, "_alert", return_value=rendered_alert) as render:
-            self.assertEqual(main._new_alerts(7), [rendered_alert])
-            self.assertEqual(main._latest_alert_id(), 8)
+                patch("app.boxes.alerts.impl.box.alert_view", return_value=rendered_alert) as render:
+            self.assertEqual(box._new_alerts(7), [rendered_alert])
+            self.assertEqual(box.latest_alert_cursor(), 8)
 
         get_alerts.assert_called_once_with(7)
         get_cursor.assert_called_once_with()
         render.assert_called_once_with(db_rows[0])
 
     def test_socket_alert_scope_helper_uses_database_api(self):
-        from app import main
+        from app.boxes.alerts.api import alerts_box
+        from app.boxes.config.api import LoopSettings
 
         expected = {8: {"building_id": 11, "system_code": "CCTV"}}
         with patch.object(database_api, "get_alert_scope_map", return_value=expected) as get_scopes:
-            self.assertIs(main._alert_scope_map([8]), expected)
+            self.assertIs(alerts_box(None, None, None, LoopSettings()).alert_scope_map([8]), expected)
         get_scopes.assert_called_once_with([8])
 
     def test_ready_route_maps_database_api_result_to_http(self):

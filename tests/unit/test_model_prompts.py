@@ -23,6 +23,6 @@ def test_prompt_files_equal_the_strings_they_replaced():
 
 def test_callers_send_the_file_text():
     from app.api import chat_lite
-    from app.domain.ai import explanation
+    from app.boxes.alerts.impl import explanation
     assert explanation.SYSTEM_PROMPT == ALERT_EXPLANATION_V1
     assert chat_lite.TOOL_ROUTER_PROMPT == CHAT_TOOL_ROUTER_V1

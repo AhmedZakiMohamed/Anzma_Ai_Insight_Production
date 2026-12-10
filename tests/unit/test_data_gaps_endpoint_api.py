@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.adapters.database.db_adapter import DatabaseUnavailable
 from app.api import freshness_api
+from tests.fakes.alerts import FakeAlerts
 
 
 class DataGapsEndpointAPITests(unittest.TestCase):
@@ -27,7 +28,7 @@ class DataGapsEndpointAPITests(unittest.TestCase):
 
     def client_for(self, get_data_gap_page):
         app = FastAPI()
-        app.include_router(freshness_api.create_router(get_data_gap_page=get_data_gap_page))
+        app.include_router(freshness_api.create_router(FakeAlerts(data_gap_page=get_data_gap_page)))
         return TestClient(app)
 
     def test_system_type_filter_is_passed_to_the_query_normalized(self):

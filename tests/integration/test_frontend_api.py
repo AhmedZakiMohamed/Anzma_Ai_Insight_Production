@@ -574,7 +574,7 @@ def _():
     assert hv["source"] == "FALLBACK" and hv["grounding"]["passed"] is True and hv["sources"]
     assert hv["sources"][0]["text"].startswith("Temperature readings for ") and "[F1]" in hv["answer"]
     assert not any("SELECT" in s["text"] or "_temp_warn" in s["text"] for s in hv["sources"])   # G-18
-    from app.domain.alerts.alert_config import T
+    from app.boxes.alerts.impl.alert_config import T
     latest_crac = one("""SELECT a.name, l.name AS zone FROM telemetry_records t
                         JOIN assets a USING (asset_id) JOIN locations l USING (location_id)
                         JOIN metric_types m USING (metric_id) JOIN system_types st USING (system_type_id)

@@ -8,10 +8,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.adapters.database import db_adapter as da
+from app.boxes.alerts.api import AlertsAPI
 from app.boxes.config.api import snapshot_max_age_seconds
+from app.boxes.db.api import DbUnavailable
 from app.domain import rbac
-from app.services import database_api
 
 
 LOGGER = logging.getLogger("anzma.freshness")
@@ -103,10 +103,7 @@ def _http_db_error(exc: Exception) -> HTTPException:
     return HTTPException(503, "Database unavailable")
 
 
-def create_router(clock=lambda: datetime.now(timezone.utc),
-                  get_liveness_page=database_api.get_source_liveness_page,
-                  get_freshness_page=database_api.get_freshness_page,
-                  get_data_gap_page=database_api.get_data_gap_page):
+def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
     router = APIRouter(prefix="/api/v1", tags=["Freshness (read-only)"])
 
     @router.get("/freshness", summary="Persisted series freshness")
@@ -132,10 +129,10 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
             selected_building = building
             validate_building = True
         try:
-            result = get_freshness_page(selected_building, source_code, asset_code, metric_code,
+            result = alerts.freshness_page(selected_building, source_code, asset_code, metric_code,
                                         selected_state, limit, offset, validate_building,
                                         **_system_filter(system_type))
-        except da.DatabaseUnavailable as exc:
+        except DbUnavailable as exc:
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")
@@ -181,9 +178,9 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
             selected_building = building
             validate_building = True
         try:
-            result = get_liveness_page(selected_building, source_code, selected_state, limit, offset,
+            result = alerts.source_liveness_page(selected_building, source_code, selected_state, limit, offset,
                                        validate_building)
-        except da.DatabaseUnavailable as exc:
+        except DbUnavailable as exc:
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")
@@ -238,10 +235,10 @@ def create_router(clock=lambda: datetime.now(timezone.utc),
             selected_building = building
             validate_building = True
         try:
-            result = get_data_gap_page(selected_building, source_code, asset_code, selected_cause,
+            result = alerts.data_gap_page(selected_building, source_code, asset_code, selected_cause,
                                        since_time, selected_status, limit, offset, validate_building,
                                        **_system_filter(system_type))
-        except da.DatabaseUnavailable as exc:
+        except DbUnavailable as exc:
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")

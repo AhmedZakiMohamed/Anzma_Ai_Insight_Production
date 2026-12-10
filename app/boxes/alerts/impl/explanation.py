@@ -3,8 +3,8 @@ import json
 import re
 
 from app.boxes.model.api import ModelAPI, load_prompt
-from app.domain.ai.recommendations import eligible
-from app.domain.evidence.grounding import (
+from app.boxes.alerts.impl.recommendations import eligible
+from app.boxes.alerts.impl.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 

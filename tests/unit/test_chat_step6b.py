@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import chat_lite
-from app.domain.alerts import alert_config
+from app.boxes.alerts.impl import alert_config
 
 SNAKE = r"[A-Za-z]+_[A-Za-z_]+|\bTrue\b|\bFalse\b"
 

@@ -22,14 +22,13 @@ from app.repositories import dashboard_core_pg as core
 from app.boxes.config.api import SYSTEM_CODES
 from app.adapters.database import db_adapter
 from app.services import database_api
+from app.boxes.alerts.api import SYSTEM_TO_UI, AlertsAPI, alert_view
 from app.boxes.analytics.api import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
                                      AnalyticsDataUnavailable)
 
 LOGGER = logging.getLogger("anzma.dashboard")
 
-# database system code <-> name used by the page / API contract
-SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS", "CCTV": "CCTV",
-                "FIRE_ALARM": "FIRE_ALARM"}
+# database system code <-> name used by the page / API contract (SYSTEM_TO_UI is owned by the Alerts box for now)
 SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM_TO_UI}
 
 def _system(value):
@@ -56,13 +55,7 @@ def _iso(moment):
     return moment.isoformat().replace("+00:00", "Z")
 
 
-def _alert(r):
-    return {"id": r["id"], "rule_id": r["rule_id"], "detection_method": r["detection_method"].upper(),
-            "severity": r["severity"].upper(), "status": r["status"].upper(), "title": r["title"],
-            "summary": r["summary"], "first_ts": _iso(r["first_ts"]), "last_ts": _iso(r["last_ts"]),
-            "detected_ts": _iso(r["detected_ts"]), "incident_id": r["incident_id"],
-            "asset_id": r["asset_id"], "asset_name": r["asset_name"], "zone": r["zone"],
-            "system_type": SYSTEM_TO_UI[r["system"]]}
+_alert = alert_view   # kept under its old name: the alert-center tests import it
 
 
 
@@ -71,8 +64,7 @@ def _db_unavailable(exc: Exception) -> HTTPException:
     return HTTPException(503, "Database unavailable")
 
 
-def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_alert_detail,
-                  get_alert_page=database_api.get_alert_page, analytics_use_case=None,
+def create_router(alerts: AlertsAPI, open_ro=core.open_readonly, analytics_use_case=None,
                   get_dashboard_overview=database_api.get_dashboard_overview,
                   get_dashboard_trends=database_api.get_dashboard_trends):
     router = APIRouter(tags=["Dashboard page"])
@@ -173,7 +165,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
         if status and status.lower() not in ("open", "acknowledged", "resolved"):
             raise HTTPException(400, "status must be OPEN, ACKNOWLEDGED or RESOLVED.")
         try:
-            page = get_alert_page(limit, offset, severity.lower() if severity else None, code,
+            page = alerts.alert_page(limit, offset, severity.lower() if severity else None, code,
                                   status.lower() if status else None, building)
         except db_adapter.DatabaseUnavailable as exc:
             raise _db_unavailable(exc)
@@ -185,7 +177,7 @@ def create_router(open_ro=core.open_readonly, get_alert_detail=database_api.get_
     @router.get("/alerts/{alert_id}", summary="One alert with its stored evidence")
     def get_alert(alert_id: int):
         try:
-            detail = get_alert_detail(alert_id)
+            detail = alerts.alert_detail(alert_id)
         except db_adapter.DatabaseUnavailable as exc:
             raise _db_unavailable(exc)
         if detail is None:

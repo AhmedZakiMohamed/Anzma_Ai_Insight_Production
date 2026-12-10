@@ -81,16 +81,16 @@ def build_database():
     return conn, before, after
 
 
-import app.domain.ai.ai_explainer as ai_explainer                                                        # noqa: E402
+import app.boxes.alerts.impl.ai_explainer as ai_explainer                                                        # noqa: E402
 from app.boxes.model.impl.ollama import OllamaProvider                                                    # noqa: E402
 import app.adapters.database.db_adapter as da                                   # noqa: E402
 import app.boxes.analytics.impl.evidence.evidence as evd                                    # noqa: E402
-import app.domain.incidents.incident_engine as inc                             # noqa: E402
+import app.boxes.alerts.impl.incident_engine as inc                             # noqa: E402
 import app.boxes.analytics.impl.operations.integrity_rules as ir                              # noqa: E402
-import app.services.pipeline as pipeline                                           # noqa: E402
-import app.domain.ai.recommendations as recs                            # noqa: E402
-import app.domain.ai.alert_validation as val                                  # noqa: E402
-import app.domain.alerts.alert_config as cfg                                # noqa: E402
+import app.boxes.alerts.impl.pipeline as pipeline                                           # noqa: E402
+import app.boxes.alerts.impl.recommendations as recs                            # noqa: E402
+import app.boxes.alerts.impl.alert_validation as val                                  # noqa: E402
+import app.boxes.alerts.impl.alert_config as cfg                                # noqa: E402
 
 RESULTS = []
 
