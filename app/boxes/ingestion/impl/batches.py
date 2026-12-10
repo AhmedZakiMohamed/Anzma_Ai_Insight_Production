@@ -1,4 +1,4 @@
-"""Vendor-neutral validation and persistence for canonical Core ingestion batches."""
+"""Vendor-neutral validation and persistence for canonical Core ingestion batches (Ingestion box, private)."""
 from __future__ import annotations
 
 import hashlib
@@ -10,13 +10,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db.api import json_param
+from app.boxes.ingestion.errors import IdentityNotFound, IngestionError, RecordRejected
+from app.boxes.ingestion.impl.identity import IdentityMappings
+from app.boxes.ingestion.impl.identity_pg import IdentityPostgresStore
 
-from app.domain.identity import IdentityMappings, IdentityNotFound
-from app.repositories.identity_pg import IdentityPostgresStore
 
-
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.0"   # the ingest 1.0 WIRE version (not the box CONTRACT_VERSION in api.py)
 MAX_RECORDS = 5000
 MAX_OPAQUE_BYTES = 8192
 FUTURE_TOLERANCE = timedelta(minutes=5)
@@ -25,30 +25,6 @@ ASSET_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 REASON_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 QUALITY = {"GOOD", "UNCERTAIN", "BAD"}
 SCOPES = {"telemetry": "ingest:telemetry", "event": "ingest:event", "state": "ingest:state"}
-
-
-class IngestionError(Exception):
-    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False,
-                 batch_id: str | None = None):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
-        self.retryable = retryable
-        self.batch_id = batch_id
-
-    def response(self, batch_id: str | None = None) -> dict[str, Any]:
-        value = {"error": {"code": self.code, "message": self.message, "retryable": self.retryable}}
-        if batch_id:
-            value["batch_id"] = batch_id
-        return value
-
-
-class RecordRejected(Exception):
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 def json_hash(value: dict[str, Any]) -> str:
@@ -284,7 +260,7 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
                 ON CONFLICT DO NOTHING RETURNING telemetry_id""",
             (value["asset_id"], value["metric_id"], value["observed_at"], value["value"], source["source_id"],
              received_at, value["quality"], batch_pk, contract_version,
-             da.Json(cur, value["source_metadata"]) if value["source_metadata"] is not None else None),
+             json_param(cur, value["source_metadata"]) if value["source_metadata"] is not None else None),
         )
         row = cur.fetchone()
         if row:
@@ -304,9 +280,9 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT DO NOTHING RETURNING event_id""",
             (value["asset_id"], value["event_type_id"], value["observed_at"], value["severity"],
-             da.Json(cur, value["details"]), source["source_id"], received_at, value["source_event_id"],
+             json_param(cur, value["details"]), source["source_id"], received_at, value["source_event_id"],
              batch_pk, contract_version,
-             da.Json(cur, value["source_metadata"])
+             json_param(cur, value["source_metadata"])
              if value["source_metadata"] is not None else None,
              value["external_id"]),
         )
@@ -332,7 +308,7 @@ def _insert_record(cur, source: dict[str, Any], batch_pk: int, contract_version:
            ON CONFLICT DO NOTHING RETURNING state_id""",
         (source["source_id"], value["asset_id"], value["observed_at"], received_at, value["reported_state"],
          value["availability"], value["reason_code"], value["message"],
-         da.Json(cur, value["source_metadata"]) if value["source_metadata"] is not None else None,
+         json_param(cur, value["source_metadata"]) if value["source_metadata"] is not None else None,
          contract_version, batch_pk, value["external_id"])
     )
     row = cur.fetchone()
@@ -398,7 +374,7 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,0,0,'{}'::jsonb) RETURNING ingestion_batch_id""",
         (source["source_id"], batch_uuid, CONTRACT_VERSION, payload_hash, received_at, sent_at,
          body["source"]["connector"]["name"], body["source"]["connector"]["version"], delivery_mode,
-         da.Json(cur, connector_status) if connector_status is not None else None),
+         json_param(cur, connector_status) if connector_status is not None else None),
     )
     batch_pk = cur.fetchone()["ingestion_batch_id"]
 
@@ -449,12 +425,12 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
                (ingestion_batch_id,source_id,external_id,record_index,record_type,reason_code,message,payload)
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
             (batch_pk, source["source_id"], item["external_id"], item["record_index"], item["record_type"],
-             item["reason_code"], item["message"], da.Json(cur, item["payload"])),
+             item["reason_code"], item["message"], json_param(cur, item["payload"])),
         )
     cur.execute(
         """UPDATE ingestion_batches SET received_count=%s, accepted_count=%s, duplicate_count=%s, rejected_count=%s,
                response_payload=%s WHERE ingestion_batch_id=%s""",
-        (len(records), accepted_count, duplicate_count, rejected_count, da.Json(cur, response), batch_pk),
+        (len(records), accepted_count, duplicate_count, rejected_count, json_param(cur, response), batch_pk),
     )
     last_success_at = received_at if accepted_count + duplicate_count > 0 or not records else None
     if rejected_count:
@@ -476,6 +452,6 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
     if records and accepted_count == 0 and duplicate_count == 0:
         response["status"] = "REJECTED"
         cur.execute("UPDATE ingestion_batches SET response_payload=%s WHERE ingestion_batch_id=%s",
-                    (da.Json(cur, response), batch_pk))
+                    (json_param(cur, response), batch_pk))
     return response, False
 

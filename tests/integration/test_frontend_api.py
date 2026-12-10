@@ -1028,8 +1028,8 @@ def _():
             return self.now
 
     clock = FakeClock()
-    prior_limiter = App.rate_limit.ingestion_rate_limiter
-    App.rate_limit.ingestion_rate_limiter = InMemoryTokenBucket(
+    prior_limiter = App.container.ingest.limiter
+    App.container.ingest.limiter = InMemoryTokenBucket(
         RateLimitSettings(per_minute=1, burst=1), clock=clock)
     try:
         asset1, metric1, building1, source1, token1 = _ingestion_setup()
@@ -1093,7 +1093,7 @@ def _():
         assert retried.status_code == 200 and retried.json()["counts"]["accepted"] == 1
         assert retried.json()["batch_id"] == retry_id
     finally:
-        App.rate_limit.ingestion_rate_limiter = prior_limiter
+        App.container.ingest.limiter = prior_limiter
 
 
 @test("ingestion admin audit: JSON lifecycle events, not-found/failure outcomes, and no key/hash disclosure")

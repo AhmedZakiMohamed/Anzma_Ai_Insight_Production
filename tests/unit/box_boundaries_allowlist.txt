@@ -7,6 +7,8 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 13 (Ingestion box): 36 -> 35 entries (DB-INTERNAL 17 -> 16: services/ingestion.py moved into app/boxes/ingestion). The
+# connector_* routers stay in app/api (CORE-CONNECTORS 4, ROUTER-PRIVATE 1): their fate is step 19 / O3.
 #
 # By rule                         By importer box
 #   CORE-CONNECTORS   4             alerts 10   analytics 9   chat 8   db 7   identity 9
@@ -73,7 +75,6 @@ DB-INTERNAL | app/security.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/asset_state.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/asset_state.py | app.repositories.dashboard_core_pg
 DB-INTERNAL | app/services/freshness.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/services/ingestion.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/pipeline.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/services/tool_runner.py | app.repositories.tool_readonly_pg
 

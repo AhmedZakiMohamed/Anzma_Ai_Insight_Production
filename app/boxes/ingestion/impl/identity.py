@@ -1,4 +1,4 @@
-"""Canonical, source-scoped identities used by ingestion and access-control analytics.
+"""Asset identity mapping (Ingestion box, private): canonical, source-scoped identities used by ingestion and access-control analytics.
 
 This first version covers buildings, sources, assets, and door aliases. Person identity is deliberately out of scope:
 the current schema has no person identity table and no personnel authorization model.
@@ -8,17 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ContextManager, Protocol
 
-
-class IdentityNotFound(ValueError):
-    """A requested building, source, or in-scope asset does not exist."""
-
-
-class IdentityConflict(ValueError):
-    """An external ID already has a different canonical mapping."""
-
-
-class InvalidExternalId(ValueError):
-    """An external ID is empty or outside the existing database length constraint."""
+from app.boxes.ingestion.errors import IdentityConflict, IdentityNotFound, InvalidExternalId
 
 
 @dataclass(frozen=True)

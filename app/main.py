@@ -1,9 +1,7 @@
 import os
-import re
 import json
 from typing import Any
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
 
 
 import asyncio
@@ -15,12 +13,11 @@ from app.boxes.config.api import auth_off_warning, load_process_dotenv, validate
 load_process_dotenv()   # .env first (it cannot set ANZMA_AUTH_DISABLED); modules imported below read the environment
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.repositories.dashboard_core_pg import (
     DashboardError,
@@ -33,10 +30,9 @@ from app.domain.evidence import evidence as evd
 from app.domain.incidents import incident_engine as inc
 from app.domain import rbac
 from app.services import pipeline
-from app.services import ingestion
-from app.services import rate_limit
 from app.services import database_api
-from app.api import admin_api, auth_api, connector_setup_api
+from app.api import admin_api, auth_api, connector_setup_api, ingestion_api
+from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable
 from app.shell.container import build_container
 from app.security import (AuthBackendUnavailable, authenticator, configure_cors, cors_origins_from_env,
                           legacy_token_enabled, resolve_principal, service_route_allowed,
@@ -494,188 +490,8 @@ api.include_router(analytics_api.create_router(container.operational_db, db_erro
 api.include_router(chat_lite.create_router(
     container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
     db_errors=DB_ERRORS, model_provider=container.model, analytics_use_case=analytics_use_case))
-
-
-class IngestionConnector(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    name: str = Field(min_length=1, max_length=64)
-    version: str = Field(min_length=1, max_length=32)
-
-
-class IngestionSource(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    source_code: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-    connector: IngestionConnector
-    connector_status: dict[str, Any] | None = None
-
-
-class IngestionBatch(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    contract_version: str
-    batch_id: str
-    sent_at: str
-    source: IngestionSource
-    building_code: str
-    records: list[Any]
-    delivery_mode: str = "LIVE"
-
-    @field_validator("contract_version")
-    @classmethod
-    def _contract_version(cls, value):
-        if not re.fullmatch(r"\d+\.\d+", value):
-            raise ValueError("contract_version must use MAJOR.MINOR format")
-        return value
-
-    @field_validator("batch_id")
-    @classmethod
-    def _batch_id(cls, value):
-        try:
-            return str(UUID(value))
-        except (ValueError, TypeError, AttributeError) as exc:
-            raise ValueError("batch_id must be a UUID") from exc
-
-    @field_validator("sent_at")
-    @classmethod
-    def _sent_at_format(cls, value):
-        if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z", value):
-            raise ValueError("sent_at must be RFC 3339 UTC with a trailing Z")
-        return value
-
-    @field_validator("records")
-    @classmethod
-    def _record_count(cls, value):
-        return value
-
-
-def _ingestion_schema_ready(cur):
-    cur.execute("""SELECT to_regclass('public.data_sources') AS sources,
-                          to_regclass('public.v_unmapped_external_assets') AS unmapped""")
-    row = cur.fetchone()
-    return row["sources"] is not None and row["unmapped"] is not None
-
-
-def _ingestion_error_response(exc: ingestion.IngestionError, headers: dict[str, str] | None = None):
-    return JSONResponse(status_code=exc.status, content=exc.response(exc.batch_id), headers=headers)
-
-
-@api.exception_handler(RequestValidationError)
-async def ingestion_request_validation_error(request: Request, exc: RequestValidationError):
-    if not request.url.path.startswith("/api/v1/ingest/"):
-        return await request_validation_exception_handler(request, exc)
-
-    authorization = request.headers.get("authorization")
-    if authorization is None:
-        return _ingestion_error_response(ingestion.IngestionError(
-            401, "AUTH_MISSING", "A source API key is required."))
-    token = token_from_authorization(authorization)
-    if ingestion.parse_key_prefix(token) is None:
-        return _ingestion_error_response(ingestion.IngestionError(
-            401, "AUTH_INVALID", "A valid source API key is required."))
-
-    errors = exc.errors()
-    location = next((error.get("loc", ()) for error in errors if error.get("loc")), ())
-    field_path = ".".join(str(part) for part in location
-                           if part not in {"body", "query", "path", "header", "cookie"}) or "request"
-    return _ingestion_error_response(ingestion.IngestionError(
-        422, "SCHEMA_INVALID", f"Request validation failed at field '{field_path}'."))
-
-
-@api.post("/api/v1/ingest/batches", tags=["Ingestion"], dependencies=[])
-def ingest_batch(body: IngestionBatch, request: Request,
-                 authorization: str | None = Header(default=None)):
-    """Ingest a canonical batch. Existing POST /events and POST /alerts remain unchanged."""
-    batch_id = body.batch_id
-    try:
-        content_length = int(request.headers.get("content-length", "0") or 0)
-    except ValueError:
-        return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
-                                                                   "message": "Content-Length must be an integer.",
-                                                                   "retryable": False}})
-    if content_length > 5 * 1024 * 1024:
-        return JSONResponse(status_code=413, content=ingestion.IngestionError(
-            413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
-    body_size = len(json.dumps(body.model_dump(mode="json"), ensure_ascii=False,
-                               separators=(",", ":")).encode("utf-8"))
-    if body_size > 5 * 1024 * 1024:
-        return JSONResponse(status_code=413, content=ingestion.IngestionError(
-            413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
-    try:
-        conn = day2_connect()
-        try:
-            with conn.cursor() as cur:
-                if not _ingestion_schema_ready(cur):
-                    raise ingestion.IngestionError(503, "INGESTION_SCHEMA_NOT_APPLIED",
-                                                   "Apply database migrations 006–008 before using Core ingestion.",
-                                                   retryable=False, batch_id=batch_id)
-                source = ingestion.authenticate(cur, authorization)
-                conn.commit()  # preserve successful credential use independently of later request admission
-                key_prefix = ingestion.parse_key_prefix((authorization or "")[7:].strip())
-                retry_after = rate_limit.ingestion_rate_limiter.retry_after(key_prefix or "")
-                if retry_after is not None:
-                    limited = ingestion.IngestionError(
-                        429, "RATE_LIMITED", "Ingestion rate limit exceeded; retry after the indicated delay.",
-                        retryable=True)
-                    return _ingestion_error_response(limited, headers={"Retry-After": str(retry_after)})
-                try:
-                    result, replay = ingestion.process_batch(
-                        cur, source, body.model_dump(mode="json"), datetime.now(timezone.utc))
-                except ingestion.IngestionError:
-                    conn.commit()  # retain last_used_at for a valid credential; no fact rows are written on envelope errors
-                    raise
-                conn.commit()
-                headers = {"Idempotent-Replay": "true"} if replay else {}
-                status = 422 if result["status"] == "REJECTED" else 200
-                return JSONResponse(status_code=status, content=jsonable_encoder(result), headers=headers)
-        except ingestion.IngestionError as exc:
-            return _ingestion_error_response(exc)
-        finally:
-            conn.close()
-    except DB_ERRORS as exc:
-        logger.warning("ingestion database unavailable: %s", type(exc).__name__)
-        return JSONResponse(status_code=503, content=ingestion.IngestionError(
-            503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same batch_id.",
-            retryable=True, batch_id=batch_id).response())
-
-
-@api.get("/api/v1/ingest/batches/{batch_id}", tags=["Ingestion"], dependencies=[])
-def get_ingestion_batch(batch_id: str, authorization: str | None = Header(default=None)):
-    """Return the recorded per-record outcomes and complete rejection payloads for this source's batch."""
-    try:
-        try:
-                batch_uuid = str(UUID(batch_id))
-        except (ValueError, TypeError, AttributeError):
-            raise ingestion.IngestionError(422, "SCHEMA_INVALID", "batch_id must be a UUID.", batch_id=batch_id)
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                if not _ingestion_schema_ready(cur):
-                    raise ingestion.IngestionError(503, "INGESTION_SCHEMA_NOT_APPLIED",
-                                                   "Apply database migrations 006–008 before using Core ingestion.",
-                                                   retryable=False, batch_id=batch_id)
-                source = ingestion.authenticate(cur, authorization)
-                cur.execute("""SELECT response_payload FROM ingestion_batches
-                               WHERE source_id=%s AND batch_id=%s""", (source["source_id"], batch_uuid))
-                row = cur.fetchone()
-                if not row:
-                    raise ingestion.IngestionError(404, "BATCH_NOT_FOUND", "Batch was not found for this source.",
-                                                   batch_id=str(batch_uuid))
-                result = dict(row["response_payload"])
-                cur.execute("""SELECT record_index,record_type,reason_code,message,payload,external_id
-                               FROM ingestion_rejections WHERE ingestion_batch_id=
-                               (SELECT ingestion_batch_id FROM ingestion_batches WHERE source_id=%s AND batch_id=%s)
-                               ORDER BY record_index""", (source["source_id"], batch_uuid))
-                result["rejected"] = [{"index": item["record_index"], "record_type": item["record_type"],
-                                        "reason_code": item["reason_code"], "message": item["message"],
-                                        "payload": item["payload"], "external_id": item["external_id"]}
-                                       for item in cur.fetchall()]
-                result["rejected_truncated"] = False
-                conn.commit()
-                return result
-    except ingestion.IngestionError as exc:
-        return _ingestion_error_response(exc)
-    except DB_ERRORS as exc:
-        logger.warning("ingestion batch lookup unavailable: %s", type(exc).__name__)
-        return JSONResponse(status_code=503, content=ingestion.IngestionError(
-            503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True, batch_id=batch_id).response())
+api.include_router(ingestion_api.create_router(container.ingest))
+api.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
 
 
 @api.post("/alerts/run", tags=["Alerts"])
@@ -793,44 +609,15 @@ class EventCreate(BaseModel):
 @api.post("/events", status_code=201, tags=["Events"])
 def create_event(body: EventCreate):
     """Store one event in event_records. The next detection run (automatic every DETECT_INTERVAL s) can raise alerts from it."""
-    name = body.event_type.lower()
     try:
-        with day2_connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("""SELECT a.asset_id, t.event_type_id,
-                                      EXISTS (SELECT 1 FROM event_type_system_compat c
-                                              WHERE c.event_type_id = t.event_type_id
-                                                AND c.system_type_id = a.system_type_id) AS allowed
-                               FROM assets a LEFT JOIN event_types t ON t.name = %s
-                               WHERE a.asset_id = %s""", (name, body.asset_id))
-                row = cur.fetchone()
-                if row is None:
-                    raise HTTPException(422, f"Unknown asset_id {body.asset_id}.")
-                if row["event_type_id"] is None:
-                    raise HTTPException(422, f"Unknown event_type '{name}'.")
-                if not row["allowed"]:
-                    raise HTTPException(422, f"event_type '{name}' is not allowed for this asset's system.")
-                cur.execute("SELECT to_regclass('public.uq_event_legacy_natural_key') IS NOT NULL AS partial_key")
-                has_partial_key = cur.fetchone()["partial_key"]
-                conflict_target = ("ON CONFLICT (asset_id, event_type_id, ts) WHERE source_event_id IS NULL DO NOTHING"
-                                   if has_partial_key else
-                                   "ON CONFLICT (asset_id, event_type_id, ts) DO NOTHING")
-                cur.execute(f"""INSERT INTO event_records (asset_id, event_type_id, ts, severity, details)
-                               VALUES (%s,%s,%s,%s,%s)
-                               {conflict_target}
-                               RETURNING event_id""",
-                            (body.asset_id, row["event_type_id"], body.ts, body.severity.lower(),
-                             da.Json(cur, body.details) if body.details is not None else None))
-                created = cur.fetchone()
-                if created is None:
-                    raise HTTPException(409, "This event already exists (same asset, event_type and ts).")
-                conn.commit()
-                return {"id": created["event_id"], "asset_id": body.asset_id, "event_type": name,
-                        "ts": body.ts.isoformat().replace("+00:00", "Z"), "severity": body.severity}
-    except HTTPException:
-        raise
-    except DB_ERRORS as exc:
-        raise _db_unavailable(exc)
+        return container.ingest.create_event(asset_id=body.asset_id, event_type=body.event_type, ts=body.ts,
+                                             severity=body.severity, details=body.details)
+    except EventInvalid as exc:
+        raise HTTPException(422, exc.message)
+    except EventConflict as exc:
+        raise HTTPException(409, exc.message)
+    except EventUnavailable:
+        raise HTTPException(status_code=503, detail="Database unavailable")
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=socketio_cors_origins(CORS_ALLOWED_ORIGINS))
 _socket_principals = {}
 

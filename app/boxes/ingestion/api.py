@@ -1,0 +1,68 @@
+"""Public contract of the Ingestion + Source Registry box (docs/BLACK_BOX_ARCHITECTURE.md section 2.5). The only module
+other code may import.
+
+Moved, not redesigned: the ingest 1.0 wire contract (``POST /api/v1/ingest/batches``, ``GET /api/v1/ingest/batches/{id}``)
+is unchanged. The whole request flow (schema check, source authentication, rate limit, batch processing) runs on ONE
+connection with the same commit points as before, so it is one method, ``ingest_batch``. The Source Registry exposes only
+what exists: ``data_sources`` and the ingestion credentials (migrations 006-008), read inside ``ingest_batch`` /
+``get_batch``. ``asset_identity(cursor)`` gives the asset identity mapping over a caller-owned cursor
+(``scripts/ingestion_admin.py``). Typed errors are in ``errors.py`` and re-exported here.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Protocol
+
+from app.boxes.db.api import ConnectionProvider
+from app.boxes.ingestion.errors import (EventConflict, EventError, EventInvalid, EventUnavailable,  # noqa: F401  (re-exported)
+                                        IdentityConflict, IdentityNotFound, IngestionError, InvalidExternalId,
+                                        RecordRejected)
+from app.boxes.ingestion.impl.batches import parse_key_prefix  # noqa: F401  (re-exported)
+from app.boxes.ingestion.impl.identity import (AssetIdentity, BuildingIdentity, ExternalAssetMapping,  # noqa: F401  (re-exported)
+                                               IdentityMappings, IdentityStore, MapItemResult, MapManyResult,
+                                               MappingResult, MapRequest, SourceIdentity)
+
+CONTRACT_VERSION = "1.0.0"
+
+
+@dataclass(frozen=True)
+class BatchOutcome:
+    result: dict[str, Any]      # the ingest 1.0 response body (HTTP 422 when result["status"] == "REJECTED", else 200)
+    replay: bool                # True: the same batch_id and payload was already stored (Idempotent-Replay header)
+
+
+class AdmissionLimiter(Protocol):
+    def retry_after(self, key: str) -> int | None:
+        """None = admitted; otherwise the seconds to wait. Consumes a token when it admits."""
+
+
+class IngestAPI(Protocol):
+    def ingest_batch(self, authorization: str | None, body: dict[str, Any], *, batch_id: str) -> BatchOutcome:
+        """Authenticate the source key (``Authorization: Bearer azk_...``), admit it through the rate limiter, process
+        the batch. Raises IngestionError (``status``/``code``/``retryable``; 429 carries ``retry_after``; 503
+        INGESTION_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE) for every rejection."""
+
+    def get_batch(self, authorization: str | None, batch_id: str) -> dict[str, Any]:
+        """The recorded outcome of this source's batch with the full rejection payloads. Raises IngestionError
+        (422 not a UUID, 404 BATCH_NOT_FOUND, auth and 503 as above)."""
+
+    def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,
+                     details: dict[str, Any] | None) -> dict[str, Any]:
+        """Legacy ``POST /events``: store one event. Raises EventInvalid / EventConflict / EventUnavailable."""
+
+    def health(self) -> dict:
+        """Plain data, never raises: {"box": "ingestion", "status", "contract_version", "checks"}."""
+
+
+def ingestion_box(db: ConnectionProvider, limiter: AdmissionLimiter) -> IngestAPI:
+    """The real implementation over the operational connections and the per-source ingestion rate limiter."""
+    from app.boxes.ingestion.impl.box import IngestionImpl   # lazy: impl imports the DTOs above
+    return IngestionImpl(db, limiter, CONTRACT_VERSION)
+
+
+def asset_identity(cursor: Any) -> IdentityMappings:
+    """Asset identity mapping (map_asset / map_door / resolve_asset / resolve_door / map_many) over a caller-owned
+    dict-row cursor; the caller owns the transaction."""
+    from app.boxes.ingestion.impl.identity_pg import IdentityPostgresStore
+    return IdentityMappings(IdentityPostgresStore(cursor))

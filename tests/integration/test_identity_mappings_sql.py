@@ -11,8 +11,8 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.identity import IdentityConflict, IdentityMappings, IdentityNotFound
-from app.repositories.identity_pg import IdentityPostgresStore
+from app.boxes.ingestion.api import IdentityConflict, IdentityMappings, IdentityNotFound
+from app.boxes.ingestion.impl.identity_pg import IdentityPostgresStore
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "")
