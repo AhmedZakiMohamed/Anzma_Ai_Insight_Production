@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.model)
 from app.boxes.config.api import ModelSettings, config_box  # noqa: E402
-from app.boxes.model import api  # noqa: E402
+from app.boxes.model import api, errors as api_errors  # noqa: E402
 from app.boxes.model.impl import ollama as impl  # noqa: E402
 from fakes.model import FakeModel  # noqa: E402
 
@@ -83,7 +83,7 @@ def failure(request):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.1.0"   # 1.1.0: model_options() (step 16)
+    assert api.CONTRACT_VERSION == "1.2.0"   # 1.2.0: option allowlist (G-78)
     params = inspect.signature(api.ModelAPI.complete).parameters
     assert list(params) == ["self", "messages", "tools", "response_format", "options"]
     assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in list(params)[1:])
@@ -131,7 +131,7 @@ def test_refused_exists_but_is_never_emitted():
 
 def test_health_is_plain_data(model):
     h = model.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.1.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.2.0")
     assert h["checks"][0]["ok"] is True
 
 
@@ -164,6 +164,14 @@ def test_real_chat_router_request_is_byte_identical(transport):
     assert request.full_url == f"http://u:{SECRET}@ollama:11434/api/chat" and timeout == 17
     assert request.get_method() == "POST" and request.headers == {"Content-type": "application/json"}
     assert "keep_alive" in options   # the caller's dict is not changed
+
+
+def test_unknown_option_key_is_refused_before_any_request(transport):
+    """G-78: only temperature, num_ctx, num_predict, keep_alive pass; the refusal is fixed text and sends nothing."""
+    with pytest.raises(api_errors.UnknownOption) as err:
+        api.model_box(SETTINGS).complete(messages=[], options={"temperature": 0, "stop": ["x"], "SECRET_KEY": 1})
+    assert err.value.message == "model option not allowed" and "SECRET_KEY" not in str(err.value)
+    assert isinstance(err.value, api_errors.ModelError) and not transport.calls
 
 
 def test_chat_tool_router_profile_sends_the_same_bytes_as_the_old_inline_options(transport):

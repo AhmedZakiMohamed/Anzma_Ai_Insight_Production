@@ -34,7 +34,7 @@ def check(label, ok, detail=""):
 
 def connect(db, **kw):
     return da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
-                      user=os.getenv("PGUSER", "postgres"), password=os.getenv("PGPASSWORD", ""), dbname=db, **kw)
+                      user=os.getenv("PGUSER", "postgres"), password=os.environ["PGPASSWORD"], dbname=db, **kw)
 
 
 def build(db):

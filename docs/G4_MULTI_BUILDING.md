@@ -8,7 +8,7 @@
 |---|---|---|
 | Dashboard | Optional `building` (a `building_code`) on `/dashboard/overview`, `/trends`, `/equipment-health` | `app/api/frontend_api.py` |
 | Alerts | Optional `building` on `GET /alerts` | `app/api/frontend_api.py` |
-| Incidents | Optional `building` on `GET /incidents` | `app/main.py`, `app/domain/incidents/incident_engine.py` |
+| Incidents | Optional `building` on `GET /incidents` | `app/main.py`, `app/boxes/alerts/impl/incident_engine.py` |
 | Freshness | `building` accepted on `/api/v1/freshness`, `/api/v1/sources/liveness`, `/api/v1/data-gaps` next to the older `building_code` (must match if both are given) | `app/api/freshness_api.py` |
 | Filter options | `GET /dashboard/filters` returns `building_code` for each building (new key) | `app/repositories/dashboard_core_pg.py` |
 | UI | "All buildings" selector; alert and incident loads honour it | `app/dashboard/static/dashboard.html` |
@@ -22,10 +22,10 @@ Earlier G4 commits: migration 013 (`building_code` NOT NULL + unique), seed buil
 |---|---|---|
 | No building names or asset codes in `app/` | No | — |
 | `scripts/apply_migrations.py` maps the two seed building NAMES to `MAIN-TOWER` / `DATA-CENTER-ANNEX` for migration 013 | Only for buildings without a code | Kept. Any other building stops the migration with the `register-building` remedy |
-| Time zone and work hours are per building (`buildings.timezone`, `work_*`) with fallback constants when NULL (`app/domain/alerts/alert_config.py`, `app/services/freshness.py`) | No | G1 |
+| Time zone and work hours are per building (`buildings.timezone`, `work_*`) with fallback constants when NULL (`app/boxes/alerts/impl/alert_config.py`, `app/boxes/alerts/impl/freshness.py`) | No | G1 |
 | Five fixed system types (`CHECK` in `db/init/anzma_schema_and_seed.sql`, `app/config/reference_data.py`, `SYSTEM_CODES` in `frontend_api.py`) | Yes for a new system type | Documented; product decision |
 | Fault/recovery pairs and fault lists (`FAULT_RECOVERY_PAIRS` in `dashboard_core_pg.py`, `FAULT_EVENTS` / `NOT_COUNTED_EVENTS` in `frontend_api.py`) | Yes for event types outside the catalogue (also rejected by ingestion as `UNKNOWN_EVENT_TYPE`) | Documented; extend catalogue + these lists together |
-| Alert thresholds and rules are global (`alert_config.py`: `T`, `RULES`), with `Server Room` special cases (`alert_engine.py`, `chat_lite.py`) | No, but thresholds are not per site | Documented (KI-019) |
+| Alert thresholds and rules are global (`alert_config.py`: `T`, `RULES`), with `Server Room` special cases (`alert_engine.py`, `app/boxes/chat/impl/answers.py`) | No, but thresholds are not per site | Documented (KI-019) |
 | `MAX_HOURS = 168` dashboard window cap | No | — |
 | Chat assistant has no building parameter | Not a blocker; answers are not building-scoped | KI-022 |
 

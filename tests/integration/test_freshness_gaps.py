@@ -26,7 +26,7 @@ class FreshnessGapLifecycleTests(unittest.TestCase):
             raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
         require_disposable_pg()
         cls.db = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
-                                 user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         cls.metric_id = cls.db.execute("SELECT metric_id FROM metric_types WHERE name='temperature'").fetchone()[0]
         cls.metric_code = "temperature"
         cls.db.commit()
@@ -94,7 +94,7 @@ class FreshnessGapLifecycleTests(unittest.TestCase):
 
     def evaluate(self, now=NOW):
         conn = da.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
-                          user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                          user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         try:
             return run_once(conn, now)
         finally:

@@ -340,7 +340,7 @@ def main(argv=None):
         from psycopg.rows import dict_row
         conn = psycopg.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
                                dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                               password=os.getenv("PGPASSWORD", ""), row_factory=dict_row, autocommit=True)
+                               password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")), row_factory=dict_row, autocommit=True)
         ctx.conn, ctx.cur = conn, conn.cursor()
         conn.execute("SET TIME ZONE 'UTC'")
         try:

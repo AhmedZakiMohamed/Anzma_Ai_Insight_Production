@@ -12,7 +12,7 @@ The repository is a **simulated-data demo**, not a production building-managemen
 4. Shows active alerts, incident history, asset health, system health, trends, and evidence in a browser dashboard.
 5. Explains alerts with a local Ollama model when enabled. If the model is unavailable or its answer fails grounding checks, the platform can return a deterministic explanation based on stored evidence.
 
-The application entry point, routes, startup tasks, and Socket.IO alert broadcast are in [`app/main.py`](app/main.py). Detection and persistence are coordinated by [`app/services/pipeline.py`](app/services/pipeline.py), [`app/domain/alerts/alert_engine.py`](app/domain/alerts/alert_engine.py), and [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py).
+The application entry point, routes, startup tasks, and Socket.IO alert broadcast are in [`app/main.py`](app/main.py). Detection and persistence are coordinated by [`app/boxes/alerts/impl/pipeline.py`](app/boxes/alerts/impl/pipeline.py), [`app/boxes/alerts/impl/alert_engine.py`](app/boxes/alerts/impl/alert_engine.py), and [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py).
 
 ## End-to-end workflow
 
@@ -55,7 +55,7 @@ The system catalogue, asset names, metric/event names, and compatibility rules a
 - An **incident** is the operator-facing record that groups related alerts. The current grouping rule links alerts on the same asset, or on the same system type in the same location, when their time ranges overlap or are within 15 minutes.
 - Alerts from different systems are not grouped just because they share a room. For example, a switch and a door reader in the same server room are not automatically treated as one incident.
 - Incident severity is the highest severity among its linked alerts.
-- The lifecycle is `open → acknowledged → resolved`; `resolved` is final. Acknowledge and Resolve update the incident and its linked alert records in the same transaction. The grouping and lifecycle rules are implemented in [`app/domain/incidents/incident_engine.py`](app/domain/incidents/incident_engine.py).
+- The lifecycle is `open → acknowledged → resolved`; `resolved` is final. Acknowledge and Resolve update the incident and its linked alert records in the same transaction. The grouping and lifecycle rules are implemented in [`app/boxes/alerts/impl/incident_engine.py`](app/boxes/alerts/impl/incident_engine.py).
 
 ## Understanding dashboard status and charts
 
@@ -234,8 +234,8 @@ The v1 ingestion contract, response semantics, API-key lifecycle, and provisioni
 |---|---|
 | [`app/main.py`](app/main.py) | FastAPI application, routes, startup detection, and live alert broadcast. |
 | [`app/api/frontend_api.py`](app/api/frontend_api.py) | Dashboard, alert, trend, incident-chart, and equipment-health API responses. |
-| [`app/domain/alerts/`](app/domain/alerts/) | Alert rules, thresholds, and detection behavior. |
-| [`app/domain/incidents/incident_engine.py`](app/domain/incidents/incident_engine.py) | Alert grouping, incident lifecycle, and status propagation. |
+| [`app/boxes/alerts/`](app/boxes/alerts/) | Alert rules, thresholds, and detection behavior. |
+| [`app/boxes/alerts/impl/incident_engine.py`](app/boxes/alerts/impl/incident_engine.py) | Alert grouping, incident lifecycle, and status propagation. |
 | [`app/repositories/dashboard_core_pg.py`](app/repositories/dashboard_core_pg.py) | Shared asset-health and KPI calculations. |
 | [`app/dashboard/static/`](app/dashboard/static/) | Dashboard HTML, CSS, JavaScript, and bundled chart library. |
 | [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py) | Shared database operations and idempotent alert storage. |

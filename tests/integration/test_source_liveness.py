@@ -27,7 +27,7 @@ class SourceLivenessTests(unittest.TestCase):
             raise RuntimeError("ANZMA_E4B_TEST_DATABASE must name a disposable anzma_e4b_* database")
         require_disposable_pg()
         cls.db = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
-                                 user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         cls.metric_id = cls.db.execute("SELECT metric_id FROM metric_types WHERE name='temperature'").fetchone()[0]
         cls.system_type_id = cls.db.execute("SELECT system_type_id FROM system_types WHERE code='HVAC'").fetchone()[0]
         cls.db.commit()
@@ -118,7 +118,7 @@ class SourceLivenessTests(unittest.TestCase):
     def run_job(self, now=NOW, config=None):
         self.db.commit()
         conn = da.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
-                          user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                          user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         try:
             return run_once(conn, now, source_config=config)
         finally:

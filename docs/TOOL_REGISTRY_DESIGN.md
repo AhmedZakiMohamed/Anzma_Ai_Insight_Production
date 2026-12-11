@@ -2,7 +2,7 @@
 
 - **Status:** Implemented as additive code; **needs Amr's review** before chat consumes it (`docs/CHANGE_COORDINATION.md`: chat and the model interface are Amr's).
 - **Scope:** envelope + `ToolSpec` + registry only. `doors.after_hours` and `devices.offline_frequency` are **not** implemented here.
-- **Code:** `app/domain/tools/{envelope,spec,registry}.py`; tests: `tests/unit/test_tool_envelope.py`. No DB, FastAPI or model imports.
+- **Code:** `app/boxes/analytics/impl/tools/{envelope,spec,registry}.py`; tests: `tests/unit/test_tool_envelope.py`. No DB, FastAPI or model imports.
 
 ## What Amr consumes
 

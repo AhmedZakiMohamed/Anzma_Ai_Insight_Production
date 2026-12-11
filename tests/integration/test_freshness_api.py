@@ -29,7 +29,7 @@ class FreshnessApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.db = psycopg.connect(host=PGHOST, port=int(PGPORT), dbname=DATABASE,
-                                 user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
+                                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"],
                                  autocommit=True)
         cls.client = TestClient(App.api)
         role_id = cls.db.execute("SELECT role_id FROM roles WHERE name='Technical'").fetchone()[0]

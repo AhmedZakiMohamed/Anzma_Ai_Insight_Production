@@ -9,7 +9,7 @@
 
 - Connector-reported equipment state is stored as evidence in `equipment_state_records`; `v_asset_current_state` is a latest-report view, not Core-derived health (`db/migrations/006_ingestion_foundation.sql`).
 - The dashboard's operational bucket remains computed by `app/repositories/dashboard_core_pg.py::asset_status_rows` using its existing alert/event/data-window rules. G3 reads that result; it does not replace dashboard, alert, incident, or chat readers.
-- Freshness and gaps are persisted by `app/services/freshness.py`; source liveness is persisted by the same job. Contract §9 keeps source liveness and gap causes evidence-only. `v_telemetry_valid` excludes `BAD`, while `UNCERTAIN` and legacy `NULL` quality remain visible for compatibility.
+- Freshness and gaps are persisted by `app/boxes/alerts/impl/freshness.py`; source liveness is persisted by the same job. Contract §9 keeps source liveness and gap causes evidence-only. `v_telemetry_valid` excludes `BAD`, while `UNCERTAIN` and legacy `NULL` quality remain visible for compatibility.
 
 ## Approved decisions and implemented mapping
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.model.api import ModelReply
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"
 
 
 class FakeModel:

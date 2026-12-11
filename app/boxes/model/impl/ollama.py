@@ -9,10 +9,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.boxes.model.api import ModelReply, ToolCall
-from app.boxes.model.errors import ModelMalformed, ModelTimeout, ModelUnavailable
+from app.boxes.model.errors import ModelMalformed, ModelTimeout, ModelUnavailable, UnknownOption
 
 logger = logging.getLogger("anzma.model")
 HEALTH_TIMEOUT_S = 2
+# G-78: the only option keys a caller may pass (what chat, alerts and model_options() use today)
+ALLOWED_OPTIONS = frozenset({"temperature", "num_ctx", "num_predict", "keep_alive"})
 
 
 def _transport_error(exc: BaseException):
@@ -32,6 +34,8 @@ class OllamaProvider:
                  response_format: str | dict[str, Any] | None = None,
                  options: dict[str, Any] | None = None) -> ModelReply:
         options = dict(options or {})
+        if not ALLOWED_OPTIONS.issuperset(options):
+            raise UnknownOption()
         keep_alive = options.pop("keep_alive", None)   # Ollama wants it at the top level, not inside options
         body: dict[str, Any] = {
             "model": self.model,

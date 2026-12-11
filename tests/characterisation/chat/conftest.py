@@ -59,7 +59,7 @@ def chat_env():
     from psycopg.rows import dict_row
     from chat_support import ChatEnv, build_database, seed_users
     host, port = pg_guard.disposable_pg_target()
-    user, password = os.environ.get("PGUSER", "postgres"), os.environ.get("PGPASSWORD", "")
+    user, password = os.environ.get("PGUSER", "postgres"), os.environ["PGPASSWORD"]
     name = f"anzma_char_chat_{uuid4().hex[:10]}"
     admin = psycopg.connect(host=host, port=port, dbname="postgres", user=user, password=password, autocommit=True)
     admin.execute(f'CREATE DATABASE "{name}"')

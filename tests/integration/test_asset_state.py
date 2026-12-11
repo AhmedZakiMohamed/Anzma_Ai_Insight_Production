@@ -20,7 +20,7 @@ from app.boxes.alerts.impl.asset_state import alert_evidence_context, run_once
 HOST = os.getenv("PGHOST", "")
 PORT = os.getenv("PGPORT", "")
 USER = os.getenv("PGUSER", "")
-PASSWORD = os.getenv("PGPASSWORD", "")
+PASSWORD = os.environ["PGPASSWORD"]
 TEMPLATE = os.getenv("ANZMA_G3_TEMPLATE_DATABASE", "")
 
 

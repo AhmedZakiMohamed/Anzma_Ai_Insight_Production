@@ -31,7 +31,7 @@ class DashboardBuilderPostgresTests(unittest.TestCase):
         cls.db_config = {
             "host": os.environ["PGHOST"], "port": os.getenv("PGPORT", "5432"),
             "dbname": os.environ["PGDATABASE"], "user": os.getenv("PGUSER", "postgres"),
-            "password": os.getenv("PGPASSWORD", ""),
+            "password": os.environ["PGPASSWORD"],
             "cursor_factory": psycopg2.extras.RealDictCursor,
         }
         cls.conn = psycopg2.connect(**cls.db_config)

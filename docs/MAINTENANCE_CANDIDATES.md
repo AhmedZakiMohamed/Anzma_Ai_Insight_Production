@@ -20,7 +20,7 @@ Condition signals are limited to existing threshold-backed metrics:
 | NETWORKING | `bandwidth_util` | `%` | `T.bandwidth_warn_pct` / `T.bandwidth_crit_mean_pct`. |
 | NETWORKING | `packet_loss` | `%` | `T.packet_loss_warn` / `T.packet_loss_crit_mean`. |
 
-These are the current `app/domain/alerts/alert_config.py` / `alert_engine.py` thresholds, including existing
+These are the current `app/boxes/alerts/impl/alert_config.py` / `alert_engine.py` thresholds, including existing
 provisional thresholds. No unit conversion is attempted. For each asset, the highest normalized supported reading in
 the requested period is selected. This is a threshold-excursion signal, **not a fitted time-series slope or a claim of
 degradation**. A reading at or below warning scores zero; a value just above warning starts at 50; the score increases
@@ -105,7 +105,7 @@ Manually checked examples (also pinned in `tests/fixtures/maintenance_candidates
 `build_maintenance_candidates_spec(...)` returns a `ToolSpec` named `maintenance.candidates`, version `1`, suitable for
 an explicitly configured `ToolRegistry`. Required arguments are `building`, `start`, and `end`;
 optional arguments are `systems` and `source`. Date strings use the building-local period semantics of
-`app/domain/tools/periods.py`; timestamp inputs require an explicit offset. The maximum span is 90 days. The trusted
+`app/boxes/analytics/impl/tools/periods.py`; timestamp inputs require an explicit offset. The maximum span is 90 days. The trusted
 coverage callback, confirmed timezone list, row cap, clock, and formula are server wiring, not model parameters.
 
 The result is the existing Tool Envelope: stable result ID, echoed normalized period, `data_as_of`, status,

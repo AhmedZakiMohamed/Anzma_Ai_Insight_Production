@@ -18,7 +18,7 @@ from app.boxes.config.api import ModelSettings
 from app.boxes.model.errors import (ModelError, ModelMalformed, ModelRefused, ModelTimeout,  # noqa: F401  (re-exported)
                                     ModelUnavailable, UnknownProvider)
 
-CONTRACT_VERSION = "1.1.0"   # 1.1.0: model_options() added (MINOR, step 16)
+CONTRACT_VERSION = "1.2.0"   # 1.2.0: UnknownOption + option allowlist (MINOR, G-78); 1.1.0: model_options() added (MINOR, step 16)
 PROVIDERS = ("ollama",)
 _PROMPTS = Path(__file__).resolve().parent / "prompts"
 # Provider options per purpose (G-56; values moved unchanged from chat_lite in step 16). Ollama's names: the Ollama provider

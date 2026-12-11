@@ -174,7 +174,7 @@ def main(argv=None):
     if args.scenarios and not re.fullmatch(r"anzma_g3_[a-z0-9_]+", args.db):
         parser.error("--scenarios requires a disposable database named anzma_g3_*")
     conn = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=args.db,
-                           user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD", ""), row_factory=dict_row)
+                           user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")), row_factory=dict_row)
     try:
         now = datetime.now(timezone.utc).replace(microsecond=0)
         start, end = _dashboard_window(conn)

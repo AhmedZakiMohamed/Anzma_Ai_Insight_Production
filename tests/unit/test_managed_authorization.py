@@ -131,10 +131,6 @@ class ManagedAuthorizationTests(unittest.TestCase):
         authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
                                       (Scope(11, "CCTV"), Scope(12, "CCTV")))
         use_case = SimpleNamespace(execute=Mock())
-        class Connection:
-            def __enter__(self): return self
-            def __exit__(self, *_): return False
-            def cursor(self): return self
         router = chat_lite.create_router(chat_box(None, use_case, use_llm_default=False))
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
@@ -148,9 +144,6 @@ class ManagedAuthorizationTests(unittest.TestCase):
     def test_managed_chat_typed_analytics_does_not_open_route_database(self):
         authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
                                       (Scope(11, "CCTV"),))
-
-        def unexpected_connection():
-            raise AssertionError("typed chat analytics must not open the route database")
 
         analytics_response = {"answer": "ok", "data_sufficient": True}
         use_case = SimpleNamespace(execute=Mock())
@@ -170,10 +163,6 @@ class ManagedAuthorizationTests(unittest.TestCase):
         authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
                                       (Scope(11, "CCTV"),))
         use_case = SimpleNamespace(execute=Mock())
-        class Connection:
-            def __enter__(self): return self
-            def __exit__(self, *_): return False
-            def cursor(self): return self
         router = chat_lite.create_router(chat_box(None, use_case, use_llm_default=False))
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))

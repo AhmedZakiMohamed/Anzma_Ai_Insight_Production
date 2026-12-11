@@ -31,7 +31,7 @@ def test_db():
     require_disposable_pg()
     port = os.environ.get("PGPORT")
     return da.connect(host=host, port=port, dbname=DATABASE,
-                      user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                      user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
 
 
 class FreshnessJobIntegrationTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class FreshnessJobIntegrationTests(unittest.TestCase):
         require_disposable_pg()
         cls.conn = psycopg.connect(
             host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
-            user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
+            user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"],
         )
         cls.location_id, cls.system_type_id, cls.building_id = cls.conn.execute(
             """SELECT l.location_id,a.system_type_id,l.building_id

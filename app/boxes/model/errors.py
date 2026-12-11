@@ -39,6 +39,12 @@ class ModelRefused(ModelError):
     default_message = "model refused the request"
 
 
+class UnknownOption(ModelError):
+    """A caller passed a provider option the box does not allow (G-78). The key is not echoed."""
+    code = "MODEL_UNKNOWN_OPTION"
+    default_message = "model option not allowed"
+
+
 class UnknownProvider(ModelError):
     """MODEL_PROVIDER names a provider this build does not have (the app must not start with it)."""
     code = "MODEL_UNKNOWN_PROVIDER"

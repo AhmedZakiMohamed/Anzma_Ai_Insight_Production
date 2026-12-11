@@ -1,6 +1,5 @@
 """Role/route matrix and scope-isolation regression tests for Task RBAC."""
 import unittest
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 
@@ -122,20 +121,6 @@ class ScopeIsolationTests(unittest.TestCase):
         from app.boxes.chat.api import chat_box
 
         authz = self.security
-
-        class Cursor:
-            pass
-
-        class Connection:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                return False
-
-            @contextmanager
-            def cursor(self):
-                yield Cursor()
 
         app = FastAPI()
 

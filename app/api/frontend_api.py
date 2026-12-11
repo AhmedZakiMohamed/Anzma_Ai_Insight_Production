@@ -64,7 +64,7 @@ def _db_unavailable(exc: Exception) -> HTTPException:
     return HTTPException(503, "Database unavailable")
 
 
-def create_router(alerts: AlertsAPI, open_ro=core.open_readonly, analytics_use_case=None,
+def create_router(alerts: AlertsAPI, analytics_use_case=None,
                   get_dashboard_overview=database_api.get_dashboard_overview,
                   get_dashboard_trends=database_api.get_dashboard_trends):
     router = APIRouter(tags=["Dashboard page"])

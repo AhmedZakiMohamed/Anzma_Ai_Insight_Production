@@ -32,6 +32,10 @@ INSTANCE_LOCK_ID = 718230643
 _WARNED_SETTINGS: set[str] = set()
 
 
+def _no_password() -> str:
+    raise ValueError("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")
+
+
 def connect_from_env(env: Mapping[str, str] | None = None) -> Any:
     settings = os.environ if env is None else env
     missing = [name for name in ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER") if not settings.get(name)]
@@ -45,7 +49,7 @@ def connect_from_env(env: Mapping[str, str] | None = None) -> Any:
         raise ValueError("PGPORT must be an integer between 1 and 65535")
     return da.connect(
         host=settings["PGHOST"], port=port, dbname=settings["PGDATABASE"],
-        user=settings["PGUSER"], password=settings.get("PGPASSWORD", ""),
+        user=settings["PGUSER"], password=settings.get("PGPASSWORD") or ("" if settings.get("ANZMA_ENVIRONMENT") == "local" else _no_password()),
     )
 
 

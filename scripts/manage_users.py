@@ -101,7 +101,7 @@ def connect():
     from app.adapters.database import db_adapter as da
     return da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
                       dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                      password=os.getenv("PGPASSWORD", ""))
+                      password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")))
 
 
 def _password_hash(email: str) -> str:
