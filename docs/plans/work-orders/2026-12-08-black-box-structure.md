@@ -59,7 +59,7 @@ Owner: "finish now the code structure as boxes like we said". Develop the existi
 | 22 | software-engineer | **App shell final:** `main.py` wiring only | No SQL, route logic or globals in `main.py`; static UI unchanged | — | 21 | work-auditor | DONE (core; gaps listed in Log; audit in batch-4) |
 | 22b | software-engineer | **Dashboard security fixes (owner decision 2026-12-11):** M1 (restore Ahmed's `NOT EXISTS` isolation in open-incidents/incident-bars queries, now in `app/boxes/db/impl/` after step 20, plus his removed test), G-5 (scope `/dashboard/summary` data range), G-7 (the failing `G_test_frontend_api` real-PostgreSQL RBAC check), verify G-9 | Tests restored and passing; the only accepted runner failure disappears; goldens: if one would change, stop and ask | Behaviour changes only as listed | 22 | work-auditor + security-reviewer | DONE |
 | 23 | qa-gatekeeper | Independent QA on `-p anzma-boxes-qa` | PASS/FAIL/BLOCKED with commit: fresh install, all suites vs baseline, import guard, each `health()`, A01/A02, `/dashboard` + `/setup` regression, connector runner end to end; stack removed; **owner 2026-12-10: also fix the 21 known Windows unit failures (simulator 14, backup/restore 6, task5 path 1) so the unit suite is green; do not drop** | Never self-certifies | 22 | work-auditor | DONE (QA PASS at c960b7f; open items in Log) |
-| 24 | plan-keeper | Docs and status update | Docs state only what step 23 verified; open items carried forward | `CLAUDE.md` only with OK | 23 | work-auditor | PENDING |
+| 24 | plan-keeper | Docs and status update | Docs state only what step 23 verified; open items carried forward | `CLAUDE.md` only with OK | 23 | work-auditor | DONE (docs only; see Log 2026-12-12 step 24 and the open-gaps register) |
 
 Read-only parallel allowed: step 0 alongside step 1 (only if the owner says so).
 
@@ -227,3 +227,99 @@ Swapping any box; C1 KPI builder, C4 module toggles, C5 incident config; reports
 - 2026-12-12 · Step 22d done (structure only), orchestrator verified: unit+contract 21 known failed (identical set) / 1078 passed; guard 8 passed, allowlist stays 5; run-22f.log TESTS CONTAINER EXIT CODE 0, '### DONE failed=0', H_characterisation 293, goldens untouched; the three real-Postgres integration suites (test_admin_api, test_account_tokens, test_personal_access) ran green in the runner. G-149 CLOSED, G-150 CLOSED (public re-exports removed), G-170, G-171, G-172 CLOSED. Identity 3.0.0 (MAJOR: re-exports removed; 25 new methods; typed IdentityRefusal); auth_api/admin_api are thin Container-injected routers; Ahmed's bodies in impl/admin.py and impl/account_flows.py moved line for line (refusals now raise IdentityRefusal; RefusalRoute maps them to the same JSON/Retry-After). Analytics gets Identity.building_id by injection (Analytics stays 1.0.0). Agent evidence (reported, not re-run by me): 79-request old-vs-new replay over a recording connection identical on status/body/Retry-After/SQL/commit order; OpenAPI identical. security-reviewer: no Critical/High/Medium; Low 1 FIXED by me (PasswordResetMail repr hid raw_token/recipient/display_name/settings), Low 2 (limiter warning logger name changed from anzma.auth, no security impact) accepted; reviewer ran fake-connection probes of permission order, login order, commit/rollback on refusal, no driver text. New: G-173 IdentityImpl one connection seam also used by authorize_request/socket checks via the DB box; G-174 25 one-line delegates in box.py (Protocol could be split); G-175 Analytics keeps a DB-box fallback when no lookup injected. Not run: real SMTP.
 - 2026-12-12 · Step 23a done (the 21 Windows unit failures), orchestrator verified: unit+contract on Windows 0 failed / 1085 passed / 15 skipped; run-23a.log (Linux Docker runner) TESTS CONTAINER EXIT CODE 0, failed=0, H_characterisation 293. 7 REAL fixes: backup retention 3 + restore guards 3 (tests run the .sh through Git Bash on Windows, PATH joined with os.pathsep; two POSIX mode-bit assertions wrapped in `if os.name != 'nt'`, Linux still checks them; restore test has a Windows-only python3 path-converting stub), task5 parity 1 (NOT a Windows problem: stale since step 20 when an import moved; regex now accepts impl import = stricter). 14 simulator tests SKIPPED ON WINDOWS ONLY (skipIf win32): connectors/reference_simulator outbox.py:30 requires a 0700 state dir, NTFS has no mode bits; product unchanged. OWNER DECISION PENDING (final list): keep the skips, or make that check POSIX-only (product change). Unchecked: WSL bash first on PATH could behave differently.
 - 2026-12-12 · Step 23b INDEPENDENT QA (qa-gatekeeper, commit c960b7f): OVERALL PASS for what was run, no failures. (1) unit+contract Windows 0 failed/1085 passed/15 skipped (14 simulator skipIf win32, 1 'NOT RUN real-Core simulator'); (2) guard 8 passed, allowlist exactly 5; own grep: no impl import outside a box, container.py imports no impl; (3) health(): all-fakes 9 boxes ok (config 2.2.0, db 3.1.0, identity 3.0.0, model 1.2.0, ingestion 1.0.0, analytics 1.0.0, alerts 1.0.0, chat 1.0.0, dashboards 1.1.0); real boxes over a down fake DB report down/DbUnavailable with no driver text; over an 'up' FakeDb 5 boxes show TypeError = harness limit (FakeDb does not satisfy the operational probe), real-DB health NOT verified; /health,/ready goldens pass; (4) fresh runner -p anzma-boxes-qa: exit 0, DONE failed=0, migrations 013-023 applied on a fresh DB, G_test_frontend_api 43/43 incl. real PostgreSQL RBAC, H_characterisation 293, stack removed (docker ps/compose/volumes/networks empty); golden diff vs step 4: only GET_dashboard_summary.json (4 fields, G-5), chat goldens changed only in logged commits 2e9d4bb/ba12e63/9a54a43; (5) connector runner: NOT started by the integration runner; the only end-to-end is tests/unit/test_connector_setup_runner_call.py::test_end_to_end_real_runner (real runner subprocess + stub vendor, host not Docker); NOT exercised: compose runner service, runner Docker image build, real reference connector behind the runner; (6) executed with log proof: apply_migrations, create_first_admin, ingestion_admin, freshness_job --once, freshness_admin, psycopg-v3 harness block; NOT executed (G-160 stays open): verify_schema.sql (checks 27/29 unrun), restore_verify.sh, manage_users, state_parity_report, task5_parity_compare, tests/scenarios/*, backup_db.sh; migration 023 only tested on a fresh DB; (7) A01/A02 defined in docs/product_reference/Anzma_AI_Insight_v0_2_Engineering_Architecture.md:279-280 (doors after 20:00; devices offline most frequently); no test is named that, closest coverage = test_doors_after_hours, test_devices_offline_frequency, fixtures V-A-01..05, A_sql2, analytics goldens; fixtures still not human-reviewed, V-01 (Havana time zone, owner Ahmed) open; live envelope byte-identity vs baseline NOT verified; (8) /dashboard and /setup goldens exist and pass, app/static byte-unchanged vs e5eb86e; (9) no committed secrets, %SystemDrive% untracked junk (G-41, owner deletes). NEW: G-176 scripts/freshness_job.py, state_parity_report.py, task5_parity_compare.py import app.boxes.alerts.impl / analytics.impl directly and the guard does not scan scripts/; G-177 runner image / compose runner service never built or started in any run (Docker build NOT RUN); G-178 real-DB box health() never verified. Not verified by QA: real SMTP, live Socket.IO, WSL bash on PATH, the git stash 'codex safety save' from step 0, run-to-run flakiness.
+- 2026-12-12 step 24 (plan-keeper, documentation only; no code, tests, goldens, migrations or scripts edited; CLAUDE.md and docs/product_reference/ not touched). State written only from the Log entries of steps 9-23 and the step 23b QA entry; `CONTRACT_VERSION` values re-read from `app/boxes/*/api.py` (config 2.2.0, db 3.1.0, identity 3.0.0, model 1.2.0, ingestion 1.0.0, analytics 1.0.0, alerts 1.0.0, chat 1.0.0, dashboards 1.1.0). Changed:
+  - `README.md` and `docs/README.md` (G-161, G-108 path part): `main.py` is 12 lines of wiring, `app/shell/app.py` builds the app, boxes in `app/boxes/<box>/{api.py,errors.py,impl/}`, routers in `app/api/` are the HTTP edge; deleted paths `app/repositories/dashboard_core_pg.py`, `app/adapters/database/db_adapter.py` replaced by `app/boxes/db/impl/`; the DB-box row no longer says "slice 1".
+  - `docs/BLACK_BOX_ARCHITECTURE.md`: new top section "Current state" (9 versions, 5 allowlist entries and why, known structural exceptions). History paragraphs untouched.
+  - `docs/FRESHNESS_DESIGN.md` (G-106 partly): line-number anchors into deleted/moved files replaced by file links; removed the `chat_facts.py` link; auth sentence points at the Identity box; a note says the line-by-line claims were not re-verified.
+  - `docs/TOOL_REGISTRY_DESIGN.md` (G-26 docs part, G-107): note that `AGENT_TOOLS` has no caller in the current code and that `result[:2500]` is not in `app/` any more.
+  - `docs/EVIDENCE_VALIDATION.md` (G-107): note that "callable seams only" / "empty registry" may be stale (the Analytics box wraps the guard; `default_tools.py` registers tools).
+  - `docs/RUN_DEMO.md`, `docs/RBAC_ENFORCEMENT.md`, `docs/PERMISSION_COVERAGE.md`: three deleted paths replaced by the current ones (`db/impl/dashboard_core.py`, `identity/impl/rbac.py`).
+  - `docs/plans/work-orders/2026-12-11-ahmed-identity-note.md` (still UNSENT draft): sections 1 and 4 now say step 12 removed `authorization.py`, `managed_identity.py`, `managed_auth_api.py`, and describe migration 023 and the backup warning (G-158, G-160 doc part).
+  - This file: row 24 DONE and the register below.
+  NOT fixed, with reason: G-107 for `CORE_DATA_ARCHITECTURE.md:110` (claims `chat_lite` lists the views in its system prompt; needs a code reading I did not do) and for the "no production Tool Envelope request" paragraph of `EVIDENCE_VALIDATION.md` (content, not a path: needs checking); G-106 line-by-line claims (alert_engine / alert_config behaviour) not re-verified; G-115 (stale counts in the header of `tests/unit/box_boundaries_allowlist.txt`: a test-folder file, out of scope; the new Current state section has the real count); G-120 needs nothing (compose `runner` service and `ANZMA_RUNNER_*` in `.env.example` exist, read, not built); G-121 (duplicate test, not a doc); G-131 (no Log entry has this id: I do not know what it refers to); G-134 and G-136 (need a compose/runner change and a TLS test, not documentation); G-77 docs part already satisfied (`docs/TLS_REVERSE_PROXY.md:14,63` states the 5 MiB proxy limit; the behaviour part stays open); the G-59 compose mention (compose is not a docs file); historical logs and reports (`CHANGE_COORDINATION.md`, `CORE_DATA_ARCHITECTURE.md`, `DAY2_*`, `TASK7_*`, `SPRINT_1_*`, `CHANGELOG.md`, `docs/reviews/*`) still name deleted paths on purpose, they describe the code at the time; `docs/AGENTS.md` had no stale path. `CLAUDE.md` line 10 still says identity/RBAC is in `app/domain/` and `app/security.py`: stale, needs owner OK before editing.
+
+
+## Open gaps at end of black-box restructuring (2026-12-12)
+Built by reading the whole Log above. A gap is listed only if no later entry closes it; closures were taken from the Log text (most are "reported" by the agent and checked by the orchestrator through runs, see each entry). Gaps whose closure I could not tell are in "Status unclear". Info-only ids (G-58, G-66, G-87, G-90, G-91, G-98, G-102, G-162) are not listed. Ids G-116, G-128, G-129, G-131, G-132, G-137, G-148, G-154, G-169 do not appear in the Log.
+
+### (a) Owner decisions pending, or decided and still open
+- O3: `connector_management_api.py` stays unwired and untouched (3 CORE-CONNECTORS + 1 ROUTER-PRIVATE allowlist entries) until the EBO connection; decided 2026-12-12 (owner).
+- G-95: Chat -> Alerts import (playbook, plain labels) allowed for now, 1 EDGE allowlist entry; decided 2026-12-12 (owner).
+- G-94 / G-105: the unknown-building 400 message echoes the typed code; fixing re-records golden `GET_incidents.json:196` and 4 tests; left for the gaps phase (owner).
+- G-48: `Container.health()` is on no route; needs an authenticated route, RBAC mapping and a golden; left for the gaps phase (owner).
+- G-163 / G-151: DONE in step 22c (Identity 2.1.0, runner `run-22e.log` exit 0); no action, listed because the owner asked.
+- 14 simulator tests skipped on Windows only (`outbox.py:30` needs a 0700 state dir): keep the skips, or make that check POSIX-only (a product change) (owner).
+- `tool_runner` building check: kept by the engineer in step 12, not confirmed by the owner; since step 22 it uses the Identity scope (G-156) (owner).
+- G-168: `window.to` / `as_of` in overview and trends still show the global last record time to scoped users; fixing changes 2 golden cases (owner).
+- G-10: 503 text is now `Database unavailable`; Ahmed to be told in case a client matches the old text (owner -> Ahmed).
+- G-51: `connection()` refuses an unset `PGPASSWORD` outside `ANZMA_ENVIRONMENT=local`; tell Ahmed and ops (owner).
+- G-133: a handler-level 403 is audited as `api.access_granted` by the middleware; semantics changed in step 11 (Identity, Ahmed's area; owner decides).
+- Ahmed note (`docs/plans/work-orders/2026-12-11-ahmed-identity-note.md`) is UNSENT; it also carries the request to confirm the 023 drop with Ahmed (owner).
+- G-155: the 016 personnel data-category gate has no Identity equivalent (R3-3 extension; Ahmed).
+- G-157: 022 user columns are plain UUIDs without a foreign key while `Principal.user_id` is an int (O3; Ahmed/owner).
+- G-158: migration 023 is not reversible without a dump of the five 016 tables; backup and retention decision before any non-fresh database (owner / ops).
+- G-82: Analytics evidence/result cache DEFERRED, stays an empty slot (decided 2026-12-10; revisit only on request) (owner).
+- G-83: no test is named A01/A02; closest coverage listed in the step 23b QA entry; define and name them, or correct the work-order wording (owner).
+- G-47: health returns plain dicts, no shared typed object; decision when a third box needed it was left to the owner (owner).
+- G-35: suggested questions keep fixed seed dates (2026-11-01..07) and return nothing on real data; kept by decision, comment only (owner).
+- G-23: chat widget does not render `limitations` (console, Amr).
+- G-41: untracked junk folder `%SystemDrive%/` at the repo root; the owner deletes it (owner).
+- G-10 / G-51 aside, naming and flags still open from step 2: the name "identity" confirmation, C4 module-toggle flag location, O12 written CEO confirmation (owner).
+
+### (b) Behaviour and structure gaps for the "solve the gaps" phase
+- G-27: status-count / alert-count paths use `NOW()` or all time rather than the latest stored record (only labelled "all time").
+- G-25 remainder: analytics evidence lines show `event_id=` / `source_event_id`; result rows carry column-style keys. Also not fixed on purpose: Arabic count agreement, `_SYSTEM_WORDS` substring match ("door" matches "indoor"), camera list shows first 5 without saying more exist. All would change answers (golden decision).
+- G-26 remainder: `AGENT_TOOLS` named in docstrings `registry.py:41`, `spec.py:3,47` (code comments).
+- G-49 / G-135: non-router modules still call `config_box()` at call time (deliberate, tests set env after import); small extra DB read.
+- G-61: `asset_identity` is cursor-based, no box method opens its own connection (needs a MINOR bump and a transaction owner).
+- G-71: `DEFAULT_REGISTRY` is a process-wide global (coverage provider read from env on first use).
+- G-75: ingest rate limiter runs only after a valid key; bad keys are never limited (per-IP limiter or proxy).
+- G-76: schema-error handler checks only the key format, so a well-formed fake key gets 422 field paths instead of 401.
+- G-77 behaviour: the 5 MiB body limit applies after FastAPI parsed the body (proxy limit documented in `TLS_REVERSE_PROXY.md`, not enforced in the app).
+- G-80: ingestion `api.py` re-exports impl types (`IdentityMappings`, `parse_key_prefix`).
+- G-84: `POST /events` and `EventCreate` live in `alerts_api.py`; Ingestion edge could take them through a shared validation module.
+- G-97: transitional `AnalyticsAPI.execute(cursor=)`, `ChatReads`, `db.api.get_alert` (cursor removal would be MAJOR).
+- G-110: `dashboard_builder_api` is not behind `DashboardsAPI`.
+- G-111: three system-name maps (step 21 did not cover it).
+- G-123: the 1 MB runner cap applies to all reference-connector requests.
+- G-124: a long DNS block holds a runner slot (`RUNNER_BUSY`).
+- G-130: runner DNS `getaddrinfo` is not covered by the watchdog; needs a time-limited resolve.
+- G-134: runner compose service restarts in a loop when the secret is missing.
+- G-167: dashboard unit tests only check SQL text (partly covered by the G-166 integration case).
+- G-173: `IdentityImpl` single connection seam also used by `authorize_request` / socket checks.
+- G-174: 25 one-line delegates in Identity `box.py`; Protocol could be split.
+- G-175: Analytics keeps a DB-box fallback when no building lookup is injected.
+- G-176: `scripts/freshness_job.py`, `state_parity_report.py`, `task5_parity_compare.py` import `impl/` directly; the guard does not scan `scripts/`.
+- G-121: duplicate no-`app`-import test for the runner (test hygiene).
+- L3: overview golden case name "restricted-in-scope (tiles narrowed by system_type, failure 3)" is misleading (golden file not edited).
+
+### (c) Verification not run
+- `scripts/verify_schema.sql` (checks 27 and 29 never run) and `scripts/restore_verify.sh` (G-159 / G-160).
+- `scripts/manage_users.py`, `state_parity_report.py`, `task5_parity_compare.py`, `backup_db.sh`, `tests/scenarios/*` (QA step 23b: not executed).
+- Runner Docker image and compose `runner` service never built or started (G-177); real reference connector behind the runner; real TLS / CA-file path (G-136) and TLS across hosts (G-117 note); Python 3.12 for the runner.
+- Real-DB `health()` of the boxes (G-178; QA's up-FakeDb run gave a harness TypeError).
+- Real SMTP; live Socket.IO connect; mutation check of the G-156 test.
+- Live envelope byte-identity against the step 1/4/5 baseline (G-83; analytics-verifier did not compare live).
+- `multibuilding_g4` / H0 dump missing (G-8; needs the dump from Amr or Ahmed).
+- Migration 023 on a populated database (fresh DB only; G-158).
+- Equipment-health and M1 SQL on real (not golden) data; WSL `bash` first on PATH on Windows; run-to-run flakiness; the git stash "codex safety save" from step 0 never inspected.
+
+### (d) Docs and CEO items
+- G-21 / G-32: Arabic wording (limitations, "cannot compute" reasons, OUT_OF_SCOPE) not reviewed by a native speaker; widget not checked in a browser.
+- V-01: fixtures not human-reviewed; Havana time zone question (owner Ahmed).
+- `CLAUDE.md` line 10 still places identity/RBAC in `app/domain/` and `app/security.py`; needs owner OK to edit.
+- G-106 / G-107 remainder: `FRESHNESS_DESIGN.md` line-by-line claims, `CORE_DATA_ARCHITECTURE.md:110`, `EVIDENCE_VALIDATION.md` seam paragraph not verified against current code.
+- G-115: counts in the header of `tests/unit/box_boundaries_allowlist.txt` are historical (5 entries is the truth).
+- G-108: `docs/README.md` remains a hand-kept copy of `README.md` and can drift (they already differ); decide whether to keep one.
+- KI-024 text may mention the "can differ" wording; many historical docs still name deleted paths on purpose.
+
+### Status unclear (the Log does not say whether a later entry closed them)
+- G-14, G-15, G-16: test gaps assigned to step 23 QA; the 23b entry does not mention them.
+- G-45 (driver pin fallback) and G-46 (tool_runner tracebacks): step 20/16 may have changed the code; no closing entry.
+- G-50: callable seams and CORS / Socket.IO outside the Container; step 22 moved Socket.IO into the shell, no entry says G-50 closed.
+- G-67: ingestion wire test slightly beyond "contract tests import only api.py"; QA ran `ingestion_admin` but did not close it.
+- G-70: transitional surface outside `CONTRACT_VERSION`; closed for chat and DashboardQueries, no entry for the rest (`principal=` removed in step 12).
+- G-73: `operational.py` / `operations/*` with no `app/` importer; step 21 did not mention it.
+- G-74: analytics health message lists table names (the dashboards twin G-114 was closed in step 22).
+- G-96: Chat -> `get_building_codes`; likely closed by G-146 (step 11 wrote "G-96? not confirmed").
+- G-27 and the `--hours` part of G-26: step 24 was meant to review them; not checked.

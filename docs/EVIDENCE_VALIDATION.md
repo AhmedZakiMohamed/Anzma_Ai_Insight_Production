@@ -11,6 +11,8 @@ re-read referenced event/telemetry rows from PostgreSQL and check fact identity,
 The alert asset and cited facts must resolve to the same building. Asset identity need not match: compound evidence from
 several assets in one building is valid. The route currently supplies no `authorized_building_codes` ACL context.
 
+> Code-location note (2026-12-12, step 24; G-107): the paragraph below was not re-verified after the move into boxes. Found by grep: `app/boxes/analytics/impl/box.py` now wraps `guard_tool_answer` and `run_guarded_tool`, and `tools/default_tools.py` has `register_default_tools()` for `DEFAULT_REGISTRY`; the alert routes are in `app/api/alerts_api.py`, not `app/main.py`. Treat 'callable seams only' and 'empty ToolRegistry' as possibly stale until checked.
+
 `app/boxes/analytics/impl/evidence/tool_answer_guard.py::guard_tool_answer` and `run_guarded_tool` are callable seams only. They are not
 called from `app/api/chat_lite.py`, `app/main.py`, or another active app path. `app/boxes/analytics/impl/tools/registry.py::DEFAULT_REGISTRY`
 is an empty `ToolRegistry`; the tool modules are not registered there. Therefore no production Tool Envelope request is

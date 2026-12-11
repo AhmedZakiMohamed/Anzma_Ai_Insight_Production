@@ -8,6 +8,39 @@
 
 **Labels used.** *Existing* = read in code (file:line). *Extracted* = logic exists today inside a route or `main.py`; the step moves it into a method without changing behaviour. *Proposed* = this document's choice. *Open* = not decided by any document (see §12).
 
+
+## Current state (written 2026-12-12, step 24; evidence = step 23 QA PASS at `c960b7f`, plus `CONTRACT_VERSION` read from `app/boxes/*/api.py`)
+
+This is the one place that says what the code is **now**; the sections below keep the design and the step-by-step history (they are the step log, not rewritten).
+
+**Layout.** 9 boxes under `app/boxes/<box>/{api.py, errors.py, impl/}`; the shell (`app/shell/`: `container.py` builds the boxes, `app.py` builds the FastAPI app, middleware, routers, Socket.IO live alerts and startup hooks, `health.py`); `app/main.py` = 12 lines of wiring; the routers in `app/api/` are the thin HTTP edge (decision A1, section 9); the connector runner is a separate process in `connectors/` that imports nothing from `app/`.
+
+| Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
+|---|---|---|---|
+| config | 2.2.0 | alerts | 1.0.0 |
+| db | 3.1.0 | chat | 1.0.0 |
+| identity | 3.0.0 | dashboards | 1.1.0 |
+| model | 1.2.0 | ingestion | 1.0.0 |
+| analytics | 1.0.0 | | |
+
+QA (step 23b) saw the same nine versions in `health()` with all-fake boxes. Real boxes over a down fake DB report `down` with no driver text; **`health()` of the real boxes on a real DB was not verified** (G-178).
+
+**Import-guard allowlist: exactly 5 entries** (`tests/unit/box_boundaries_allowlist.txt`; the guard test passes, QA step 23b):
+
+| Entries | Why it stays | Decision |
+|---|---|---|
+| 3 x CORE-CONNECTORS (`app/api/connector_management_api.py` imports `connectors.reference_rest.checkpoint`, `connectors.reference_rest.connector`, `connectors.sdk`) | The file is unwired (no route is registered) and answers 403; its fate is the EBO connection that comes after the boxes (O3). | Owner 2026-12-12: leave untouched. |
+| 1 x EDGE (`app/boxes/chat/impl/answers.py` imports `app.boxes.alerts.api`: playbook recommendations and plain fact labels) | Chat -> Alerts is not in the section 4 matrix. | Owner 2026-12-12 (G-95): allowed for now. |
+| 1 x ROUTER-PRIVATE (`connector_management_api.py` imports `connector_setup_api._approved_origin`) | Inside the same unwired file. | Goes with the O3 decision. |
+
+**Known structural exceptions (not hidden, not fixed):**
+- Scripts import `impl/` directly and the guard does not scan `scripts/`: `freshness_job.py`, `state_parity_report.py`, `task5_parity_compare.py` (G-176). Three scripts keep their own psycopg v3 connection as owner-approved script entries (G-142a).
+- Analytics keeps a DB-box fallback when no building lookup is injected (G-175).
+- `IdentityImpl` has one connection seam that `authorize_request` and the socket checks also use through the DB box (G-173).
+- `IdentityAPI` has 25 one-line delegates in `box.py`; the Protocol could be split (G-174).
+- `Container.health()` is not on any route; `/health` stays liveness-only (G-48).
+- Not exercised in any run: the runner Docker image and the compose `runner` service (G-177); live Socket.IO, real SMTP, real-DB box health (G-178). The full list is in the work order's Log, section "Open gaps at end of black-box restructuring (2026-12-12)".
+
 ---
 
 ## 1. Box table

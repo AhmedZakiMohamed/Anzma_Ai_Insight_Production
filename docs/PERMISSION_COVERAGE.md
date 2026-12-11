@@ -1,6 +1,6 @@
 # Permission and Operation Coverage (Package A)
 
-This inventory reflects the current FastAPI route table, `app/domain/rbac.py` route policy,
+This inventory reflects the current FastAPI route table, `app/boxes/identity/impl/rbac.py` route policy,
 and the Socket.IO handlers in `app/main.py`. An HTTP permission is checked by the centralized
 RBAC middleware before the handler runs; scoped data reads also need the caller's building and
 system scope. A role with no `role_scopes` rows has no data scope. Ingestion uses source API-key

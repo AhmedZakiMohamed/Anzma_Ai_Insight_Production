@@ -12,7 +12,7 @@ The repository is a **simulated-data demo**, not a production building-managemen
 4. Shows active alerts, incident history, asset health, system health, trends, and evidence in a browser dashboard.
 5. Explains alerts with a local Ollama model when enabled. If the model is unavailable or its answer fails grounding checks, the platform can return a deterministic explanation based on stored evidence.
 
-The application entry point, routes, startup tasks, and Socket.IO alert broadcast are in [`app/main.py`](app/main.py). Detection and persistence are coordinated by [`app/boxes/alerts/impl/pipeline.py`](app/boxes/alerts/impl/pipeline.py), [`app/boxes/alerts/impl/alert_engine.py`](app/boxes/alerts/impl/alert_engine.py), and [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py).
+`app/main.py` is 12 lines of wiring: it builds the Container and the app. The app itself (CORS, auth middleware, routers, Socket.IO live-alert server, startup and shutdown hooks) is built by [`app/shell/app.py`](app/shell/app.py), and the Container that creates the boxes is [`app/shell/container.py`](app/shell/container.py). The code is split into black boxes under [`app/boxes/`](app/boxes/) (`app/boxes/<box>/{api.py, errors.py, impl/}`); the routers in [`app/api/`](app/api/) are the thin HTTP edge that call the boxes. See [`docs/BLACK_BOX_ARCHITECTURE.md`](docs/BLACK_BOX_ARCHITECTURE.md). Detection and persistence are coordinated by [`app/boxes/alerts/impl/pipeline.py`](app/boxes/alerts/impl/pipeline.py) and [`app/boxes/alerts/impl/alert_engine.py`](app/boxes/alerts/impl/alert_engine.py); all SQL and drivers are inside the DB box ([`app/boxes/db/impl/`](app/boxes/db/impl/)).
 
 ## End-to-end workflow
 
@@ -70,7 +70,7 @@ The system tiles summarize the health of the assets in each system. The stacked 
 - **Red / Critical:** assets with an active critical alert or fault condition.
 - **Gray / No data or Unknown:** assets with no recent reporting or no reporting history, when those categories are present.
 
-The shared health rules are in [`app/repositories/dashboard_core_pg.py`](app/repositories/dashboard_core_pg.py). The per-asset equipment-health response applies the same alert and recovery relationships in [`app/api/frontend_api.py`](app/api/frontend_api.py).
+The shared health rules are in [`app/boxes/db/impl/dashboard_core.py`](app/boxes/db/impl/dashboard_core.py). The per-asset equipment-health response applies the same alert and recovery relationships in [`app/api/frontend_api.py`](app/api/frontend_api.py).
 
 Incident lifecycle affects health through the linked alerts. Open and acknowledged alerts contribute to the asset's Warning or Critical state. Resolving an incident resolves its linked alerts and retires matching fault observations covered by those alerts. A newer fault event can make the asset Warning or Critical again. Explicit recovery events, such as `camera_online` or `link_up`, also clear the corresponding paired fault state. No data and never-reported assets remain visible as separate health conditions; resolving an incident does not manufacture telemetry or a heartbeat.
 
@@ -108,11 +108,11 @@ The trend endpoint is `GET /dashboard/trends`. Its bucket size adapts to the sel
 - Clicking **Open incident #…** on an alert loads that incident's details, evidence, and status controls.
 - After an operator acknowledges or resolves an incident, the dashboard reloads incidents, the Alert Center, system health, and charts. Socket.IO broadcasts newly detected alerts to connected dashboards; lifecycle changes are refreshed by the page that performed the action.
 
-The page is [`app/dashboard/static/dashboard.html`](app/dashboard/static/dashboard.html), with Alert Center styles in [`app/dashboard/static/style.css`](app/dashboard/static/style.css). Dashboard responses are implemented by [`app/api/frontend_api.py`](app/api/frontend_api.py); Socket.IO and lifecycle routes are in [`app/main.py`](app/main.py).
+The page is [`app/dashboard/static/dashboard.html`](app/dashboard/static/dashboard.html), with Alert Center styles in [`app/dashboard/static/style.css`](app/dashboard/static/style.css). Dashboard responses are implemented by [`app/api/frontend_api.py`](app/api/frontend_api.py); Socket.IO and the startup and shutdown hooks are built in [`app/shell/app.py`](app/shell/app.py).
 
 ### Why Alert Center and KPI counts can differ
 
-The **Alert Center** lists detected alert records that are still open or acknowledged; resolved alerts are hidden from this active view. The **Alerts raised** and **Critical alerts** KPI cards count warning/critical rows in `event_records` within the selected time window. They are event counts, not counts of open Alert Center rows. The **Open incidents** KPI counts incidents whose lifecycle is not resolved across the database, regardless of the selected time window or system. These definitions come from [`app/api/frontend_api.py`](app/api/frontend_api.py) and [`app/repositories/dashboard_core_pg.py`](app/repositories/dashboard_core_pg.py).
+The **Alert Center** lists detected alert records that are still open or acknowledged; resolved alerts are hidden from this active view. The **Alerts raised** and **Critical alerts** KPI cards count warning/critical rows in `event_records` within the selected time window. They are event counts, not counts of open Alert Center rows. The **Open incidents** KPI counts incidents whose lifecycle is not resolved across the database, regardless of the selected time window or system. These definitions come from [`app/api/frontend_api.py`](app/api/frontend_api.py) and [`app/boxes/db/impl/dashboard_core.py`](app/boxes/db/impl/dashboard_core.py).
 
 ## Run locally with Docker Compose
 
@@ -232,13 +232,15 @@ The v1 ingestion contract, response semantics, API-key lifecycle, and provisioni
 
 | Path | Responsibility |
 |---|---|
-| [`app/main.py`](app/main.py) | FastAPI application, routes, startup detection, and live alert broadcast. |
+| [`app/main.py`](app/main.py) and [`app/shell/`](app/shell/) | `main.py` is wiring only (12 lines); `app/shell/app.py` builds the FastAPI app, middleware, routers, Socket.IO live alerts and startup hooks; `container.py` builds the boxes. |
+| [`app/api/`](app/api/) | Thin HTTP routers (the edge); they call the boxes and hold no SQL. |
+| [`app/boxes/`](app/boxes/) | The nine boxes, each `api.py` (contract), `errors.py`, `impl/`: config, db, identity, model, ingestion, analytics, alerts, chat, dashboards. |
 | [`app/api/frontend_api.py`](app/api/frontend_api.py) | Dashboard, alert, trend, incident-chart, and equipment-health API responses. |
 | [`app/boxes/alerts/`](app/boxes/alerts/) | Alert rules, thresholds, and detection behavior. |
 | [`app/boxes/alerts/impl/incident_engine.py`](app/boxes/alerts/impl/incident_engine.py) | Alert grouping, incident lifecycle, and status propagation. |
-| [`app/repositories/dashboard_core_pg.py`](app/repositories/dashboard_core_pg.py) | Shared asset-health and KPI calculations. |
+| [`app/boxes/db/impl/dashboard_core.py`](app/boxes/db/impl/dashboard_core.py) | Shared asset-health and KPI calculations (inside the DB box). |
 | [`app/dashboard/static/`](app/dashboard/static/) | Dashboard HTML, CSS, JavaScript, and bundled chart library. |
-| [`app/adapters/database/db_adapter.py`](app/adapters/database/db_adapter.py) | Shared database operations and idempotent alert storage. |
+| [`app/boxes/db/impl/`](app/boxes/db/impl/) | DB box implementation: connections, stored reads and idempotent alert storage (`alert_rows.py`, `stored_reads.py`, `connection.py`). |
 | [`scripts/manage_users.py`](scripts/manage_users.py) and [`docs/USER_ADMIN_CLI.md`](docs/USER_ADMIN_CLI.md) | Emergency local-user password reset, disable, and enable commands. |
 | [`db/init/`](db/init/) and [`db/migrations/`](db/migrations/) | Initial schema, synthetic data, and schema changes. |
 | [`tests/`](tests/) | Unit, integration, and scenario checks. |

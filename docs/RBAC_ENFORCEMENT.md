@@ -3,7 +3,7 @@
 ## Enforcement
 
 Authenticated local users are checked by the central HTTP middleware in `app/main.py`.
-The route-policy table and `require(permission)` guard live in `app/domain/rbac.py`;
+The route-policy table and `require(permission)` guard live in `app/boxes/identity/impl/rbac.py`;
 an authenticated operational route without a policy fails closed. Effective permissions
 and scopes come from the user's active roles, loaded from migration 017's
 `user_roles`, `role_permissions`, and `role_scopes` tables. Each permission applies only
