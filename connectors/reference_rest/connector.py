@@ -1,6 +1,7 @@
 """Read paginated reference events and push canonical batches to Anzma Core."""
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import time
@@ -21,6 +22,7 @@ from connectors.reference_rest.checkpoint import SyncCheckpointStore
 PAGE_LIMIT = 100
 MAX_PAGES = 1000
 MAX_RETRIES = 3
+MAX_RESPONSE_BYTES = 1_000_000
 MANIFEST = load_manifest(Path(__file__).with_name("manifest.json"))
 EVENT_TYPES = {
     "DOOR_OPENED": "door_opened",
@@ -47,20 +49,53 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _request(url: str, token: str, timeout: float = 10.0) -> dict:
+def _checked(base, peer_check):
+    """Connection class that verifies the connected peer address before any request bytes (token) are sent."""
+    class Connection(base):
+        def connect(self):
+            super().connect()
+            if peer_check is not None and not peer_check(self.sock.getpeername()[0]):
+                self.sock.close()
+                raise OSError("peer address not allowed")
+    return Connection
+
+
+def _opener(peer_check):
+    http_cls, https_cls = _checked(http.client.HTTPConnection, peer_check), _checked(http.client.HTTPSConnection, peer_check)
+    return urllib.request.build_opener(
+        _NoRedirect(),
+        type("H", (urllib.request.HTTPHandler,), {"http_open": lambda self, req: self.do_open(http_cls, req)})(),
+        type("S", (urllib.request.HTTPSHandler,), {"https_open": lambda self, req: self.do_open(https_cls, req)})())
+
+
+def _read_capped(response, deadline: float) -> bytes:
+    chunks, size = [], 0
+    while True:
+        chunk = response.read(65536)
+        if not chunk:
+            return b"".join(chunks)
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise ConnectorError("upstream response too large")
+        if time.monotonic() > deadline:
+            raise ConnectorError("upstream response too slow")
+        chunks.append(chunk)
+
+
+def _request(url: str, token: str, timeout: float = 10.0, retries: int = MAX_RETRIES, peer_check=None) -> dict:
     request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token,
                                                     "Accept": "application/json"})
-    for attempt in range(MAX_RETRIES + 1):
+    for attempt in range(retries + 1):
         try:
-            opener = urllib.request.build_opener(_NoRedirect())
+            opener = _opener(peer_check)
             with opener.open(request, timeout=timeout) as response:
-                result = json.loads(response.read().decode("utf-8"))
+                result = json.loads(_read_capped(response, time.monotonic() + timeout).decode("utf-8"))
             if not isinstance(result, dict):
                 raise ConnectorError("upstream response must be an object")
             return result
         except urllib.error.HTTPError as exc:
             retryable = exc.code == 429 or 500 <= exc.code <= 599
-            if not retryable or attempt == MAX_RETRIES:
+            if not retryable or attempt == retries:
                 raise ConnectorError(f"upstream returned HTTP {exc.code}") from None
             delay = min(2 ** attempt, 8)
             try:
@@ -69,7 +104,7 @@ def _request(url: str, token: str, timeout: float = 10.0) -> dict:
                 pass
             time.sleep(max(0, delay))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            if attempt == MAX_RETRIES:
+            if attempt == retries:
                 raise ConnectorError("upstream request failed after bounded retries") from None
             time.sleep(min(2 ** attempt, 8))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -82,9 +117,11 @@ class ReferenceRESTConnector:
 
     manifest: ConnectorManifest = MANIFEST
 
-    def __init__(self, base_url: str, token: str):
+    def __init__(self, base_url: str, token: str, *, timeout: float = 10.0, retries: int = MAX_RETRIES,
+                 peer_check=None):
         self.base_url = base_url.rstrip("/")
         self.token = token
+        self.timeout, self.retries, self.peer_check = timeout, retries, peer_check
 
     def read_events(self, from_utc: str, to_utc: str, *, cursor: str | None = None,
                     limit: int = PAGE_LIMIT,
@@ -99,7 +136,8 @@ class ReferenceRESTConnector:
             if not isinstance(cursor, str) or not cursor:
                 raise ConnectorError("cursor must be a non-empty string or null")
             params["cursor"] = cursor
-        payload = _request(self.base_url + "/v1/events?" + urllib.parse.urlencode(params), self.token)
+        payload = _request(self.base_url + "/v1/events?" + urllib.parse.urlencode(params), self.token,
+                           self.timeout, self.retries, self.peer_check)
         items = payload.get("items")
         if not isinstance(items, list) or len(items) > limit:
             raise ConnectorError("upstream page omitted items or exceeded the requested limit")
