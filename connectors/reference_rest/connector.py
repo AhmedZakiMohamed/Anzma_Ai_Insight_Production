@@ -4,6 +4,8 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -49,20 +51,23 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _checked(base, peer_check):
+def _checked(base, peer_check, live):
     """Connection class that verifies the connected peer address before any request bytes (token) are sent."""
     class Connection(base):
         def connect(self):
             super().connect()
+            live.append(self.sock)  # lets the watchdog cut a stalled or slow-drip connection
             if peer_check is not None and not peer_check(self.sock.getpeername()[0]):
                 self.sock.close()
                 raise OSError("peer address not allowed")
     return Connection
 
 
-def _opener(peer_check):
-    http_cls, https_cls = _checked(http.client.HTTPConnection, peer_check), _checked(http.client.HTTPSConnection, peer_check)
+def _opener(peer_check, live):
+    http_cls = _checked(http.client.HTTPConnection, peer_check, live)
+    https_cls = _checked(http.client.HTTPSConnection, peer_check, live)
     return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),  # never use environment proxies: the peer check and the token must see the vendor itself
         _NoRedirect(),
         type("H", (urllib.request.HTTPHandler,), {"http_open": lambda self, req: self.do_open(http_cls, req)})(),
         type("S", (urllib.request.HTTPSHandler,), {"https_open": lambda self, req: self.do_open(https_cls, req)})())
@@ -87,9 +92,23 @@ def _request(url: str, token: str, timeout: float = 10.0, retries: int = MAX_RET
                                                     "Accept": "application/json"})
     for attempt in range(retries + 1):
         try:
-            opener = _opener(peer_check)
-            with opener.open(request, timeout=timeout) as response:
-                result = json.loads(_read_capped(response, time.monotonic() + timeout).decode("utf-8"))
+            live: list = []
+
+            def cut():
+                for sock in live:
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                        sock.close()
+                    except OSError:
+                        pass
+            watchdog = threading.Timer(timeout, cut)  # total wall-clock limit for this attempt
+            watchdog.daemon = True
+            watchdog.start()
+            try:
+                with _opener(peer_check, live).open(request, timeout=timeout) as response:
+                    result = json.loads(_read_capped(response, time.monotonic() + timeout).decode("utf-8"))
+            finally:
+                watchdog.cancel()
             if not isinstance(result, dict):
                 raise ConnectorError("upstream response must be an object")
             return result

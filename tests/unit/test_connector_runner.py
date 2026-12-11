@@ -8,6 +8,7 @@ import ast
 import json
 import socket
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -32,6 +33,15 @@ class _Vendor(BaseHTTPRequestHandler):
             return self._send(401, {"error": "bad token detail-from-vendor"})
         if self.mode == "500":
             return self._send(500, {"error": "boom stacktrace-from-vendor"})
+        if self.mode == "drip":  # status line one byte at a time: no single socket read ever times out
+            for byte in b"HTTP/1.1 200 OK" + bytes([13, 10]) + (b"X-A: b" + bytes([13, 10])) * 100:  # headers never end
+                try:
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                except OSError:
+                    return
+                threading.Event().wait(0.1)
+            return
         if self.mode == "big":
             return self._send(200, {"items": [], "pad": "x" * 1_100_000})
         if self.mode == "hang":
@@ -66,6 +76,9 @@ class _Victim(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # the test client never uses a proxy
 
 
 def _serve(server):
@@ -107,7 +120,7 @@ class RunnerTests(unittest.TestCase):
         if secret is not None:
             request.add_header(service.SECRET_HEADER, secret)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with _DIRECT.open(request, timeout=10) as response:
                 return response.status, response.read().decode()
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read().decode()
@@ -241,6 +254,54 @@ class RunnerTests(unittest.TestCase):
             status, text = self.call(body=self.good())
         self.assertFalse(json.loads(text)["ok"])  # the real peer is loopback: blocked at connect
         self.assertEqual(_Vendor.seen, [])  # no request (and no token) was sent
+
+    def test_environment_proxies_are_never_used(self):
+        proxy = f"http://127.0.0.1:{_Victim.port}"
+        env = {k: proxy for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
+        with mock.patch.dict("os.environ", env):
+            data = json.loads(self.call(body=self.good())[1])
+        self.assertTrue(data["ok"])
+        self.assertTrue(_Vendor.seen)  # went direct to the vendor
+        self.assertEqual(_Victim.hits, [])  # the proxy received nothing (and so never saw the token)
+
+    def test_slow_drip_vendor_is_cut_at_the_wall_clock_limit(self):
+        _Vendor.mode = "drip"
+        with mock.patch.object(service, "PROBE_DEADLINE_SECONDS", 0.5),                 mock.patch.object(service, "PROBE_TIMEOUT_SECONDS", 1.0):
+            started = time.monotonic()
+            data = json.loads(self.call(body=self.good())[1])
+            self.assertFalse(data["ok"])
+            for _ in range(100):  # the slot must come back soon after the limit, not after the 20 s drip
+                if self.config.probe_slots._value == 4:  # every slot back (default cap 4)
+                    break
+                threading.Event().wait(0.05)
+            else:
+                self.fail("probe slot still held")
+            self.assertLess(time.monotonic() - started, 3.5)
+
+    def test_embedded_ipv4_forms_blocked(self):
+        for addr in ("::127.0.0.1", "::10.0.0.1", "2002:7f00:1::", "2002:a9fe:a9fe::", "64:ff9b::7f00:1",
+                     "64:ff9b::a9fe:a9fe", "::ffff:169.254.169.254"):
+            self.assertTrue(service.peer_blocked(addr), addr)
+        self.assertFalse(service.peer_blocked("64:ff9b::5db8:d822"))
+        self.assertFalse(service.peer_blocked("2606:2800:220:1::1"))
+
+    def test_private_host_allowance_still_blocks_link_local_unspecified_multicast(self):
+        for addr in ("169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "ff02::1", "::ffff:169.254.169.254",
+                     "2002:a9fe:a9fe::"):
+            self.assertTrue(service.peer_blocked(addr, strict=False), addr)
+        for addr in ("127.0.0.1", "::1", "10.0.0.1", "192.168.0.1"):
+            self.assertFalse(service.peer_blocked(addr, strict=False), addr)
+        # end to end: a listed host that resolves to the metadata address is refused
+        fake = mock.Mock(SOCK_STREAM=socket.SOCK_STREAM, getaddrinfo=mock.Mock(
+            return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0))]))
+        with mock.patch.object(service, "socket", fake):
+            status, text = self.call(body=self.good())
+        self.assertEqual((status, json.loads(text)["detail"]["code"]), (422, "ENDPOINT_NOT_APPROVED"))
+
+    def test_request_path_is_not_logged(self):
+        with self.assertLogs("anzma.connectors.runner", level="DEBUG") as logs:
+            self.call("/attacker-path-xyz", body=self.good())
+        self.assertNotIn("attacker-path-xyz", "{B}n".join(logs.output))
 
     def test_peer_blocked_ranges(self):
         for addr in ("127.0.0.1", "::1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "fe80::1",
