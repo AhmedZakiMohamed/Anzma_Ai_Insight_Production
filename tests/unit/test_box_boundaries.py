@@ -59,13 +59,9 @@ ALLOWED = {
 }
 DRIVERS = {"psycopg", "psycopg2", "psycopg_pool"}
 CONTAINER = "app/shell/container.py"
-DB_PUBLIC_TODAY = "app/services/database_api.py"  # the existing A_DB call point (doc 2.2)
 
 # Doc section 8: every current app/ file -> exactly one box ("shell" = App shell).
 _M: dict[str, tuple[str, ...]] = {
-    "db": ("app/adapters/database/db_adapter.py", "app/repositories/dashboard_core_pg.py",
-           "app/repositories/equipment_health_pg.py",
-           "app/repositories/alert_queries_pg.py", "app/services/database_api.py"),
     # step 11: the Identity box is under app/boxes/identity/ (assigned by folder); these are its HTTP edges (routers stay in app/api, O8).
     "identity": ("app/api/auth_api.py", "app/api/admin_api.py", "app/api/auth_middleware.py"),
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
@@ -277,10 +273,6 @@ def _check_edge(path, my_boxes, module, index, box_map, violations):
         return
     if "shell" not in my_boxes and not any(t in ALLOWED.get(b, set()) for b in my_boxes for t in their):
         violations.add(("EDGE", path, module))
-    elif their == ("db",) and file != DB_PUBLIC_TODAY:
-        # Transitional (until app/boxes/db/api.py exists): the only public DB module is the A_DB
-        # call point; the adapter and repositories are DB internals (doc section 4 seed list).
-        violations.add(("DB-INTERNAL", path, module))
 
 
 # --------------------------------------------------------------------------- repo + allowlist
@@ -371,31 +363,24 @@ def test_checker_matrix_and_layout_rules():
 
 
 def test_checker_today_layout_matrix():
-    # Alerts files stand in for the moved modules (step 15): alerts_api = target of an edge, freshness_api / alert_stream_api = non-DB code
+    # modules outside app/boxes/ are mapped to a box through _M (G-143: the old db files are gone, so no db entries)
     files = {
         "app/api/alerts_api.py": "",
-        "app/services/database_api.py": "from app.api import alerts_api\n",
-        "app/api/freshness_api.py": "from app.services import database_api\n",
-        "app/api/chat_lite.py": "from app.api import freshness_api\nfrom app.adapters.database import db_adapter\n",
-        "app/main.py": "from app.api import chat_lite\nfrom app.adapters.database import db_adapter\n",
-        "app/adapters/database/db_adapter.py": "",
-        "app/api/alert_stream_api.py": "from app.adapters.database import db_adapter as da\n",
+        "app/api/freshness_api.py": "from app.api import alerts_api\n",
+        "app/api/chat_lite.py": "from app.api import freshness_api\n",
+        "app/api/dashboard_builder_api.py": "from app.api import alerts_api\n",
+        "app/main.py": "from app.api import chat_lite\n",
     }
-    files["app/api/freshness_api.py"] += "from app.adapters.database import db_adapter\n"
     got = analyze(files)[0]
     assert got == {
-        ("EDGE", "app/services/database_api.py", "app.api.alerts_api"),
         ("EDGE", "app/api/chat_lite.py", "app.api.freshness_api"),
-        ("EDGE", "app/api/chat_lite.py", "app.adapters.database.db_adapter"),  # not also DB-INTERNAL
-        ("DB-INTERNAL", "app/main.py", "app.adapters.database.db_adapter"),
-        ("DB-INTERNAL", "app/api/freshness_api.py", "app.adapters.database.db_adapter"),
-        ("DB-INTERNAL", "app/api/alert_stream_api.py", "app.adapters.database.db_adapter"),
+        ("EDGE", "app/api/dashboard_builder_api.py", "app.api.alerts_api"),
     }, got
 
 
 def test_checker_driver_env_connectors_and_private_helpers():
     files = {
-        "app/services/database_api.py": "import psycopg2\nimport os\nx = os.environ\n",
+        "app/api/chat_lite.py": "import psycopg2\nimport os\nx = os.environ\n",
         "app/boxes/db/impl/provider.py": "import psycopg2\nimport psycopg\n",
         "app/api/auth_api.py": "import psycopg2.extras\nfrom os import getenv\nimport os as _o\n_o.getenv('A')\n",
         "app/boxes/config/impl/settings.py": "import os\nos.getenv('A')\nfrom dotenv import load_dotenv\n",
@@ -407,9 +392,9 @@ def test_checker_driver_env_connectors_and_private_helpers():
         "connectors/sdk/__init__.py": "from app.api import auth_api\n",
     }
     got = analyze(files)[0]
-    assert ("DRIVER", "app/services/database_api.py", "psycopg2") in got   # old DB-box files too since step 8
+    assert ("DRIVER", "app/api/chat_lite.py", "psycopg2") in got
     assert not [v for v in got if v[0] == "DRIVER" and v[1].startswith("app/boxes/db/")]
-    assert ("ENV", "app/services/database_api.py", "os.environ") in got
+    assert ("ENV", "app/api/chat_lite.py", "os.environ") in got
     assert ("DRIVER", "app/api/auth_api.py", "psycopg2") in got
     assert ("ENV", "app/api/auth_api.py", "os.getenv") in got
     assert not [v for v in got if v[1] == "app/boxes/config/impl/settings.py"]
@@ -430,14 +415,14 @@ def test_checker_flags_bare_package_names_and_non_empty_box_init():
         "app/boxes/config/api.py": "",
         "app/boxes/config/impl/settings.py": "",
         "app/boxes/db/api.py": "from app.boxes.config import impl\nfrom app.boxes.config import load_settings\n",
-        "app/api/other_api.py": "from app.boxes.config import errors\nfrom app.boxes.config import api\n",
+        "app/api/chat_lite.py": "from app.boxes.config import errors\nfrom app.boxes.config import api\n",
         "app/boxes/config/impl/own.py": "from app.boxes.config import something\n",    # inside its own box: fine
     }
-    box_map = dict(MODULE_BOX, **{"app/api/other_api.py": ("chat",)})
+    box_map = dict(MODULE_BOX)
     got = analyze(files, box_map)[0]
     assert ("BOX-INIT", "app/boxes/config/__init__.py", "non-empty __init__.py") in got
     assert not [v for v in got if v[1] == "app/boxes/db/__init__.py"]
     assert ("R0-IMPL", "app/boxes/db/api.py", "app.boxes.config.impl") in got        # the module form
     assert ("R0-PUBLIC", "app/boxes/db/api.py", "app.boxes.config.load_settings") in got  # the bare-package name form
-    assert not [v for v in got if v[1] == "app/api/other_api.py" and "api" in v[2].split(".")[-1:]]
+    assert not [v for v in got if v[1] == "app/api/chat_lite.py" and "api" in v[2].split(".")[-1:]]
     assert not [v for v in got if v[1] == "app/boxes/config/impl/own.py"]

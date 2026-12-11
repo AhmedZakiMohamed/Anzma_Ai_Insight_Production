@@ -30,7 +30,7 @@ Verdicts: `MATCH` (same code or provably same semantics), `DIFFERS`, `DISJOINT` 
 | P7 | `app/domain/tools/maintenance_candidates.py` | typed tool | registered by `register_default_tools()` (Task 4); not called at app startup yet, so no live caller | n/a |
 | P8 | `app/services/analytics/operational.py` | first G1 service | **none in `app/`**; one unit test (`tests/unit/test_reference_rest_g1.py`) | F-2 resolved + section 4 C5/C6 `R` = MATCH + approval |
 | P9/P10 | `dashboard_core_pg.py`, `frontend_api.py` | dashboard KPIs | dashboard UI, shared by P1 | n/a - authoritative for KPIs |
-| P11-P13 | `legacy/*` | old schema chat/dashboard | none (not mounted, not imported) | separate review, see `CORE_DATA_ARCHITECTURE.md` F-18 |
+| P11-P13 | `legacy/*` (deleted in step 21) | old schema chat/dashboard | none | removed with owner approval; entries dropped from the register |
 | P14-P18 | `integrity_rules.CLOSERS`, `event_vocabulary.py`, view `v_camera_status`, migrations 014 | fault/recovery vocab copies | alert engine, DB | covered by `test_event_catalog_parity.py` |
 
 `scripts/task5_parity_compare.PATH_REGISTER` holds the same list; `NoPathDeletedTests` fails if any listed file or symbol disappears.

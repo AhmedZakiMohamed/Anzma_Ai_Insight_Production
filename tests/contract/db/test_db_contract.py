@@ -59,7 +59,7 @@ def down_db(request, drivers):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.3.0"
+    assert api.CONTRACT_VERSION == "3.0.0"
     conn = inspect.signature(api.ConnectionProvider.connection).parameters
     assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
     ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters
@@ -313,15 +313,3 @@ def test_guard_turns_driver_errors_into_db_unavailable(caplog):
         raise ValueError("not a driver error")
     with pytest.raises(ValueError):
         other()
-
-
-def test_store_alerts_legacy_deletes_window_then_bulk_inserts_with_json(monkeypatch):
-    calls = []
-    monkeypatch.setattr(psycopg2.extras, "execute_values", lambda cur, sql, rows: calls.append((sql, rows)))
-    a = {"rule_id": "R", "detection_method": "RULE", "severity": "HIGH", "asset_id": 1, "title": "t", "summary": "s",
-         "first_ts": 1, "last_ts": 2, "detected_ts": 3, "evidence": {"k": 1}}
-    cur = FakeCursor()
-    assert api.store_alerts_legacy(cur, [a], "s", "e") == 1
-    assert cur.executed == [("DELETE FROM alerts WHERE first_ts > %s AND first_ts <= %s", ("s", "e"))]
-    assert "VALUES %s" in calls[0][0] and isinstance(calls[0][1][0][-1], psycopg2.extras.Json)
-    assert api.store_alerts_legacy(FakeCursor(), [], "s", "e") == 0 and len(calls) == 1

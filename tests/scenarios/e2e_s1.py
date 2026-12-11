@@ -89,7 +89,7 @@ def main():
     cur = conn.cursor()
 
     section("0. Environment")
-    print(f"  database: {args.db}   driver: {da.DRIVER}   run at: {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+    print(f"  database: {args.db}   run at: {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
 
     # ---------------------------------------------------------------- A4: S1 rows exist BEFORE detection
     section("1. S1 fault rows in the database BEFORE detection (A4)")

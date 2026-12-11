@@ -466,7 +466,3 @@ def run_engine(cur, start, end):
     alerts = [a for a in alerts if start < a["first_ts"] <= ctx["end"]]
     alerts.sort(key=lambda a: (a["first_ts"], a["asset_id"], a["rule_id"]))
     return alerts
-
-
-def store_alerts(cur, alerts, start, end):
-    return db_api.store_alerts_legacy(cur, alerts, start, end)
