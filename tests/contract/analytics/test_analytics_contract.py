@@ -44,9 +44,9 @@ def test_contract_version_and_protocol_shape():
              for n in ("execute", "equipment_health", "run_tool", "tool_names", "agent_tools", "alert_evidence",
                        "incident_evidence", "validate_envelope_evidence", "guard_tool_answer", "run_guarded_tool", "health")}
     assert shape == {
-        "execute": ["self", "analysis", "start_date", "end_date", "building_code", "after_local", "systems", "principal",
+        "execute": ["self", "analysis", "start_date", "end_date", "building_code", "after_local", "systems",
                     "authorization", "cursor"],
-        "equipment_health": ["self", "hours", "system_code", "building_code", "principal", "authorization"],
+        "equipment_health": ["self", "hours", "system_code", "building_code", "authorization"],
         "run_tool": ["self", "name", "args", "auth_context"],
         "tool_names": ["self"], "agent_tools": ["self"],
         "alert_evidence": ["self", "cur", "alert_id", "authorized_building_codes"],

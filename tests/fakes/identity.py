@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.boxes.identity.api import AccessDecision, AuthBackendUnavailable, AuthorizationUnavailable, Principal
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"
 
 
 class FakeIdentity:

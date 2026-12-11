@@ -7,7 +7,6 @@ from typing import Any
 from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
                                         AnalyticsDataUnavailable)
 from app.boxes.config.api import SYSTEM_CODES
-from app.boxes.identity.api import is_authorized, permitted_systems
 from app.boxes.config.api import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED_EVENTS
 from app.boxes.analytics.impl.tools.default_tools import ensure_default_tools_registered
 from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry
@@ -24,13 +23,13 @@ class AnalyticsUseCase:
         self.registry = DEFAULT_REGISTRY if registry is None else registry
 
     def equipment_health(self, hours: int, *, system_code: str | None = None,
-                         building_code: str | None = None, principal=None,
+                         building_code: str | None = None,
                          authorization=None) -> dict[str, Any]:
         """Return deterministic equipment-health results using the in-process A_DB API."""
         if not 1 <= hours <= 168:
             raise ValueError("hours must be between 1 and 168.")
 
-        authz = authorization if authorization is not None else principal
+        authz = authorization
         if authz is not None and hasattr(authz, "allows_scope"):
             if not building_code and not authz.has_all_buildings:
                 raise AnalyticsAuthorizationError(
@@ -45,18 +44,10 @@ class AnalyticsUseCase:
                     "ANALYSIS_SCOPE_DENIED",
                     "Your role does not allow equipment health for this building and system scope.")
             systems = tuple(requested)
-        elif principal is not None:
-            if not building_code:
-                raise AnalyticsAuthorizationError(
-                    "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
-            permitted = permitted_systems(principal.grants, "operations.read", building_code=building_code,
-                                          data_category="operations", known_systems=SYSTEM_CODES)
-            requested = (system_code,) if system_code is not None else permitted
-            if not requested or any(code not in permitted for code in requested):
-                raise AnalyticsAuthorizationError(
-                    "ANALYSIS_SCOPE_DENIED",
-                    "Your role does not allow equipment health for this building and system scope.")
-            systems = tuple(requested)
+        elif authz is not None:   # a caller identity that cannot state a scope is refused, never treated as unrestricted
+            raise AnalyticsAuthorizationError(
+                "ANALYSIS_SCOPE_DENIED",
+                "Your role does not allow equipment health for this building and system scope.")
         else:
             systems = (system_code,) if system_code is not None else tuple(SYSTEM_CODES)
 
@@ -90,13 +81,13 @@ class AnalyticsUseCase:
     def execute(self, analysis: str, start_date: date, end_date: date, *,
                 building_code: str | None = None, after_local: time = time(20, 0),
                 systems: list[str] | tuple[str, ...] | None = None,
-                principal=None, authorization=None, cursor=None) -> dict[str, Any]:
+                authorization=None, cursor=None) -> dict[str, Any]:
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
         if analysis not in {"doors.after_hours", "devices.offline_frequency"}:
             raise ValueError(f"unsupported analysis: {analysis}")
 
-        authz = authorization if authorization is not None else principal
+        authz = authorization
         authorized_systems = systems
         if authz is not None and hasattr(authz, "allows_scope"):
             if not building_code and not authz.has_all_buildings:
@@ -119,33 +110,11 @@ class AnalyticsUseCase:
                         "ANALYSIS_SCOPE_DENIED",
                         "Your role does not allow this analysis for the selected building and systems.")
                 authorized_systems = requested
-        elif principal is not None:
-            if not building_code:
-                raise AnalyticsAuthorizationError(
-                    "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
-            if analysis == "doors.after_hours":
-                if systems is not None:
-                    raise ValueError("systems does not apply to doors.after_hours")
-                allowed = is_authorized(principal.grants, "security.events.read",
-                                        building_code=building_code, system_code="ACCESS_CONTROL",
-                                        data_category="security")
-                if not allowed:
-                    raise AnalyticsAuthorizationError(
-                        "ANALYSIS_SCOPE_DENIED",
-                        "Your role does not allow this analysis for the selected building.")
-            else:
-                permitted = permitted_systems(principal.grants, "operations.read",
-                                              building_code=building_code, data_category="operations",
-                                              known_systems=SYSTEM_CODES)
-                requested = tuple(dict.fromkeys(code.strip().upper() for code in systems)) \
-                    if systems is not None else permitted
-                if not requested or any(code not in permitted for code in requested):
-                    raise AnalyticsAuthorizationError(
-                        "ANALYSIS_SCOPE_DENIED",
-                        "Your role does not allow this analysis for the selected building and systems.")
-                authorized_systems = requested
+        elif authz is not None:   # a caller identity that cannot state a scope is refused, never treated as unrestricted
+            raise AnalyticsAuthorizationError(
+                "ANALYSIS_SCOPE_DENIED", "Your role does not allow this analysis for the selected building.")
 
-        # Managed users are authorized above before any database access. The
+        # Signed-in users are authorized above (Identity scope) before any database access. The
         # deployment-token mode intentionally retains its existing deployment-wide
         # building scope, materialized from registered buildings here.
         ensure_default_tools_registered(self.registry)
@@ -158,7 +127,7 @@ class AnalyticsUseCase:
                                                  after_local, authorized_systems, authz)
 
     def _execute_with_cursor(self, cur, analysis, start_date, end_date, building_code,
-                             after_local, systems, principal):
+                             after_local, systems, authorization):
         if building_code:
             cur.execute("SELECT building_code FROM buildings WHERE building_code = %s ORDER BY building_code",
                         (building_code,))
@@ -171,7 +140,7 @@ class AnalyticsUseCase:
             raise ValueError("no buildings are registered")
 
         auth_context = AuthContext(
-            subject=str(principal.user_id) if principal is not None else "deployment-token",
+            subject=str(authorization.user_id) if authorization is not None else "deployment-token",
             authorized_buildings=frozenset(building_codes),
         )
         envelopes = []

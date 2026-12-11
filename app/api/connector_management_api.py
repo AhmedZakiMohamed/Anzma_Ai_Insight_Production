@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.connector_setup_api import _approved_origin
 from app.boxes.config.api import SYSTEM_CODES, config_box
-from app.boxes.identity.api import is_authorized
 from connectors.reference_rest.connector import (ConnectorError, ReferenceRESTConnector,
     run_checkpointed_sync)
 from connectors.reference_rest.checkpoint import SyncCheckpointStore
@@ -63,7 +62,7 @@ def create_router(connect) -> APIRouter:
     def catalog(request: Request):
         principal = getattr(request.state, "principal", None)
         # Catalog descriptions reveal no tenant data; source operations are scoped separately.
-        if principal is not None and not _has_connector_permission_template(principal.grants):
+        if principal is not None:   # R3-3: the 016 grants model is gone and this router has no Identity scope check yet (O3)
             raise HTTPException(403, detail={"code": "CONNECTOR_ACCESS_DENIED",
                 "message": "Your role does not allow connector access."})
         manifest: ConnectorManifest = ReferenceRESTConnector.manifest
@@ -162,8 +161,8 @@ def create_router(connect) -> APIRouter:
     @router.post("/sources/{source_code}/discover")
     def discover_source(source_code: str, from_utc: str, to_utc: str, request: Request):
         principal = getattr(request.state, "principal", None)
+        _authorize(principal, "connectors.read", None, None, "connectors")   # before the lookup: no unknown-vs-known source oracle
         context = _source_context(connect, source_code)
-        _authorize(principal, "connectors.read", context["building_code"], context["system_code"], "connectors")
         start, end = _utc_window(from_utc, to_utc)
         key, key_id = _encryption_key()
         with connect() as conn, conn.cursor() as cur:
@@ -229,8 +228,8 @@ def create_router(connect) -> APIRouter:
     @router.get("/sources/{source_code}/mapping-options")
     def mapping_options(source_code: str, request: Request):
         principal = getattr(request.state, "principal", None)
+        _authorize(principal, "mappings.review", None, None, "connectors")   # before the lookup: no unknown-vs-known source oracle
         context = _source_context(connect, source_code)
-        _authorize(principal, "mappings.review", context["building_code"], context["system_code"], "connectors")
         with connect() as conn, conn.cursor() as cur:
             cur.execute("""SELECT a.asset_code,a.name,a.asset_type,l.name AS location_name
                              FROM assets a JOIN system_types st USING(system_type_id)
@@ -245,8 +244,8 @@ def create_router(connect) -> APIRouter:
     @router.put("/sources/{source_code}/mappings")
     def approve_mappings(source_code: str, body: ReviewMappingsBody, request: Request):
         principal = getattr(request.state, "principal", None)
+        _authorize(principal, "mappings.review", None, None, "connectors")   # before the lookup: no unknown-vs-known source oracle
         context = _source_context(connect, source_code)
-        _authorize(principal, "mappings.review", context["building_code"], context["system_code"], "connectors")
         external_ids = [item.external_asset_id for item in body.mappings]
         if len(set(external_ids)) != len(external_ids):
             raise HTTPException(422, detail={"code": "DUPLICATE_MAPPING", "message": "Each discovered asset may appear once per review."})
@@ -293,8 +292,8 @@ def create_router(connect) -> APIRouter:
     @router.post("/sources/{source_code}/sync", status_code=202)
     def start_sync(source_code: str, body: SyncBody, request: Request):
         principal = getattr(request.state, "principal", None)
+        _authorize(principal, "sync.manage", None, None, "connectors")   # before the lookup: no unknown-vs-known source oracle
         context = _source_context(connect, source_code)
-        _authorize(principal, "sync.manage", context["building_code"], context["system_code"], "connectors")
         start, end = _utc_window(body.from_utc, body.to_utc)
         key, _ = _encryption_key()
         with connect() as conn, conn.cursor() as cur:
@@ -322,8 +321,8 @@ def create_router(connect) -> APIRouter:
     @router.get("/sources/{source_code}/sync-status")
     def sync_status(source_code: str, request: Request, limit: int = Query(20, ge=1, le=100)):
         principal = getattr(request.state, "principal", None)
+        _authorize(principal, "source_health.read", None, None, "connectors")   # before the lookup: no unknown-vs-known source oracle
         context = _source_context(connect, source_code)
-        _authorize(principal, "source_health.read", context["building_code"], context["system_code"], "connectors")
         with connect() as conn, conn.cursor() as cur:
             cur.execute("""SELECT run_id,requested_from,requested_to,status,source_complete,page_count,
                                   accepted_count,duplicate_count,rejected_count,error_code,error_message,
@@ -455,17 +454,9 @@ def _source_context(connect, source_code: str) -> dict:
 
 
 def _authorize(principal, permission: str, building: str, system: str, category: str) -> None:
-    if principal is not None and not is_authorized(principal.grants, permission,
-            building_code=building, system_code=system, data_category=category):
+    if principal is not None:   # R3-3: fail closed for every signed-in caller until O3 decides this router
         raise HTTPException(403, detail={"code": "CONNECTOR_SCOPE_DENIED",
             "message": "Your role does not allow this action for the selected building, system, and data category."})
-
-
-def _has_connector_permission_template(grants) -> bool:
-    from app.boxes.identity.api import ROLE_DEFINITIONS
-    return any((ROLE_DEFINITIONS.get(g.role_code) is not None and
-                bool({"connectors.read", "connectors.manage", "mappings.review", "sync.manage"}
-                     & ROLE_DEFINITIONS[g.role_code].permissions)) for g in grants)
 
 
 def _user_id(principal):

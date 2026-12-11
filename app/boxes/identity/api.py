@@ -6,10 +6,11 @@ scope check (``authorize_request``, formerly the user branch of the ``main.py`` 
 per-delivery checks, and the scope lookups Chat and Dashboards used to take from the DB box. ``health()`` is plain data and never
 raises. Typed errors are in ``errors.py`` and re-exported here.
 
-TRANSITIONAL SURFACE (outside ``CONTRACT_VERSION``, G-70 style): the identity routers (``auth_api``, ``admin_api``,
-``managed_auth_api``) still run their own SQL in the handlers (doc: steps 11/20, not extracted here) and use Ahmed's modules and
-helpers directly, so those are re-exported below. Removed when the handlers move into the box (Ahmed / step 22). The R3-3 names
-(``authorization``, ``managed_identity``, ``is_authorized``, ``permitted_systems`` ...) go in step 12.
+TRANSITIONAL SURFACE (outside ``CONTRACT_VERSION``, G-70 style): the identity routers (``auth_api``, ``admin_api``) still run
+their own SQL in the handlers (doc: steps 11/20, not extracted here) and use Ahmed's modules and helpers directly, so those are
+re-exported below. Removed when the handlers move into the box (Ahmed / step 22). The R3-3 names (``authorization``,
+``managed_identity``, ``Principal`` of the 016 model, ``RoleGrant``, ``ROLE_DEFINITIONS``, ``is_authorized``,
+``permitted_systems``, ``scope_is_subset``, ``ALL``, ``PERSONNEL_CATEGORY``) were removed in step 12 (CONTRACT_VERSION 2.0.0).
 """
 from __future__ import annotations
 
@@ -19,11 +20,9 @@ from typing import Any, Awaitable, Callable, Protocol
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.identity.errors import (AuthBackendUnavailable, AuthorizationUnavailable,  # noqa: F401  (re-exported)
                                        IdentityError)
-from app.boxes.identity.impl import account_tokens, auth_service, authorization, managed_identity, rbac  # noqa: F401
+from app.boxes.identity.impl import account_tokens, auth_service, rbac  # noqa: F401
 from app.boxes.identity.impl.account_tokens import AccountTokenError  # noqa: F401
 from app.boxes.identity.impl.auth_service import Principal, revoke_user_sessions  # noqa: F401
-from app.boxes.identity.impl.authorization import (ALL, PERSONNEL_CATEGORY, ROLE_DEFINITIONS, RoleGrant,  # noqa: F401
-                                                   is_authorized, permitted_systems, scope_is_subset)
 from app.boxes.identity.impl.email_service import (EmailConfigurationError, EmailDeliveryError, MailSettings,  # noqa: F401
                                                    email_service)
 from app.boxes.identity.impl.passwords import PasswordPolicyError, hash_password, validate_password  # noqa: F401
@@ -32,7 +31,7 @@ from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: F401
 from app.boxes.identity.impl.security import (SERVICE_PRINCIPAL, cookie_secure, db_error_types, default_connection,  # noqa: F401
                                               resolve_principal, token_from_authorization)
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"   # 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
 
 
 @dataclass(frozen=True)

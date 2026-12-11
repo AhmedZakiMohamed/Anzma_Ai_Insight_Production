@@ -1,5 +1,5 @@
 -- Personal per-user RBAC role plus database-enforced critical permission and audit guards.
--- Additive/idempotent. The legacy 016_managed_identity_rbac schema remains for connector audit references;
+-- Additive/idempotent. The 016 app_* tables were dropped by migration 023 (step 12);
 -- migrations 017-020 create the current users/roles/session/token/dashboard schema used below.
 BEGIN;
 

@@ -70,7 +70,7 @@ docker compose -p anzma-boxes-test -f deploy/compose/docker-compose.yml ps -a   
 Only the `db` service is needed (compose still requires ANZMA_API_TOKEN to be set to interpolate the file). No API
 or Ollama container was started; the three `*_HOST_PORT` overrides are set so that no default port (5432/8000/11434)
 could be published. Migrations: the db image applies 001-012 on first start; the script applied 013-022
-(output: `APPLIED 013_building_code_required ... APPLIED 022_connector_management`).
+(output: `APPLIED 013_building_code_required ... APPLIED 022_connector_management (023_drop_managed_identity_rbac was added in step 12)`).
 
 Result: `44 failed, 27 passed, 49 skipped, 23 errors in 943.90s (0:15:43)`. The stack was removed
 (`down -v` output showed container, volume and network removed; `ps -a` empty; no `anzma-boxes-test` volume left).

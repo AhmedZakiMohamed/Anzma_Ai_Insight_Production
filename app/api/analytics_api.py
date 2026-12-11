@@ -34,10 +34,12 @@ def create_router(analytics: AnalyticsAPI, db_errors=()):
             systems = sorted(request_systems) if request_systems is not None else None
             if systems is None and isinstance(authz, Authorization) and not authz.has_all_systems:
                 systems = sorted(authz.system_codes)
-            authorization_kwargs = {"authorization": authz} if authz is not None else {"principal": principal}
+            if authz is None and principal is not None:   # a signed-in caller without a decided scope is never unrestricted
+                raise AnalyticsAuthorizationError("ANALYSIS_SCOPE_DENIED",
+                                                  "Your role does not allow this analysis for the selected building.")
             return analytics.execute(body.analysis, body.start_date, body.end_date,
                 building_code=body.building_code, after_local=body.after_local,
-                systems=systems, **authorization_kwargs)
+                systems=systems, authorization=authz)
         except AnalyticsAuthorizationError as exc:
             raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
         except ValueError as exc:

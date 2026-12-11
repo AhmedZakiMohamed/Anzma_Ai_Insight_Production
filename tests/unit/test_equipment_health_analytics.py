@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.boxes.config.api import SYSTEM_CODES
-from app.boxes.identity.impl.authorization import RoleGrant
+from app.boxes.identity.impl.rbac import Authorization, Scope
 from app.boxes.db.api import EquipmentHealthData
 from app.boxes.analytics.impl.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
                                              AnalyticsDataUnavailable, AnalyticsUseCase)
@@ -43,20 +43,19 @@ class EquipmentHealthAnalyticsTests(unittest.TestCase):
         self.assertIsNone(get_data.call_args.kwargs["building_code"])
 
     def test_managed_user_must_select_building_before_database_access(self):
-        principal = SimpleNamespace(grants=())
+        authz = Authorization(7, "u@example.test", frozenset({"dashboard.view"}), (Scope(11, "CCTV"),))
         with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data") as get_data:
             with self.assertRaises(AnalyticsAuthorizationError) as caught:
-                self.use_case.equipment_health(24, principal=principal)
+                self.use_case.equipment_health(24, authorization=authz)
         self.assertEqual(caught.exception.code, "BUILDING_SCOPE_REQUIRED")
         get_data.assert_not_called()
 
     def test_managed_user_cannot_request_an_ungranted_system(self):
-        principal = SimpleNamespace(grants=(RoleGrant("operation_team", frozenset({"BLDG-1"}),
-            frozenset({"CCTV"}), frozenset({"operations"})),))
-        with patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data") as get_data:
+        authz = Authorization(7, "u@example.test", frozenset({"dashboard.view"}), (Scope(11, "CCTV"),))
+        with patch("app.boxes.analytics.impl.use_case.database_api.get_building_id", return_value=11),                 patch("app.boxes.analytics.impl.use_case.database_api.get_equipment_health_data") as get_data:
             with self.assertRaises(AnalyticsAuthorizationError) as caught:
                 self.use_case.equipment_health(24, system_code="HVAC", building_code="BLDG-1",
-                                                principal=principal)
+                                                authorization=authz)
         self.assertEqual(caught.exception.code, "ANALYSIS_SCOPE_DENIED")
         get_data.assert_not_called()
 

@@ -8,9 +8,8 @@ re-exported here. ``health()`` is plain data and never raises.
 
 TRANSITIONAL, outside ``CONTRACT_VERSION``: ``ChatReads`` (Chat's
 fixed read-only fallback queries, moved out of Chat in step 16 so Chat runs no SQL; O2), the module-level ``alert_evidence`` /
-``incident_evidence`` (the Alerts pipeline has no box object yet, step 15) and the ``cursor=`` / ``principal=`` parameters of
-``execute`` / ``equipment_health`` (``cursor``: a caller-owned cursor, no app caller since step 16; ``principal`` is the R3-3
-grants path, step 12). ``execute_operational_analysis`` (Chat's no-box fallback) is no longer re-exported (step 16, G-70).
+``incident_evidence`` (the Alerts pipeline has no box object yet, step 15) and the ``cursor=`` parameter of
+``execute`` (a caller-owned cursor, no app caller since step 16). The ``principal=`` parameter (the R3-3 grants path) was removed in step 12. ``execute_operational_analysis`` (Chat's no-box fallback) is no longer re-exported (step 16, G-70).
 """
 from __future__ import annotations
 
@@ -34,15 +33,16 @@ CONTRACT_VERSION = "1.0.0"
 
 class AnalyticsAPI(Protocol):
     def execute(self, analysis: str, start_date: date, end_date: date, *, building_code: str | None = None,
-                after_local: time = time(20, 0), systems: Sequence[str] | None = None, principal: Any = None,
+                after_local: time = time(20, 0), systems: Sequence[str] | None = None,
                 authorization: Any = None, cursor: Any = None) -> dict[str, Any]:
         """``doors.after_hours`` / ``devices.offline_frequency`` over a date range, authorized first, answered in the v1
         result shape (``POST /api/v1/analytics/execute``). Raises ValueError (bad input, unknown building),
         AnalyticsAuthorizationError, AnalyticsBuildingNotFound, DbUnavailable. ``cursor``: a caller-owned dict-row cursor
-        (no app caller since step 16); without one the box opens its own connection. ``principal`` is transitional (step 12)."""
+        (no app caller since step 16); without one the box opens its own connection. ``authorization`` is the Identity scope; a caller identity without a
+        scope is refused."""
 
     def equipment_health(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
-                         principal: Any = None, authorization: Any = None) -> dict[str, Any]:
+                         authorization: Any = None) -> dict[str, Any]:
         """One row per asset for the last ``hours`` (1..168). Raises ValueError, AnalyticsAuthorizationError,
         AnalyticsBuildingNotFound, AnalyticsDataUnavailable."""
 

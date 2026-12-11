@@ -105,7 +105,7 @@ def audited(cur):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "2.0.0"   # step 12: R3-3 transitional names removed (MAJOR)
     names = ("resolve_principal", "token_from_authorization", "service_route_allowed", "validate_security", "require_service_token",
              "authorize_request", "alert_delivery_decision", "authenticate_socket", "load_socket_authorization",
              "building_codes", "restrict_filter_options", "health")
@@ -120,7 +120,7 @@ def test_contract_version_and_protocol_shape():
 @pytest.mark.parametrize("box", [real(), FakeIdentity()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "1.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "2.0.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -173,6 +173,17 @@ def test_chat_body_selects_the_systems_the_handler_may_read():
     d, _ = decide([("chat.use", 8, "CCTV")], method="POST", path="/chat",
                   body={"message": "which devices were offline", "building_code": "KNOWN"})
     assert d.denied is None and d.rbac_systems == ["CCTV"]
+
+
+def test_analytics_body_building_outside_the_users_scope_is_denied_at_the_gateway():
+    # R3-3 (step 12): the removed 016 grants check is covered here, before any analytics code runs.
+    body = {"analysis": "devices.offline_frequency", "start_date": "2026-11-01", "end_date": "2026-11-02"}
+    other, _ = decide([("analytics.run", 7, "CCTV")], method="POST", path="/api/v1/analytics/execute",
+                      body={**body, "building_code": "KNOWN"})
+    own, _ = decide([("analytics.run", 7, "CCTV")], method="POST", path="/api/v1/analytics/execute",
+                    body={**body, "building_code": "OWN"})
+    none_granted, _ = decide([], method="POST", path="/api/v1/analytics/execute", body={**body, "building_code": "OWN"})
+    assert other.denied and not own.denied and none_granted.denied
 
 
 def test_lookup_failure_is_unavailable_without_driver_text():

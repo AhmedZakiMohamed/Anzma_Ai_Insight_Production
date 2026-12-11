@@ -49,7 +49,7 @@ class FakeAnalytics:
             raise self.fail_with
 
     def execute(self, analysis, start_date, end_date, *, building_code=None, after_local=None, systems=None,
-                principal=None, authorization=None, cursor=None):
+                authorization=None, cursor=None):
         self._go("execute", analysis, start_date, end_date, building_code=building_code, systems=systems)
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
@@ -57,7 +57,7 @@ class FakeAnalytics:
             raise ValueError(f"unsupported analysis: {analysis}")
         return self.result
 
-    def equipment_health(self, hours, *, system_code=None, building_code=None, principal=None, authorization=None):
+    def equipment_health(self, hours, *, system_code=None, building_code=None, authorization=None):
         self._go("equipment_health", hours)
         if not 1 <= hours <= 168:
             raise ValueError("hours must be between 1 and 168.")

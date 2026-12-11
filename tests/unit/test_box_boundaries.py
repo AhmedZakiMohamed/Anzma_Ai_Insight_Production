@@ -67,7 +67,7 @@ _M: dict[str, tuple[str, ...]] = {
            "app/repositories/equipment_health_pg.py",
            "app/repositories/alert_queries_pg.py", "app/services/database_api.py"),
     # step 11: the Identity box is under app/boxes/identity/ (assigned by folder); these are its HTTP edges (routers stay in app/api, O8).
-    "identity": ("app/api/auth_api.py", "app/api/admin_api.py", "app/api/managed_auth_api.py", "app/api/auth_middleware.py"),
+    "identity": ("app/api/auth_api.py", "app/api/admin_api.py", "app/api/auth_middleware.py"),
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
                   "app/api/connector_management_api.py"),
     # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).

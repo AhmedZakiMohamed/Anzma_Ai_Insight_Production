@@ -53,7 +53,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         expected = {"tool": "doors.after_hours", "status": "PARTIAL"}
         self.assertEqual(route.endpoint(request, http_request), expected)
         use_case.execute.assert_called_once_with("doors.after_hours", date(2026, 11, 2), date(2026, 11, 2),
-            building_code="BLD-A", after_local=time(20, 0), systems=None, principal=None)
+            building_code="BLD-A", after_local=time(20, 0), systems=None, authorization=None)
 
     def test_analytics_api_passes_restricted_systems_to_canonical_facade(self):
         from fastapi import FastAPI, Request
