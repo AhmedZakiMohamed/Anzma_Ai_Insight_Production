@@ -43,15 +43,18 @@ class Container:
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
         # Identity box: operational connections (health); it reads the scope data through the DB box api, as main.py did
-        self.identity = identity if identity is not None else identity_box(settings.auth.disabled, self.operational_db, config)
+        # The login and account-link per-address limiters are built here from settings.rate_limit (they were module state in auth_api)
+        self.identity = identity if identity is not None else identity_box(
+            settings.auth.disabled, self.operational_db, config, login_limiter=InMemoryTokenBucket(settings.rate_limit.login),
+            account_link_limiter=InMemoryTokenBucket(settings.rate_limit.account_link))
         # Model box: built once from settings.model, as main.py built OllamaProvider.from_env() once at import before
         self.model = model if model is not None else model_box(settings.model)
         # Ingestion box: the per-source rate limiter is built here from settings.rate_limit.ingest (G-62 / G-152)
         self.ingest = ingest if ingest is not None else ingestion_box(self.operational_db,
                                                                       InMemoryTokenBucket(settings.rate_limit.ingest))
-        # Analytics box: the operational connections (what AnalyticsUseCase(day2_connect) was handed); the tools read-only cursor
-        # comes from the DB box at call time
-        self.analytics = analytics if analytics is not None else analytics_box(self.operational_db)
+        # Analytics box: the operational connections (what AnalyticsUseCase(day2_connect) was handed) and Identity's building lookup
+        # (a plain callable: Analytics may not import Identity, G-170); the tools read-only cursor comes from the DB box at call time
+        self.analytics = analytics if analytics is not None else analytics_box(self.operational_db, self.identity.building_id)
         # Alerts box: operational connections, the Model and Analytics boxes (pipeline explanations, incident evidence) and the
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,

@@ -79,21 +79,20 @@ class AuthenticatorTests(unittest.TestCase):
         """Startup validation and the cookie code must agree on what counts as "on" (review finding H4)."""
         from fastapi.testclient import TestClient
         from app import main
-        from app.api import auth_api
         from app.boxes.identity.impl.auth_service import Principal
         base = {"ANZMA_ENVIRONMENT": "production", "ANZMA_API_TOKEN": LEGACY, "ANZMA_AUTH_DISABLED": "false"}
         user = Principal("user", 3, "user@example.test", "User", 9)
         for value in ("true", "1", "yes", "on", "TRUE", " true "):
             with self.subTest(value=value), mock.patch.dict(os.environ, {"ANZMA_COOKIE_SECURE": value}):
                 security.validate_security_configuration({**base, "ANZMA_COOKIE_SECURE": value})
-                self.assertTrue(auth_api._cookie_secure())
-                with mock.patch.object(main.container.identity, "auth_disabled", False),                      mock.patch.object(auth_api, "resolve_principal", return_value=user):
+                self.assertTrue(main.container.identity.cookie_secure())
+                with mock.patch.object(main.container.identity, "auth_disabled", False),                      mock.patch.object(main.container.identity, "resolve_principal", return_value=user):
                     response = TestClient(main.api).post("/auth/session", headers={"Authorization": "Bearer x"})
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertIn("secure", response.headers["set-cookie"].lower())
         for value in ("false", "0", "no", "off", ""):
             with self.subTest(value=value), mock.patch.dict(os.environ, {"ANZMA_COOKIE_SECURE": value}):
-                self.assertFalse(auth_api._cookie_secure())
+                self.assertFalse(main.container.identity.cookie_secure())
 
     def test_junk_credentials_are_false_and_never_open_the_database(self):
         factory = Factory()

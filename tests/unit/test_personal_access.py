@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.api import auth_api
 from app.boxes.identity.impl import auth_service, rbac
+from tests.fakes.identity import FakeIdentity
 
 
 class AuthorizationRoleNameTests(unittest.TestCase):
@@ -43,7 +44,7 @@ class CurrentUserAccessResponseTests(unittest.TestCase):
             request.state.authorization = authz
             return await call_next(request)
 
-        app.include_router(auth_api.router)
+        app.include_router(auth_api.create_router(FakeIdentity()))
         response = TestClient(app).get("/auth/me")
         self.assertEqual(response.status_code, 200)
         body = response.json()

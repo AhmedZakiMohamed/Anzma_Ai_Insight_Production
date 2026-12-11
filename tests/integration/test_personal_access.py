@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import admin_api
+from app.boxes.identity.api import identity_box
 from app.boxes.identity.impl import auth_service, rbac
 from app.boxes.identity.impl.security import default_connection
 
@@ -73,7 +74,7 @@ class PersonalAccessPostgresTests(unittest.TestCase):
                 ("Administrator",))
             return await call_next(request)
 
-        self.app.include_router(admin_api.router)
+        self.app.include_router(admin_api.create_router(identity_box(False, None)))
         self.client = TestClient(self.app)
         self.addCleanup(self._cleanup)
 

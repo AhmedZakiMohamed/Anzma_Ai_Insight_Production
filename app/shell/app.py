@@ -95,8 +95,8 @@ def create_app(container) -> FastAPI:
     db_errors = (*da.OPERATIONAL_ERRORS, da.DbUnavailable)
 
     api.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-    api.include_router(auth_api.router)
-    api.include_router(admin_api.router)
+    api.include_router(auth_api.create_router(container.identity))
+    api.include_router(admin_api.create_router(container.identity))
 
     @api.get("/", include_in_schema=False, dependencies=[])
     @api.get("/dashboard", include_in_schema=False, dependencies=[])

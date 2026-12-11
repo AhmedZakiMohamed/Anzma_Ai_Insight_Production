@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
+from app.boxes.identity.api import identity_box
 from app.boxes.identity.impl import auth_service, rbac
 from app.boxes.identity.impl.passwords import hash_password
 from app.boxes.identity.impl.security import default_connection
@@ -82,9 +83,6 @@ class AccountTokenPostgresTests(unittest.TestCase):
         self.actor_scopes = (rbac.Scope(None, None),)
         self.email_transport = CapturingEmailTransport()
         mailer = EmailService(self.email_transport)
-        email_patch = mock.patch.object(auth_api, "email_service", mailer)
-        email_patch.start()
-        self.addCleanup(email_patch.stop)
         mail_env = mock.patch.dict(os.environ, {
             "MAIL_PROVIDER": "smtp", "MAIL_HOST": "smtp.example.test", "MAIL_PORT": "587",
             "MAIL_USERNAME": "test-user", "MAIL_PASSWORD": "test-password", "MAIL_SECURITY": "starttls",
@@ -104,14 +102,13 @@ class AccountTokenPostgresTests(unittest.TestCase):
                     self.admin_id, self.admin_email, self.actor_permissions, self.actor_scopes)
             return await call_next(request)
 
-        self.app.include_router(auth_api.router)
+        # The router runs over the real Identity box with this mailer and a generous account-link limiter (injected, nothing patched);
+        # tests that need another limiter swap ``self.identity._account_link_limiter`` for the length of a ``with``.
+        self.identity = identity_box(False, None, account_link_limiter=InMemoryTokenBucket(RateLimitSettings(60000, 1000)), mailer=mailer)
+        self.app.include_router(auth_api.create_router(self.identity))
         self.app.mount("/static", StaticFiles(directory="app/dashboard/static"), name="static")
         self.client = TestClient(self.app)
         self.addCleanup(self._cleanup)
-        limiter_patch = mock.patch.object(
-            auth_api, "account_token_rate_limiter", InMemoryTokenBucket(RateLimitSettings(60000, 1000)))
-        limiter_patch.start()
-        self.addCleanup(limiter_patch.stop)
 
     def _new_user(self, email, status="pending", password_hash_value=None):
         conn = default_connection()
@@ -348,7 +345,7 @@ class AccountTokenPostgresTests(unittest.TestCase):
         self.assertEqual(self.client.get("/static/account-token.js").status_code, 200)
         now = [100.0]
         limiter = InMemoryTokenBucket(RateLimitSettings(60, 1), clock=lambda: now[0])
-        with mock.patch.object(auth_api, "account_token_rate_limiter", limiter):
+        with mock.patch.object(self.identity, "_account_link_limiter", limiter):
             first = self.client.post("/auth/accept-invite", json={"token": "bad", "password": "not used"})
             second = self.client.post("/auth/accept-invite", json={"token": "bad", "password": "not used"})
             now[0] += 2
@@ -359,7 +356,7 @@ class AccountTokenPostgresTests(unittest.TestCase):
         self.assertEqual(third.status_code, 400)
         now = [200.0]
         limiter = InMemoryTokenBucket(RateLimitSettings(60, 1), clock=lambda: now[0])
-        with mock.patch.object(auth_api, "account_token_rate_limiter", limiter):
+        with mock.patch.object(self.identity, "_account_link_limiter", limiter):
             forgot_first = self.client.post("/auth/forgot-password", json={"email": "missing@example.test"})
             forgot_limited = self.client.post("/auth/forgot-password", json={"email": "missing@example.test"})
             now[0] += 2
@@ -370,7 +367,7 @@ class AccountTokenPostgresTests(unittest.TestCase):
         self.assertEqual(forgot_after_window.status_code, 202)
         now = [300.0]
         limiter = InMemoryTokenBucket(RateLimitSettings(60, 1), clock=lambda: now[0])
-        with mock.patch.object(auth_api, "account_token_rate_limiter", limiter):
+        with mock.patch.object(self.identity, "_account_link_limiter", limiter):
             reset_first = self.client.post("/auth/reset-password", json={"token": "bad", "password": "ignored"})
             reset_limited = self.client.post("/auth/reset-password", json={"token": "bad", "password": "ignored"})
             now[0] += 2
@@ -380,7 +377,7 @@ class AccountTokenPostgresTests(unittest.TestCase):
         self.assertGreaterEqual(int(reset_limited.headers["retry-after"]), 1)
         self.assertEqual(reset_after_window.status_code, 400)
         secret = "do-not-echo-token-or-password"
-        with mock.patch.object(auth_api, "account_token_rate_limiter",
+        with mock.patch.object(self.identity, "_account_link_limiter",
                                InMemoryTokenBucket(RateLimitSettings(60000, 1000))):
             malformed = self.client.post("/auth/accept-invite", content=f'["{secret}"]',
                                           headers={"Content-Type": "application/json"})

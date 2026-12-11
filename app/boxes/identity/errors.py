@@ -26,3 +26,12 @@ class AuthorizationUnavailable(IdentityError):
 
     def __init__(self, message: str = "Authorization could not be verified. Try again shortly."):
         super().__init__(message)
+
+
+class IdentityRefusal(IdentityError):
+    """A refused account or administration request: the HTTP edge answers ``status`` with ``{"detail": {"code", "message"}}`` (and a
+    ``Retry-After`` header when ``retry_after`` is set), exactly the response the handlers gave before they moved into the box."""
+
+    def __init__(self, status: int, code: str, message: str, retry_after: int | None = None):
+        super().__init__(message)
+        self.status, self.code, self.retry_after = status, code, retry_after

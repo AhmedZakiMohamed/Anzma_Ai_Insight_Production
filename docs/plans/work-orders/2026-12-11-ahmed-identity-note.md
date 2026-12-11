@@ -34,8 +34,23 @@ If you have local branches: `from app.domain import rbac` becomes `from app.boxe
 - **Dashboards, tiles (step 22b):** `/dashboard/overview?system_type=X` shows a tile for every system the user may see in that building (as your code did), not only X. The KPI cards and bars still follow `system_type`.
 - **G-5 (fixed, step 22b, owner decision 2026-12-11):** `/dashboard/summary` now passes the caller's authorization into the Dashboards box. A scoped user outside their scope gets 403 from the box too (the gateway already did), and a scoped (not all-access) user gets `data_start` / `data_end_exclusive` null, plus `start_time` / `end_time_exclusive` null when they did not send them (the KPIs still use the default window). All-access users and auth-off see the same output as before. `window.to` / `as_of` in overview and trends still show the global last record time (parked).
 
-## 4. Still open in your area (not done in step 11)
-- Login, logout, invitation, reset and admin handlers keep their SQL in `auth_api.py` / `admin_api.py` (not extracted into box methods). Routers are still module-level, not injected from the Container.
+## 3b. Step 22d (2026-12-12): where your handler code lives now (no behaviour change)
+Your login, logout, invitation, reset-link and admin (roles, users, access, audit) handler code moved out of `app/api/auth_api.py` and `app/api/admin_api.py`. The SQL, audit inserts, last-administrator and escalation rules, commit / rollback points, mail calls and message texts are the same lines; I replayed 79 requests against the old and the new code over a scripted connection and status, body, `Retry-After`, every SQL statement with its parameters and the commit / rollback / close sequence were identical.
+
+| Was | Is now |
+|---|---|
+| handlers in `auth_api.py`: login, accept / reset, forgot-password, invitations, resend, revoke, password-reset link, logout | functions in `app/boxes/identity/impl/account_flows.py`; the route functions in `auth_api.py` only parse the request and call `IdentityAPI` |
+| handlers in `admin_api.py`: permissions, roles, scope options, user access, users, delete, audit | functions in `app/boxes/identity/impl/admin.py` (same names as the routes: `list_roles`, `update_user`, ...) |
+| `_error(status, code, message)` returned from inside a handler | `raise IdentityRefusal(status, code, message, retry_after)` (`errors.py`); `auth_middleware.RefusalRoute` turns it into the same JSON |
+| `default_connection()` in each handler | `connect()`, an argument; the box passes `security.default_connection` (same function) |
+| `request.client.host` | `source_ip` argument |
+| module `router`, module limiters `login_rate_limiter` / `account_token_rate_limiter` | `auth_api.create_router(identity)` / `admin_api.create_router(identity)`; the limiters are built by the Container from `settings.rate_limit` |
+| `RoleScopeInput` objects inside `_validate_scopes` | dicts `{"building_code", "system_type_code"}` (the edge converts with `model_dump()`) |
+
+Three small things inside your bodies: the unused `rate_checked=False` branch of `_public_token_action` is gone (nothing called it); `_validate_scopes` reads `item["building_code"]` instead of `item.building_code`; the check for an empty PATCH body (`ROLE_UPDATE_EMPTY`, `USER_UPDATE_EMPTY`) is now the first line of the box function (still before the database is touched). Public names removed from `app.boxes.identity.api` (Identity 3.0.0): `auth_service`, `account_tokens`, `AccountTokenError`, `email_service`, `EmailConfigurationError`, `EmailDeliveryError`, `MailSettings`, `RateLimiter`, `RateLimitSettings`, `cookie_secure`, `db_error_types`, `default_connection`, `resolve_principal`; import the same modules from `app.boxes.identity.impl` in tests. Tests that patched `auth_api.default_connection`, `auth_api.login_rate_limiter`, `auth_api.account_token_rate_limiter`, `auth_api.email_service` or `admin_api._audit` now build `identity_box(False, None, login_limiter=..., account_link_limiter=..., connect=..., mailer=...)` and pass it to `create_router`; the audit-failure test patches `app.boxes.identity.impl.admin._audit`. Not run here: the three Postgres integration tests (`test_admin_api`, `test_account_tokens`, `test_personal_access`), please run them on your disposable database.
+
+## 4. Still open in your area
+- (done in step 22d, see 3b) Login, logout, invitation, reset and admin handlers keep their SQL in `auth_api.py` / `admin_api.py`; routers module-level.
 - **G-133:** a handler that returns 403 after the middleware granted access is still audited as `api.access_granted`.
 - **Step 12 (needs your OK first):** remove `authorization.py`, `managed_identity.py`, `managed_auth_api.py`, the 016 `app_users` tables (drop migration) and the `tool_runner` building check. Nothing was removed in step 11.
 - M5, customer-made permissions and data-category scope remain your reserved slot (R3-3 extension).

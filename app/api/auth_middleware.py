@@ -5,13 +5,35 @@ from __future__ import annotations
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 
-from app.boxes.identity.api import AuthBackendUnavailable, AuthorizationUnavailable, IdentityAPI
+from app.boxes.identity.api import AuthBackendUnavailable, AuthorizationUnavailable, IdentityAPI, IdentityRefusal
 
 PUBLIC_PATHS = {"/", "/dashboard", "/health", "/ready", "/auth/session", "/auth/login", "/auth/logout",
                 "/auth/accept-invite", "/auth/reset-password", "/auth/forgot-password",
                 "/accept-invite", "/accept-invitation", "/reset-password",
                 "/docs", "/redoc", "/openapi.json"}
+
+
+def error_response(status: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
+    headers = {"Retry-After": str(retry_after)} if retry_after else None
+    return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message}}, headers=headers)
+
+
+class RefusalRoute(APIRoute):
+    """Route class of the identity routers: a box call that raises ``IdentityRefusal`` answers its status, code, message and
+    ``Retry-After`` as the handlers' own ``_error(...)`` responses did. Anything else (validation, other errors) is untouched."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def refusal_aware(request: Request):
+            try:
+                return await handler(request)
+            except IdentityRefusal as exc:
+                return error_response(exc.status, exc.code, exc.message, exc.retry_after)
+
+        return refusal_aware
 
 
 def create_middleware(identity: IdentityAPI):

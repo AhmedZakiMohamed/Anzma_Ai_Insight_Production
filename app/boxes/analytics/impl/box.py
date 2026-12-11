@@ -26,8 +26,8 @@ class AnalyticsImpl(AnalyticsUseCase):
     """``execute`` / ``equipment_health`` are inherited unchanged from the use case; ``db.connection`` is
     the connection it used to be handed as a bare callable (G-50)."""
 
-    def __init__(self, db: ConnectionProvider, contract_version: str, registry: ToolRegistry | None = None):
-        super().__init__(lambda: db.connection(), registry)   # resolved per call, so a swapped-in db is honoured
+    def __init__(self, db: ConnectionProvider, contract_version: str, registry: ToolRegistry | None = None, *, building_id=None):
+        super().__init__(lambda: db.connection(), registry, building_id)   # resolved per call, so a swapped-in db is honoured
         self.db = db
         self._version = contract_version
 

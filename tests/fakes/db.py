@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from app.boxes.db.errors import DbUnavailable
 
-CONTRACT_VERSION = "2.1.0"
+CONTRACT_VERSION = "3.1.0"
 
 
 class FakeCursor:

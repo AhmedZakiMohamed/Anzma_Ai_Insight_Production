@@ -14,6 +14,8 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import admin_api, auth_api
+from app.boxes.identity.api import identity_box
+from app.boxes.identity.impl import admin as identity_admin
 from app.boxes.identity.impl import account_tokens, auth_service, rbac
 from app.boxes.identity.impl.passwords import hash_password
 from app.boxes.identity.impl.security import default_connection
@@ -77,8 +79,9 @@ class AdminApiPostgresTests(unittest.TestCase):
                 self.admin_id, self.admin_email, self.actor_permissions, self.actor_scopes)
             return await call_next(request)
 
-        app.include_router(admin_api.router)
-        app.include_router(auth_api.router)
+        identity = identity_box(False, None)
+        app.include_router(admin_api.create_router(identity))
+        app.include_router(auth_api.create_router(identity))
         self.client = TestClient(app)
         self.addCleanup(self._cleanup)
 
@@ -180,7 +183,7 @@ class AdminApiPostgresTests(unittest.TestCase):
 
     def test_failed_audit_insert_rolls_back_role_mutation(self):
         name = f"Task 6 rollback {uuid4().hex}"
-        with mock.patch.object(admin_api, "_audit", side_effect=RuntimeError("audit test failure")):
+        with mock.patch.object(identity_admin, "_audit", side_effect=RuntimeError("audit test failure")):
             with self.assertRaisesRegex(RuntimeError, "audit test failure"):
                 self.client.post("/admin/roles", json={"name": name})
         conn = default_connection()

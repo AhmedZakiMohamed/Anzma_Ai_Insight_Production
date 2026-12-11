@@ -18,9 +18,13 @@ from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
 class AnalyticsUseCase:
     """Authorize, run guarded analytics tools, and preserve the existing response contract."""
 
-    def __init__(self, connect, registry: ToolRegistry | None = None):
+    def __init__(self, connect, registry: ToolRegistry | None = None, building_id=None):
         self.connect = connect
         self.registry = DEFAULT_REGISTRY if registry is None else registry
+        self._building_id_lookup = building_id   # the Container passes Identity's building_id; None = the DB box's own (tests, scripts)
+
+    def _building_id(self, building_code: str) -> int | None:
+        return (self._building_id_lookup or database_api.get_building_id)(building_code)
 
     def equipment_health(self, hours: int, *, system_code: str | None = None,
                          building_code: str | None = None,
@@ -34,7 +38,7 @@ class AnalyticsUseCase:
             if not building_code and not authz.has_all_buildings:
                 raise AnalyticsAuthorizationError(
                     "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
-            building_id = database_api.get_building_id(building_code) if building_code else None
+            building_id = self._building_id(building_code) if building_code else None
             if building_code and building_id is None:
                 raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
             permitted = tuple(code for code in SYSTEM_CODES if authz.allows_scope(building_id, code))
@@ -93,7 +97,7 @@ class AnalyticsUseCase:
             if not building_code and not authz.has_all_buildings:
                 raise AnalyticsAuthorizationError(
                     "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
-            building_id = database_api.get_building_id(building_code) if building_code else None
+            building_id = self._building_id(building_code) if building_code else None
             if building_code and building_id is None:
                 raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
             if analysis == "doors.after_hours":

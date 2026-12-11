@@ -5,6 +5,7 @@ the scope lookups moved from the DB box, the HTTP middleware that maps decisions
 the database only through the DB box api. Ahmed's modules (auth_service, rbac, tokens, passwords, mail) keep their own tests."""
 import ast
 import asyncio
+from datetime import datetime, timedelta, timezone
 import inspect
 import json
 import sys
@@ -105,7 +106,7 @@ def audited(cur):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.1.0"   # 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added (MINOR)
+    assert api.CONTRACT_VERSION == "3.0.0"   # 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added; 3.0.0 (step 22d): handlers moved into the box, re-exports removed (MAJOR)
     names = ("resolve_principal", "token_from_authorization", "service_route_allowed", "validate_security", "require_service_token",
              "authorize_request", "alert_delivery_decision", "authenticate_socket", "load_socket_authorization",
              "building_codes", "building_id", "restrict_filter_options", "health")
@@ -114,6 +115,18 @@ def test_contract_version_and_protocol_shape():
     assert shape["alert_delivery_decision"] == ["self", "principal", "building_id", "system_code"]
     assert shape["authenticate_socket"] == ["self", "auth", "cookie_header"] and shape["building_codes"] == ["self", "building_ids"]
     assert shape["building_id"] == ["self", "building_code"]
+    flows = ("login_retry_after", "login", "cookie_secure", "session_max_age", "revoke_session", "account_link_retry_after",
+             "accept_account_token", "request_password_reset", "send_password_reset_email", "admin_create_invitation",
+             "admin_issue_account_link", "admin_revoke_invitation", "admin_list_permissions", "admin_list_roles", "admin_create_role",
+             "admin_update_role", "admin_delete_role", "admin_scope_options", "admin_get_user_access", "admin_put_user_access",
+             "admin_list_users", "admin_get_user", "admin_update_user", "admin_delete_user", "admin_list_audit")
+    shape = {n: list(inspect.signature(getattr(api.IdentityAPI, n)).parameters) for n in flows}
+    assert shape["login"] == ["self", "email", "password", "source_ip", "user_agent"]
+    assert shape["admin_update_role"] == ["self", "principal", "authorization", "role_id", "changes", "scopes", "source_ip"]
+    assert shape["admin_put_user_access"] == ["self", "principal", "authorization", "user_id", "role_ids", "permission_codes", "scopes", "source_ip"]
+    assert shape["request_password_reset"] == ["self", "email", "source_ip"]
+    refusal = api.IdentityRefusal(429, "X", "m", 9)
+    assert (refusal.status, refusal.code, refusal.message, refusal.retry_after) == (429, "X", "m", 9) and isinstance(refusal, api.IdentityError)
     assert issubclass(api.AuthBackendUnavailable, api.IdentityError) and issubclass(api.AuthBackendUnavailable, RuntimeError)
     assert api.AuthBackendUnavailable.retryable and api.AuthorizationUnavailable.code == "AUTHZ_UNAVAILABLE"
 
@@ -121,7 +134,7 @@ def test_contract_version_and_protocol_shape():
 @pytest.mark.parametrize("box", [real(), FakeIdentity()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "2.1.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "3.0.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -325,3 +338,166 @@ def test_shell_builds_the_identity_box_and_reports_its_health():
     down = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel(),
                                             "identity": FakeIdentity(down=True)})
     assert down.health()["identity"].status == "down"
+
+
+# ---- step 22d: account flows and administration moved into the box; the routers are thin and Container-injected ----
+class Tx:
+    """A scripted connection: ``rows`` answers fetchone in order, ``fail`` raises when an SQL text contains the key; counts commit / rollback / close."""
+
+    def __init__(self, rows=(), fail=None):
+        self.rows, self.fail, self.sql, self.commits, self.rollbacks, self.closed = list(rows), fail or {}, [], 0, 0, False
+
+    def cursor(self):
+        return self
+
+    def execute(self, query, params=None):
+        self.sql.append(" ".join(query.split()))
+        for key, exc in self.fail.items():
+            if key in query:
+                raise exc
+
+    def fetchone(self):
+        return self.rows.pop(0) if self.rows else None
+
+    def fetchall(self):
+        return []
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
+
+    def close(self):
+        self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def admin_box(tx=None, down=False):
+    opened = []
+
+    def connect():
+        if down:
+            raise api.AuthBackendUnavailable("database unavailable")
+        opened.append(tx)
+        return tx
+
+    return api.identity_box(False, FakeDb(), connect=connect), opened
+
+
+def refusal_of(call):
+    with pytest.raises(api.IdentityRefusal) as e:
+        call()
+    return e.value.status, e.value.code, e.value.message
+
+
+ADMIN = api.Principal("user", 9, "admin@example.test", "Admin", 1)
+
+
+def test_admin_checks_before_the_connection_are_refusals_with_the_old_texts():
+    box, opened = admin_box(Tx())
+    assert refusal_of(lambda: box.admin_create_role(ADMIN, "   ", None, None)) == (422, "ROLE_NAME_INVALID", "Role name must not be blank.")
+    assert refusal_of(lambda: box.admin_update_role(ADMIN, None, 1, {}, [], None))[:2] == (422, "ROLE_UPDATE_EMPTY")
+    assert refusal_of(lambda: box.admin_update_user(ADMIN, None, 1, {}, None))[:2] == (422, "USER_UPDATE_EMPTY")
+    assert refusal_of(lambda: box.admin_list_users(ADMIN, None, "nope", 50, 0)) == (422, "USER_STATUS_INVALID", "Choose pending, active, or disabled.")
+    assert refusal_of(lambda: box.admin_put_user_access(ADMIN, None, 1, [2, 2], [], [], None))[:2] == (422, "USER_ROLES_INVALID")
+    later = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    assert refusal_of(lambda: box.admin_list_audit(None, None, None, None, later, later - timedelta(days=1), 50, 0))[:2] == (422, "AUDIT_FILTER_INVALID")
+    assert refusal_of(lambda: box.admin_create_invitation(ADMIN, None, email="bad", display_name="x", roles=["a"], expires_at=None,
+                                                          source_ip=None))[:2] == (422, "ACCOUNT_INVITE_INVALID")
+    assert opened == []
+
+
+def test_an_unreachable_database_is_a_503_without_driver_text():
+    box, _ = admin_box(down=True)
+    assert refusal_of(box.admin_list_roles) == (503, "ADMIN_DATABASE_UNAVAILABLE", "The administration database is unavailable.")
+    assert refusal_of(lambda: box.accept_account_token(token="A" * 43, password="x", purpose="invite", source_ip=None)) == (
+        503, "AUTH_UNAVAILABLE", "The account service is unavailable. Try again shortly.")
+    assert refusal_of(lambda: box.login(email="a@b.c", password="x", source_ip=None, user_agent=None))[:2] == (503, "AUTH_UNAVAILABLE")
+    assert box.revoke_session("A" * 43) is False                              # sign-out never raises
+
+
+def test_a_refusal_inside_a_transaction_closes_without_commit_or_rollback_like_the_old_handlers():
+    tx = Tx(rows=[None])
+    box, _ = admin_box(tx)
+    assert refusal_of(lambda: box.admin_delete_role(ADMIN, 5, None)) == (404, "ROLE_NOT_FOUND", "The role does not exist.")
+    assert (tx.commits, tx.rollbacks, tx.closed) == (0, 0, True)
+
+
+def test_a_failed_audit_insert_rolls_back_the_role_and_the_error_is_not_swallowed():
+    tx = Tx(rows=[{"role_id": 7}], fail={"INSERT INTO audit_log": RuntimeError("audit test failure")})
+    box, _ = admin_box(tx)
+    with pytest.raises(RuntimeError, match="audit test failure"):
+        box.admin_create_role(ADMIN, "New role", None, "10.0.0.1")
+    assert (tx.commits, tx.rollbacks, tx.closed) == (0, 1, True)
+
+
+def test_a_unique_violation_is_the_same_409_and_other_errors_propagate():
+    class Unique(Exception):
+        sqlstate = "23505"
+    tx = Tx(fail={"INSERT INTO roles": Unique("duplicate key value violates unique constraint secret_name")})
+    box, _ = admin_box(tx)
+    status, code, message = refusal_of(lambda: box.admin_create_role(ADMIN, "Dup", None, None))
+    assert (status, code) == (409, "ADMIN_CONFLICT") and "secret_name" not in message and tx.rollbacks == 1
+    boom = Tx(fail={"INSERT INTO roles": KeyError("x")})
+    with pytest.raises(KeyError):
+        admin_box(boom)[0].admin_create_role(ADMIN, "Dup", None, None)
+
+
+def test_the_new_box_builds_its_two_limiters_from_the_config_box():
+    box = api.identity_box(False, FakeDb())
+    assert box.login_retry_after("10.0.0.1") is None and box.account_link_retry_after(None) is None
+    one = api.InMemoryTokenBucket(api_settings(60, 1))
+    limited = api.identity_box(False, FakeDb(), login_limiter=one)
+    assert limited.login_retry_after("a") is None and limited.login_retry_after("a") >= 1 and limited.login_retry_after("b") is None
+
+
+def api_settings(per_minute, burst):
+    from app.boxes.config.api import RateLimitSettings
+    return RateLimitSettings(per_minute, burst)
+
+
+def _edge(box, permissions=("*",)):
+    from app.api import admin_api, auth_api
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def actor(request: Request, call_next):
+        request.state.principal = ADMIN
+        request.state.authorization = rbac.Authorization(9, "admin@example.test", frozenset(permissions), (rbac.Scope(None, None),))
+        return await call_next(request)
+
+    app.include_router(admin_api.create_router(box))
+    app.include_router(auth_api.create_router(box))
+    return TestClient(app)
+
+
+def test_the_edge_maps_a_refusal_to_the_same_json_and_retry_after_only_when_set():
+    box = FakeIdentity(refusals={"login": api.IdentityRefusal(429, "AUTH_ACCOUNT_LOCKED", "Too many failed attempts.", 900),
+                                 "admin_get_user": api.IdentityRefusal(404, "USER_NOT_FOUND", "The user does not exist.")})
+    c = _edge(box)
+    r = c.post("/auth/login", json={"email": "a@b.c", "password": "x"})
+    assert (r.status_code, r.json(), r.headers["retry-after"]) == (
+        429, {"detail": {"code": "AUTH_ACCOUNT_LOCKED", "message": "Too many failed attempts."}}, "900")
+    r = c.get("/admin/users/3")
+    assert (r.status_code, r.json()) == (404, {"detail": {"code": "USER_NOT_FOUND", "message": "The user does not exist."}})
+    assert "retry-after" not in r.headers
+
+
+def test_the_edge_checks_the_permission_before_calling_the_box_and_passes_plain_values():
+    box = FakeIdentity()
+    denied = _edge(box, permissions=("alerts.view",)).get("/admin/roles")
+    assert (denied.status_code, denied.json()["detail"]["code"]) == (403, "AUTH_FORBIDDEN") and box.calls == []
+    c = _edge(box)
+    assert c.patch("/admin/roles/4", json={"scopes": [{"building_code": "B1"}], "name": "n"}).status_code == 200
+    name, args = box.calls[-1]
+    assert name == "admin_update_role" and args["role_id"] == 4
+    assert args["scopes"] == [{"building_code": "B1", "system_type_code": None}] and set(args["changes"]) == {"scopes", "name"}
+    assert c.post("/admin/users/3/disable").status_code == 200 and box.calls[-1][1]["changes"] == {"status": "disabled"}
+    assert c.request("DELETE", "/admin/users/3", json={"confirm_email": "x@y.z"}).status_code == 200
+    assert box.calls[-1][1] == {"user_id": 3, "confirm_email": "x@y.z"}

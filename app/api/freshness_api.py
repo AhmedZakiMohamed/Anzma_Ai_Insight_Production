@@ -10,7 +10,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.boxes.alerts.api import AlertsAPI
 from app.boxes.config.api import snapshot_max_age_seconds
-from app.boxes.db.api import DbUnavailable
+from app.boxes.db.api import (DataGapCauseChange, DataGapRow, DbUnavailable, FreshnessCountRow, FreshnessRow, SnapshotRow,
+                              SourceLivenessRow)
 from app.boxes.identity.api import rbac
 
 
@@ -59,7 +60,7 @@ def _since(value: str | None) -> datetime | None:
     return result.astimezone(timezone.utc)
 
 
-def _snapshot_from_row(row: Any, now: datetime) -> dict[str, Any]:
+def _snapshot_from_row(row: SnapshotRow, now: datetime) -> dict[str, Any]:
     evaluated_at = max((value for value in (row["series_at"], row["source_at"]) if value is not None), default=None)
     if evaluated_at is None:
         return {"evaluated_at": None, "evaluation_age_seconds": None, "snapshot_stale": True}
@@ -136,6 +137,10 @@ def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        snapshot_row: SnapshotRow
+        total: int
+        counts: list[FreshnessCountRow]
+        rows: list[FreshnessRow]
         snapshot_row, total, counts, rows = result
         snapshot = _snapshot_from_row(snapshot_row, clock().astimezone(timezone.utc))
         items = []
@@ -184,6 +189,9 @@ def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        snapshot_row: SnapshotRow
+        total: int
+        rows: list[SourceLivenessRow]
         snapshot_row, total, rows = result
         snapshot = _snapshot_from_row(snapshot_row, clock().astimezone(timezone.utc))
         items = []
@@ -242,6 +250,9 @@ def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
             raise _http_db_error(exc) from exc
         if result is None:
             raise HTTPException(400, f"Unknown building_code: {selected_building}.")
+        rows: list[DataGapRow]
+        total: int
+        history_rows: list[DataGapCauseChange]
         rows, total, history_rows = result
         histories: dict[int, list[dict[str, Any]]] = {}
         for entry in history_rows:

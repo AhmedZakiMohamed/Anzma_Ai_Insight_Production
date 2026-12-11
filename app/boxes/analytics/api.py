@@ -28,6 +28,10 @@ from app.boxes.analytics.impl.tool_runner import AuthContext  # noqa: F401  (re-
 from app.boxes.analytics.impl.tools.envelope import Envelope  # noqa: F401  (re-exported)
 from app.boxes.db.api import ConnectionProvider
 
+BuildingIdLookup = Callable[[str], int | None]
+"""A building code -> its id, or None when unknown. The Container hands the box Identity's ``building_id`` (Analytics may not import
+Identity, G-170); the optional factory argument is not part of ``AnalyticsAPI``, so ``CONTRACT_VERSION`` stays 1.0.0 (section 6)."""
+
 CONTRACT_VERSION = "1.0.0"
 
 
@@ -108,7 +112,8 @@ class ChatReads(Protocol):
         box's errors (``OPERATIONAL_ERRORS``, ``DbUnavailable``) unchanged."""
 
 
-def analytics_box(db: ConnectionProvider) -> AnalyticsAPI:
-    """The real implementation over the operational connections (the tools read-only cursor comes from the DB box)."""
+def analytics_box(db: ConnectionProvider, building_id: BuildingIdLookup | None = None) -> AnalyticsAPI:
+    """The real implementation over the operational connections (the tools read-only cursor comes from the DB box).
+    ``building_id`` = the building lookup the scope checks use (the Container passes Identity's); None = the DB box's own."""
     from app.boxes.analytics.impl.box import AnalyticsImpl   # lazy: impl imports the DTOs above
-    return AnalyticsImpl(db, CONTRACT_VERSION)
+    return AnalyticsImpl(db, CONTRACT_VERSION, building_id=building_id)
