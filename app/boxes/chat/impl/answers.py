@@ -15,7 +15,7 @@ import re
 from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired, ChatUnavailable
 from app.boxes.config.api import ALERT_THRESHOLDS
 from app.boxes.model.api import ModelError, load_prompt, model_options
-from app.services import database_api   # authorized building ids -> codes: Identity's scope lookup (step 11), allowlisted
+from app.boxes.db import api as database_api   # authorized building ids -> codes: Identity's scope lookup (step 11), allowlisted
 
 log = logging.getLogger("anzma.chat")
 

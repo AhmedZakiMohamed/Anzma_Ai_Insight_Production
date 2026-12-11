@@ -3,7 +3,7 @@ import.
 
 Moved, not redesigned (step 17): the dashboard KPI reads (overview, trends, summary, filter options), the per-asset equipment
 health view and the scope rules of the dashboard (formerly ``AnalyticsUseCase._dashboard_scope``, O1). The SQL itself is unchanged
-and still sits in ``app/services/database_api`` / ``app/repositories/dashboard_core_pg`` (DB box files, step 20). Typed errors
+and now sits in the DB box (``app/boxes/db/impl/stored_reads.py`` / ``dashboard_core.py``, step 20 slice 3). Typed errors
 are in ``errors.py`` and re-exported here. The ``/alerts`` routes are Alerts' (they stay in the same router file). Slots that
 are EMPTY on purpose: Reports (no report code exists) and the layout builder (``app/api/dashboard_builder_api.py`` keeps its
 own SQL until it is moved in a later step). ``health()`` is plain data and never raises.

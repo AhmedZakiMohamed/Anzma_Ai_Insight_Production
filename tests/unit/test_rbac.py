@@ -317,7 +317,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                 conn = Connection(permission)
                 with mock.patch.object(main, "AUTH_DISABLED", False), \
                      mock.patch.object(main, "authenticator", Auth()), \
-                     mock.patch("app.adapters.database.db_adapter.connect", return_value=conn):
+                     mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
                     response = TestClient(main.api).get("/chat/questions", headers={"Authorization": "Bearer token"})
                 self.assertEqual(response.status_code, expected)
                 self.assertEqual(conn.commits, 1)
@@ -373,7 +373,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
         conn = Connection()
         with mock.patch.object(main, "AUTH_DISABLED", False), \
              mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch("app.adapters.database.db_adapter.connect", return_value=conn):
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/alerts?system_type=HVAC",
                                                  headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 403)
@@ -426,7 +426,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                 return Principal("user", 31, "mixed@example.test", "Mixed", 5)
 
         conn = Connection()
-        with mock.patch.object(main, "AUTH_DISABLED", False),              mock.patch.object(main, "authenticator", Auth()),              mock.patch("app.adapters.database.db_adapter.connect", return_value=conn):
+        with mock.patch.object(main, "AUTH_DISABLED", False),              mock.patch.object(main, "authenticator", Auth()),              mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             # No system filter: the merged roles would look like "all systems" and return HVAC alerts.
             response = TestClient(main.api).get("/alerts", headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 403, response.text)
@@ -486,7 +486,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
         conn = Connection()
         with mock.patch.object(main, "AUTH_DISABLED", False), \
              mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch("app.adapters.database.db_adapter.connect", return_value=conn):
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/alerts/71", headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"]["code"], "RESOURCE_NOT_FOUND")
@@ -550,7 +550,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
         conn = Connection()
         with mock.patch.object(main, "AUTH_DISABLED", False), \
              mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch("app.adapters.database.db_adapter.connect", return_value=conn):
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/incidents/42", headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"]["code"], "RESOURCE_NOT_FOUND")
@@ -594,7 +594,7 @@ class SocketAlertScopeTests(unittest.TestCase):
         authorization = rbac.Authorization(4, "cctv@example.test", frozenset({"alerts.view"}),
                                            (rbac.Scope(8, "CCTV"),))
         with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch("app.adapters.database.db_adapter.connect", return_value=Connection()), \
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=Connection()), \
              mock.patch.object(main.rbac, "load_authorization", return_value=authorization):
             self.assertEqual(main._socket_alert_decision(principal, 8, "CCTV"), "allow")
             self.assertEqual(main._socket_alert_decision(principal, 8, "HVAC"), "scope")
@@ -605,7 +605,7 @@ class SocketAlertScopeTests(unittest.TestCase):
         from app.security import SERVICE_PRINCIPAL
 
         with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch("app.adapters.database.db_adapter.connect", side_effect=AssertionError("unexpected DB lookup")):
+             mock.patch("app.boxes.db.impl.connection.connect", side_effect=AssertionError("unexpected DB lookup")):
             self.assertEqual(main._socket_alert_decision(SERVICE_PRINCIPAL, 8, "HVAC"), "revoke")
 
     def test_user_socket_connect_requires_alert_permission_and_disconnect_clears_identity(self):

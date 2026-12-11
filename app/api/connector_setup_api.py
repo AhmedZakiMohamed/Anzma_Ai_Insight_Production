@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.boxes.config.api import SYSTEM_CODES, config_box
-from app.services import database_api
+from app.boxes.db import api as database_api
 
 log = logging.getLogger("anzma.connectors.setup")
 

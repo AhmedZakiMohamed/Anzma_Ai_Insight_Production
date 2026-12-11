@@ -1,6 +1,6 @@
 """The Alerts & Incidents box implementation (private). The flows are the former handlers of ``app/main.py`` (incidents,
 detection, explanation, ``POST /alerts``, the live-alert loop and delivery), moved with their SQL calls and commit points
-unchanged; the stored-alert and freshness reads still call ``database_api`` (the DB box, until step 20)."""
+unchanged; the stored-alert and freshness reads call the DB box api (``database_api`` is its import alias)."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,7 @@ from app.boxes.analytics.api import AnalyticsAPI
 from app.boxes.config.api import LoopSettings
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.model.api import ModelAPI
-from app.services import database_api
+from app.boxes.db import api as database_api
 
 logger = logging.getLogger("anzma.alerts")
 _TABLES = ("alerts", "incidents")

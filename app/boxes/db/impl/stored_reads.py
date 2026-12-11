@@ -1,4 +1,4 @@
-"""In-process A_DB call point for database capabilities used by app functions."""
+"""Dashboard KPI reads and stored-alert / freshness reads of the DB box (moved from app/services/database_api.py, step 20 slice 3)."""
 from __future__ import annotations
 
 from contextlib import closing
@@ -6,17 +6,23 @@ from datetime import datetime, timedelta
 import logging
 import math
 
-from app.adapters.database import db_adapter
 from app.boxes.config.api import SYSTEM_CODES
 from app.boxes.config.api import NOT_COUNTED_EVENTS
-from app.repositories import dashboard_core_pg as dashboard_core
-from app.repositories.alert_queries_pg import ALERT_SQL
-from app.repositories.equipment_health_pg import EquipmentHealthData, fetch as fetch_equipment_health
+from app.boxes.db.impl import connection, dashboard_core
+from app.boxes.db.impl.connection import guard
+from app.boxes.db.impl.equipment_health import EquipmentHealthData, fetch as fetch_equipment_health
 
 DashboardError, NoDataError = dashboard_core.DashboardError, dashboard_core.NoDataError   # the Dashboards box maps these
 _SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 LOGGER = logging.getLogger("database_api")
+
+ALERT_SQL = """
+    SELECT al.alert_id AS id, al.rule_id, al.detection_method, al.severity, al.status, al.title, al.summary,
+           al.first_ts, al.last_ts, al.detected_ts, al.incident_id, al.asset_id,
+           a.name AS asset_name, st.code AS system, l.name AS zone
+    FROM alerts al JOIN assets a USING (asset_id) JOIN system_types st USING (system_type_id)
+    JOIN locations l USING (location_id)"""
 
 
 def _iso(moment):
@@ -32,29 +38,29 @@ def _dashboard_building_id(conn, building_code):
     return row["building_id"]
 
 
-@db_adapter.guard
+@guard
 def get_building_id(building_code: str) -> int | None:
     """Resolve a building code for scoped in-process APIs; keep SQL inside A_DB."""
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT building_id FROM buildings WHERE building_code=%s", (building_code,))
             row = cur.fetchone()
         return None if row is None else int(row["building_id"])
 
 
-@db_adapter.guard
+@guard
 def get_building_codes(building_ids: tuple[int, ...] | frozenset[int]) -> list[str]:
     """Resolve only the caller's authorized building IDs for scoped feature APIs."""
     if not building_ids:
         return []
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT building_code FROM buildings WHERE building_id = ANY(%s) ORDER BY building_code",
                         (list(building_ids),))
             return [row["building_code"] for row in cur.fetchall()]
 
 
-@db_adapter.guard
+@guard
 def get_dashboard_filter_options() -> tuple[dict, list[dict]]:
     """Return dashboard filter choices and building/system pairs for RBAC filtering."""
     with closing(dashboard_core.open_readonly()) as conn:
@@ -65,7 +71,7 @@ def get_dashboard_filter_options() -> tuple[dict, list[dict]]:
         return options, pairs
 
 
-@db_adapter.guard
+@guard
 def get_dashboard_summary(*, system_type: str | None = None, building_id: int | None = None,
                           start_time: str | None = None, end_time: str | None = None) -> dict:
     """Return the validated legacy dashboard summary through the A_DB call point."""
@@ -75,7 +81,7 @@ def get_dashboard_summary(*, system_type: str | None = None, building_id: int | 
             start_time=start_time, end_time=end_time)
 
 
-@db_adapter.guard
+@guard
 def get_dashboard_overview(hours: int, system_code: str | None, building_code: str | None,
                           allowed_systems: tuple[str, ...] | None = None) -> dict:
     """Return dashboard overview data from the PostgreSQL dashboard repository."""
@@ -160,7 +166,7 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
             "incident_bars": bars}
 
 
-@db_adapter.guard
+@guard
 def get_dashboard_trends(hours: int, system_code: str | None, building_code: str | None,
                          allowed_systems: tuple[str, ...] | None = None) -> dict:
     """Return dashboard trend series from the PostgreSQL dashboard repository."""
@@ -253,31 +259,31 @@ def _round(value, digits=2):
     return None if value is None else round(float(value), digits)
 
 
-@db_adapter.guard
+@guard
 def check_ready() -> bool:
     """Return True when PostgreSQL accepts a short, bounded readiness query.
 
     Connection details, driver selection, and database exceptions stay behind
     the A_DB boundary. HTTP callers decide how to translate the result to HTTP.
     """
-    with closing(db_adapter.connect(connect_timeout=3)) as conn:
+    with closing(connection.connect(connect_timeout=3)) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
             cur.fetchone()
     return True
 
 
-@db_adapter.guard
+@guard
 def get_latest_alert_cursor() -> int:
     """Return the latest persisted alert ID for alert-stream replay."""
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT COALESCE(MAX(alert_id), 0) AS latest_event_id FROM alerts")
             row = cur.fetchone()
     return int(row["latest_event_id"])
 
 
-@db_adapter.guard
+@guard
 def get_alerts_after(after_id: int, limit: int | None = None) -> list[dict]:
     """Fetch persisted alerts oldest-first after ``after_id``, optionally bounded by ``limit``."""
     query = ALERT_SQL + " WHERE al.alert_id > %s ORDER BY al.alert_id ASC"
@@ -285,18 +291,18 @@ def get_alerts_after(after_id: int, limit: int | None = None) -> list[dict]:
     if limit is not None:
         query += " LIMIT %s"
         params += (limit,)
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute(query, params)
             return cur.fetchall()
 
 
-@db_adapter.guard
+@guard
 def get_alert_scope_map(alert_ids: list[int]) -> dict[int, dict[str, str | int]]:
     """Return the stored building/system scope for alert IDs used by live delivery."""
     if not alert_ids:
         return {}
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute("""SELECT al.alert_id,l.building_id,st.code AS system_code
                              FROM alerts al JOIN assets a USING(asset_id)
@@ -308,10 +314,10 @@ def get_alert_scope_map(alert_ids: list[int]) -> dict[int, dict[str, str | int]]
             for row in rows}
 
 
-@db_adapter.guard
+@guard
 def get_alert_detail(alert_id: int) -> dict | None:
     """Fetch one alert and its stored explanation evidence, or None when absent."""
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             cur.execute(ALERT_SQL + " WHERE al.alert_id = %s", (alert_id,))
             alert = cur.fetchone()
@@ -325,7 +331,7 @@ def get_alert_detail(alert_id: int) -> dict | None:
     return {**alert, **evidence}
 
 
-@db_adapter.guard
+@guard
 def get_alert_page(limit: int, offset: int, severity: str | None = None,
                    system_code: str | None = None, status: str | None = None,
                    building_code: str | None = None) -> tuple[int, list[dict]] | None:
@@ -338,7 +344,7 @@ def get_alert_page(limit: int, offset: int, severity: str | None = None,
                  AND (%(st)s::text IS NULL OR al.status = %(st)s::text)
                  AND (%(building)s::bigint IS NULL OR EXISTS
                       (SELECT 1 FROM locations lb WHERE lb.location_id=a.location_id AND lb.building_id=%(building)s))"""
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             building_id = None
             if building_code:
@@ -359,7 +365,7 @@ def get_alert_page(limit: int, offset: int, severity: str | None = None,
     return total, rows
 
 
-@db_adapter.guard
+@guard
 def get_source_liveness_page(building_code: str | None, source_code: str | None,
                              state: str | None, limit: int, offset: int,
                              validate_building: bool = False) -> tuple[dict, int, list[dict]] | None:
@@ -383,7 +389,7 @@ def get_source_liveness_page(building_code: str | None, source_code: str | None,
                JOIN data_sources ds USING(source_id)
                JOIN buildings b USING(building_id)"""
 
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             if validate_building:
                 cur.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building_code,))
@@ -409,7 +415,7 @@ def get_source_liveness_page(building_code: str | None, source_code: str | None,
     return snapshot, total, rows
 
 
-@db_adapter.guard
+@guard
 def get_freshness_page(building_code: str | None, source_code: str | None, asset_code: str | None,
                        metric_code: str | None, state: str | None, limit: int, offset: int,
                        validate_building: bool = False, system_type_code: str | None = None
@@ -442,7 +448,7 @@ def get_freshness_page(building_code: str | None, source_code: str | None, asset
                     ORDER BY g.detected_at DESC,g.gap_id DESC LIMIT 1
                ) og ON TRUE"""
 
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             if validate_building:
                 cur.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building_code,))
@@ -481,7 +487,7 @@ def get_freshness_page(building_code: str | None, source_code: str | None, asset
     return snapshot, total, counts, rows
 
 
-@db_adapter.guard
+@guard
 def get_data_gap_page(building_code: str | None, source_code: str | None, asset_code: str | None,
                       cause: str | None, since: datetime | None, status: str,
                       limit: int, offset: int, validate_building: bool = False,
@@ -511,7 +517,7 @@ def get_data_gap_page(building_code: str | None, source_code: str | None, asset_
                JOIN locations l USING(location_id) JOIN buildings b ON b.building_id=l.building_id
                LEFT JOIN data_sources ds ON ds.source_id=g.source_id"""
 
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             if validate_building:
                 cur.execute("SELECT 1 FROM buildings WHERE building_code=%s", (building_code,))
@@ -542,13 +548,13 @@ def get_data_gap_page(building_code: str | None, source_code: str | None, asset_
     return rows, total, history_rows
 
 
-@db_adapter.guard
+@guard
 def get_equipment_health_data(*, hours: int, system_codes: tuple[str, ...], building_code: str | None,
                               fault_recovery_pairs: tuple[tuple[str, str], ...],
                               not_counted_events: tuple[str, ...], fault_events: tuple[str, ...]
                               ) -> EquipmentHealthData:
     """Read the database inputs for one equipment-health analytics request."""
-    with closing(db_adapter.connect()) as conn:
+    with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             return fetch_equipment_health(
                 cur, hours=hours, system_codes=system_codes, building_code=building_code,

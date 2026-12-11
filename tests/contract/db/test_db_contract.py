@@ -59,7 +59,7 @@ def down_db(request, drivers):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.2.0"
+    assert api.CONTRACT_VERSION == "2.3.0"
     conn = inspect.signature(api.ConnectionProvider.connection).parameters
     assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
     ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters
@@ -210,7 +210,7 @@ def test_every_path_warns_but_connects_in_local_without_password(drivers, caplog
 
 
 # ---- step 20, slice 1: cursor functions for the Alerts box (they run on the caller's cursor, never commit) ----
-from datetime import datetime, timezone  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
 
 from fakes.db import FakeCursor  # noqa: E402
 
@@ -256,13 +256,47 @@ def test_enum_to_db_lowercases_text_only():
     assert api.enum_to_db("HIGH") == "high" and api.enum_to_db(None) is None
 
 
-def test_load_context_and_asset_status_rows_forward_their_arguments(monkeypatch):
-    from app.adapters.database import db_adapter
-    from app.repositories import dashboard_core_pg
-    monkeypatch.setattr(db_adapter, "load_context", lambda cur, end, days=7: ("ctx", cur, end, days))
-    monkeypatch.setattr(dashboard_core_pg, "asset_status_rows", lambda conn, s, e: ("rows", conn, s, e))
-    assert api.load_context("c", "e", 3) == ("ctx", "c", "e", 3)
-    assert api.asset_status_rows("k", 1, 2) == ("rows", "k", 1, 2)
+def test_load_context_reads_assets_events_and_telemetry_with_the_window_as_parameters():
+    end = datetime(2026, 1, 8, tzinfo=timezone.utc)
+    cur = FakeCursor()
+    got = api.load_context(cur, end, 3)
+    assert got["assets"] == {} and got["ev"] == {} and got["end"] == end
+    assert len(cur.executed) == 3 and cur.executed[1][1][1] == end and cur.executed[2][1] == cur.executed[1][1]
+    assert cur.executed[1][1][0] == end - timedelta(days=3)
+
+
+def test_slice3_public_names_are_the_box_functions_and_old_modules_are_gone():
+    for name in ("get_building_id", "get_building_codes", "get_dashboard_filter_options", "get_dashboard_summary",
+                 "get_dashboard_overview", "get_dashboard_trends", "check_ready", "get_latest_alert_cursor",
+                 "get_alerts_after", "get_alert_scope_map", "get_alert_detail", "get_alert_page",
+                 "get_source_liveness_page", "get_freshness_page", "get_data_gap_page", "get_equipment_health_data",
+                 "open_readonly", "asset_status_rows", "format_ts", "core_dashboard_summary", "load_context", "guard"):
+        assert callable(getattr(api, name)), name
+    assert issubclass(api.NoDataError, api.DashboardError) and api.EquipmentHealthData
+    for gone in ("app.adapters.database.db_adapter", "app.services.database_api", "app.repositories.dashboard_core_pg"):
+        with pytest.raises(ImportError):
+            __import__(gone)
+
+
+def test_connect_is_looked_up_per_call_and_passes_arguments(monkeypatch):
+    from app.boxes.db.impl import connection
+    seen = []
+    monkeypatch.setattr(connection, "connect", lambda timeout=5, **kw: seen.append((timeout, kw)) or "conn")
+    assert api.connect(3, host="h") == "conn" and seen == [(3, {"host": "h"})]
+
+
+def test_stored_reads_open_their_connection_in_the_box_and_map_driver_loss(monkeypatch, caplog):
+    from app.boxes.db.impl import connection
+    row_conn = FakeConnection([{"building_id": 11}])
+    monkeypatch.setattr(connection, "connect", lambda *a, **k: row_conn)
+    assert api.get_building_id("BLD-A") == 11
+
+    def lost(*a, **k):
+        raise psycopg2.OperationalError("host=secret-host password=hunter2")
+    monkeypatch.setattr(connection, "connect", lost)
+    with caplog.at_level(logging.WARNING, logger="anzma.db"), pytest.raises(api.DbUnavailable):
+        api.check_ready()
+    assert "hunter2" not in caplog.text and "secret-host" not in caplog.text
 
 
 def test_guard_turns_driver_errors_into_db_unavailable(caplog):

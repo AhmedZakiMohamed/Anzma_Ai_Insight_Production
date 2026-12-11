@@ -10,9 +10,9 @@ import json
 from pathlib import Path
 import unittest
 
-from app.adapters.database import db_adapter
+from app.boxes.db import api as db_api
 from app.boxes.analytics.impl.operations import integrity_rules
-from app.repositories import dashboard_core_pg as core
+from app.boxes.config import api as core   # FAULT_RECOVERY_PAIRS (the DB box's KPI core reads this same object)
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = json.loads((ROOT / "tests/fixtures/event_catalog_014.json").read_text(encoding="utf-8"))
@@ -49,14 +49,14 @@ class LegacyListParityTests(unittest.TestCase):
 
     def test_integrity_rule_closers_match_after_name_translation(self):
         """CLOSERS uses engine names and omits hvac (the engine has no HVAC pair); translate through EVENT_MAP."""
-        to_engine = {name: engine for name, (engine, _unit) in db_adapter.EVENT_MAP.items()}
+        to_engine = {name: engine for name, (engine, _unit) in db_api.EVENT_MAP.items()}
         translated = {(to_engine[o], to_engine[c]) for o, c in expected_pairs() if o in to_engine and c in to_engine}
         self.assertEqual(translated, set(integrity_rules.CLOSERS.items()))
         untranslatable = {(o, c) for o, c in expected_pairs() if o not in to_engine or c not in to_engine}
         self.assertEqual(untranslatable, {("hvac_fault", "hvac_recovered")})
 
     def test_event_map_only_names_catalogue_types(self):
-        self.assertLessEqual(set(db_adapter.EVENT_MAP), set(CATALOGUE))
+        self.assertLessEqual(set(db_api.EVENT_MAP), set(CATALOGUE))
 
     def test_availability_pairs_are_exactly_the_cctv_and_network_pairs(self):
         self.assertEqual(expected_pairs("AVAILABILITY"),

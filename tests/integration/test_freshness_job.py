@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import psycopg
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.alerts.impl.freshness import run_once
 from pg_guard import require_disposable_pg
 

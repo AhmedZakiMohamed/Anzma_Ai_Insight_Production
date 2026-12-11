@@ -20,7 +20,7 @@ from app.boxes.alerts.impl import pipeline  # noqa: E402
 from app.boxes.config.api import LoopSettings  # noqa: E402
 from app.boxes.db.errors import DbUnavailable  # noqa: E402
 from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable  # noqa: E402
-from app.services import database_api  # noqa: E402
+from app.boxes.db import api as database_api  # noqa: E402
 from fakes.alerts import FakeAlerts  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 from fakes.ingestion import FakeIngest  # noqa: E402

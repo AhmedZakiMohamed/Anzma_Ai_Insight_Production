@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.adapters.database.db_adapter import DatabaseUnavailable
+from app.boxes.db.api import DbUnavailable
 from app.api import frontend_api
 from tests.fakes.alerts import FakeAlerts
 from tests.fakes.dashboards import FakeDashboards
@@ -48,7 +48,7 @@ class DashboardAlertDetailAPITests(unittest.TestCase):
 
     def test_database_unavailable_returns_503(self):
         def unavailable(_alert_id):
-            raise DatabaseUnavailable("offline")
+            raise DbUnavailable("offline")
 
         response = self.client_for(unavailable).get("/alerts/8")
         self.assertEqual(response.status_code, 503)

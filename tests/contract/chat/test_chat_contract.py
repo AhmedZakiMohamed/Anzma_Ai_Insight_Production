@@ -192,8 +192,10 @@ def test_chat_box_runs_no_sql_and_imports_no_db_box():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
         assert not [s for s in strings if any(k in s for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ", " JOIN "))], path
-        mods = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
-        assert not [m for m in mods if m and (m.startswith("app.boxes.db") or "db_adapter" in m or "psycopg" in m)], path
+        mods = [f"{n.module}.{x.name}" if n.module == "app.boxes.db" else n.module
+                for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for x in n.names]
+        allowed = {"app.boxes.db.api"} if path.name == "answers.py" else set()   # the one allowlisted lookup: authorized building codes
+        assert not [m for m in mods if m and ((m.startswith("app.boxes.db") and m not in allowed) or "psycopg" in m)], path
 
 
 # ---- the HTTP edge over the real box: same status codes and bodies as the old route ----

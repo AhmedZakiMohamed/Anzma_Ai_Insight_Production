@@ -83,7 +83,7 @@ CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
 
 # --- EDGE (2, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1); later steps removed 2 more) ---
 EDGE | app/boxes/chat/impl/answers.py | app.boxes.alerts.api  # chat -> alerts: playbook recommendations + plain fact labels (O2, doc 4)
-EDGE | app/boxes/chat/impl/answers.py | app.services.database_api  # chat -> db: authorized building codes, Identity's lookup (step 11)
+EDGE | app/boxes/chat/impl/answers.py | app.boxes.db.api  # chat -> db: authorized building codes, Identity's lookup (step 11)
 
 
 # --- ROUTER-PRIVATE (2) ----------------------------------------

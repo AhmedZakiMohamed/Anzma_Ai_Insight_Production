@@ -33,10 +33,10 @@ class LivenessMixedScopeTests(unittest.TestCase):
 class DatabaseErrorTextTests(unittest.TestCase):
     def test_503_does_not_echo_database_error_text(self):
         from app import main
-        from app.adapters.database import db_adapter as da
+        from app.boxes.db import api as da
 
         def leak(*_args, **_kwargs):
-            raise da.DatabaseUnavailable("connection failed password=hunter2")
+            raise da.DbUnavailable("connection failed password=hunter2")
 
         urls = ("/api/v1/freshness", "/dashboard/filters", "/dashboard/summary", "/alerts", "/api/v1/sources/liveness")
         with mock.patch.object(_Cursor, "fetchone", side_effect=leak), \

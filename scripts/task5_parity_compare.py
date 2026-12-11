@@ -6,7 +6,7 @@ Runs the same questions through every path that answers them and writes one comp
     typed tools                           doors.after_hours, devices.offline_frequency
     canonical facade                      app/boxes/analytics/impl/canonical.py
     legacy service                        app/boxes/analytics/impl/operational.py
-    dashboard repository                  app/repositories/dashboard_core_pg.py
+    dashboard repository                  app/boxes/db/impl/dashboard_core.py
 
 It NEVER writes to the database and NEVER deletes or edits a code path. Task 5 forbids removing any path before parity
 is confirmed; retirement is a separate, human-approved step (see docs/TASK5_DUPLICATE_PATH_COMPARISON.md).
@@ -64,7 +64,7 @@ PATH_REGISTER = [
     {"id": "P7", "file": "app/boxes/analytics/impl/tools/maintenance_candidates.py", "symbols": ["run_maintenance_candidates"]},
     {"id": "P8", "file": "app/boxes/analytics/impl/operational.py",
      "symbols": ["doors_after_hours", "offline_frequency", "_validate_building_timezones"]},
-    {"id": "P9", "file": "app/repositories/dashboard_core_pg.py",
+    {"id": "P9", "file": "app/boxes/db/impl/dashboard_core.py",
      "symbols": ["FAULT_RECOVERY_PAIRS", "open_readonly", "_data_extent", "_monitored_assets", "_asset_status_rows",
                  "_asset_status_counts", "_alert_counts", "get_dashboard_summary"]},
     {"id": "P10", "file": "app/api/frontend_api.py", "symbols": ["create_router", "_building_id"]},

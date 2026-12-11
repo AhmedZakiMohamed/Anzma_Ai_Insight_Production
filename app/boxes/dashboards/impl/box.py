@@ -14,7 +14,7 @@ from app.boxes.dashboards.errors import (DashboardsAuthorizationError, Dashboard
                                          DashboardsNoData, DashboardsUnavailable)
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
 from app.domain import rbac
-from app.services import database_api
+from app.boxes.db import api as database_api
 
 logger = logging.getLogger("anzma.dashboards")
 _TABLES = ("buildings", "assets", "event_records", "telemetry_records", "incidents")

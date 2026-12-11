@@ -55,21 +55,21 @@ class AlertStreamAPITests(unittest.TestCase):
         self.assertEqual(response.json(), {"latest_event_id": 17})
 
     def test_latest_route_maps_database_unavailable_to_503(self):
-        from app.adapters.database.db_adapter import DatabaseUnavailable
+        from app.boxes.db.api import DbUnavailable
 
         app = FastAPI()
         app.include_router(alert_stream_api.create_router(
-            FakeAlerts(latest_alert_cursor=lambda: (_ for _ in ()).throw(DatabaseUnavailable("offline")))))
+            FakeAlerts(latest_alert_cursor=lambda: (_ for _ in ()).throw(DbUnavailable("offline")))))
         response = TestClient(app).get("/api/v1/alerts/stream/latest")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})
 
     def test_replay_route_maps_database_unavailable_to_503(self):
-        from app.adapters.database.db_adapter import DatabaseUnavailable
+        from app.boxes.db.api import DbUnavailable
 
         app = FastAPI()
         app.include_router(alert_stream_api.create_router(
-            FakeAlerts(alerts_after=lambda *_: (_ for _ in ()).throw(DatabaseUnavailable("offline")))))
+            FakeAlerts(alerts_after=lambda *_: (_ for _ in ()).throw(DbUnavailable("offline")))))
         response = TestClient(app).get("/api/v1/alerts/stream")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})

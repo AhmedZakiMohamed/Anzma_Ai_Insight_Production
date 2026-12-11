@@ -89,7 +89,7 @@ def test_operational_db_is_psycopg2_without_timeout_and_reads_pg_settings_at_cal
 def test_health_and_ready_bodies_are_unchanged(monkeypatch):
     from fastapi.testclient import TestClient
     from app import main
-    from app.services import database_api
+    from app.boxes.db import api as database_api
     client = TestClient(main.api)
     health = client.get("/health")
     assert (health.status_code, health.content) == (200, b'{"status":"ok"}')

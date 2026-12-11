@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from app.boxes.config.api import SYSTEM_CODES
 from app.domain.authorization import RoleGrant
-from app.repositories.equipment_health_pg import EquipmentHealthData
+from app.boxes.db.api import EquipmentHealthData
 from app.boxes.analytics.impl.use_case import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
                                              AnalyticsDataUnavailable, AnalyticsUseCase)
 

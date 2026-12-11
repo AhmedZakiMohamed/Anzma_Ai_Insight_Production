@@ -68,7 +68,7 @@ class LegacyPathRemovedTests(unittest.TestCase):
                 mock.patch.object(main, "resolve_principal",
                                   return_value=Principal("user", 31, "admin@example.test", "Admin", 5)), \
                 mock.patch.object(main.rbac, "load_authorization", return_value=admin), \
-                mock.patch("app.adapters.database.db_adapter.connect", return_value=mock.MagicMock()), \
+                mock.patch("app.boxes.db.impl.connection.connect", return_value=mock.MagicMock()), \
                 mock.patch.object(main.container.alerts, "detect", side_effect=AssertionError("handler reached")), \
                 mock.patch.object(main.container.alerts, "explain_alert", side_effect=AssertionError("handler reached")):
             client = TestClient(main.api)

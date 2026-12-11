@@ -7,7 +7,7 @@ model only picks one of the two bounded tools (``ModelAPI.complete`` with the ve
 Typed errors are in ``errors.py`` and re-exported here. ``health()`` is plain data and never raises.
 
 Known violation kept (doc section 4, O2): the playbook answer imports the Alerts api (``recommendations``, ``alert_config``);
-the authorized-building lookup still calls ``database_api.get_building_codes`` (Identity's scope lookup, step 11).
+the authorized-building lookup still calls the DB box ``get_building_codes`` (Identity's scope lookup, step 11).
 """
 from __future__ import annotations
 

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from app.boxes.db import api as da
 from app.boxes.dashboards.api import DashboardsInvalid, DashboardsNoData, DashboardsUnavailable
 from app.domain import rbac
-from app.services import database_api
+from app.boxes.db import api as database_api
 from app.api import admin_api, auth_api, connector_setup_api, ingestion_api
 from app.shell.container import build_container
 from app.security import (AuthBackendUnavailable, authenticator, configure_cors, cors_origins_from_env,

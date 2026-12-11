@@ -13,7 +13,7 @@ import sys
 from datetime import timedelta, datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import app.adapters.database.db_adapter as da                                   # noqa: E402  (selects the driver)
+import app.boxes.db.api as da                                   # noqa: E402  (selects the driver)
 
 from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 18000-19999
 HOST, PORT = require_disposable_pg()
@@ -83,7 +83,7 @@ def build_database():
 
 import app.boxes.alerts.impl.ai_explainer as ai_explainer                                                        # noqa: E402
 from app.boxes.model.impl.ollama import OllamaProvider                                                    # noqa: E402
-import app.adapters.database.db_adapter as da                                   # noqa: E402
+import app.boxes.db.api as da                                   # noqa: E402
 import app.boxes.analytics.impl.evidence.evidence as evd                                    # noqa: E402
 import app.boxes.alerts.impl.incident_engine as inc                             # noqa: E402
 import app.boxes.analytics.impl.operations.integrity_rules as ir                              # noqa: E402
@@ -619,7 +619,7 @@ def _():
     try:
         da.connect(host=HOST, port="1", user=USER, password=PASSWORD, dbname="postgres", connect_timeout=2)
         raise AssertionError("connected to a port nobody listens on")
-    except da.DatabaseUnavailable as exc:
+    except da.DbUnavailable as exc:
         assert "unavailable" in str(exc)
 
 
@@ -637,7 +637,7 @@ def _():
         try:
             call()
             raise AssertionError("a dead connection did not raise")
-        except da.DatabaseUnavailable:
+        except da.DbUnavailable:
             pass
     try:
         victim.close()

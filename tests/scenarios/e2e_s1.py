@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.config.api import config_box
 from app.boxes.model.api import model_box
 CHECKS = []
@@ -237,6 +237,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except da.DatabaseUnavailable as exc:
+    except da.DbUnavailable as exc:
         print(f"DATABASE UNAVAILABLE: {exc}")
         sys.exit(2)

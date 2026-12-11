@@ -88,7 +88,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
     """Facts stated in docs/TASK5_DUPLICATE_PATH_COMPARISON.md section 3 (identity) and 5 (findings)."""
 
     def test_dashboard_sql_keys_on_asset_id_not_asset_names(self):
-        text = read("app/repositories/dashboard_core_pg.py")
+        text = read("app/boxes/db/impl/dashboard_core.py")
         self.assertNotRegex(text, r"(?i)ILIKE")
         self.assertNotRegex(text, r"a\.name\s*(=|IN)")
         self.assertIn("s.asset_id = er.asset_id", text)
@@ -140,7 +140,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertNotIn("run_sql", read("app/boxes/chat/impl/answers.py"))
 
     def test_dashboard_data_uses_latest_record(self):
-        self.assertIn("last - timedelta(hours=hours)", read("app/services/database_api.py"))
+        self.assertIn("last - timedelta(hours=hours)", read("app/boxes/db/impl/stored_reads.py"))
 
     def test_alert_count_helpers_use_the_alerts_table_and_now(self):
         text = read("app/boxes/analytics/impl/chat_reads.py")   # step 16: moved out of chat

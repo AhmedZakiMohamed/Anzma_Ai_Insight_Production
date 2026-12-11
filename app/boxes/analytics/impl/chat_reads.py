@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from app.boxes.db import api as da   # get_alert: the stored alert in the API shape (db_adapter.get_alert, step 20)
+from app.boxes.db import api as da   # get_alert: the stored alert in the API shape (step 20)
 
 
 def _lookup_asset_name(cur, needle):

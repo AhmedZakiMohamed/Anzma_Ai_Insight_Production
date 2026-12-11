@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 
 from app.boxes.config.api import SYSTEM_CODES, load_process_dotenv, config_box
-from app.boxes.db.api import db_box
+from app.boxes.db.impl.provider import PgDatabase
 
 
 load_process_dotenv()
@@ -208,7 +208,7 @@ def open_readonly():
     Connection parameters come from environment variables.
     """
     # dict rows, session forced to UTC, psycopg v3: all done by the DB box
-    return db_box(config_box().db()).dashboard_connection()
+    return PgDatabase(config_box().db()).dashboard_connection()
 
 
 

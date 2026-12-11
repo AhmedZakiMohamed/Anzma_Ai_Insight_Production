@@ -12,7 +12,7 @@ from app.boxes.config.api import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED
 from app.boxes.analytics.impl.tools.default_tools import ensure_default_tools_registered
 from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry
 from app.boxes.analytics.impl.canonical import legacy_result_from_envelopes
-from app.services import database_api
+from app.boxes.db import api as database_api
 from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
 
 

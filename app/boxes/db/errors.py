@@ -13,7 +13,7 @@ class DbError(Exception):
 
 class DbUnavailable(DbError, RuntimeError):
     """The database cannot be reached or the connection was lost. Edges map it to HTTP 503. RuntimeError too, as
-    ``db_adapter.DatabaseUnavailable`` (now an alias of this class) always was."""
+    the old ``db_adapter.DatabaseUnavailable`` (an alias of this class) always was."""
     code = "DB_UNAVAILABLE"
     retryable = True
 

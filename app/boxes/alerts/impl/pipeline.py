@@ -1,10 +1,10 @@
 """
 pipeline.py (Day 2): the end-to-end workflow in one function.
 Stored facts -> alert detection -> incidents -> evidence -> explanation -> grounding check -> recommendations.
-Everything reads/writes through db_adapter / incident_engine / evidence; the Alerts box calls this and passes the Analytics
+Everything reads/writes through the DB box api / incident_engine / evidence; the Alerts box calls this and passes the Analytics
 box as ``analytics`` (G-70). Without one (scripts, integration tests that have no box) the module-level evidence functions
 of the Analytics api are used: transitional.
-A lost or unreachable database raises db_adapter.DatabaseUnavailable (map it to 503 DATA_UNAVAILABLE).
+A lost or unreachable database raises the DB box DbUnavailable (map it to 503 DATA_UNAVAILABLE).
 """
 from datetime import datetime, timedelta, timezone
 

@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from app.adapters.database import db_adapter
-from app.repositories.equipment_health_pg import EquipmentHealthData
-from app.services import database_api
+from app.boxes.db import api as database_api
+from app.boxes.db.impl import connection, stored_reads
+from app.boxes.db.api import EquipmentHealthData
 
 
 class DatabaseApiTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+        with patch.object(connection, "connect", return_value=conn) as connect:
             self.assertTrue(database_api.check_ready())
 
         connect.assert_called_once_with(connect_timeout=3)
@@ -30,9 +30,9 @@ class DatabaseApiTests(unittest.TestCase):
         class DriverFailure(Exception):
             pass
 
-        with patch.object(db_adapter, "OPERATIONAL_ERRORS", (DriverFailure,)), \
-                patch.object(db_adapter, "connect", side_effect=DriverFailure("database unavailable")):
-            with self.assertRaises(db_adapter.DatabaseUnavailable):
+        with patch.object(connection, "OPERATIONAL_ERRORS", (DriverFailure,)), \
+                patch.object(connection, "connect", side_effect=DriverFailure("database unavailable")):
+            with self.assertRaises(database_api.DbUnavailable):
                 database_api.check_ready()
 
     def test_building_lookup_uses_driver_neutral_cursor(self):
@@ -43,7 +43,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+        with patch.object(connection, "connect", return_value=conn) as connect:
             self.assertEqual(database_api.get_building_id("BLD-A"), 11)
 
         connect.assert_called_once_with()
@@ -59,8 +59,8 @@ class DatabaseApiTests(unittest.TestCase):
         pairs = [{"building_id": 11, "system_code": "CCTV"}]
         conn.execute.return_value.fetchall.return_value = pairs
 
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "get_filter_options", return_value=options) as get_options:
+        with patch.object(stored_reads.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(stored_reads.dashboard_core, "get_filter_options", return_value=options) as get_options:
             result = database_api.get_dashboard_filter_options()
 
         self.assertEqual(result, (options, pairs))
@@ -91,8 +91,8 @@ class DatabaseApiTests(unittest.TestCase):
         summary = {"kpis": {"monitored_assets": {"value": 12}}}
         args = {"system_type": "CCTV", "building_id": 11,
                 "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
-        with patch.object(database_api.dashboard_core, "open_readonly", return_value=conn), \
-                patch.object(database_api.dashboard_core, "get_dashboard_summary", return_value=summary) as get_summary:
+        with patch.object(stored_reads.dashboard_core, "open_readonly", return_value=conn), \
+                patch.object(stored_reads.dashboard_core, "get_dashboard_summary", return_value=summary) as get_summary:
             self.assertEqual(database_api.get_dashboard_summary(**args), summary)
         get_summary.assert_called_once_with(conn, **args)
         conn.close.assert_called_once_with()
@@ -115,7 +115,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+        with patch.object(connection, "connect", return_value=conn) as connect:
             self.assertEqual(database_api.get_latest_alert_cursor(), 17)
 
         connect.assert_called_once_with()
@@ -133,7 +133,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+        with patch.object(connection, "connect", return_value=conn) as connect:
             self.assertEqual(database_api.get_alerts_after(3, 2), rows)
 
         connect.assert_called_once_with()
@@ -153,7 +153,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn) as connect:
+        with patch.object(connection, "connect", return_value=conn) as connect:
             result = database_api.get_alert_scope_map([8])
 
         self.assertEqual(result, {8: {"building_id": 11, "system_code": "CCTV"}})
@@ -163,7 +163,7 @@ class DatabaseApiTests(unittest.TestCase):
         conn.close.assert_called_once_with()
 
     def test_empty_alert_scope_lookup_does_not_open_a_connection(self):
-        with patch.object(db_adapter, "connect") as connect:
+        with patch.object(connection, "connect") as connect:
             self.assertEqual(database_api.get_alert_scope_map([]), {})
         connect.assert_not_called()
 
@@ -176,7 +176,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             self.assertEqual(database_api.get_alerts_after(3), rows)
 
         query, params = cursor.execute.call_args.args
@@ -195,7 +195,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             self.assertEqual(database_api.get_alert_detail(8), {**alert, **evidence})
 
         calls = cursor.execute.call_args_list
@@ -213,7 +213,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             self.assertIsNone(database_api.get_alert_detail(999))
 
         cursor.execute.assert_called_once()
@@ -229,7 +229,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             self.assertEqual(database_api.get_alert_page(1, 2, "critical", "HVAC", "open"), (3, rows))
 
         self.assertEqual(cursor.execute.call_count, 2)
@@ -251,7 +251,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             self.assertIsNone(database_api.get_alert_page(50, 0, building_code="UNKNOWN"))
 
         cursor.execute.assert_called_once_with(
@@ -269,7 +269,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_source_liveness_page("BLDG-1", "BMS-1", "ALIVE", 2, 1)
 
         self.assertEqual(result, (snapshot, 4, rows))
@@ -290,7 +290,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_source_liveness_page("MISSING", None, None, 100, 0, True)
 
         self.assertIsNone(result)
@@ -311,7 +311,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_freshness_page("BLDG-1", "BMS-1", "AHU-1", "temperature",
                                                      "FRESH", 1, 0)
 
@@ -336,7 +336,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             database_api.get_freshness_page("BLDG-1", None, None, None, None, 10, 0, system_type_code="CCTV")
         for call in cursor.execute.call_args_list[1:]:
             query, params = call.args
@@ -344,7 +344,7 @@ class DatabaseApiTests(unittest.TestCase):
             self.assertIn("CCTV", params)
 
         cursor.execute.reset_mock()
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             database_api.get_data_gap_page(None, None, None, None, None, "all", 10, 0, system_type_code="CCTV")
         for call in cursor.execute.call_args_list:
             query, params = call.args
@@ -359,7 +359,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_freshness_page("MISSING", None, None, None, None, 100, 0, True)
 
         self.assertIsNone(result)
@@ -379,7 +379,7 @@ class DatabaseApiTests(unittest.TestCase):
         conn.cursor.return_value = cursor_context
         since = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_data_gap_page("BLDG-1", "BMS-1", "AHU-1", "SOURCE_SUSPECTED",
                                                     since, "all", 2, 1)
 
@@ -405,7 +405,7 @@ class DatabaseApiTests(unittest.TestCase):
         cursor_context.__enter__.return_value = cursor
         conn.cursor.return_value = cursor_context
 
-        with patch.object(db_adapter, "connect", return_value=conn):
+        with patch.object(connection, "connect", return_value=conn):
             result = database_api.get_data_gap_page(None, None, None, None, None, "open", 100, 0)
 
         self.assertEqual(result, ([], 0, []))
@@ -420,8 +420,8 @@ class DatabaseApiTests(unittest.TestCase):
         conn.cursor.return_value = cursor_context
         snapshot = EquipmentHealthData(None, None, None, None, True, [])
 
-        with patch.object(db_adapter, "connect", return_value=conn), \
-                patch("app.services.database_api.fetch_equipment_health", return_value=snapshot) as fetch:
+        with patch.object(connection, "connect", return_value=conn), \
+                patch("app.boxes.db.impl.stored_reads.fetch_equipment_health", return_value=snapshot) as fetch:
             result = database_api.get_equipment_health_data(
                 hours=24, system_codes=("HVAC",), building_code="BLDG-1",
                 fault_recovery_pairs=(("fault", "recovery"),), not_counted_events=("heartbeat",),
@@ -471,7 +471,7 @@ class DatabaseApiTests(unittest.TestCase):
         from app.main import ready
         from fastapi.responses import JSONResponse
 
-        with patch("app.main.database_api.check_ready", side_effect=db_adapter.DatabaseUnavailable("offline")):
+        with patch("app.main.database_api.check_ready", side_effect=database_api.DbUnavailable("offline")):
             response = ready()
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 503)

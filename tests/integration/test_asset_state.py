@@ -13,7 +13,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from pg_guard import require_disposable_pg
-from app.repositories.dashboard_core_pg import asset_status_rows
+from app.boxes.db.api import asset_status_rows
 from app.boxes.alerts.impl.asset_state import alert_evidence_context, run_once
 
 

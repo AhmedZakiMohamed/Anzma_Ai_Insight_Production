@@ -128,7 +128,7 @@ class EventCatalogueMigrationTests(unittest.TestCase):
             """SELECT o.name, c.name FROM event_types c JOIN event_types o ON o.event_type_id = c.resolves_event_type_id"""
         ).fetchall())
         sys.path.insert(0, str(ROOT))
-        from app.repositories import dashboard_core_pg as core
+        from app.boxes.config import api as core
         self.assertEqual(db_pairs, set(core.FAULT_RECOVERY_PAIRS))
         view = self.conn.execute("SELECT pg_get_viewdef('v_camera_status'::regclass)").fetchone()[0]
         self.assertIn("camera_offline", view)

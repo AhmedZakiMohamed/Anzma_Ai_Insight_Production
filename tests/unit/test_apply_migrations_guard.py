@@ -1,6 +1,6 @@
 import unittest
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from scripts.apply_migrations import _connect_with_retry, _validate_target
 
 
@@ -46,7 +46,7 @@ class ConnectRetryTests(unittest.TestCase):
         def connect():
             attempts.append(1)
             if len(attempts) < 3:
-                raise da.DatabaseUnavailable("connection refused")
+                raise da.DbUnavailable("connection refused")
             return "conn"
 
         self.assertEqual(_connect_with_retry(connect, timeout_seconds=30, delay_seconds=2, sleep=slept.append,
@@ -58,12 +58,12 @@ class ConnectRetryTests(unittest.TestCase):
         now = [0.0]
 
         def connect():
-            raise da.DatabaseUnavailable("connection refused")
+            raise da.DbUnavailable("connection refused")
 
         def sleep(seconds):
             now[0] += seconds
 
-        with self.assertRaisesRegex(da.DatabaseUnavailable, "refused"):
+        with self.assertRaisesRegex(da.DbUnavailable, "refused"):
             _connect_with_retry(connect, timeout_seconds=10, delay_seconds=2, sleep=sleep, clock=lambda: now[0])
         self.assertGreaterEqual(now[0], 10)
 

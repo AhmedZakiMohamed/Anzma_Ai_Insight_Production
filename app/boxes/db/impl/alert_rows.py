@@ -1,54 +1,20 @@
-"""
-db_adapter.py - the ONLY place where the Day-2 engine touches the database. Schema: anzma_schema_and_seed.sql
-(authoritative) + db/migrations/003_incidents.sql through 005, loaded in numeric order.
+"""Engine-shaped rows of the DB box (moved from ``db_adapter``, step 20 slice 3; same SQL, same parameters). They run on the
+caller's cursor and never commit. Schema: anzma_schema_and_seed.sql (authoritative) + db/migrations 003..005 in numeric order.
 
   load_context()   telemetry_records + event_records -> the event dicts the alert rules read
   store_alerts()   engine alerts -> alerts table (idempotent: an alert is identified by rule, asset, first_ts)
   get_alert() / get_asset() / save_explanation()   read and write what explain/validate need
 
 Naming translation (DATA_MODEL.md "Names"): NETWORKING->NETWORK, ACCESS_CONTROL->ACCESS, lowercase enums in the
-database -> UPPERCASE in the engine/API, locations.name -> zone. When Amr's db_map.py is merged, replace the maps
-below with imports from it; nothing else in the engine changes.
-"""
-import dataclasses
-import functools
-import logging
+database -> UPPERCASE in the engine/API, locations.name -> zone."""
 from datetime import timezone
 
-from app.boxes.config.api import config_box
-from app.boxes.db.api import EVENT_MAP, OPERATIONAL_ERRORS, DbUnavailable, db_box, json_param  # noqa: F401  (re-exported)
-
-logger = logging.getLogger("anzma.db")
-
-# Thin wrappers over the DB box (app/boxes/db): many callers still use these names. Driver text never goes into the
-# exception message (G-17); only the exception type name is logged.
-DatabaseUnavailable = DbUnavailable
-
-
-def connect(connect_timeout=5, **overrides):
-    """Dict-row connection on the selected driver, from the PG* settings read now. ``overrides`` replace single
-    DbSettings fields (host, port, dbname, user, password), as the scripts pass them. Raises DatabaseUnavailable."""
-    return db_box(dataclasses.replace(config_box().db(), **overrides)).connection(connect_timeout=connect_timeout)
-
-
-def guard(fn):
-    """Turn a lost/unreachable database inside fn into DatabaseUnavailable (a controlled error, not a crash)."""
-    @functools.wraps(fn)
-    def wrapper(*a, **kw):
-        try:
-            return fn(*a, **kw)
-        except OPERATIONAL_ERRORS as exc:
-            logger.warning("database unavailable: %s", type(exc).__name__)
-            raise DatabaseUnavailable() from exc
-    return wrapper
-
-
-Json = json_param
+from app.boxes.db.impl.event_map import EVENT_MAP
+from app.boxes.db.impl.provider import json_param as Json
 
 SYSTEM_TO_API = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 
-# EVENT_MAP (event_types.name -> engine event type, unit) is defined in the DB box, app/boxes/db/impl/event_map.py.
 # details keys renamed on the way in (the seed writes "badge", the rules read "card_id")
 DETAIL_RENAME = {"badge": "card_id"}
 

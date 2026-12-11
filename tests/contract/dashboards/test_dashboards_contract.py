@@ -132,7 +132,7 @@ def test_database_and_domain_failures_become_typed_errors_without_driver_text():
 
 
 def frontend_error(name, message):
-    from app.services import database_api
+    from app.boxes.db import api as database_api
     return getattr(database_api, name)(message)
 
 

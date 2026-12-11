@@ -22,7 +22,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from app.boxes.alerts.impl.asset_state_rules import OPERATIONAL_BY_BUCKET, derive_asset_state
-from app.repositories.dashboard_core_pg import asset_status_rows
+from app.boxes.db.api import asset_status_rows
 from app.boxes.alerts.impl.asset_state import _availability, _dashboard_window
 
 

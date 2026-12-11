@@ -1,5 +1,4 @@
-from app.repositories.dashboard_core_pg import open_readonly, get_dashboard_summary
-from app.repositories import dashboard_core_pg as core
+from app.boxes.db.api import open_readonly, core_dashboard_summary as get_dashboard_summary, format_ts
 from datetime import timedelta
 
 conn = open_readonly()
@@ -16,7 +15,7 @@ try:
     end = latest + timedelta(seconds=1)
     start = end - timedelta(days=31)
     summary = get_dashboard_summary(
-        conn, start_time=core.format_ts(start), end_time=core.format_ts(end)
+        conn, start_time=format_ts(start), end_time=format_ts(end)
     )
     print(summary)
 finally:

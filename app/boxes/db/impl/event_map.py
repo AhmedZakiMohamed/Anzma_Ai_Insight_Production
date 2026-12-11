@@ -1,6 +1,6 @@
 """event_types.name -> (engine event type, unit): how the stored event names read in the engine and the evidence check.
-hvac_fault / hvac_recovered / heartbeat are not used by any rule. Moved here from ``db_adapter`` (step 14) so that the
-Analytics evidence check reads it through ``app.boxes.db.api``; ``db_adapter.EVENT_MAP`` is the same object."""
+hvac_fault / hvac_recovered / heartbeat are not used by any rule. Moved here from the old db_adapter (step 14) so that the
+Analytics evidence check reads it through ``app.boxes.db.api``; ``app.boxes.db.api.EVENT_MAP`` is the same object."""
 
 EVENT_MAP = {
     "door_forced": ("DOOR_FORCED", None), "door_held_open": ("DOOR_HELD_OPEN", "seconds"),

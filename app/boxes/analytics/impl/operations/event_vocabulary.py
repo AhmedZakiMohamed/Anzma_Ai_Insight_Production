@@ -3,11 +3,11 @@
 Migration 014 (``event_types``, lowercase names, ``event_class`` ACTIVITY | FAULT_OPEN | FAULT_CLOSE | HEARTBEAT |
 STATE_REPORT) is the authority for analytics. The alert engine keeps its own catalogue
 (``integrity_rules.EVENT_CATALOG``: UPPERCASE names, FAULT | STATE_OPEN | STATE_CLOSE | ...), reached through
-``db_adapter.EVENT_MAP``. Neither is changed here. This table only states how they correspond, and
+``app.boxes.db.api.EVENT_MAP``. Neither is changed here. This table only states how they correspond, and
 ``tests/unit/test_event_vocabulary_translation.py`` fails if either side drifts.
 
 Entry: 014 name -> (014 event_class, engine event type or None, engine class or None).
-``None`` means the alert engine does not read that type (it is absent from ``db_adapter.EVENT_MAP``).
+``None`` means the alert engine does not read that type (it is absent from ``app.boxes.db.api.EVENT_MAP``).
 """
 from __future__ import annotations
 
