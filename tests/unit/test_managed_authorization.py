@@ -117,7 +117,7 @@ class IdentityScopeCoversRemovedChecks(unittest.TestCase):
                 self.query = query
 
             def fetchall(self):
-                return [{"building_code": "BLD-A"}]
+                return [{"building_id": 11, "building_code": "BLD-A"}]
 
         envelope = SimpleNamespace(to_dict=Mock(return_value={"status": "PARTIAL"}))
         expected = {"status": "PARTIAL"}

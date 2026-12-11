@@ -26,7 +26,7 @@ from app.boxes.identity.impl.auth_service import Principal, revoke_user_sessions
 from app.boxes.identity.impl.email_service import (EmailConfigurationError, EmailDeliveryError, MailSettings,  # noqa: F401
                                                    email_service)
 from app.boxes.identity.impl.passwords import PasswordPolicyError, hash_password, validate_password  # noqa: F401
-from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimiter, RateLimitSettings, ingestion_rate_limiter  # noqa: F401
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimiter, RateLimitSettings  # noqa: F401
 from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: F401
 from app.boxes.identity.impl.security import (SERVICE_PRINCIPAL, cookie_secure, db_error_types, default_connection,  # noqa: F401
                                               resolve_principal, token_from_authorization)
@@ -90,8 +90,9 @@ class IdentityAPI(Protocol):
         """Plain data, never raises: {"box": "identity", "status", "contract_version", "checks"}."""
 
 
-def identity_box(auth_disabled: bool, db: ConnectionProvider) -> IdentityAPI:
+def identity_box(auth_disabled: bool, db: ConnectionProvider, config=None) -> IdentityAPI:
     """The real implementation. ``auth_disabled`` = ``Settings.auth.disabled``; ``db`` = the operational connections (health only,
-    the scope SQL still goes through the DB box api, as it did in ``main.py``)."""
+    the scope SQL still goes through the DB box api, as it did in ``main.py``); ``config`` = the Config box (G-153;
+    None = ``config_box()``, read at call time like the Container's)."""
     from app.boxes.identity.impl.box import IdentityImpl   # lazy: impl imports the types above
-    return IdentityImpl(auth_disabled, db, CONTRACT_VERSION)
+    return IdentityImpl(auth_disabled, db, CONTRACT_VERSION, config)

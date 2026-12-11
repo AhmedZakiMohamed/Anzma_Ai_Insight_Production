@@ -15,7 +15,7 @@ caller-owned connection, for ``scripts/freshness_job.py``).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, MutableMapping, Protocol
+from typing import Any, MutableMapping, Protocol, TypedDict
 
 from app.boxes.alerts.errors import (AlertNotFound, AlertsError, DuplicateAlert, IncidentNotFound,  # noqa: F401  (re-exported)
                                      UnknownAsset, UnknownBuilding, UnknownRule)
@@ -27,6 +27,31 @@ from app.boxes.db.api import ConnectionProvider
 from app.boxes.model.api import ModelAPI
 
 CONTRACT_VERSION = "1.0.0"
+
+
+class StoredAlert(TypedDict):
+    """One stored alert as the DB box returns it (G-86; a plain dict at run time, ``alert_view`` shapes it for the page)."""
+    id: int
+    rule_id: str
+    detection_method: str
+    severity: str
+    status: str
+    title: str | None
+    summary: str
+    first_ts: datetime
+    last_ts: datetime
+    detected_ts: datetime
+    incident_id: int | None
+    asset_id: int
+    asset_name: str
+    zone: str
+    system: str                 # database system code (HVAC, NETWORKING, ...)
+
+
+class StoredAlertDetail(StoredAlert):
+    evidence: Any
+    explanation: Any
+    explanation_source: str | None
 
 
 class LiveSink(Protocol):
@@ -77,14 +102,14 @@ class AlertsAPI(Protocol):
         """Legacy ``POST /alerts``: store one alert and group it. The caller has validated the shapes. Raises UnknownRule,
         UnknownAsset, DuplicateAlert (all ValueErrors), DbUnavailable."""
 
-    # ---- stored-alert reads (raw database rows; ``alert_view`` shapes them)
+    # ---- stored-alert reads (typed dict rows, ``StoredAlert``; ``alert_view`` shapes them)
     def alert_page(self, limit: int, offset: int, severity: str | None = None, system_code: str | None = None,
-                   status: str | None = None, building_code: str | None = None) -> tuple[int, list[dict]] | None:
+                   status: str | None = None, building_code: str | None = None) -> tuple[int, list[StoredAlert]] | None:
         """Newest first, with the total; None = unknown building code. Raises DbUnavailable."""
 
-    def alert_detail(self, alert_id: int) -> dict | None: ...
+    def alert_detail(self, alert_id: int) -> StoredAlertDetail | None: ...
 
-    def alerts_after(self, after_id: int, limit: int | None = None) -> list[dict]:
+    def alerts_after(self, after_id: int, limit: int | None = None) -> list[StoredAlert]:
         """Oldest first after ``after_id`` (the stream replay and the live feed)."""
 
     def latest_alert_cursor(self) -> int: ...

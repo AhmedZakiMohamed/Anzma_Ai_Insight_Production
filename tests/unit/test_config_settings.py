@@ -169,7 +169,7 @@ def test_day2_connect_is_pinned_to_psycopg2_without_a_timeout_whatever_anzma_dri
 
     monkeypatch.setenv("ANZMA_DRIVER", "psycopg")
     monkeypatch.setattr("app.shell.container.db_box", Box)
-    main.day2_connect()
+    main.container.operational_db.connection()
     assert seen == {"driver": "psycopg2", "kw": {"connect_timeout": 0}}
 
 

@@ -108,7 +108,7 @@ def test_health_is_plain_data_on_both(box):
 # ---- the real box only ----
 def test_health_reports_down_without_raising_and_names_only_the_type():
     missing = real(FakeDb(rows=[{**TABLES, "event_records": None}])).health()
-    assert missing["status"] == "down" and "event_records" in missing["checks"][0]["message"]
+    assert missing["status"] == "down" and missing["checks"][0]["message"] == "required tables missing"
     gone = real(FakeDb(down=True)).health()
     assert gone["status"] == "down" and gone["checks"][0]["message"] == "DbUnavailable" and SECRET not in repr(gone)
     broken = real(FakeDb(rows=[object()])).health()          # a malformed answer must not raise either

@@ -80,7 +80,7 @@ def test_health_down_names_the_failure_type_only():
     h = real(db=FakeDb(down=True)).health()
     assert h["status"] == "down" and h["checks"][0]["message"] == "DbUnavailable"
     h = real(db=FakeDb(rows=[{**{t: "x" for t in TABLES}, "incidents": None}])).health()
-    assert h["status"] == "down" and h["checks"][0]["message"] == "tables missing: incidents"
+    assert h["status"] == "down" and h["checks"][0]["message"] == "required tables missing"
 
 
 def test_fake_keeps_the_hours_rule():

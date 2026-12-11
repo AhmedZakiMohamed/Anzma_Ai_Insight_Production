@@ -44,6 +44,3 @@ class InMemoryTokenBucket:
             wait = (1.0 - tokens) / self._refill_per_second
             self._buckets[key] = (tokens, now)
             return max(1, math.ceil(wait))
-
-
-ingestion_rate_limiter: RateLimiter = InMemoryTokenBucket(RateLimitSettings.from_env())

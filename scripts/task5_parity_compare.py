@@ -39,6 +39,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
 MATCH, DIFFERS, ERROR, VACUOUS = "MATCH", "DIFFERS", "ERROR", "VACUOUS"
 
@@ -67,7 +68,7 @@ PATH_REGISTER = [
     {"id": "P9", "file": "app/boxes/db/impl/dashboard_core.py",
      "symbols": ["FAULT_RECOVERY_PAIRS", "open_readonly", "_data_extent", "_monitored_assets", "_asset_status_rows",
                  "_asset_status_counts", "_alert_counts", "get_dashboard_summary"]},
-    {"id": "P10", "file": "app/api/frontend_api.py", "symbols": ["create_router", "_building_id"]},
+    {"id": "P10", "file": "app/api/frontend_api.py", "symbols": ["create_router"]},
     {"id": "P14", "file": "app/boxes/analytics/impl/operations/integrity_rules.py", "symbols": ["CLOSERS"]},
     {"id": "P15", "file": "app/boxes/analytics/impl/operations/event_vocabulary.py", "symbols": ["VOCABULARY_TRANSLATION"]},
     {"id": "P16", "file": "db/migrations/004_chat_views.sql", "symbols": ["v_camera_status"]},
@@ -338,7 +339,7 @@ def main(argv=None):
         from psycopg.rows import dict_row
         conn = psycopg.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
                                dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                               password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")), row_factory=dict_row, autocommit=True)
+                               password=pg_password(), row_factory=dict_row, autocommit=True)
         ctx.conn, ctx.cur = conn, conn.cursor()
         conn.execute("SET TIME ZONE 'UTC'")
         try:

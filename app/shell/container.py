@@ -16,7 +16,7 @@ from app.boxes.chat.api import chat_box
 from app.boxes.config.api import ConfigAPI, Settings, config_box
 from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
-from app.boxes.identity.api import identity_box, ingestion_rate_limiter
+from app.boxes.identity.api import InMemoryTokenBucket, identity_box
 from app.boxes.ingestion.api import ingestion_box
 from app.boxes.model.api import model_box
 from app.shell.health import BoxHealth
@@ -43,12 +43,12 @@ class Container:
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
         # Identity box: operational connections (health); it reads the scope data through the DB box api, as main.py did
-        self.identity = identity if identity is not None else identity_box(settings.auth.disabled, self.operational_db)
+        self.identity = identity if identity is not None else identity_box(settings.auth.disabled, self.operational_db, config)
         # Model box: built once from settings.model, as main.py built OllamaProvider.from_env() once at import before
         self.model = model if model is not None else model_box(settings.model)
-        # Ingestion box: the per-source rate limiter is the module instance in Identity's rate_limit (G-62: built from settings
-        # at import, not yet from settings.rate_limit.ingest)
-        self.ingest = ingest if ingest is not None else ingestion_box(self.operational_db, ingestion_rate_limiter)
+        # Ingestion box: the per-source rate limiter is built here from settings.rate_limit.ingest (G-62 / G-152)
+        self.ingest = ingest if ingest is not None else ingestion_box(self.operational_db,
+                                                                      InMemoryTokenBucket(settings.rate_limit.ingest))
         # Analytics box: the operational connections (what AnalyticsUseCase(day2_connect) was handed); the tools read-only cursor
         # comes from the DB box at call time
         self.analytics = analytics if analytics is not None else analytics_box(self.operational_db)

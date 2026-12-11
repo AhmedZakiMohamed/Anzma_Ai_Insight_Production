@@ -20,6 +20,7 @@ from typing import Any, Callable, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
 from app.boxes.db import api as da
 from app.boxes.alerts.impl.freshness import MAX_ERROR_CHARS, run_once
@@ -32,8 +33,8 @@ INSTANCE_LOCK_ID = 718230643
 _WARNED_SETTINGS: set[str] = set()
 
 
-def _no_password() -> str:
-    raise ValueError("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")
+def _no_password(message: str = "PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local") -> str:
+    raise ValueError(message)
 
 
 def connect_from_env(env: Mapping[str, str] | None = None) -> Any:
@@ -49,7 +50,7 @@ def connect_from_env(env: Mapping[str, str] | None = None) -> Any:
         raise ValueError("PGPORT must be an integer between 1 and 65535")
     return da.connect(
         host=settings["PGHOST"], port=port, dbname=settings["PGDATABASE"],
-        user=settings["PGUSER"], password=settings.get("PGPASSWORD") or ("" if settings.get("ANZMA_ENVIRONMENT") == "local" else _no_password()),
+        user=settings["PGUSER"], password=pg_password(settings, _no_password),
     )
 
 

@@ -41,8 +41,8 @@ class DatabaseErrorTextTests(unittest.TestCase):
 
         urls = ("/api/v1/freshness", "/dashboard/filters", "/dashboard/summary", "/alerts", "/api/v1/sources/liveness")
         with mock.patch.object(_Cursor, "fetchone", side_effect=leak), \
-             mock.patch.object(main.database_api, "get_dashboard_filter_options", side_effect=leak), \
-             mock.patch.object(main.database_api, "get_dashboard_summary", side_effect=leak):
+             mock.patch.object(da, "get_dashboard_filter_options", side_effect=leak), \
+             mock.patch.object(da, "get_dashboard_summary", side_effect=leak):
             for url in urls:
                 response, _ = _call("GET", url, [("*", None, None)])
                 self.assertEqual(response.status_code, 503, url)
@@ -64,7 +64,6 @@ class DatabaseErrorTextTests(unittest.TestCase):
 
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(psycopg, "connect", side_effect=leak))
-            stack.enter_context(mock.patch.object(main, "day2_connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main.container.alerts.db, "connection", side_effect=leak))  # the incident routes (Alerts box)
             stack.enter_context(mock.patch.object(rbac, "resource_identifier", return_value=None))  # skip record scope
             if cursor_leak:  # alert detail reads through da.connect, which _call fakes

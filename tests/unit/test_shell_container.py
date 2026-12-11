@@ -31,9 +31,8 @@ def test_container_builds_with_fakes_and_aggregates_health():
 
 
 def test_real_ingestion_box_is_built_over_the_operational_db_and_reports_down_with_it():
-    from app.boxes.identity.impl import rate_limit
     c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(down=True), "model": FakeModel()})
-    assert c.ingest.db is c.operational_db and c.ingest.limiter is rate_limit.ingestion_rate_limiter
+    assert c.ingest.db is c.operational_db and c.ingest.limiter.settings == c.settings.rate_limit.ingest
     h = c.health()["ingestion"]
     assert h.status == "down" and h.checks[0].message == "DbUnavailable"
 
@@ -101,7 +100,7 @@ def test_health_and_ready_bodies_are_unchanged(monkeypatch):
 
 def test_main_gets_its_connection_and_settings_from_the_container():
     from app import main
-    assert main.SETTINGS is main.container.settings and main.day2_connect.__module__ == "app.main"
+    assert main.container.settings is main.api.state.live.container.settings
     assert isinstance(main.container.config.health(), dict)
     assert not hasattr(main, "model_provider")   # G-50: the Model box comes from the Container only
 

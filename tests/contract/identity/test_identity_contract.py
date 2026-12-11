@@ -128,7 +128,7 @@ def test_health_down_names_the_failure_type_only():
     h = real(FakeDb(down=True)).health()
     assert h["status"] == "down" and h["checks"][0]["message"] == "DbUnavailable"
     h = real(FakeDb(rows=[{**{t: "x" for t in TABLES}, "audit_log": None}])).health()
-    assert h["status"] == "down" and h["checks"][0]["message"] == "tables missing: audit_log"
+    assert h["status"] == "down" and h["checks"][0]["message"] == "required tables missing"
 
 
 def test_the_fake_has_every_method_of_the_protocol():

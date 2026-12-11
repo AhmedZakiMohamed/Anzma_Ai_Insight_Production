@@ -129,16 +129,25 @@ class AnalyticsUseCase:
     def _execute_with_cursor(self, cur, analysis, start_date, end_date, building_code,
                              after_local, systems, authorization):
         if building_code:
-            cur.execute("SELECT building_code FROM buildings WHERE building_code = %s ORDER BY building_code",
+            cur.execute("SELECT building_id, building_code FROM buildings WHERE building_code = %s ORDER BY building_code",
                         (building_code,))
         else:
-            cur.execute("SELECT building_code FROM buildings ORDER BY building_code")
-        building_codes = [row["building_code"] for row in cur.fetchall()]
-        if building_code and not building_codes:
+            cur.execute("SELECT building_id, building_code FROM buildings ORDER BY building_code")
+        registered = cur.fetchall()
+        if building_code and not registered:
             raise ValueError("building_code is not registered")
-        if not building_codes:
+        if not registered:
             raise ValueError("no buildings are registered")
 
+        if authorization is None:   # deployment-token mode keeps its deployment-wide scope
+            building_codes = [row["building_code"] for row in registered]
+        else:                        # G-156: the allow-list is the caller's Identity scope, not every building
+            relevant = ("ACCESS_CONTROL",) if analysis == "doors.after_hours" else (systems or tuple(SYSTEM_CODES))
+            building_codes = [row["building_code"] for row in registered
+                              if any(authorization.allows_scope(row["building_id"], code) for code in relevant)]
+            if not building_codes:
+                raise AnalyticsAuthorizationError(
+                    "ANALYSIS_SCOPE_DENIED", "Your role does not allow this analysis for the selected building.")
         auth_context = AuthContext(
             subject=str(authorization.user_id) if authorization is not None else "deployment-token",
             authorized_buildings=frozenset(building_codes),

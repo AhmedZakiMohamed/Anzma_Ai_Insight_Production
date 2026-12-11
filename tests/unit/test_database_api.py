@@ -11,6 +11,11 @@ from app.boxes.db.impl import connection, stored_reads
 from app.boxes.db.api import EquipmentHealthData
 
 
+def _route(api, path):
+    """The endpoint function the app serves at ``path``."""
+    return next(r.endpoint for r in api.routes if getattr(r, "path", None) == path)
+
+
 class DatabaseApiTests(unittest.TestCase):
     def test_check_ready_owns_connection_query_and_cleanup(self):
         conn = MagicMock()
@@ -79,9 +84,9 @@ class DatabaseApiTests(unittest.TestCase):
         filtered = {**options, "buildings": []}
         authorization = object()
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization))
-        with patch.object(main.database_api, "get_dashboard_filter_options", return_value=(options, pairs)) as read, \
+        with patch.object(database_api, "get_dashboard_filter_options", return_value=(options, pairs)) as read, \
                 patch.object(rbac, "restrict_filter_options", return_value=filtered) as restrict:
-            result = main.dashboard_filters(request)
+            result = _route(main.api, "/dashboard/filters")(request)
 
         self.assertEqual(result, filtered)
         read.assert_called_once_with()
@@ -104,8 +109,8 @@ class DatabaseApiTests(unittest.TestCase):
         summary = {"kpis": {"monitored_assets": {"value": 12}}}
         args = {"system_type": "CCTV", "building_id": 11,
                 "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
-        with patch.object(main.database_api, "get_dashboard_summary", return_value=summary) as get_summary:
-            self.assertEqual(main.dashboard_summary(**args), summary)
+        with patch.object(database_api, "get_dashboard_summary", return_value=summary) as get_summary:
+            self.assertEqual(_route(main.api, "/dashboard/summary")(**args), summary)
         get_summary.assert_called_once_with(**args)
 
     def test_latest_alert_cursor_runs_query_inside_database_api(self):
@@ -462,17 +467,19 @@ class DatabaseApiTests(unittest.TestCase):
         get_scopes.assert_called_once_with([8])
 
     def test_ready_route_maps_database_api_result_to_http(self):
-        from app.main import ready
+        from app import main
+        ready = _route(main.api, "/ready")
 
-        with patch("app.main.database_api.check_ready", return_value=True) as check_ready:
+        with patch("app.boxes.db.api.check_ready", return_value=True) as check_ready:
             self.assertEqual(ready(), {"status": "ready", "database": "up"})
         check_ready.assert_called_once_with()
 
     def test_ready_route_maps_database_failure_to_503(self):
-        from app.main import ready
+        from app import main
+        ready = _route(main.api, "/ready")
         from fastapi.responses import JSONResponse
 
-        with patch("app.main.database_api.check_ready", side_effect=database_api.DbUnavailable("offline")):
+        with patch("app.boxes.db.api.check_ready", side_effect=database_api.DbUnavailable("offline")):
             response = ready()
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 503)

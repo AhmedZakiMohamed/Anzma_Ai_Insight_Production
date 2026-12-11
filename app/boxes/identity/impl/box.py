@@ -22,10 +22,11 @@ _TABLES = ("users", "user_sessions", "roles", "user_roles", "role_permissions", 
 
 
 class IdentityImpl:
-    def __init__(self, auth_disabled: bool, db, contract_version: str):
+    def __init__(self, auth_disabled: bool, db, contract_version: str, config=None):
         self.auth_disabled = auth_disabled      # a plain attribute: tests switch it per case, as they did main.AUTH_DISABLED
         self.db = db
         self._version = contract_version
+        self._config = config if config is not None else config_box()
 
     # ---- authentication (security.py, unchanged) ----
     def resolve_principal(self, token):
@@ -41,7 +42,7 @@ class IdentityImpl:
         security.validate_security_configuration()
 
     def require_service_token(self):
-        if not self.auth_disabled and security.legacy_token_enabled() and len(config_box().auth().api_token) < 32:
+        if not self.auth_disabled and security.legacy_token_enabled() and len(self._config.auth().api_token) < 32:
             raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
 
     # ---- the scope check of one HTTP request (was the user branch of main.authenticate_user_api) ----
@@ -298,7 +299,7 @@ class IdentityImpl:
             finally:
                 conn.close()
             check = {"name": "tables", "ok": not missing, "latency_ms": round((perf_counter() - start) * 1000, 1),
-                     "message": "identity tables present" if not missing else "tables missing: " + ", ".join(missing)}
+                     "message": "identity tables present" if not missing else "required tables missing"}
         except Exception as exc:
             logger.warning("identity health check failed: %s", type(exc).__name__)
             check = {"name": "tables", "ok": False, "latency_ms": None, "message": type(exc).__name__}

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
 from app.boxes.db import api as da
 
@@ -44,7 +45,7 @@ def connect():
     return da.connect(
         host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
         dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")),
+        password=pg_password(),
     )
 
 

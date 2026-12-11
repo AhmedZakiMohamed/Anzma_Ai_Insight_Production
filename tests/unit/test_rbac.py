@@ -621,10 +621,10 @@ class SocketAlertScopeTests(unittest.TestCase):
         with mock.patch.object(main.container.identity, "auth_disabled", False), \
              mock.patch.object(main.container.identity, "resolve_principal", return_value=principal), \
              mock.patch.object(main.container.identity, "load_socket_authorization", return_value=authorization):
-            self.assertTrue(asyncio.run(main.connect(sid, {}, {"token": "session"})))
-            self.assertEqual(main._socket_principals[sid], principal)
-            asyncio.run(main.disconnect(sid))
-        self.assertNotIn(sid, main._socket_principals)
+            self.assertTrue(asyncio.run(main.api.state.live.connect(sid, {}, {"token": "session"})))
+            self.assertEqual(main.api.state.live.sockets[sid], principal)
+            asyncio.run(main.api.state.live.disconnect(sid))
+        self.assertNotIn(sid, main.api.state.live.sockets)
 
     def test_live_alerts_are_emitted_only_to_connections_with_matching_scope(self):
         import asyncio
@@ -634,9 +634,10 @@ class SocketAlertScopeTests(unittest.TestCase):
         from app.boxes.identity.impl.security import SERVICE_PRINCIPAL
 
         user = Principal("user", 4, "cctv@example.test", "CCTV", 12)
-        main._socket_principals.clear()
-        main._socket_principals.update({"service-token": SERVICE_PRINCIPAL, "cctv-user": user})
-        self.addCleanup(main._socket_principals.clear)
+        live = main.api.state.live
+        live.sockets.clear()
+        live.sockets.update({"service-token": SERVICE_PRINCIPAL, "cctv-user": user})
+        self.addCleanup(live.sockets.clear)
 
         def decide(principal, building_id, system_code):
             if principal.kind == "service":
@@ -648,8 +649,8 @@ class SocketAlertScopeTests(unittest.TestCase):
                   92: {"building_id": 8, "system_code": "HVAC"}}
         with mock.patch.object(main.container.identity, "auth_disabled", False), \
              mock.patch.object(main.container.identity, "alert_delivery_decision", side_effect=decide), \
-             mock.patch.object(main.sio, "emit", new_callable=AsyncMock) as emit:
-            last_id = asyncio.run(main._emit_scoped_alerts(alerts, scopes))
+             mock.patch.object(live.sio, "emit", new_callable=AsyncMock) as emit:
+            last_id = asyncio.run(live.emit_scoped(alerts, scopes))
 
         self.assertEqual(last_id, 92)
         self.assertEqual(emit.await_args_list, [

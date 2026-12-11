@@ -72,7 +72,7 @@ def _error_response(exc: IngestionError):
 
 
 async def request_validation_error(request: Request, exc: RequestValidationError):
-    """Registered by ``main.py`` for the whole app: ingest routes get the ingest 1.0 error envelope, every other
+    """Registered by ``app/shell/app.py`` for the whole app: ingest routes get the ingest 1.0 error envelope, every other
     route the FastAPI default."""
     if not request.url.path.startswith("/api/v1/ingest/"):
         return await request_validation_exception_handler(request, exc)

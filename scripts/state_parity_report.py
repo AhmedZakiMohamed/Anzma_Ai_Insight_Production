@@ -17,6 +17,7 @@ from uuid import uuid4
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from scripts._pg import pg_password  # noqa: E402
 
 import psycopg
 from psycopg.rows import dict_row
@@ -175,7 +176,7 @@ def main(argv=None):
         parser.error("--scenarios requires a disposable database named anzma_g3_*")
     # Standalone ops tool: needs psycopg v3 features (autocommit, conn.execute) the DB box connect() does not promise; owner-approved script entry candidate (step 20 slice 2).
     conn = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=args.db,
-                           user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")), row_factory=dict_row)
+                           user=os.environ["PGUSER"], password=pg_password(), row_factory=dict_row)
     try:
         now = datetime.now(timezone.utc).replace(microsecond=0)
         start, end = _dashboard_window(conn)

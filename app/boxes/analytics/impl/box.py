@@ -87,7 +87,7 @@ class AnalyticsImpl(AnalyticsUseCase):
             finally:
                 conn.close()
             check = {"name": "tables", "ok": not missing, "latency_ms": round((perf_counter() - start) * 1000, 1),
-                     "message": "analytics tables present" if not missing else "tables missing: " + ", ".join(missing)}
+                     "message": "analytics tables present" if not missing else "required tables missing"}
         except Exception as exc:
             logger.warning("analytics health check failed: %s", type(exc).__name__)
             check = {"name": "tables", "ok": False, "latency_ms": None, "message": type(exc).__name__}

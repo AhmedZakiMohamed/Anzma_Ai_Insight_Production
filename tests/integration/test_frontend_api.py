@@ -115,7 +115,7 @@ def _():
     try:
         import asyncio
         try:
-            asyncio.run(App._startup())
+            asyncio.run(App.api.state.live.startup())
             raise AssertionError("startup accepted a missing API token")
         except RuntimeError as exc:
             assert "at least 32 characters" in str(exc)
@@ -137,11 +137,11 @@ def _():
     assert anonymous.post("/auth/logout").status_code == 200
     assert anonymous.get("/incidents").status_code == 401
     # Socket authentication is the same replaceable user authenticator, independent of ingestion keys.
-    assert asyncio.run(App.connect("unit", {}, {"token": TEST_USER_TOKEN})) is True
-    assert asyncio.run(App.connect("service", {}, {"token": TEST_SERVICE_TOKEN})) is False
-    assert asyncio.run(App.connect("unit-cookie", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
-    assert asyncio.run(App.connect("unit", {}, {"token": "invalid"})) is False
-    assert asyncio.run(App.connect("unit", {}, None)) is False
+    assert asyncio.run(App.api.state.live.connect("unit", {}, {"token": TEST_USER_TOKEN})) is True
+    assert asyncio.run(App.api.state.live.connect("service", {}, {"token": TEST_SERVICE_TOKEN})) is False
+    assert asyncio.run(App.api.state.live.connect("unit-cookie", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
+    assert asyncio.run(App.api.state.live.connect("unit", {}, {"token": "invalid"})) is False
+    assert asyncio.run(App.api.state.live.connect("unit", {}, None)) is False
 
 
 def _ingestion_setup():
