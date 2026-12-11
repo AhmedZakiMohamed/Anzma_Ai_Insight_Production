@@ -73,6 +73,8 @@ class SimulatorUnitTests(unittest.TestCase):
         self.assertGreater(late[0]["observed_at"], late[-1]["observed_at"])
         self.assertEqual(generate_records(10, "duplicate-batch", ANCHOR), ([], "LIVE"))
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_sqlite_persist_before_send_restart_and_done_not_resent(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "outbox.sqlite3"
@@ -88,6 +90,8 @@ class SimulatorUnitTests(unittest.TestCase):
             restarted.mark("b-1", "done", 200, '{"status":"ACCEPTED"}')
             self.assertEqual(restarted.pending("SIM_TEST"), [])
             restarted.close()
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_committed_200_marks_batch_done(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -121,6 +125,8 @@ class SimulatorUnitTests(unittest.TestCase):
                     self.assertNotEqual(root, "app", f"forbidden app import in {path}")
                     self.assertNotIn(root, blocked, f"Core DB driver import in {path}")
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_secret_not_in_config_repr_state_or_error_text(self):
         secret = GOOD_ENV["ANZMA_SIMULATOR_API_KEY"]
         config = load_config(GOOD_ENV)
@@ -143,6 +149,8 @@ class SimulatorUnitTests(unittest.TestCase):
         self.assertEqual(result.status, 429)
         self.assertEqual(result.retry_after, "7")
         self.assertNotIn(secret, repr(result))
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_rate_limit_leaves_batch_pending_and_terminal_422_marks_failed(self):
         with tempfile.TemporaryDirectory() as temp:

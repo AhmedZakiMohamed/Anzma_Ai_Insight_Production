@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "backup_db.sh"
+BASH = ["bash"] if os.name == "nt" else []  # Windows cannot exec .sh and #!/bin/sh stubs directly; Git Bash runs them
 
 
 class BackupRetentionTests(unittest.TestCase):
@@ -24,7 +25,7 @@ class BackupRetentionTests(unittest.TestCase):
         self._tool("psql", '#!/bin/sh\ncat <<EOF\ntelemetry_records=1\nevent_records=2\nalerts=3\nincidents=4\nassets=5\nbuildings=6\nlocations=7\ndata_sources=8\nsource_credentials=9\nasset_external_ids=10\ningestion_batches=11\ningestion_rejections=12\nequipment_state_records=13\nEOF\n')
         self.env = os.environ.copy()
         self.env.update({
-            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "ANZMA_BACKUP_MODE": "host",
             "ANZMA_BACKUP_DIR": str(self.out),
             "ANZMA_BACKUP_KEEP_DAYS": "14",
@@ -57,7 +58,7 @@ class BackupRetentionTests(unittest.TestCase):
 
     def _run(self, *args, env=None):
         return subprocess.run(
-            [str(SCRIPT), *args], cwd=ROOT, env=env or self.env,
+            [*BASH, str(SCRIPT), *args], cwd=ROOT, env=env or self.env,
             capture_output=True, text=True, check=False,
         )
 
@@ -85,8 +86,9 @@ class BackupRetentionTests(unittest.TestCase):
         dumps = sorted(self.out.glob("anzma_????????_??????.dump"))
         self.assertGreaterEqual(len(dumps), 2)
         created = next(p for p in dumps if p not in {recent_old, recent})
-        self.assertEqual(created.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)
+        if os.name != "nt":                                # NTFS has no POSIX mode bits
+            self.assertEqual(created.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)
         self.assertTrue(Path(f"{created}.rowcounts.txt").read_text().strip())
         self.assertEqual(
             hashlib.sha256(created.read_bytes()).hexdigest(),

@@ -100,7 +100,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
             self.assertIn(marker, text)
 
     def test_legacy_operational_service_has_no_production_importer(self):
-        pattern = re.compile(r"analytics\s+import\s+operational|analytics\.operational|from\s+\.\s*operational")
+        pattern = re.compile(r"(analytics|impl)\s+import\s+operational|analytics\.operational|from\s+\.\s*operational")
         importers = []
         for folder in ("app", "scripts", "connectors", "deploy"):
             for path in (ROOT / folder).rglob("*.py"):
@@ -109,7 +109,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
                 if "__pycache__" not in path.parts and pattern.search(path.read_text(encoding="utf-8")):
                     importers.append(str(path.relative_to(ROOT)))
         self.assertEqual(importers, [])
-        tests = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "tests").rglob("*.py")
+        tests = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("*.py")
                        if pattern.search(p.read_text(encoding="utf-8")) and p.name != Path(__file__).name)
         self.assertEqual(tests, ["tests/unit/test_reference_rest_g1.py"])
 
