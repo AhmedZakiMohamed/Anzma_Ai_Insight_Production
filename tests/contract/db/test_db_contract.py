@@ -59,7 +59,7 @@ def down_db(request, drivers):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.0.0"
+    assert api.CONTRACT_VERSION == "2.1.0"
     conn = inspect.signature(api.ConnectionProvider.connection).parameters
     assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
     ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters
@@ -207,3 +207,87 @@ def test_every_path_warns_but_connects_in_local_without_password(drivers, caplog
         else:
             getattr(box, "connection" if path == "connection" else "dashboard_connection")()
     assert "PGPASSWORD is not set" in caplog.text
+
+
+# ---- step 20, slice 1: cursor functions for the Alerts box (they run on the caller's cursor, never commit) ----
+from datetime import datetime, timezone  # noqa: E402
+
+from fakes.db import FakeCursor  # noqa: E402
+
+ALERT_ROW = {"id": 7, "rule_id": "R", "detection_method": "rule", "severity": "high", "asset_id": 1, "title": "t",
+             "summary": "s", "first_ts": None, "last_ts": None, "detected_ts": None, "evidence": {}, "status": "open",
+             "incident_id": None, "explanation": None, "explanation_source": None}
+
+
+def test_get_alert_returns_api_shape_or_none():
+    cur = FakeCursor([ALERT_ROW])
+    got = api.get_alert(cur, 7)
+    assert (got["severity"], got["detection_method"], got["status"]) == ("HIGH", "RULE", "OPEN")
+    assert cur.executed[0][1] == (7,) and "FROM alerts WHERE alert_id=%s" in cur.executed[0][0]
+    assert api.get_alert(FakeCursor(), 9) is None
+
+
+def test_get_asset_and_latest_ts():
+    row = {"id": 1, "name": "n", "system": "NETWORKING", "location_id": 2, "zone": "z"}
+    assert api.get_asset(FakeCursor([row]), 1)["system_type"] == "NETWORK"
+    assert api.get_asset(FakeCursor(), 1) is None
+    now = datetime.now(timezone.utc)
+    assert api.latest_ts(FakeCursor([{"t": now}])) == now
+
+
+def test_store_alerts_returns_new_ids_and_skips_conflicts():
+    a = {"rule_id": "R", "detection_method": "RULE", "severity": "HIGH", "asset_id": 1, "title": "t", "summary": "s",
+         "first_ts": 1, "last_ts": 2, "detected_ts": 3, "evidence": {"k": 1}}
+    cur = FakeCursor([{"alert_id": 5}])
+    assert api.store_alerts(cur, [a]) == [5]
+    sql, params = cur.executed[0]
+    assert "ON CONFLICT (rule_id, asset_id, first_ts) DO NOTHING" in sql and params[1:3] == ("rule", "high")
+    assert api.store_alerts(FakeCursor(), [a]) == []     # conflict: no row returned
+
+
+def test_save_explanation_stores_only_llm_or_fallback():
+    cur = FakeCursor()
+    assert api.save_explanation(cur, 3, {"ai_source": "llm"}) is True
+    assert cur.executed[0][1][1:] == ("ollama", 3)
+    assert api.save_explanation(cur, 3, {"ai_source": "rules"}) is False and len(cur.executed) == 1
+
+
+def test_enum_to_db_lowercases_text_only():
+    assert api.enum_to_db("HIGH") == "high" and api.enum_to_db(None) is None
+
+
+def test_load_context_and_asset_status_rows_forward_their_arguments(monkeypatch):
+    from app.adapters.database import db_adapter
+    from app.repositories import dashboard_core_pg
+    monkeypatch.setattr(db_adapter, "load_context", lambda cur, end, days=7: ("ctx", cur, end, days))
+    monkeypatch.setattr(dashboard_core_pg, "asset_status_rows", lambda conn, s, e: ("rows", conn, s, e))
+    assert api.load_context("c", "e", 3) == ("ctx", "c", "e", 3)
+    assert api.asset_status_rows("k", 1, 2) == ("rows", "k", 1, 2)
+
+
+def test_guard_turns_driver_errors_into_db_unavailable(caplog):
+    @api.guard
+    def lost():
+        raise psycopg2.OperationalError("host=secret-host password=hunter2")
+
+    with caplog.at_level(logging.WARNING, logger="anzma.db"), pytest.raises(api.DbUnavailable):
+        lost()
+    assert "hunter2" not in caplog.text and "secret-host" not in caplog.text and "OperationalError" in caplog.text
+
+    @api.guard
+    def other():
+        raise ValueError("not a driver error")
+    with pytest.raises(ValueError):
+        other()
+
+
+def test_store_alerts_legacy_deletes_window_then_bulk_inserts_with_json(monkeypatch):
+    calls = []
+    monkeypatch.setattr(psycopg2.extras, "execute_values", lambda cur, sql, rows: calls.append((sql, rows)))
+    a = {"rule_id": "R", "detection_method": "RULE", "severity": "HIGH", "asset_id": 1, "title": "t", "summary": "s",
+         "first_ts": 1, "last_ts": 2, "detected_ts": 3, "evidence": {"k": 1}}
+    cur = FakeCursor()
+    assert api.store_alerts_legacy(cur, [a], "s", "e") == 1
+    assert cur.executed == [("DELETE FROM alerts WHERE first_ts > %s AND first_ts <= %s", ("s", "e"))]
+    assert "VALUES %s" in calls[0][0] and isinstance(calls[0][1][0][-1], psycopg2.extras.Json)
+    assert api.store_alerts_legacy(FakeCursor(), [], "s", "e") == 0 and len(calls) == 1

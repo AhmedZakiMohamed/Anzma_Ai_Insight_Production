@@ -34,6 +34,19 @@ def json_param(cur, obj):
     return Jsonb(obj)
 
 
+def store_alerts_legacy(cur, alerts, start, end):
+    """Old alert_engine.store_alerts, moved unchanged (psycopg2 Json/execute_values; no caller today). Not committed here."""
+    from psycopg2.extras import Json, execute_values   # lazy: psycopg (v3) only installations never call this
+    cur.execute("DELETE FROM alerts WHERE first_ts > %s AND first_ts <= %s", (start, end))
+    if alerts:
+        execute_values(cur, """INSERT INTO alerts
+            (rule_id, detection_method, severity, asset_id, title, summary, first_ts, last_ts, detected_ts, evidence)
+            VALUES %s""",
+                       [(a["rule_id"], a["detection_method"], a["severity"], a["asset_id"], a["title"], a["summary"],
+                         a["first_ts"], a["last_ts"], a["detected_ts"], Json(a["evidence"])) for a in alerts])
+    return len(alerts)
+
+
 class PgDatabase:
     def __init__(self, settings: DbSettings, contract_version: str = ""):
         self._s = settings

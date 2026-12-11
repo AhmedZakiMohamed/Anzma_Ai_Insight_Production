@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from app.boxes.alerts.impl import alert_config as cfg
 from app.boxes.alerts.impl import alert_engine
 from app.boxes.alerts.errors import DuplicateAlert, UnknownAsset
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.analytics.api import AnalyticsAPI, alert_evidence, incident_evidence
 from app.boxes.alerts.impl import incident_engine as inc
 from app.boxes.alerts.impl import alert_validation as val

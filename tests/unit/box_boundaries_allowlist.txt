@@ -7,6 +7,8 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 20 slice 1 (Alerts box SQL/driver behind the DB box api): 15 -> 9 entries (DB-INTERNAL 7 -> 2: alert_engine, asset_state x2, incident_engine, pipeline;
+# DRIVER 1 -> 0: alert_engine legacy store_alerts now lives in app/boxes/db/impl/provider.py). Counts in the tables below are historical.
 # Step 19 (Core side of the connector split): 16 -> 15 entries (CORE-CONNECTORS 4 -> 3: connector_setup_api calls the runner over HTTP;
 # the 3 left are connector_management_api, unwired, fate = O3). Counts in the tables below are historical.
 # Step 17 (Dashboards box): 19 -> 16 entries (DB-INTERNAL 10 -> 7: frontend_api now reads through the Dashboards/Alerts box apis
@@ -74,18 +76,12 @@ CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_res
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.connector
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
 
-# --- DB-INTERNAL (7) ----------------------------------------
-DB-INTERNAL | app/boxes/alerts/impl/alert_engine.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/boxes/alerts/impl/asset_state.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/boxes/alerts/impl/asset_state.py | app.repositories.dashboard_core_pg
-DB-INTERNAL | app/boxes/alerts/impl/incident_engine.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/boxes/alerts/impl/pipeline.py | app.adapters.database.db_adapter
+# --- DB-INTERNAL (2) ----------------------------------------
 DB-INTERNAL | app/main.py | app.adapters.database.db_adapter
 DB-INTERNAL | app/security.py | app.adapters.database.db_adapter
 
-# --- DRIVER (1; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
+# --- DRIVER (0; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 
-DRIVER | app/boxes/alerts/impl/alert_engine.py | psycopg2  # legacy store_alerts() Json/execute_values, not a connection (step 20)
 # --- EDGE (2, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1); later steps removed 2 more) ---
 EDGE | app/boxes/chat/impl/answers.py | app.boxes.alerts.api  # chat -> alerts: playbook recommendations + plain fact labels (O2, doc 4)
 EDGE | app/boxes/chat/impl/answers.py | app.services.database_api  # chat -> db: authorized building codes, Identity's lookup (step 11)

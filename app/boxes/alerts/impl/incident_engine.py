@@ -16,7 +16,7 @@ All database access goes through the cursor passed in; no SQL lives anywhere els
 from datetime import timedelta
 
 import app.boxes.alerts.impl.alert_config as cfg
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.alerts.impl import recommendations as recs
 
 GROUP_GAP_MIN = 15

@@ -9,12 +9,8 @@ from datetime import datetime, timedelta, timezone
 from statistics import mean, median
 from zoneinfo import ZoneInfo
 
-try:                                   # legacy store_alerts() only; the unified schema goes through db_adapter
-    from psycopg2.extras import Json, execute_values
-except ImportError:                    # psycopg (v3) only installations
-    Json = execute_values = None
-
 from app.boxes.alerts.impl import alert_config as cfg
+from app.boxes.db import api as db_api
 from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
 
 T = cfg.T
@@ -462,8 +458,7 @@ RULE_FUNCS = [
 
 
 def run_engine(cur, start, end):
-    from app.adapters.database import db_adapter  # unified schema (anzma_schema_and_seed.sql); old load_context below is legacy
-    ctx = db_adapter.load_context(cur, end, cfg.HISTORY_DAYS)
+    ctx = db_api.load_context(cur, end, cfg.HISTORY_DAYS)
     alerts = []
     for fn in RULE_FUNCS:
         alerts.extend(fn(ctx))
@@ -474,11 +469,4 @@ def run_engine(cur, start, end):
 
 
 def store_alerts(cur, alerts, start, end):
-    cur.execute("DELETE FROM alerts WHERE first_ts > %s AND first_ts <= %s", (start, end))
-    if alerts:
-        execute_values(cur, """INSERT INTO alerts
-            (rule_id, detection_method, severity, asset_id, title, summary, first_ts, last_ts, detected_ts, evidence)
-            VALUES %s""",
-                       [(a["rule_id"], a["detection_method"], a["severity"], a["asset_id"], a["title"], a["summary"],
-                         a["first_ts"], a["last_ts"], a["detected_ts"], Json(a["evidence"])) for a in alerts])
-    return len(alerts)
+    return db_api.store_alerts_legacy(cur, alerts, start, end)

@@ -10,9 +10,9 @@ from typing import Any, ContextManager, Protocol
 from app.boxes.config.api import DbSettings
 from app.boxes.db.errors import DbError, DbUnavailable  # noqa: F401  (re-exported)
 from app.boxes.db.impl.event_map import EVENT_MAP  # noqa: F401  (re-exported: not part of the Protocol)
-from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param  # noqa: F401
+from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param, store_alerts_legacy  # noqa: F401
 
-CONTRACT_VERSION = "2.0.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
+CONTRACT_VERSION = "2.1.0"   # 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):
@@ -35,11 +35,62 @@ class ConnectionProvider(Protocol):
         """psycopg v3 dict-row connection, session in UTC, not read-only (what dashboard_core_pg.open_readonly returned)."""
 
 
+# TRANSITIONAL cursor functions (step 20), not part of the Protocol: they run on the caller's cursor, never commit, and
+# return plain data. Alerts reaches the unified-schema SQL only through these. They forward to db_adapter, which imports
+# this module, so the import is lazy. Same SQL, same parameters as before.
+def _da():
+    from app.adapters.database import db_adapter
+    return db_adapter
+
+
+Json = json_param   # JSONB parameter for the cursor's driver (same name db_adapter exposed)
+
+
+def guard(fn):
+    """Turn a lost/unreachable database inside fn into DbUnavailable (``db_adapter.guard``)."""
+    return _da().guard(fn)
+
+
+def enum_to_db(v):
+    """Engine/API enum text -> the lowercase text stored in the database."""
+    return _da().enum_to_db(v)
+
+
+def load_context(cur, end, history_days=7):
+    """Telemetry + event rows up to ``end`` as the event dicts the alert rules read (``db_adapter.load_context``)."""
+    return _da().load_context(cur, end, history_days)
+
+
+def latest_ts(cur):
+    """Newest telemetry/event timestamp, or None (``db_adapter.latest_ts``)."""
+    return _da().latest_ts(cur)
+
+
+def store_alerts(cur, alerts):
+    """Insert alerts not stored yet; returns the new alert ids (``db_adapter.store_alerts``, ON CONFLICT DO NOTHING)."""
+    return _da().store_alerts(cur, alerts)
+
+
+def get_asset(cur, asset_id):
+    """One asset {id, name, system_type, location_id, zone} or None (``db_adapter.get_asset``)."""
+    return _da().get_asset(cur, asset_id)
+
+
 def get_alert(cur, alert_id):
-    """TRANSITIONAL, not part of the Protocol (step 20): one stored alert in the API shape on the caller's cursor, or None
-    (``db_adapter.get_alert``). Used by the Analytics box's chat reads (step 16) instead of a direct ``db_adapter`` import."""
-    from app.adapters.database import db_adapter   # lazy: db_adapter imports this module
-    return db_adapter.get_alert(cur, alert_id)
+    """One stored alert in the API shape on the caller's cursor, or None (``db_adapter.get_alert``). Used by the Analytics
+    box's chat reads (step 16) and the Alerts box."""
+    return _da().get_alert(cur, alert_id)
+
+
+def save_explanation(cur, alert_id, response):
+    """Store the explanation contract response; False when ai_source is not storable (``db_adapter.save_explanation``)."""
+    return _da().save_explanation(cur, alert_id, response)
+
+
+def asset_status_rows(conn, start, end):
+    """Current dashboard status per asset for the window, on a psycopg v3 style connection (``dashboard_core_pg``)."""
+    from app.repositories.dashboard_core_pg import asset_status_rows as rows   # lazy: that module imports this one
+    return rows(conn, start, end)
 
 
 def db_box(settings: DbSettings) -> PgDatabase:

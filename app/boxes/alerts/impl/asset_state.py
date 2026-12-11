@@ -11,9 +11,8 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.alerts.impl.asset_state_rules import derive_asset_state
-from app.repositories.dashboard_core_pg import asset_status_rows
 
 
 LOGGER = logging.getLogger("anzma.asset_state")
@@ -172,7 +171,7 @@ def run_once(conn: Any, evaluated_at: datetime) -> dict[str, int]:
         with conn.cursor() as cur:
             start, end = _dashboard_window(conn)
             dashboard_conn = conn if callable(getattr(conn, "execute", None)) else _ConnectionExecuteAdapter(conn)
-            buckets = {row["asset_id"]: row["status"] for row in asset_status_rows(dashboard_conn, start, end)}
+            buckets = {row["asset_id"]: row["status"] for row in da.asset_status_rows(dashboard_conn, start, end)}
             assets = _execute(conn, "SELECT asset_id FROM assets ORDER BY asset_id").fetchall()
             for asset in assets:
                 asset_id = asset["asset_id"]
