@@ -129,6 +129,10 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
                  card("alert_rate_per_hour"), card("avg_zone_temp"), card("avg_packet_loss"),
                  card("heartbeat_compliance", f"{kpis['heartbeat_compliance']['received']} of "
                       f"{kpis['heartbeat_compliance']['expected']} expected")]
+        # Scoped callers (allowed_systems set) never see an incident that has any alert outside their systems or building.
+        kpi_systems = (allowed_systems if allowed_systems is None or system_code is None
+                       else tuple(code for code in allowed_systems if code == system_code))
+        scoped = {"building": building_id, "allowed_systems": list(kpi_systems) if kpi_systems is not None else None}
         incidents = conn.execute("""SELECT count(DISTINCT i.incident_id) FILTER (WHERE i.status <> 'resolved') AS open_n,
               count(DISTINCT i.incident_id) FILTER (WHERE i.status <> 'resolved' AND i.severity='critical') AS crit_n
               FROM incidents i JOIN locations il USING (location_id)
@@ -136,9 +140,16 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
                 AND (%(allowed_systems)s::text[] IS NULL OR EXISTS (
                     SELECT 1 FROM alerts ial JOIN assets ia USING (asset_id)
                     JOIN system_types ist USING (system_type_id)
-                    WHERE ial.incident_id=i.incident_id AND ist.code=ANY(%(allowed_systems)s::text[])))""",
-              {"building": building_id, "allowed_systems": list(allowed_systems)
-               if allowed_systems is not None else None}).fetchone()
+                    WHERE ial.incident_id=i.incident_id AND ist.code=ANY(%(allowed_systems)s::text[])))
+                AND (%(allowed_systems)s::text[] IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
+                    JOIN system_types xs USING (system_type_id)
+                    WHERE x.incident_id=i.incident_id AND xs.code<>ALL(%(allowed_systems)s::text[])))
+                AND (%(allowed_systems)s::text[] IS NULL OR %(building)s::bigint IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
+                    JOIN locations xl ON xl.location_id=xa.location_id
+                    WHERE x.incident_id=i.incident_id AND xl.building_id<>%(building)s))""",
+              scoped).fetchone()
         cards.append({"key": "open_incidents", "label": "Open incidents", "value": incidents["open_n"],
             "unit": "incidents", "sub": f"{incidents['crit_n']} critical",
             "definition": "Incidents that are not resolved (open or acknowledged), whatever the selected window or "
@@ -154,9 +165,16 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
               WHERE (%(system)s::text IS NULL OR st.code=%(system)s::text)
                 AND (%(allowed_systems)s::text[] IS NULL OR st.code=ANY(%(allowed_systems)s::text[]))
                 AND (%(building)s::bigint IS NULL OR il.building_id=%(building)s::bigint)
+                AND (%(allowed_systems)s::text[] IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
+                    JOIN system_types xs USING (system_type_id)
+                    WHERE x.incident_id=i.incident_id AND xs.code<>ALL(%(allowed_systems)s::text[])))
+                AND (%(allowed_systems)s::text[] IS NULL OR %(building)s::bigint IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
+                    JOIN locations xl ON xl.location_id=xa.location_id
+                    WHERE x.incident_id=i.incident_id AND xl.building_id<>%(building)s))
               GROUP BY a.asset_id,a.name,st.code HAVING count(DISTINCT i.incident_id)>0 ORDER BY st.code,a.name""",
-              {"system": system_code, "building": building_id,
-               "allowed_systems": list(allowed_systems) if allowed_systems is not None else None}).fetchall()
+              {"system": system_code, **scoped}).fetchall()
         bars = [{"asset_id": row["asset_id"], "asset_name": row["asset_name"],
                  "system_type": _SYSTEM_TO_UI[row["system"]], "resolved": int(row["resolved"]),
                  "warning": int(row["warning"]), "critical": int(row["critical"]), "info": int(row["info"])}

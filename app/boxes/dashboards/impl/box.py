@@ -38,8 +38,9 @@ def _typed():
         raise DashboardsUnavailable() from exc
 
 
-def _dashboard_scope(system_code, building_code, authorization):
-    """Moved unchanged from ``AnalyticsUseCase._dashboard_scope``; only the error classes are the box ones."""
+def _dashboard_scope(system_code, building_code, authorization, narrow=True):
+    """Moved from ``AnalyticsUseCase._dashboard_scope``; only the error classes are the box ones. ``narrow=False`` (overview)
+    keeps every permitted system so the tiles show them all; the DB box narrows the KPIs and bars by ``system_code``."""
     if authorization is None:
         return building_code, system_code, None
     if not authorization.scopes:
@@ -73,7 +74,7 @@ def _dashboard_scope(system_code, building_code, authorization):
         raise DashboardsAuthorizationError("DASHBOARD_SCOPE_DENIED", "The requested dashboard scope is not allowed.")
 
     allowed_systems = tuple(code for code in SYSTEM_CODES if authorization.allows_scope(building_id, code))
-    if system_code is not None:
+    if system_code is not None and narrow:
         allowed_systems = tuple(code for code in allowed_systems if code == system_code)
     if not allowed_systems:
         raise DashboardsAuthorizationError("DASHBOARD_SCOPE_DENIED", "No dashboard systems are allowed here.")
@@ -101,7 +102,7 @@ class DashboardsImpl:
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         with _typed():
-            building_code, system_code, allowed = _dashboard_scope(system_code, building_code, authorization)
+            building_code, system_code, allowed = _dashboard_scope(system_code, building_code, authorization, narrow=False)
             return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
 
     def trends(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
