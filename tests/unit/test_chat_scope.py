@@ -11,7 +11,7 @@ from app.boxes.analytics.api import analytics_box
 from app.boxes.analytics.impl import chat_reads
 from app.boxes.chat.api import chat_box
 from app.boxes.chat.impl import answers
-from app.domain.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
+from app.boxes.identity.impl.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
 from app.boxes.analytics.impl.use_case import AnalyticsBuildingNotFound
 
 MIXED = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, None), Scope(None, "HVAC")))
@@ -33,7 +33,7 @@ def _client(authz, use_case=None, connect=None):
 
     real = analytics_box(SimpleNamespace(connection=connect) if connect else mock.MagicMock())
     analytics = SimpleNamespace(execute=use_case.execute, chat_reads=real.chat_reads) if use_case else real
-    app.include_router(chat_lite.create_router(chat_box(None, analytics, use_llm_default=False, db_errors=(DbDown,))))
+    app.include_router(chat_lite.create_router(chat_box(None, analytics, identity=None, use_llm_default=False, db_errors=(DbDown,))))
     return TestClient(app, raise_server_exceptions=False)
 
 

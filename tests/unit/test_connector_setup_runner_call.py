@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from app.api import connector_setup_api as api
 from app.boxes.config.api import config_box
-from app.domain.rbac import Authorization, Scope
+from app.boxes.identity.impl.rbac import Authorization, Scope
 
 ROOT = Path(__file__).parents[2]
 SECRET = "runner-secret-0123456789"

@@ -118,8 +118,8 @@ def ctx():
 
 def _seeded(db):
     import app.main as app_module
-    assert not app_module.AUTH_DISABLED, "characterisation tests need auth ON"
-    from app.domain.passwords import hash_password
+    assert not app_module.container.identity.auth_disabled, "characterisation tests need auth ON"
+    from app.boxes.identity.impl.passwords import hash_password
     c = Ctx(db, app_module)
 
     admin_role = c.q("SELECT role_id FROM roles WHERE name='Administrator'")["role_id"]

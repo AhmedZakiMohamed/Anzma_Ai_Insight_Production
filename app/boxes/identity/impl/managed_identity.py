@@ -14,7 +14,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from app.boxes.config.api import config_box
-from app.domain.authorization import RoleGrant
+from app.boxes.identity.impl.authorization import RoleGrant
 
 
 SESSION_TTL = timedelta(hours=8)

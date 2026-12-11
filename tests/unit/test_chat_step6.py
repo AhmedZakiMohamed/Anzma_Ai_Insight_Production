@@ -14,7 +14,7 @@ from app.boxes.analytics.api import analytics_box
 from app.boxes.analytics.impl import chat_reads
 from app.boxes.chat.api import chat_box
 from app.boxes.chat.impl import answers
-from app.domain.rbac import Authorization, Scope
+from app.boxes.identity.impl.rbac import Authorization, Scope
 
 # SQL keywords, snake_case table/column/config names, rule ids, the config module, field-style key=value,
 # and the old "verified in database:" prefix that echoed queries
@@ -36,7 +36,7 @@ def _client(use_case=None, authz=None):
 
     real = analytics_box(mock.MagicMock())
     analytics = SimpleNamespace(execute=use_case.execute, chat_reads=real.chat_reads) if use_case else real
-    app.include_router(chat_lite.create_router(chat_box(None, analytics, use_llm_default=False)))
+    app.include_router(chat_lite.create_router(chat_box(None, analytics, identity=None, use_llm_default=False)))
     return TestClient(app)
 
 
@@ -52,22 +52,22 @@ class LegacyPathRemovedTests(unittest.TestCase):
     def test_ask_route_returns_404_with_auth_off(self):
         from app import main
         self.assertNotIn("/ask", {getattr(r, "path", None) for r in main.api.routes})
-        with mock.patch.object(main, "AUTH_DISABLED", True):
+        with mock.patch.object(main.container.identity, "auth_disabled", True):
             response = TestClient(main.api).post("/ask", json={"question": "Why is the CRAC temperature high?"})
         self.assertEqual(response.status_code, 404)
 
     def test_ask_with_auth_on_is_401_or_403_and_reaches_no_handler(self):
         """Owner decision 2026-12-09: with auth on, /ask is refused before routing (fail closed on unmapped paths)."""
         from app import main
-        from app.domain import rbac
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl import rbac
+        from app.boxes.identity.impl.auth_service import Principal
         everything = frozenset(p for _, _, perm in rbac._POLICIES for p in
                                ((perm,) if isinstance(perm, str) else perm or ()))
         admin = Authorization(31, "admin@example.test", everything, (Scope(None, None),))
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-                mock.patch.object(main, "resolve_principal",
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+                mock.patch.object(main.container.identity, "resolve_principal",
                                   return_value=Principal("user", 31, "admin@example.test", "Admin", 5)), \
-                mock.patch.object(main.rbac, "load_authorization", return_value=admin), \
+                mock.patch.object(rbac, "load_authorization", return_value=admin), \
                 mock.patch("app.boxes.db.impl.connection.connect", return_value=mock.MagicMock()), \
                 mock.patch.object(main.container.alerts, "detect", side_effect=AssertionError("handler reached")), \
                 mock.patch.object(main.container.alerts, "explain_alert", side_effect=AssertionError("handler reached")):
@@ -80,7 +80,7 @@ class LegacyPathRemovedTests(unittest.TestCase):
         self.assertEqual(signed_in.json()["detail"]["message"], "API endpoint has no registered permission policy.")
 
     def test_ask_has_no_rbac_policy(self):
-        from app.domain import rbac
+        from app.boxes.identity.impl import rbac
         self.assertIs(rbac.route_permission("POST", "/ask"), rbac.UNMAPPED)
 
     def test_dead_code_is_gone(self):  # G-22, G-26

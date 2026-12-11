@@ -1,12 +1,12 @@
 """In-memory stand-ins for the users / user_sessions / audit_log tables, shared by the auth unit tests.
 
-FakeCursor answers exactly the statements app.domain.auth_service issues (matched against its SQL_* constants),
+FakeCursor answers exactly the statements app.boxes.identity.impl.auth_service issues (matched against its SQL_* constants),
 so a test fails loudly if the service starts sending an SQL statement the fake does not model.
 """
 from datetime import datetime, timedelta, timezone
 
-from app.domain import auth_service as svc
-from app.domain.passwords import hash_password
+from app.boxes.identity.impl import auth_service as svc
+from app.boxes.identity.impl.passwords import hash_password
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
 

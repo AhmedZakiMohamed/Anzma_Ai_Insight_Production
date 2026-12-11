@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import dashboard_builder_api
-from app.domain.rbac import Authorization, Scope
+from app.boxes.identity.impl.rbac import Authorization, Scope
 
 
 ENABLED = (os.getenv("ANZMA_DASHBOARD_TEST_DATABASE") == "1"

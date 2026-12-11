@@ -6,9 +6,10 @@ from app.boxes.chat.impl import answers
 
 
 class ChatImpl:
-    def __init__(self, model, analytics, *, use_llm_default: bool, db_errors: tuple, contract_version: str):
+    def __init__(self, model, analytics, identity, *, use_llm_default: bool, db_errors: tuple, contract_version: str):
         self.model = model
         self.analytics = analytics
+        self.identity = identity
         self.use_llm_default = use_llm_default
         self.db_errors = db_errors
         self._version = contract_version
@@ -18,7 +19,7 @@ class ChatImpl:
 
     def answer(self, body, *, authorization=None, scoped_systems=None) -> dict:
         return answers.answer(body, analytics=self.analytics, model_provider=self.model,
-                              use_llm_default=self.use_llm_default, db_errors=self.db_errors,
+                              use_llm_default=self.use_llm_default, identity=self.identity, db_errors=self.db_errors,
                               authorization=authorization, scoped_systems=scoped_systems)
 
     def health(self) -> dict:

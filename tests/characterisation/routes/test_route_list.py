@@ -14,7 +14,7 @@ from route_cases import CASES, EXCLUDED
 def _app_routes():
     os.environ.setdefault("ANZMA_API_TOKEN", "x" * 40)
     import app.main as app_module
-    assert not app_module.AUTH_DISABLED, "route list must be read from the app with auth on"
+    assert not app_module.container.identity.auth_disabled, "route list must be read from the app with auth on"
     return {f"{method} {route.path}" for route in app_module.api.routes if isinstance(route, APIRoute)
             for method in route.methods - {"HEAD", "OPTIONS"}}
 

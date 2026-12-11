@@ -66,11 +66,8 @@ _M: dict[str, tuple[str, ...]] = {
     "db": ("app/adapters/database/db_adapter.py", "app/repositories/dashboard_core_pg.py",
            "app/repositories/equipment_health_pg.py",
            "app/repositories/alert_queries_pg.py", "app/services/database_api.py"),
-    "identity": ("app/security.py", "app/domain/rbac.py", "app/domain/auth_service.py",
-                 "app/domain/account_tokens.py", "app/domain/passwords.py",
-                 "app/domain/authorization.py", "app/services/email_service.py",
-                 "app/services/rate_limit.py", "app/services/managed_identity.py",
-                 "app/api/auth_api.py", "app/api/admin_api.py", "app/api/managed_auth_api.py"),
+    # step 11: the Identity box is under app/boxes/identity/ (assigned by folder); these are its HTTP edges (routers stay in app/api, O8).
+    "identity": ("app/api/auth_api.py", "app/api/admin_api.py", "app/api/managed_auth_api.py", "app/api/auth_middleware.py"),
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
                   "app/api/connector_management_api.py"),
     # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).
@@ -81,7 +78,8 @@ _M: dict[str, tuple[str, ...]] = {
     # step 16: the Chat box is under app/boxes/chat/ (assigned by folder); chat_lite.py is its HTTP edge.
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
-    "shell": ("app/main.py",),
+    # app/security.py = the CORS helpers left after the authentication half moved to Identity (doc 8: Config/shell, step 22).
+    "shell": ("app/main.py", "app/security.py"),
 }
 MODULE_BOX: dict[str, tuple[str, ...]] = {p: (box,) for box, paths in _M.items() for p in paths}
 # Split file (doc 8.1): /dashboard/* -> Dashboards, /alerts* -> Alerts. It may act as, and be
@@ -399,25 +397,25 @@ def test_checker_driver_env_connectors_and_private_helpers():
     files = {
         "app/services/database_api.py": "import psycopg2\nimport os\nx = os.environ\n",
         "app/boxes/db/impl/provider.py": "import psycopg2\nimport psycopg\n",
-        "app/domain/rbac.py": "import psycopg2.extras\nfrom os import getenv\nimport os as _o\n_o.getenv('A')\n",
+        "app/api/auth_api.py": "import psycopg2.extras\nfrom os import getenv\nimport os as _o\n_o.getenv('A')\n",
         "app/boxes/config/impl/settings.py": "import os\nos.getenv('A')\nfrom dotenv import load_dotenv\n",
         "app/api/frontend_api.py": "def _alert(): pass\n",
         "app/api/alert_stream_api.py": (
             "from app.api.frontend_api import _alert\nfrom app.api import frontend_api\n"
             "from connectors import sdk\nfrontend_api._alert()\n"
         ),
-        "connectors/sdk/__init__.py": "from app.domain import rbac\n",
+        "connectors/sdk/__init__.py": "from app.api import auth_api\n",
     }
     got = analyze(files)[0]
     assert ("DRIVER", "app/services/database_api.py", "psycopg2") in got   # old DB-box files too since step 8
     assert not [v for v in got if v[0] == "DRIVER" and v[1].startswith("app/boxes/db/")]
     assert ("ENV", "app/services/database_api.py", "os.environ") in got
-    assert ("DRIVER", "app/domain/rbac.py", "psycopg2") in got
-    assert ("ENV", "app/domain/rbac.py", "os.getenv") in got
+    assert ("DRIVER", "app/api/auth_api.py", "psycopg2") in got
+    assert ("ENV", "app/api/auth_api.py", "os.getenv") in got
     assert not [v for v in got if v[1] == "app/boxes/config/impl/settings.py"]
     assert ("ROUTER-PRIVATE", "app/api/alert_stream_api.py", "app.api.frontend_api._alert") in got
     assert ("CORE-CONNECTORS", "app/api/alert_stream_api.py", "connectors.sdk") in got
-    assert ("CONNECTORS-APP", "connectors/sdk/__init__.py", "app.domain.rbac") in got
+    assert ("CONNECTORS-APP", "connectors/sdk/__init__.py", "app.api.auth_api") in got
 
 
 def test_checker_reports_unmapped_app_files():

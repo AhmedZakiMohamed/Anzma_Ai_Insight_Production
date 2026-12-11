@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
+from app.boxes.identity.api import PasswordPolicyError, hash_password, validate_password
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('anzma_last_administrator_guard'))"  # same lock the DB guards take

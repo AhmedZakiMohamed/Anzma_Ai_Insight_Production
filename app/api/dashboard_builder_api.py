@@ -7,7 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.rbac import Authorization, Scope
+from app.boxes.identity.api import Authorization, Scope
 
 ANALYTICS_SYSTEMS = frozenset({"ACCESS_CONTROL", "NETWORKING", "CCTV"})
 

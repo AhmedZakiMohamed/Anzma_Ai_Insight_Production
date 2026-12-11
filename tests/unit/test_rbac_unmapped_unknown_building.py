@@ -68,15 +68,16 @@ class _Conn:
 
 def _call(method, url, grants, json_body=None):
     from app import main
-    from app.domain.auth_service import Principal
+    from app.boxes.identity.impl import security
+    from app.boxes.identity.impl.auth_service import Principal
 
     class Auth:
         def resolve(self, _token):
             return Principal("user", 1, "u@example.test", "U", 5)
 
     conn = _Conn(grants)
-    with mock.patch.object(main, "AUTH_DISABLED", False), \
-         mock.patch.object(main, "authenticator", Auth()), \
+    with mock.patch.object(main.container.identity, "auth_disabled", False), \
+         mock.patch.object(security, "authenticator", Auth()), \
          mock.patch("app.boxes.db.impl.connection.connect", return_value=conn), \
          mock.patch("app.boxes.analytics.impl.use_case.database_api.get_building_id", return_value=None):
         response = TestClient(main.api, raise_server_exceptions=False).request(

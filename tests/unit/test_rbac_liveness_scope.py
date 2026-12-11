@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from test_rbac_unmapped_unknown_building import _Cursor, _call
+from app.boxes.identity.impl import rbac
 
 LIVENESS = "/api/v1/sources/liveness"
 MIXED = [("sources.view", 7, None), ("sources.view", None, "HVAC")]  # all systems in B7 + HVAC in every building
@@ -65,7 +66,7 @@ class DatabaseErrorTextTests(unittest.TestCase):
             stack.enter_context(mock.patch.object(psycopg, "connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main, "day2_connect", side_effect=leak))
             stack.enter_context(mock.patch.object(main.container.alerts.db, "connection", side_effect=leak))  # the incident routes (Alerts box)
-            stack.enter_context(mock.patch.object(main.rbac, "resource_identifier", return_value=None))  # skip record scope
+            stack.enter_context(mock.patch.object(rbac, "resource_identifier", return_value=None))  # skip record scope
             if cursor_leak:  # alert detail reads through da.connect, which _call fakes
                 stack.enter_context(mock.patch.object(_Cursor, "fetchone", side_effect=leak))
             for url in urls:

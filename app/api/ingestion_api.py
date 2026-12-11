@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.boxes.ingestion.api import IngestAPI, IngestionError, parse_key_prefix
-from app.security import token_from_authorization
+from app.boxes.identity.api import token_from_authorization
 
 
 class IngestionConnector(BaseModel):

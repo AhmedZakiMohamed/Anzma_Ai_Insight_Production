@@ -19,9 +19,10 @@ from app.api import frontend_api  # noqa: E402  (the HTTP edge of this box, for 
 from app.boxes.analytics.api import AnalyticsAuthorizationError, AnalyticsBuildingNotFound, AnalyticsDataUnavailable  # noqa: E402
 from app.boxes.dashboards import api  # noqa: E402
 from app.boxes.db.api import DbUnavailable  # noqa: E402
-from app.domain.rbac import Authorization, Scope  # noqa: E402
+from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: E402
 from fakes.alerts import FakeAlerts  # noqa: E402
 from fakes.dashboards import FakeDashboards  # noqa: E402
+from fakes.identity import FakeIdentity  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 
 SECRET = "hunter2"
@@ -42,7 +43,7 @@ def analytics(result=None, fail_with=None):
 
 
 def real(analytics_box=None, db=None):
-    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics())
+    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics(), FakeIdentity())
 
 
 # ---- the contract itself ----

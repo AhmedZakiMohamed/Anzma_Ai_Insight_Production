@@ -7,9 +7,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
-from app.domain import rbac
-from app.services.email_service import EmailConfigurationError, EmailDeliveryError
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
+from app.boxes.identity.impl import rbac
+from app.boxes.identity.impl.email_service import EmailConfigurationError, EmailDeliveryError
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings
 
 
 class AccountEmailPublicApiTests(unittest.TestCase):

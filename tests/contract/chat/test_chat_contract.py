@@ -22,9 +22,10 @@ from app.boxes.db.api import DbUnavailable  # noqa: E402
 from app.boxes.model import api as model_api  # noqa: E402
 from app.boxes.model.api import ModelReply, ModelUnavailable, ToolCall  # noqa: E402
 from app.boxes.model.impl import ollama  # noqa: E402
-from app.domain.rbac import Authorization, Scope  # noqa: E402
+from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: E402
 from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.chat import FakeChat  # noqa: E402
+from fakes.identity import FakeIdentity  # noqa: E402
 from fakes.model import FakeModel  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -51,7 +52,7 @@ OLD_TOOLS = [
 
 def real(model=None, analytics=None, use_llm_default=False):
     return api.chat_box(model, analytics if analytics is not None else FakeAnalytics(DOOR_RESULT),
-                        use_llm_default=use_llm_default, db_errors=(DbUnavailable,))
+                        identity=FakeIdentity(), use_llm_default=use_llm_default, db_errors=(DbUnavailable,))
 
 
 def ask(message, **body):

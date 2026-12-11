@@ -15,7 +15,7 @@ pip install --user --quiet -r requirements-dev.txt >/dev/null 2>&1 || { echo "pi
 export PATH="$HOME/.local/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
 
 echo "### auth pre-check (a developer .env must not switch auth off)"
-python -c "import app.main as m; print('AUTH_DISABLED =', m.AUTH_DISABLED); raise SystemExit(1 if m.AUTH_DISABLED else 0)" \
+python -c "import app.main as m; d = m.container.identity.auth_disabled; print('AUTH_DISABLED =', d); raise SystemExit(1 if d else 0)" \
   || { echo "refusing: AUTH_DISABLED is true or app import failed; auth/RBAC tests would be meaningless"; exit 2; }
 
 echo "### apply migrations 013+ to anzma (same as compose 'migrate')"

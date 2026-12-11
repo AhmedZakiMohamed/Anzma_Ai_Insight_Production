@@ -8,9 +8,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
-from app.domain import auth_service as svc
-from app.security import AuthBackendUnavailable
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
+from app.boxes.identity.impl import auth_service as svc
+from app.boxes.identity.errors import AuthBackendUnavailable
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings
 from tests.unit.auth_fakes import NOW, FakeConnection, FakeCursor, make_user
 
 GOOD = "correct horse battery"

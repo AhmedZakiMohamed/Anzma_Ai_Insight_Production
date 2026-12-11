@@ -13,7 +13,6 @@ from app.boxes.dashboards.api import SYSTEM_TO_UI
 from app.boxes.dashboards.errors import (DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid,
                                          DashboardsNoData, DashboardsUnavailable)
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
-from app.domain import rbac
 from app.boxes.db import api as database_api
 
 logger = logging.getLogger("anzma.dashboards")
@@ -82,16 +81,17 @@ def _dashboard_scope(system_code, building_code, authorization):
 
 
 class DashboardsImpl:
-    def __init__(self, db: ConnectionProvider, analytics, contract_version: str):
+    def __init__(self, db: ConnectionProvider, analytics, identity, contract_version: str):
         self.db = db
         self.analytics = analytics
+        self.identity = identity
         self._version = contract_version
 
     def filter_options(self, authorization=None) -> dict:
         with _typed():
             result, pairs = database_api.get_dashboard_filter_options()
             if authorization is not None:
-                result = rbac.restrict_filter_options(result, authorization, pairs)
+                result = self.identity.restrict_filter_options(result, authorization, pairs)
             return result
 
     def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None) -> dict:

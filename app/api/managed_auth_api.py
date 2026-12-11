@@ -7,10 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 import re
 from uuid import UUID
 
-from app.domain.authorization import ALL, PERSONNEL_CATEGORY, ROLE_DEFINITIONS, RoleGrant, scope_is_subset
-from app.services import managed_identity as identity
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
-from app.security import token_from_authorization
+from app.boxes.identity.api import (ALL, PERSONNEL_CATEGORY, ROLE_DEFINITIONS, InMemoryTokenBucket, RateLimitSettings, RoleGrant,
+                                    managed_identity as identity, scope_is_subset, token_from_authorization)
 
 
 _login_limiter = InMemoryTokenBucket(RateLimitSettings(per_minute=10, burst=5))

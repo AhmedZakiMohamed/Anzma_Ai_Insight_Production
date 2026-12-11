@@ -63,7 +63,7 @@ os.environ.update(PGHOST=HOST, PGPORT=PORT, PGUSER=USER, PGPASSWORD=PASSWORD, PG
                   ANZMA_INGEST_RATE_LIMIT_PER_MIN="100000", ANZMA_INGEST_RATE_LIMIT_BURST="100000")
 from fastapi.testclient import TestClient         # noqa: E402
 import app.main as App                                        # noqa: E402
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings  # noqa: E402
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings  # noqa: E402
 
 # Exercise operational APIs through real DB-backed user sessions, never by
 # treating the machine credential as an operator identity.
@@ -105,7 +105,8 @@ def one(sql, *params):
 @test("user API auth: missing, invalid, and valid credentials; health remains public")
 def _():
     anonymous = TestClient(App.api)
-    assert App.authenticator.authenticate("short") is False
+    from app.boxes.identity.impl import security as identity_security
+    assert identity_security.authenticator.authenticate("short") is False
     missing = anonymous.get("/incidents")
     invalid = anonymous.get("/incidents", headers={"Authorization": "Bearer invalid"})
     assert missing.status_code == 401 and missing.json()["detail"]["code"] == "AUTH_MISSING"

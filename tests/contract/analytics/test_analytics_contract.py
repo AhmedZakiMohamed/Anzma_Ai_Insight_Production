@@ -17,7 +17,7 @@ from app.boxes.analytics import api  # noqa: E402
 from app.boxes.analytics.impl.box import AnalyticsImpl  # noqa: E402
 from app.boxes.analytics.impl.tools.registry import ToolRegistry  # noqa: E402
 from app.boxes.db.api import DbUnavailable  # noqa: E402
-from app.domain.rbac import Authorization, Scope  # noqa: E402
+from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: E402
 from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 

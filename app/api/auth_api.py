@@ -1,6 +1,6 @@
 """Browser sign-in for local accounts: POST /auth/login and GET /auth/me.
 
-Sign-out (POST /auth/logout) and the legacy shared-token exchange (POST /auth/session) stay in main.py;
+Sign-out (POST /auth/logout) and the session-cookie exchange (POST /auth/session) were moved here from main.py in step 11;
 logout calls revoke_cookie_session() below. Passwords are only ever read from the JSON body, never logged, never
 echoed back. Failures are deliberately generic where a more specific message would help someone guessing.
 """
@@ -12,15 +12,14 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from app.boxes.config.api import config_box
-from app.domain import account_tokens, auth_service, rbac
-from app.security import AuthBackendUnavailable, cookie_secure, db_error_types, default_connection
-from app.services.email_service import EmailConfigurationError, EmailDeliveryError, MailSettings, email_service
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
+from app.boxes.identity.api import (AuthBackendUnavailable, EmailConfigurationError, EmailDeliveryError, InMemoryTokenBucket, MailSettings,
+                                    RateLimitSettings, account_tokens, auth_service, cookie_secure, db_error_types,
+                                    default_connection, email_service, rbac, resolve_principal, token_from_authorization)
 
 SESSION_COOKIE = "anzma_session"
 MAX_BODY_BYTES = 8192
@@ -552,3 +551,35 @@ def revoke_cookie_session(token: str | None, request: Request | None = None) -> 
                 conn.close()
             except Exception:
                 pass
+
+
+@router.post("/auth/session", dependencies=[])
+def create_user_session(request: Request, authorization: str | None = Header(default=None)):
+    """Exchange an already authenticated user session for its browser cookie; service tokens are not user logins."""
+    if not authorization:
+        return JSONResponse(status_code=401, content={"detail": {"code": "AUTH_MISSING",
+            "message": "Bearer credentials are required."}}, headers={"WWW-Authenticate": "Bearer"})
+    token = token_from_authorization(authorization)
+    principal = resolve_principal(token)
+    if principal is None:
+        return JSONResponse(status_code=401, content={"detail": {"code": "AUTH_INVALID",
+            "message": "Bearer credentials are invalid."}}, headers={"WWW-Authenticate": "Bearer"})
+    if principal.kind != "user":
+        return JSONResponse(status_code=403, content={"detail": {"code": "AUTH_USER_LOGIN_REQUIRED",
+            "message": "Use a user account to create a browser session."}})
+    response = JSONResponse({"status": "authenticated"})
+    response.set_cookie("anzma_session", token,
+                        max_age=auth_service.AuthSettings.from_env().session_hours * 60 * 60, httponly=True,
+                        secure=_cookie_secure(),
+                        samesite="strict", path="/")
+    return response
+
+
+@router.post("/auth/logout", dependencies=[])
+def delete_user_session(request: Request):
+    """Sign out: revoke the per-user session on the server (best effort) and clear the cookie."""
+    revoke_cookie_session(request.cookies.get("anzma_session"), request)
+    response = JSONResponse({"status": "logged_out"})
+    response.delete_cookie("anzma_session", path="/", httponly=True,
+                           secure=_cookie_secure(), samesite="strict")
+    return response

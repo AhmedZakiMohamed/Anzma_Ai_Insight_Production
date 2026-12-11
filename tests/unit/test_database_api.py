@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from app.boxes.db import api as database_api
+from app.boxes.identity.impl import rbac
 from app.boxes.db.impl import connection, stored_reads
 from app.boxes.db.api import EquipmentHealthData
 
@@ -79,7 +80,7 @@ class DatabaseApiTests(unittest.TestCase):
         authorization = object()
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization))
         with patch.object(main.database_api, "get_dashboard_filter_options", return_value=(options, pairs)) as read, \
-                patch.object(main.rbac, "restrict_filter_options", return_value=filtered) as restrict:
+                patch.object(rbac, "restrict_filter_options", return_value=filtered) as restrict:
             result = main.dashboard_filters(request)
 
         self.assertEqual(result, filtered)

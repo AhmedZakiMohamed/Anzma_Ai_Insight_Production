@@ -14,7 +14,7 @@ from app.boxes.alerts.api import (AlertNotFound, AlertsAPI, DuplicateAlert, Inci
                                   UnknownBuilding, UnknownRule)
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable
 from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable, IngestAPI
-from app.domain import rbac
+from app.boxes.identity.api import rbac
 
 logger = logging.getLogger("anzma")
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash

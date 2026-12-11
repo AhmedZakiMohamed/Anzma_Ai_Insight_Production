@@ -14,9 +14,9 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import admin_api, auth_api
-from app.domain import account_tokens, auth_service, rbac
-from app.domain.passwords import hash_password
-from app.security import default_connection
+from app.boxes.identity.impl import account_tokens, auth_service, rbac
+from app.boxes.identity.impl.passwords import hash_password
+from app.boxes.identity.impl.security import default_connection
 
 
 ENABLED = (os.getenv("ANZMA_ADMIN_API_TESTS") == "1"

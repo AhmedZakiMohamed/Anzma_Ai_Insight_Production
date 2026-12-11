@@ -14,6 +14,7 @@ from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.config import FakeConfig  # noqa: E402
 from fakes.dashboards import FakeDashboards  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
+from fakes.identity import FakeIdentity  # noqa: E402
 from fakes.ingestion import FakeIngest  # noqa: E402
 from fakes.model import FakeModel  # noqa: E402
 
@@ -22,15 +23,15 @@ def test_container_builds_with_fakes_and_aggregates_health():
     c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel(),
                                          "ingestion": FakeIngest(), "analytics": FakeAnalytics(),
                                          "alerts": FakeAlerts(),
-                                         "dashboards": FakeDashboards()})
+                                         "dashboards": FakeDashboards(), "identity": FakeIdentity()})
     report = c.health()
-    assert set(report) == {"config", "db", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
+    assert set(report) == {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
     assert all(isinstance(h, BoxHealth) and h.status == "ok" and isinstance(h.checks[0], Check) for h in report.values())
     assert c.db is c.operational_db and c.settings == load_settings({})
 
 
 def test_real_ingestion_box_is_built_over_the_operational_db_and_reports_down_with_it():
-    from app.services import rate_limit
+    from app.boxes.identity.impl import rate_limit
     c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(down=True), "model": FakeModel()})
     assert c.ingest.db is c.operational_db and c.ingest.limiter is rate_limit.ingestion_rate_limiter
     h = c.health()["ingestion"]
@@ -59,7 +60,7 @@ def test_a_box_whose_health_raises_or_lies_is_reported_down():
 
 def test_unknown_override_is_rejected():
     with pytest.raises(ValueError):
-        shell.build_container(overrides={"identity": object()})
+        shell.build_container(overrides={"nope": object()})
 
 
 def test_real_container_reports_db_down_when_nothing_answers_and_leaks_nothing():

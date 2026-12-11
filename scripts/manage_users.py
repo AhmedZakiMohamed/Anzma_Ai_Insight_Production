@@ -21,8 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
-from app.domain.auth_service import revoke_user_sessions
+from app.boxes.identity.api import PasswordPolicyError, hash_password, revoke_user_sessions, validate_password
 
 LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('anzma_last_administrator_guard'))"
 

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
-from app.domain import auth_service, rbac
+from app.boxes.identity.impl import auth_service, rbac
 
 
 class AuthorizationRoleNameTests(unittest.TestCase):

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app.boxes.alerts.api import AlertsAPI
 from app.boxes.config.api import snapshot_max_age_seconds
 from app.boxes.db.api import DbUnavailable
-from app.domain import rbac
+from app.boxes.identity.api import rbac
 
 
 LOGGER = logging.getLogger("anzma.freshness")

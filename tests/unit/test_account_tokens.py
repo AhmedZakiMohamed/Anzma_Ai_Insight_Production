@@ -3,8 +3,8 @@ import os
 from datetime import timedelta
 from unittest import mock
 
-from app.domain import account_tokens as tokens, auth_service
-from app.domain.passwords import verify_password
+from app.boxes.identity.impl import account_tokens as tokens, auth_service
+from app.boxes.identity.impl.passwords import verify_password
 from tests.unit.auth_fakes import NOW
 
 

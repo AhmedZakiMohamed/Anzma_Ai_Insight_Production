@@ -1,0 +1,38 @@
+# Note for Ahmed: Identity box (step 11) and what changed in his area
+
+DRAFT, not sent. Date: 2026-12-11. Branch `boxes/structure`. From: Amr (via the orchestrator). Sources: `docs/plans/work-orders/2026-12-08-black-box-structure.md` (Log entries of 2026-12-09 to 2026-12-11), `docs/BLACK_BOX_ARCHITECTURE.md` section 2.4, `docs/RBAC_ENFORCEMENT.md`.
+
+## 1. What step 11 did (move/wrap only, no redesign, no M5)
+Your sign-in, role, token, password and mail code is the same code, now inside `app/boxes/identity/impl/`. Only the import lines of those files changed. Nothing in your logic was edited.
+
+| Was | Is now |
+|---|---|
+| `app/domain/rbac.py`, `auth_service.py`, `account_tokens.py`, `passwords.py`, `authorization.py` | `app/boxes/identity/impl/<same name>.py` |
+| `app/services/email_service.py`, `rate_limit.py`, `managed_identity.py` | `app/boxes/identity/impl/<same name>.py` |
+| `app/security.py` (authenticators, token helpers, socket token helpers) | `app/boxes/identity/impl/security.py`; `app/security.py` keeps only the three CORS helpers |
+| Auth middleware in `app/main.py` (about 210 lines incl. the scope SQL and the `audit_log` insert) | scope SQL + audit insert: `IdentityImpl.authorize_request` (`impl/box.py`); the 401/403/404/503 answers: `app/api/auth_middleware.py` |
+| `main._load_socket_user_authorization`, `main._socket_alert_decision`, the Socket.IO `connect` checks | `IdentityImpl.load_socket_authorization`, `alert_delivery_decision`, `authenticate_socket` |
+| `/auth/session`, `/auth/logout` in `main.py` | same code, now in `app/api/auth_api.py` |
+
+New files: `app/boxes/identity/api.py` (the contract, version 1.0.0), `errors.py`, `impl/box.py`. `AuthBackendUnavailable` now lives in `errors.py` (same name, still a `RuntimeError`).
+Routers `auth_api.py`, `admin_api.py`, `managed_auth_api.py` stay in `app/api/` with their SQL; they import from `app.boxes.identity.api` (a re-export list), not from the old paths. Route policy table, permissions, 401/403 meaning, audit rows, `/health` and `/ready` bodies are unchanged (unit and contract suites, route list test).
+
+If you have local branches: `from app.domain import rbac` becomes `from app.boxes.identity.api import rbac` (or `.impl` in tests); `from app.security import ...` (except CORS) becomes `from app.boxes.identity.api import ...`; tests that patched `main.AUTH_DISABLED` patch `main.container.identity.auth_disabled`; `main.authenticator` becomes `app.boxes.identity.impl.security.authenticator`.
+
+## 2. RBAC and related fixes already made on this branch (you approved 3a for #1/#2)
+- **3a:** (1) an unknown building code gets 403 only for restricted users (same answer as a known building they may not see, so no existence oracle); users with all buildings get the handler's normal answer (200 with 0 items for legacy `building_code`). (2) Routes with no policy entry return 403 and write an `api.access_denied` audit row (they were 503 with no row). (3) Body selectors in `POST /chat` and `POST /api/v1/analytics/execute` follow the same no-oracle rule.
+- **3b:** a user who holds one role with all systems and another with all buildings is no longer treated as all-buildings AND all-systems (`Authorization.is_unrestricted`, used in 7 places: chat gate, chat scope error, filter options, alert stream, `/alerts/run`, admin audit). All-access chat users now honour `building_code`. Chat 503s no longer carry database error text.
+- **3c:** the mixed-scope liveness leak is closed (`requested_system` is route aware, `SYSTEM_FILTER_ROUTES`). Every 503 from `main.py`, `frontend_api.py`, `freshness_api.py` now returns fixed text.
+- **3d:** not an RBAC change: chat answer wording (model-down note, Arabic answers, the "needs one more detail" reply no longer lists internal table names).
+
+## 3. Behaviour changes you should know about
+- **G-10, changed 503 text:** database-down responses now say `Database unavailable` (fixed text, no driver text, no credentials). A client that matched on the old text would break. Not fixed here; tell us if you know of one.
+- **Mixed-scope behaviour (3b/3c):** users with several roles whose scopes combine to "all buildings" plus "all systems" through different roles lose access that the old code gave them by accident (chat unscoped path, liveness filtered by `system_type`). Please check your test accounts that have two roles.
+- **G-51, database password:** `connection()` now refuses an unset or blank `PGPASSWORD` unless `ANZMA_ENVIRONMENT=local` (it used to connect with an empty password; local mode sends no password, it used to send `change-me`). A deployment on trust or peer auth must set `ANZMA_ENVIRONMENT=local` in the real process environment (a `.env` file cannot set it, and cannot switch auth off).
+- **Technical role and test-connection (step 19):** `POST /api/v1/connectors/test-connection` is now permission-checked on Identity scope (building + system) and calls the connector runner over HTTP. At the previous HEAD every signed-in user hit a missing-attribute error there. A user with the Technical role (`connectors.test`, scoped) can now run a test-connection for the buildings and systems in their scope.
+
+## 4. Still open in your area (not done in step 11)
+- Login, logout, invitation, reset and admin handlers keep their SQL in `auth_api.py` / `admin_api.py` (not extracted into box methods). Routers are still module-level, not injected from the Container.
+- **G-133:** a handler that returns 403 after the middleware granted access is still audited as `api.access_granted`.
+- **Step 12 (needs your OK first):** remove `authorization.py`, `managed_identity.py`, `managed_auth_api.py`, the 016 `app_users` tables (drop migration) and the `tool_runner` building check. Nothing was removed in step 11.
+- M5, customer-made permissions and data-category scope remain your reserved slot (R3-3 extension).

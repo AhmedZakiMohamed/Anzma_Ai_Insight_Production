@@ -3,8 +3,8 @@ import unittest
 from datetime import timedelta
 from unittest import mock
 
-from app.domain import auth_service as svc
-from app.domain import passwords
+from app.boxes.identity.impl import auth_service as svc
+from app.boxes.identity.impl import passwords
 from tests.unit.auth_fakes import NOW, FakeCursor, make_user
 
 GOOD = "correct horse battery"

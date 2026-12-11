@@ -20,8 +20,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
 from app.boxes.config.api import LoginSettings as AuthSettings  # the settings moved to the Config box; same name and fields
-from app.domain.passwords import MAX_LENGTH as PASSWORD_MAX_LENGTH
-from app.domain.passwords import hash_password, needs_rehash, verify_password
+from app.boxes.identity.impl.passwords import MAX_LENGTH as PASSWORD_MAX_LENGTH
+from app.boxes.identity.impl.passwords import hash_password, needs_rehash, verify_password
 
 SESSION_TOKEN_BYTES = 32
 SESSION_TOKEN_LENGTH = len(secrets.token_urlsafe(SESSION_TOKEN_BYTES))  # 43

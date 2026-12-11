@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from app.api.dashboard_builder_api import (
     DashboardLayout, _available_widgets, _validate_layout, WIDGETS,
 )
-from app.domain.rbac import Authorization, Scope, route_permission
+from app.boxes.identity.impl.rbac import Authorization, Scope, route_permission
 
 
 class FakeCursor:

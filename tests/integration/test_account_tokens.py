@@ -16,11 +16,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
-from app.domain import auth_service, rbac
-from app.domain.passwords import hash_password
-from app.security import default_connection
-from app.services.email_service import EmailService
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
+from app.boxes.identity.impl import auth_service, rbac
+from app.boxes.identity.impl.passwords import hash_password
+from app.boxes.identity.impl.security import default_connection
+from app.boxes.identity.impl.email_service import EmailService
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings
 
 
 ENABLED = (os.getenv("ANZMA_ACCOUNT_TOKENS_TESTS") == "1" and

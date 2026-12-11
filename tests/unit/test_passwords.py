@@ -1,6 +1,6 @@
 import unittest
 
-from app.domain import passwords as pw
+from app.boxes.identity.impl import passwords as pw
 
 
 class PasswordHashTests(unittest.TestCase):

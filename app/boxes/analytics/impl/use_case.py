@@ -7,7 +7,7 @@ from typing import Any
 from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
                                         AnalyticsDataUnavailable)
 from app.boxes.config.api import SYSTEM_CODES
-from app.domain.authorization import is_authorized, permitted_systems
+from app.boxes.identity.api import is_authorized, permitted_systems
 from app.boxes.config.api import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED_EVENTS
 from app.boxes.analytics.impl.tools.default_tools import ensure_default_tools_registered
 from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry

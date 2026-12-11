@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.connector_setup_api import _approved_origin
 from app.boxes.config.api import SYSTEM_CODES, config_box
-from app.domain.authorization import is_authorized
+from app.boxes.identity.api import is_authorized
 from connectors.reference_rest.connector import (ConnectorError, ReferenceRESTConnector,
     run_checkpointed_sync)
 from connectors.reference_rest.checkpoint import SyncCheckpointStore
@@ -462,7 +462,7 @@ def _authorize(principal, permission: str, building: str, system: str, category:
 
 
 def _has_connector_permission_template(grants) -> bool:
-    from app.domain.authorization import ROLE_DEFINITIONS
+    from app.boxes.identity.api import ROLE_DEFINITIONS
     return any((ROLE_DEFINITIONS.get(g.role_code) is not None and
                 bool({"connectors.read", "connectors.manage", "mappings.review", "sync.manage"}
                      & ROLE_DEFINITIONS[g.role_code].permissions)) for g in grants)

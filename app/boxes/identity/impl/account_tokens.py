@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from app.boxes.config.api import config_box
-from app.domain import auth_service
-from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
+from app.boxes.identity.impl import auth_service
+from app.boxes.identity.impl.passwords import PasswordPolicyError, hash_password, validate_password
 
 TOKEN_BYTES = 32
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")

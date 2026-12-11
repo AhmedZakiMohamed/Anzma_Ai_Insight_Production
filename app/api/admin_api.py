@@ -11,8 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
 
-from app.domain import auth_service, rbac
-from app.security import AuthBackendUnavailable, db_error_types, default_connection
+from app.boxes.identity.api import AuthBackendUnavailable, auth_service, db_error_types, default_connection, rbac
 
 router = APIRouter()
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

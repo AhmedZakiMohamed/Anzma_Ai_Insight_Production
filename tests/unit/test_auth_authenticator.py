@@ -3,8 +3,8 @@ import unittest
 from datetime import timedelta
 from unittest import mock
 
-from app import security
-from app.security import (AuthBackendUnavailable, CompositeAuthenticator, EnvironmentBearerAuthenticator,
+from app.boxes.identity.impl import security
+from app.boxes.identity.impl.security import (AuthBackendUnavailable, CompositeAuthenticator, EnvironmentBearerAuthenticator,
                           SERVICE_PRINCIPAL, SessionAuthenticator, resolve_principal, socket_authenticate,
                           socket_token_from_auth)
 from tests.unit.auth_fakes import NOW, FakeConnection, FakeCursor, make_user
@@ -80,14 +80,14 @@ class AuthenticatorTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app import main
         from app.api import auth_api
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
         base = {"ANZMA_ENVIRONMENT": "production", "ANZMA_API_TOKEN": LEGACY, "ANZMA_AUTH_DISABLED": "false"}
         user = Principal("user", 3, "user@example.test", "User", 9)
         for value in ("true", "1", "yes", "on", "TRUE", " true "):
             with self.subTest(value=value), mock.patch.dict(os.environ, {"ANZMA_COOKIE_SECURE": value}):
                 security.validate_security_configuration({**base, "ANZMA_COOKIE_SECURE": value})
                 self.assertTrue(auth_api._cookie_secure())
-                with mock.patch.object(main, "AUTH_DISABLED", False),                      mock.patch.object(main, "resolve_principal", return_value=user):
+                with mock.patch.object(main.container.identity, "auth_disabled", False),                      mock.patch.object(auth_api, "resolve_principal", return_value=user):
                     response = TestClient(main.api).post("/auth/session", headers={"Authorization": "Bearer x"})
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertIn("secure", response.headers["set-cookie"].lower())

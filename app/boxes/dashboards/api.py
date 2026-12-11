@@ -18,6 +18,7 @@ from app.boxes.analytics.api import AnalyticsAPI
 from app.boxes.dashboards.errors import (DashboardsAuthorizationError, DashboardsBuildingNotFound,  # noqa: F401  (re-exported)
                                          DashboardsError, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable)
 from app.boxes.db.api import ConnectionProvider
+from app.boxes.identity.api import IdentityAPI
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -54,7 +55,8 @@ class DashboardsAPI(Protocol):
         """Plain data, never raises: {"box": "dashboards", "status", "contract_version", "checks"}."""
 
 
-def dashboards_box(db: ConnectionProvider, analytics: AnalyticsAPI) -> DashboardsAPI:
-    """The real implementation over the operational connections (health only) and the Analytics box (equipment health)."""
+def dashboards_box(db: ConnectionProvider, analytics: AnalyticsAPI, identity: IdentityAPI) -> DashboardsAPI:
+    """The real implementation over the operational connections (health only), the Analytics box (equipment health) and the Identity
+    box (the filter options narrowed to the caller's scope)."""
     from app.boxes.dashboards.impl.box import DashboardsImpl   # lazy: impl imports the types above
-    return DashboardsImpl(db, analytics, CONTRACT_VERSION)
+    return DashboardsImpl(db, analytics, identity, CONTRACT_VERSION)

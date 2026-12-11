@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.domain.rbac import Authorization
+from app.boxes.identity.api import Authorization
 from app.boxes.analytics.api import AnalyticsAPI, AnalyticsAuthorizationError
 
 

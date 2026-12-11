@@ -1,7 +1,7 @@
 """The Container (docs/BLACK_BOX_ARCHITECTURE.md section 5): builds the boxes and hands their APIs to routers and handlers.
 
 The only shell module that may import a box's ``impl/`` (it needs none yet: ``config_box`` / ``db_box`` / ``model_box`` /
-``ingestion_box`` / ``analytics_box`` / ``alerts_box`` / ``chat_box`` / ``dashboards_box`` are the public factories). Wiring only, no behaviour of
+``identity_box`` / ``ingestion_box`` / ``analytics_box`` / ``alerts_box`` / ``chat_box`` / ``dashboards_box`` are the public factories). Wiring only, no behaviour of
 its own.
 """
 from __future__ import annotations
@@ -16,9 +16,9 @@ from app.boxes.chat.api import chat_box
 from app.boxes.config.api import ConfigAPI, Settings, config_box
 from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
+from app.boxes.identity.api import identity_box, ingestion_rate_limiter
 from app.boxes.ingestion.api import ingestion_box
 from app.boxes.model.api import model_box
-from app.services import rate_limit
 from app.shell.health import BoxHealth
 
 logger = logging.getLogger("anzma.shell")
@@ -38,14 +38,17 @@ class OperationalDb:
 
 class Container:
     def __init__(self, config: ConfigAPI, settings: Settings, db=None, model=None, ingest=None, analytics=None, alerts=None,
-                 chat=None, dashboards=None):
+                 chat=None, dashboards=None, identity=None):
         self.config = config
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
+        # Identity box: operational connections (health); it reads the scope data through the DB box api, as main.py did
+        self.identity = identity if identity is not None else identity_box(settings.auth.disabled, self.operational_db)
         # Model box: built once from settings.model, as main.py built OllamaProvider.from_env() once at import before
         self.model = model if model is not None else model_box(settings.model)
-        # Ingestion box: the per-source rate limiter is still the module instance in services/rate_limit (Identity's file, step 11)
-        self.ingest = ingest if ingest is not None else ingestion_box(self.operational_db, rate_limit.ingestion_rate_limiter)
+        # Ingestion box: the per-source rate limiter is the module instance in Identity's rate_limit (G-62: built from settings
+        # at import, not yet from settings.rate_limit.ingest)
+        self.ingest = ingest if ingest is not None else ingestion_box(self.operational_db, ingestion_rate_limiter)
         # Analytics box: the operational connections (what AnalyticsUseCase(day2_connect) was handed); the tools read-only cursor
         # comes from the DB box at call time
         self.analytics = analytics if analytics is not None else analytics_box(self.operational_db)
@@ -53,13 +56,13 @@ class Container:
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,
                                                                    settings.loops)
-        # Chat box: Model + Analytics only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
+        # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
         # chat route) so a database failure becomes its typed ChatUnavailable
-        self.chat = chat if chat is not None else chat_box(self.model, self.analytics,
+        self.chat = chat if chat is not None else chat_box(self.model, self.analytics, identity=self.identity,
                                                            use_llm_default=settings.chat.use_llm_default,
                                                            db_errors=(*OPERATIONAL_ERRORS, DbUnavailable))
         # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
-        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics)
+        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
 
     @property
     def db(self):
@@ -74,7 +77,7 @@ class Container:
     def health(self) -> dict[str, BoxHealth]:
         """Every box's ``health()`` as BoxHealth. Never raises: a box that fails to answer is reported "down"."""
         report = {}
-        for name, box in (("config", self.config), ("db", self.db), ("model", self.model), ("ingestion", self.ingest),
+        for name, box in (("config", self.config), ("db", self.db), ("identity", self.identity), ("model", self.model), ("ingestion", self.ingest),
                            ("analytics", self.analytics), ("alerts", self.alerts), ("chat", self.chat),
                            ("dashboards", self.dashboards)):
             try:
@@ -86,13 +89,14 @@ class Container:
 
 
 def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
-    """Build order follows the import matrix, bottom up: config -> db -> model -> ingestion -> analytics -> alerts -> chat -> dashboards.
-    ``overrides`` swaps in fakes (keys "config", "db", "model", "ingestion", "analytics", "alerts", "chat", "dashboards")."""
+    """Build order follows the import matrix, bottom up: config -> db -> identity -> model -> ingestion -> analytics -> alerts -> chat ->
+    dashboards. ``overrides`` swaps in fakes (keys "config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat",
+    "dashboards")."""
     overrides = dict(overrides or {})
-    unknown = set(overrides) - {"config", "db", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
+    unknown = set(overrides) - {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
     if unknown:
         raise ValueError(f"unknown box override: {sorted(unknown)}")
     config = overrides.get("config") or config_box()
     return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"),
                      overrides.get("model"), overrides.get("ingestion"), overrides.get("analytics"), overrides.get("alerts"),
-                     overrides.get("chat"), overrides.get("dashboards"))
+                     overrides.get("chat"), overrides.get("dashboards"), overrides.get("identity"))

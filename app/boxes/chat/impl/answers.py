@@ -15,7 +15,6 @@ import re
 from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired, ChatUnavailable
 from app.boxes.config.api import ALERT_THRESHOLDS
 from app.boxes.model.api import ModelError, load_prompt, model_options
-from app.boxes.db import api as database_api   # authorized building ids -> codes: Identity's scope lookup (step 11), allowlisted
 
 log = logging.getLogger("anzma.chat")
 
@@ -573,7 +572,7 @@ def suggested_questions(authz):
     }
 
 
-def answer(body, *, analytics, model_provider, use_llm_default, db_errors=(), authorization=None, scoped_systems=None):
+def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
     """POST /chat: one question -> one answer dict. Raises ChatInvalid (blank message), ChatScopeRequired (a restricted
     user asked something no scoped tool answers), ChatUnavailable (a database error; only its type name is logged)."""
     text = body.message.strip()
@@ -595,7 +594,7 @@ def answer(body, *, analytics, model_provider, use_llm_default, db_errors=(), au
     requested_building = body.building_code
     if authz is not None and not requested_building and not authz.has_all_buildings:
         try:
-            authorized_buildings = database_api.get_building_codes(authz.building_ids)
+            authorized_buildings = identity.building_codes(authz.building_ids)
         except db_errors as exc:  # noqa: F821
             log.warning("chat database error: %s", type(exc).__name__)
             raise ChatUnavailable("Database unavailable")

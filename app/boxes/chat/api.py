@@ -7,7 +7,7 @@ model only picks one of the two bounded tools (``ModelAPI.complete`` with the ve
 Typed errors are in ``errors.py`` and re-exported here. ``health()`` is plain data and never raises.
 
 Known violation kept (doc section 4, O2): the playbook answer imports the Alerts api (``recommendations``, ``alert_config``);
-the authorized-building lookup still calls the DB box ``get_building_codes`` (Identity's scope lookup, step 11).
+the authorized-building lookup is the Identity box's ``building_codes`` (step 11; the Chat -> DB edge is gone).
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.boxes.analytics.api import AnalyticsAPI, ChatReads
 from app.boxes.chat.errors import ChatError, ChatInvalid, ChatScopeRequired, ChatUnavailable  # noqa: F401  (re-exported)
+from app.boxes.identity.api import IdentityAPI
 from app.boxes.model.api import ModelAPI
 
 CONTRACT_VERSION = "1.0.0"
@@ -50,11 +51,11 @@ class ChatAnalytics(AnalyticsAPI, ChatReads, Protocol):
     """What Chat needs from the Analytics box: the stable API plus the transitional ``chat_reads()`` (O2)."""
 
 
-def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, use_llm_default: bool,
+def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, identity: IdentityAPI, use_llm_default: bool,
              db_errors: tuple[type[BaseException], ...] = ()) -> ChatAPI:
     """The real implementation. ``model`` None = deterministic only. ``db_errors``: the DB box's error classes (the Container
     passes ``OPERATIONAL_ERRORS`` + ``DbUnavailable``); Chat may not import the DB box, so it is told what a database
     failure looks like and turns it into ChatUnavailable."""
     from app.boxes.chat.impl.box import ChatImpl   # lazy: impl imports the DTOs above
-    return ChatImpl(model, analytics, use_llm_default=use_llm_default, db_errors=tuple(db_errors),
+    return ChatImpl(model, analytics, identity, use_llm_default=use_llm_default, db_errors=tuple(db_errors),
                     contract_version=CONTRACT_VERSION)

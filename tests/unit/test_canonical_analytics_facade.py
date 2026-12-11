@@ -59,7 +59,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         from fastapi import FastAPI, Request
         from fastapi.testclient import TestClient
         from app.api.analytics_api import create_router
-        from app.domain.rbac import Authorization, Scope
+        from app.boxes.identity.impl.rbac import Authorization, Scope
 
         use_case = SimpleNamespace(execute=Mock(return_value={}))
         app = FastAPI()
@@ -82,7 +82,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         from fastapi import FastAPI, Request
         from fastapi.testclient import TestClient
         from app.api.analytics_api import create_router
-        from app.domain.rbac import Authorization, Scope
+        from app.boxes.identity.impl.rbac import Authorization, Scope
 
         use_case = SimpleNamespace(execute=Mock(return_value={}))
         app = FastAPI()

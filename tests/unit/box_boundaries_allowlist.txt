@@ -6,6 +6,8 @@
 # Rules and the module -> box map: see the docstring and MODULE_BOX in test_box_boundaries.py
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
+# Step 11 (Identity box): 7 -> 5 entries (EDGE chat -> db gone: Chat asks the Identity box for building codes; ROUTER-PRIVATE main -> auth_api._cookie_secure
+# gone: /auth/session and /auth/logout moved into auth_api.py). The 3 CORE-CONNECTORS (O3) and the Chat -> alerts edge (G-95) are untouched.
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
 # Step 20 slice 2 (DB box): 9 -> 7 entries (DB-INTERNAL 2 -> 0: main.py and security.py go through app.boxes.db.api.connect).
 # Step 20 slice 1 (Alerts box SQL/driver behind the DB box api): 15 -> 9 entries (DB-INTERNAL 7 -> 2: alert_engine, asset_state x2, incident_engine, pipeline;
@@ -81,11 +83,9 @@ CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
 
 # --- DRIVER (0; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 
-# --- EDGE (2, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1); later steps removed 2 more) ---
+# --- EDGE (1, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1); later steps removed 2 more) ---
 EDGE | app/boxes/chat/impl/answers.py | app.boxes.alerts.api  # chat -> alerts: playbook recommendations + plain fact labels (O2, doc 4)
-EDGE | app/boxes/chat/impl/answers.py | app.boxes.db.api  # chat -> db: authorized building codes, Identity's lookup (step 11)
 
 
-# --- ROUTER-PRIVATE (2) ----------------------------------------
+# --- ROUTER-PRIVATE (1) ----------------------------------------
 ROUTER-PRIVATE | app/api/connector_management_api.py | app.api.connector_setup_api._approved_origin
-ROUTER-PRIVATE | app/main.py | app.api.auth_api._cookie_secure
