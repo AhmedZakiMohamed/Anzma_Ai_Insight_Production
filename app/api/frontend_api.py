@@ -1,5 +1,6 @@
 """
-Endpoints the dashboard page (static/dashboard.html) calls, built on the unified PostgreSQL schema.
+Endpoints the dashboard page (static/dashboard.html) calls. The routes only translate requests and map the boxes' typed errors
+to HTTP; the reads are the Dashboards box (``/dashboard/*``) and the Alerts box (``/alerts*``).
 
   GET /dashboard/overview          system tiles + KPI cards            (page: "System status", "Key indicators")
   GET /dashboard/trends            time series for the four charts     (page: "Trends")
@@ -8,28 +9,23 @@ Endpoints the dashboard page (static/dashboard.html) calls, built on the unified
   GET /alerts/{id}                 one alert with its evidence rows
 
 Rules of this module
-  * Read-only SQL on the real tables. Nothing is invented: a metric that is not stored (e.g. access_granted) is returned
-    as null and the page hides it.
-  * The KPI numbers come from app.dashboard_core_pg (the existing KPI logic) so there is one definition of each KPI.
+  * Nothing is invented: a metric that is not stored (e.g. access_granted) is returned as null and the page hides it.
   * "Now" is the latest stored record (as_of), not the wall clock, exactly like the Day 2 pipeline.
-  * Database codes are translated to the names the page uses in ONE place (SYSTEM_TO_UI / SYSTEM_FROM_UI).
+  * Database codes are translated to the names the page uses in ONE place (SYSTEM_TO_UI / SYSTEM_FROM_UI, owned by the
+    Dashboards box).
 """
 import logging
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.repositories import dashboard_core_pg as core
-from app.boxes.config.api import SYSTEM_CODES
-from app.adapters.database import db_adapter
-from app.services import database_api
-from app.boxes.alerts.api import SYSTEM_TO_UI, AlertsAPI, alert_view
-from app.boxes.analytics.api import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,
-                                     AnalyticsDataUnavailable)
+from app.boxes.alerts.api import AlertsAPI, alert_view
+from app.boxes.dashboards.api import (SYSTEM_FROM_UI, SYSTEM_TO_UI, DashboardsAPI, DashboardsAuthorizationError,
+                                      DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData,
+                                      DashboardsUnavailable)
+from app.boxes.db.api import DbUnavailable
 
 LOGGER = logging.getLogger("anzma.dashboard")
 
-# database system code <-> name used by the page / API contract (SYSTEM_TO_UI is owned by the Alerts box for now)
-SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM_TO_UI}
 
 def _system(value):
     """Accept the page's names (NETWORK, ACCESS) or the database codes (NETWORKING, ACCESS_CONTROL)."""
@@ -51,12 +47,7 @@ def _building_id(conn, value):
     return row["building_id"]
 
 
-def _iso(moment):
-    return moment.isoformat().replace("+00:00", "Z")
-
-
 _alert = alert_view   # kept under its old name: the alert-center tests import it
-
 
 
 def _db_unavailable(exc: Exception) -> HTTPException:
@@ -64,9 +55,22 @@ def _db_unavailable(exc: Exception) -> HTTPException:
     return HTTPException(503, "Database unavailable")
 
 
-def create_router(alerts: AlertsAPI, analytics_use_case=None,
-                  get_dashboard_overview=database_api.get_dashboard_overview,
-                  get_dashboard_trends=database_api.get_dashboard_trends):
+def _http(exc: Exception) -> HTTPException:
+    """The status each dashboard box error has always had on these routes (NoData before its parent Invalid)."""
+    if isinstance(exc, DashboardsAuthorizationError):
+        return HTTPException(403, detail={"code": exc.code, "message": str(exc)})
+    if isinstance(exc, DashboardsNoData):
+        return HTTPException(503, str(exc))
+    if isinstance(exc, DashboardsInvalid):   # includes DashboardsBuildingNotFound
+        return HTTPException(400, str(exc))
+    return _db_unavailable(exc)
+
+
+_BOX_ERRORS = (DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData,
+               DashboardsUnavailable)
+
+
+def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
     router = APIRouter(tags=["Dashboard page"])
 
     # ------------------------------------------------------------------ overview
@@ -75,25 +79,10 @@ def create_router(alerts: AlertsAPI, analytics_use_case=None,
                  building: str | None = Query(None)):
         code = _system(system_type)
         try:
-            authorization = getattr(request.state, "authorization", None)
-            if analytics_use_case is not None:
-                return analytics_use_case.dashboard_overview(hours, system_code=code, building_code=building,
-                                                             authorization=authorization)
-            if authorization is not None:
-                raise HTTPException(503, "Scoped dashboard analytics are temporarily unavailable")
-            return get_dashboard_overview(hours, code, building)
-        except AnalyticsAuthorizationError as exc:
-            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
-        except AnalyticsBuildingNotFound as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except core.NoDataError as exc:
-            raise HTTPException(503, str(exc))
-        except core.DashboardError as exc:
-            raise HTTPException(400, str(exc))
-        except db_adapter.DatabaseUnavailable as exc:
-            raise _db_unavailable(exc) from exc
-        except db_adapter.OPERATIONAL_ERRORS as exc:
-            raise _db_unavailable(exc)
+            return dashboards.overview(hours, system_code=code, building_code=building,
+                                       authorization=getattr(request.state, "authorization", None))
+        except _BOX_ERRORS as exc:
+            raise _http(exc) from exc
 
     # ------------------------------------------------------------------ trends
     @router.get("/dashboard/trends", summary="Time series for the charts")
@@ -101,58 +90,21 @@ def create_router(alerts: AlertsAPI, analytics_use_case=None,
                building: str | None = Query(None)):
         code = _system(system_type)
         try:
-            authorization = getattr(request.state, "authorization", None)
-            if analytics_use_case is not None:
-                return analytics_use_case.dashboard_trends(hours, system_code=code, building_code=building,
-                                                           authorization=authorization)
-            if authorization is not None:
-                raise HTTPException(503, "Scoped dashboard analytics are temporarily unavailable")
-            return get_dashboard_trends(hours, code, building)
-        except AnalyticsAuthorizationError as exc:
-            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
-        except AnalyticsBuildingNotFound as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except core.NoDataError as exc:
-            raise HTTPException(503, str(exc))
-        except core.DashboardError as exc:
-            raise HTTPException(400, str(exc))
-        except db_adapter.DatabaseUnavailable as exc:
-            raise _db_unavailable(exc) from exc
-        except db_adapter.OPERATIONAL_ERRORS as exc:
-            raise _db_unavailable(exc)
+            return dashboards.trends(hours, system_code=code, building_code=building,
+                                     authorization=getattr(request.state, "authorization", None))
+        except _BOX_ERRORS as exc:
+            raise _http(exc) from exc
+
     # ------------------------------------------------------------------ equipment health
     @router.get("/dashboard/equipment-health", summary="One row per asset")
     def equipment_health(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                          building: str | None = Query(None)):
         code = _system(system_type)
-        if analytics_use_case is None:
-            raise HTTPException(503, "Equipment health analytics are temporarily unavailable")
         try:
-            result = analytics_use_case.equipment_health(
-                hours, system_code=code, building_code=building,
-                authorization=getattr(request.state, "authorization", None))
-        except AnalyticsAuthorizationError as exc:
-            raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
-        except AnalyticsBuildingNotFound as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except AnalyticsDataUnavailable as exc:
-            raise HTTPException(503, str(exc)) from exc
-        except db_adapter.DatabaseUnavailable as exc:
-            raise _db_unavailable(exc) from exc
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-
-        start, last, rows = result["start"], result["last"], result["items"]
-        items = [{"asset_id": row["asset_id"], "name": row["name"],
-                  "system_type": SYSTEM_TO_UI[row["system"]], "building": row["building"],
-                  "floor": row["floor"], "zone": row["zone"], "status": row["status"],
-                  "reason": row["reason"], "events": row["events"], "faults": row["faults"],
-                  "warnings": row["warnings"], "criticals": row["criticals"],
-                  "active_criticals": row["active_criticals"],
-                  "last_seen": _iso(row["last_seen"]) if row["last_seen"] else None} for row in rows]
-        rank = {"CRITICAL": 0, "WARNING": 1, "UNKNOWN": 2, "OK": 3}
-        items.sort(key=lambda item: (rank[item["status"]], item["system_type"], item["name"]))
-        return {"window": {"from": _iso(start), "to": _iso(last), "hours": hours}, "items": items}
+            return dashboards.equipment_health(hours, system_code=code, building_code=building,
+                                               authorization=getattr(request.state, "authorization", None))
+        except _BOX_ERRORS as exc:
+            raise _http(exc) from exc
 
     # ------------------------------------------------------------------ alerts
     @router.get("/alerts", summary="Stored alerts, newest first")
@@ -167,7 +119,7 @@ def create_router(alerts: AlertsAPI, analytics_use_case=None,
         try:
             page = alerts.alert_page(limit, offset, severity.lower() if severity else None, code,
                                   status.lower() if status else None, building)
-        except db_adapter.DatabaseUnavailable as exc:
+        except DbUnavailable as exc:
             raise _db_unavailable(exc)
         if page is None:
             raise HTTPException(400, f"Unknown building_code: {building}.")
@@ -178,7 +130,7 @@ def create_router(alerts: AlertsAPI, analytics_use_case=None,
     def get_alert(alert_id: int):
         try:
             detail = alerts.alert_detail(alert_id)
-        except db_adapter.DatabaseUnavailable as exc:
+        except DbUnavailable as exc:
             raise _db_unavailable(exc)
         if detail is None:
             raise HTTPException(404, "Alert not found")

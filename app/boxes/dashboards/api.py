@@ -1,0 +1,60 @@
+"""Public contract of the Dashboards & Reports box (docs/BLACK_BOX_ARCHITECTURE.md section 2.9). The only module other code may
+import.
+
+Moved, not redesigned (step 17): the dashboard KPI reads (overview, trends, summary, filter options), the per-asset equipment
+health view and the scope rules of the dashboard (formerly ``AnalyticsUseCase._dashboard_scope``, O1). The SQL itself is unchanged
+and still sits in ``app/services/database_api`` / ``app/repositories/dashboard_core_pg`` (DB box files, step 20). Typed errors
+are in ``errors.py`` and re-exported here. The ``/alerts`` routes are Alerts' (they stay in the same router file). Slots that
+are EMPTY on purpose: Reports (no report code exists) and the layout builder (``app/api/dashboard_builder_api.py`` keeps its
+own SQL until it is moved in a later step). ``health()`` is plain data and never raises.
+
+``SYSTEM_TO_UI`` / ``SYSTEM_FROM_UI`` (database system code <-> the name the page uses) are owned here (G-88).
+"""
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+from app.boxes.analytics.api import AnalyticsAPI
+from app.boxes.dashboards.errors import (DashboardsAuthorizationError, DashboardsBuildingNotFound,  # noqa: F401  (re-exported)
+                                         DashboardsError, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable)
+from app.boxes.db.api import ConnectionProvider
+
+CONTRACT_VERSION = "1.0.0"
+
+SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS", "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
+SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM_TO_UI}
+
+
+class DashboardsAPI(Protocol):
+    def filter_options(self, authorization: Any = None) -> dict:
+        """The page's filter choices; a restricted ``authorization`` (rbac Authorization) gets only its scope.
+        Raises DashboardsNoData, DashboardsUnavailable."""
+
+    def summary(self, *, system_type: str | None = None, building_id: int | None = None, start_time: str | None = None,
+                end_time: str | None = None) -> dict:
+        """The legacy validated KPI summary (``GET /dashboard/summary``). Raises DashboardsInvalid (a ValueError; also
+        DashboardsNoData), DashboardsUnavailable."""
+
+    def overview(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
+                 authorization: Any = None) -> dict:
+        """System tiles, KPI cards and incident bars for the last ``hours`` (1..168) up to the latest stored record.
+        ``system_code`` is a database code; ``authorization`` None = auth off / deployment token. Raises
+        DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable."""
+
+    def trends(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
+               authorization: Any = None) -> dict:
+        """Time series for the page's charts. Same arguments and errors as ``overview``."""
+
+    def equipment_health(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
+                         authorization: Any = None) -> dict:
+        """{"window", "items"}: one row per asset, worst first, system names as the page uses them. Raises
+        DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable."""
+
+    def health(self) -> dict:
+        """Plain data, never raises: {"box": "dashboards", "status", "contract_version", "checks"}."""
+
+
+def dashboards_box(db: ConnectionProvider, analytics: AnalyticsAPI) -> DashboardsAPI:
+    """The real implementation over the operational connections (health only) and the Analytics box (equipment health)."""
+    from app.boxes.dashboards.impl.box import DashboardsImpl   # lazy: impl imports the types above
+    return DashboardsImpl(db, analytics, CONTRACT_VERSION)

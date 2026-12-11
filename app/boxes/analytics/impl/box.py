@@ -23,7 +23,7 @@ _TABLES = ("buildings", "assets", "event_records", "telemetry_records")
 
 
 class AnalyticsImpl(AnalyticsUseCase):
-    """``execute`` / ``equipment_health`` / ``dashboard_*`` are inherited unchanged from the use case; ``db.connection`` is
+    """``execute`` / ``equipment_health`` are inherited unchanged from the use case; ``db.connection`` is
     the connection it used to be handed as a bare callable (G-50)."""
 
     def __init__(self, db: ConnectionProvider, contract_version: str, registry: ToolRegistry | None = None):

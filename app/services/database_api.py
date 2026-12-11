@@ -13,6 +13,7 @@ from app.repositories import dashboard_core_pg as dashboard_core
 from app.repositories.alert_queries_pg import ALERT_SQL
 from app.repositories.equipment_health_pg import EquipmentHealthData, fetch as fetch_equipment_health
 
+DashboardError, NoDataError = dashboard_core.DashboardError, dashboard_core.NoDataError   # the Dashboards box maps these
 _SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 LOGGER = logging.getLogger("database_api")

@@ -16,12 +16,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.repositories.dashboard_core_pg import (
-    DashboardError,
-    NoDataError,
-)
-
 from app.adapters.database import db_adapter as da
+from app.boxes.dashboards.api import DashboardsInvalid, DashboardsNoData, DashboardsUnavailable
 from app.domain import rbac
 from app.services import database_api
 from app.api import admin_api, auth_api, connector_setup_api, ingestion_api
@@ -348,14 +344,10 @@ def delete_user_session(request: Request):
 @api.get("/dashboard/filters")
 def dashboard_filters(request: Request):
     try:
-        result, pairs = database_api.get_dashboard_filter_options()
-        authz = getattr(request.state, "authorization", None)
-        if authz is not None:
-            result = rbac.restrict_filter_options(result, authz, pairs)
-        return result
-    except NoDataError as exc:
+        return container.dashboards.filter_options(getattr(request.state, "authorization", None))
+    except DashboardsNoData as exc:
         raise HTTPException(status_code=503, detail=str(exc))
-    except DB_ERRORS as exc:
+    except DashboardsUnavailable as exc:
         raise _db_unavailable(exc)
 
 
@@ -367,14 +359,12 @@ def dashboard_summary(
     end_time: str | None = Query(default=None),
 ):
     try:
-        return database_api.get_dashboard_summary(
+        return container.dashboards.summary(
             system_type=system_type, building_id=building_id,
             start_time=start_time, end_time=end_time)
-    except (DashboardError, ValueError) as exc:
+    except (DashboardsInvalid, ValueError) as exc:   # DashboardsNoData is a DashboardsInvalid: 400 here, as before
         raise HTTPException(status_code=400, detail=str(exc))
-    except NoDataError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
-    except DB_ERRORS as exc:
+    except DashboardsUnavailable as exc:
         raise _db_unavailable(exc)
 
 
@@ -385,7 +375,7 @@ from app.api import (alert_stream_api, alerts_api, analytics_api, chat_lite, das
                      freshness_api)
 
 api.include_router(alerts_api.create_router(container.alerts, container.ingest))
-api.include_router(frontend_api.create_router(container.alerts, analytics_use_case=container.analytics))
+api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
 api.include_router(connector_setup_api.create_router())
 api.include_router(freshness_api.create_router(container.alerts))
 api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=DB_ERRORS))

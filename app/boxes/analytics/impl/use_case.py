@@ -14,7 +14,6 @@ from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegist
 from app.boxes.analytics.impl.canonical import legacy_result_from_envelopes
 from app.services import database_api
 from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
-from app.domain.rbac import Authorization
 
 
 class AnalyticsUseCase:
@@ -23,68 +22,6 @@ class AnalyticsUseCase:
     def __init__(self, connect, registry: ToolRegistry | None = None):
         self.connect = connect
         self.registry = DEFAULT_REGISTRY if registry is None else registry
-
-    def dashboard_overview(self, hours: int, *, system_code: str | None = None,
-                           building_code: str | None = None,
-                           authorization: Authorization | None = None) -> dict[str, Any]:
-        """Dashboard KPI view call point; PostgreSQL reads stay behind A_DB."""
-        building_code, system_code, allowed_systems = self._dashboard_scope(
-            system_code, building_code, authorization)
-        return database_api.get_dashboard_overview(hours, system_code, building_code,
-                                                  allowed_systems=allowed_systems)
-
-    def dashboard_trends(self, hours: int, *, system_code: str | None = None,
-                         building_code: str | None = None,
-                         authorization: Authorization | None = None) -> dict[str, Any]:
-        """Dashboard time-series call point; PostgreSQL reads stay behind A_DB."""
-        building_code, system_code, allowed_systems = self._dashboard_scope(
-            system_code, building_code, authorization)
-        return database_api.get_dashboard_trends(hours, system_code, building_code,
-                                                 allowed_systems=allowed_systems)
-
-    @staticmethod
-    def _dashboard_scope(system_code: str | None, building_code: str | None,
-                         authorization: Authorization | None):
-        if authorization is None:
-            return building_code, system_code, None
-        if not authorization.scopes:
-            raise AnalyticsAuthorizationError("DASHBOARD_SCOPE_DENIED", "No dashboard data scope is assigned.")
-        if any(scope.building_id is None and scope.system_type_code is None
-               for scope in authorization.scopes):
-            return building_code, system_code, None
-
-        scopes = authorization.scopes
-        building_ids = {scope.building_id for scope in scopes}
-        if building_code is None and None not in building_ids and len(building_ids) == 1:
-            codes = database_api.get_building_codes(tuple(building_ids))
-            if len(codes) == 1:
-                building_code = codes[0]
-        system_codes = {scope.system_type_code for scope in scopes}
-        if system_code is None and None not in system_codes and len(system_codes) == 1:
-            system_code = next(iter(system_codes))
-
-        if building_code is not None:
-            building_id = database_api.get_building_id(building_code)
-            if building_id is None:
-                raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
-        else:
-            building_id = None
-        if not authorization.allows_scope(building_id, system_code):
-            if building_code is None and None not in building_ids:
-                raise AnalyticsAuthorizationError(
-                    "DASHBOARD_BUILDING_REQUIRED", "Select a building within your assigned dashboard scope.")
-            if system_code is None and None not in system_codes:
-                raise AnalyticsAuthorizationError(
-                    "DASHBOARD_SYSTEM_REQUIRED", "Select a system within your assigned dashboard scope.")
-            raise AnalyticsAuthorizationError("DASHBOARD_SCOPE_DENIED", "The requested dashboard scope is not allowed.")
-
-        allowed_systems = tuple(code for code in SYSTEM_CODES
-                                if authorization.allows_scope(building_id, code))
-        if system_code is not None:
-            allowed_systems = tuple(code for code in allowed_systems if code == system_code)
-        if not allowed_systems:
-            raise AnalyticsAuthorizationError("DASHBOARD_SCOPE_DENIED", "No dashboard systems are allowed here.")
-        return building_code, system_code, allowed_systems
 
     def equipment_health(self, hours: int, *, system_code: str | None = None,
                          building_code: str | None = None, principal=None,

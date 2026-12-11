@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.adapters.database.db_adapter import DatabaseUnavailable
 from app.api import frontend_api
 from tests.fakes.alerts import FakeAlerts
+from tests.fakes.dashboards import FakeDashboards
 
 
 def alert_row():
@@ -24,7 +25,7 @@ def alert_row():
 class DashboardAlertListAPITests(unittest.TestCase):
     def client_for(self, get_alert_page):
         app = FastAPI()
-        app.include_router(frontend_api.create_router(FakeAlerts(alert_page=get_alert_page)))
+        app.include_router(frontend_api.create_router(FakeAlerts(alert_page=get_alert_page), FakeDashboards()))
         return TestClient(app)
 
     def test_list_delegates_validated_filters_and_preserves_response(self):

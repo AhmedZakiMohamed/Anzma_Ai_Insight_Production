@@ -8,8 +8,8 @@ composition stay in the shell: the shell hands the box a ``LiveSink`` and the bo
 are in ``errors.py`` and re-exported here. Incident presentation (C5, Ahmed) is an EMPTY slot. ``health()`` is plain data.
 
 TRANSITIONAL, outside ``CONTRACT_VERSION``: the re-exported ``alert_config`` and ``recommendations`` modules (Chat still reads
-the thresholds and the playbook directly, step 16), ``alert_view`` / ``SYSTEM_TO_UI`` (the row shape the page and the feed
-use; the dashboard router needs the same system names until step 17) and ``run_freshness`` / ``run_asset_state`` (a
+the thresholds and the playbook directly, step 16), ``alert_view`` (the row shape the page and the feed
+use; ``SYSTEM_TO_UI`` is owned by the Dashboards box since step 17, G-88) and ``run_freshness`` / ``run_asset_state`` (a
 caller-owned connection, for ``scripts/freshness_job.py``).
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any, MutableMapping, Protocol
 from app.boxes.alerts.errors import (AlertNotFound, AlertsError, DuplicateAlert, IncidentNotFound,  # noqa: F401  (re-exported)
                                      UnknownAsset, UnknownBuilding, UnknownRule)
 from app.boxes.alerts.impl import alert_config, recommendations  # noqa: F401  (re-exported, transitional)
-from app.boxes.alerts.impl.alert_view import SYSTEM_TO_UI, alert_view  # noqa: F401  (re-exported)
+from app.boxes.alerts.impl.alert_view import alert_view  # noqa: F401  (re-exported)
 from app.boxes.analytics.api import AnalyticsAPI
 from app.boxes.config.api import LoopSettings
 from app.boxes.db.api import ConnectionProvider

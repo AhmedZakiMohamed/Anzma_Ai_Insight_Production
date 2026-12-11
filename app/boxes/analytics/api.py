@@ -6,7 +6,7 @@ Moved, not redesigned (step 14): deterministic typed tools, the result envelope,
 (C1) and a result cache (``result_id`` exists in the envelope but is not stable, P3). Typed errors are in ``errors.py`` and
 re-exported here. ``health()`` is plain data and never raises.
 
-TRANSITIONAL, outside ``CONTRACT_VERSION``: ``DashboardQueries`` (moves to Dashboards in step 17, O1), ``ChatReads`` (Chat's
+TRANSITIONAL, outside ``CONTRACT_VERSION``: ``ChatReads`` (Chat's
 fixed read-only fallback queries, moved out of Chat in step 16 so Chat runs no SQL; O2), the module-level ``alert_evidence`` /
 ``incident_evidence`` (the Alerts pipeline has no box object yet, step 15) and the ``cursor=`` / ``principal=`` parameters of
 ``execute`` / ``equipment_health`` (``cursor``: a caller-owned cursor, no app caller since step 16; ``principal`` is the R3-3
@@ -82,17 +82,6 @@ class AnalyticsAPI(Protocol):
 
     def health(self) -> dict:
         """Plain data, never raises: {"box": "analytics", "status", "contract_version", "checks"}."""
-
-
-class DashboardQueries(Protocol):
-    """TRANSITIONAL (O1): the two dashboard KPI calls that still sit on the analytics use case; Dashboards owns them from
-    step 17. Not under CONTRACT_VERSION."""
-
-    def dashboard_overview(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
-                           authorization: Any = None) -> dict[str, Any]: ...
-
-    def dashboard_trends(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
-                         authorization: Any = None) -> dict[str, Any]: ...
 
 
 class ChatReadSession(Protocol):

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import frontend_api
+from app.boxes.dashboards.api import dashboards_box
 from tests.fakes.alerts import FakeAlerts
 
 
@@ -25,7 +26,7 @@ class DashboardEquipmentHealthAPITests(unittest.TestCase):
             }],
         }))
         app = FastAPI()
-        app.include_router(frontend_api.create_router(FakeAlerts(), analytics_use_case=analytics))
+        app.include_router(frontend_api.create_router(FakeAlerts(), dashboards_box(None, analytics)))
         client = TestClient(app)
 
         response = client.get("/dashboard/equipment-health", params={"hours": 24, "system_type": "HVAC"})
