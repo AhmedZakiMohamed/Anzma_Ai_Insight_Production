@@ -23,6 +23,7 @@ python scripts/apply_migrations.py || exit 2
 
 echo "### create per-gate databases as copies of migrated anzma"
 python - <<'PY' || exit 2
+# standalone test-harness SQL (CREATE DATABASE ... TEMPLATE needs autocommit on "postgres"); owner-approved script entry candidate (step 20 slice 2)
 import os, psycopg
 c = psycopg.connect(host="db", port=5432, dbname="postgres", user=os.environ["PGUSER"],
                     password=os.environ["PGPASSWORD"], autocommit=True)

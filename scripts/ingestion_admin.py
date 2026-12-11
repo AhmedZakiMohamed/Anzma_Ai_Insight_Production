@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.ingestion.api import asset_identity
 
 

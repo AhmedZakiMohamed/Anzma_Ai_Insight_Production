@@ -173,6 +173,7 @@ def main(argv=None):
         parser.error("--db or PGDATABASE is required")
     if args.scenarios and not re.fullmatch(r"anzma_g3_[a-z0-9_]+", args.db):
         parser.error("--scenarios requires a disposable database named anzma_g3_*")
+    # Standalone ops tool: needs psycopg v3 features (autocommit, conn.execute) the DB box connect() does not promise; owner-approved script entry candidate (step 20 slice 2).
     conn = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=args.db,
                            user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")), row_factory=dict_row)
     try:

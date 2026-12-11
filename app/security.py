@@ -61,18 +61,18 @@ def validate_security_configuration(environ=None) -> None:
 def db_error_types() -> tuple:
     """Every 'database unreachable / connection lost' exception class of the installed drivers (empty if none)."""
     try:
-        from app.adapters.database import db_adapter as da
-        return tuple(da.OPERATIONAL_ERRORS) + (da.DatabaseUnavailable,)
+        from app.boxes.db import api as da
+        return tuple(da.OPERATIONAL_ERRORS) + (da.DbUnavailable,)
     except Exception:
         return ()
 
 
 def default_connection():
     """Open a dict-row connection from the PG* environment variables, like the rest of the Core."""
-    from app.adapters.database import db_adapter as da
+    from app.boxes.db import api as da
     try:
         return da.connect()
-    except da.DatabaseUnavailable as exc:
+    except da.DbUnavailable as exc:
         raise AuthBackendUnavailable("database unavailable") from exc
 
 

@@ -12,7 +12,7 @@ from app.boxes.db.errors import DbError, DbUnavailable  # noqa: F401  (re-export
 from app.boxes.db.impl.event_map import EVENT_MAP  # noqa: F401  (re-exported: not part of the Protocol)
 from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param, store_alerts_legacy  # noqa: F401
 
-CONTRACT_VERSION = "2.1.0"   # 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
+CONTRACT_VERSION = "2.2.0"   # 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):
@@ -41,6 +41,12 @@ class ConnectionProvider(Protocol):
 def _da():
     from app.adapters.database import db_adapter
     return db_adapter
+
+
+def connect(connect_timeout=5, **overrides):
+    """Dict-row connection from the PG* settings read now; ``overrides`` replace single DbSettings fields (host, port,
+    dbname, user, password). Raises DbUnavailable (``db_adapter.connect``; looked up per call, so tests can patch either)."""
+    return _da().connect(connect_timeout, **overrides)
 
 
 Json = json_param   # JSONB parameter for the cursor's driver (same name db_adapter exposed)

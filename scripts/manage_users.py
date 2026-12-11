@@ -98,7 +98,7 @@ def enable_user(cur, *, email: str, actor: str) -> int:
 
 
 def connect():
-    from app.adapters.database import db_adapter as da
+    from app.boxes.db import api as da
     return da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
                       dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
                       password=os.getenv("PGPASSWORD") or ("" if os.getenv("ANZMA_ENVIRONMENT") == "local" else sys.exit("PGPASSWORD is not set; required unless ANZMA_ENVIRONMENT=local")))

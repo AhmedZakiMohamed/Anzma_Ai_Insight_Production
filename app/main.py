@@ -16,7 +16,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from app.boxes.dashboards.api import DashboardsInvalid, DashboardsNoData, DashboardsUnavailable
 from app.domain import rbac
 from app.services import database_api
@@ -264,7 +264,7 @@ async def authenticate_user_api(request: Request, call_next):
     return await call_next(request)
 
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
-DB_ERRORS = (*da.OPERATIONAL_ERRORS, da.DatabaseUnavailable)
+DB_ERRORS = (*da.OPERATIONAL_ERRORS, da.DbUnavailable)
 
 
 def _db_unavailable(exc: Exception) -> HTTPException:

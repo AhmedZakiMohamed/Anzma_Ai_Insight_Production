@@ -72,7 +72,7 @@ def create_first_admin(cur, *, email: str, display_name: str, password_hash: str
 
 
 def connect():
-    from app.adapters.database import db_adapter as da  # imported here so the pure functions work without a driver
+    from app.boxes.db import api as da  # imported here so the pure functions work without a driver
     return da.connect(
         host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
         dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),

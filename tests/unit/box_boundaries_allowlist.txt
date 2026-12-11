@@ -7,6 +7,7 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 20 slice 2 (DB box): 9 -> 7 entries (DB-INTERNAL 2 -> 0: main.py and security.py go through app.boxes.db.api.connect).
 # Step 20 slice 1 (Alerts box SQL/driver behind the DB box api): 15 -> 9 entries (DB-INTERNAL 7 -> 2: alert_engine, asset_state x2, incident_engine, pipeline;
 # DRIVER 1 -> 0: alert_engine legacy store_alerts now lives in app/boxes/db/impl/provider.py). Counts in the tables below are historical.
 # Step 19 (Core side of the connector split): 16 -> 15 entries (CORE-CONNECTORS 4 -> 3: connector_setup_api calls the runner over HTTP;
@@ -76,9 +77,7 @@ CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_res
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.connector
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
 
-# --- DB-INTERNAL (2) ----------------------------------------
-DB-INTERNAL | app/main.py | app.adapters.database.db_adapter
-DB-INTERNAL | app/security.py | app.adapters.database.db_adapter
+# --- DB-INTERNAL (0; main.py and security.py use app.boxes.db.api.connect in step 20 slice 2) ----------------------------------------
 
 # --- DRIVER (0; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
 

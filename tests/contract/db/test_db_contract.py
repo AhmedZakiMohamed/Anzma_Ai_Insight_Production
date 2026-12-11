@@ -59,7 +59,7 @@ def down_db(request, drivers):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.1.0"
+    assert api.CONTRACT_VERSION == "2.2.0"
     conn = inspect.signature(api.ConnectionProvider.connection).parameters
     assert list(conn) == ["self", "connect_timeout"] and conn["connect_timeout"].default == 5
     ro = inspect.signature(api.ConnectionProvider.readonly_cursor).parameters

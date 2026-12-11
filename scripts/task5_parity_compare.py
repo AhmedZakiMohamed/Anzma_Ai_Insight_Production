@@ -336,6 +336,7 @@ def main(argv=None):
         results = run_collectors(STATIC_COLLECTORS, ctx)
     else:
         meta["target"] = _target_guard(args.confirm_disposable)
+        # Standalone ops tool: needs psycopg v3 features (autocommit, conn.execute) the DB box connect() does not promise; owner-approved script entry candidate (step 20 slice 2).
         import psycopg
         from psycopg.rows import dict_row
         conn = psycopg.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),

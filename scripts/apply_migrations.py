@@ -14,7 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 
 
 MIGRATIONS = ROOT / "db" / "migrations"
@@ -80,7 +80,7 @@ def _connect_with_retry(connect, *, timeout_seconds: float, delay_seconds: float
     while True:
         try:
             return connect()
-        except da.DatabaseUnavailable as exc:
+        except da.DbUnavailable as exc:
             if clock() >= deadline:
                 raise
             print(f"Database not ready yet ({str(exc)[:120]}); retrying in {delay_seconds:g}s")
