@@ -23,7 +23,8 @@ from app.boxes.alerts.impl import alert_config, recommendations  # noqa: F401  (
 from app.boxes.alerts.impl.alert_view import alert_view  # noqa: F401  (re-exported)
 from app.boxes.analytics.api import AnalyticsAPI
 from app.boxes.config.api import LoopSettings
-from app.boxes.db.api import ConnectionProvider
+from app.boxes.db.api import (AlertScope, ConnectionProvider, DataGapPage, FreshnessPage,  # noqa: F401  (re-exported)
+                              SourceLivenessPage)
 from app.boxes.model.api import ModelAPI
 
 CONTRACT_VERSION = "1.0.0"
@@ -114,17 +115,18 @@ class AlertsAPI(Protocol):
 
     def latest_alert_cursor(self) -> int: ...
 
-    def alert_scope_map(self, alert_ids: list[int]) -> dict[int, dict]:
+    def alert_scope_map(self, alert_ids: list[int]) -> dict[int, AlertScope]:
         """Stored building / system scope per alert id (live delivery)."""
 
-    # ---- freshness views (raw database rows; None = unknown building code)
+    # ---- freshness views (raw database rows, typed in the DB box api; None = unknown building code)
     def freshness_page(self, building_code, source_code, asset_code, metric_code, state, limit, offset,
-                       validate_building=False, system_type_code=None): ...
+                       validate_building=False, system_type_code=None) -> FreshnessPage | None: ...
 
-    def source_liveness_page(self, building_code, source_code, state, limit, offset, validate_building=False): ...
+    def source_liveness_page(self, building_code, source_code, state, limit, offset,
+                             validate_building=False) -> SourceLivenessPage | None: ...
 
     def data_gap_page(self, building_code, source_code, asset_code, cause, since, status, limit, offset,
-                      validate_building=False, system_type_code=None): ...
+                      validate_building=False, system_type_code=None) -> DataGapPage | None: ...
 
     # ---- jobs (caller-owned connection; scripts/freshness_job.py)
     def run_freshness(self, conn: Any, now: datetime, batch_size: int = 250) -> dict: ...

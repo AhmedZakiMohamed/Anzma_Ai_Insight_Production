@@ -38,7 +38,7 @@ def _typed():
         raise DashboardsUnavailable() from exc
 
 
-def _dashboard_scope(system_code, building_code, authorization, narrow=True):
+def _dashboard_scope(identity, system_code, building_code, authorization, narrow=True):
     """Moved from ``AnalyticsUseCase._dashboard_scope``; only the error classes are the box ones. ``narrow=False`` (overview)
     keeps every permitted system so the tiles show them all; the DB box narrows the KPIs and bars by ``system_code``."""
     if authorization is None:
@@ -51,7 +51,7 @@ def _dashboard_scope(system_code, building_code, authorization, narrow=True):
     scopes = authorization.scopes
     building_ids = {scope.building_id for scope in scopes}
     if building_code is None and None not in building_ids and len(building_ids) == 1:
-        codes = database_api.get_building_codes(tuple(building_ids))
+        codes = identity.building_codes(tuple(building_ids))
         if len(codes) == 1:
             building_code = codes[0]
     system_codes = {scope.system_type_code for scope in scopes}
@@ -59,7 +59,7 @@ def _dashboard_scope(system_code, building_code, authorization, narrow=True):
         system_code = next(iter(system_codes))
 
     if building_code is not None:
-        building_id = database_api.get_building_id(building_code)
+        building_id = identity.building_id(building_code)
         if building_id is None:
             raise DashboardsBuildingNotFound(f"Unknown building_code: {building_code}.")
     else:
@@ -114,12 +114,12 @@ class DashboardsImpl:
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         with _typed():
-            building_code, system_code, allowed = _dashboard_scope(system_code, building_code, authorization, narrow=False)
+            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization, narrow=False)
             return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
 
     def trends(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         with _typed():
-            building_code, system_code, allowed = _dashboard_scope(system_code, building_code, authorization)
+            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization)
             return database_api.get_dashboard_trends(hours, system_code, building_code, allowed_systems=allowed)
 
     def equipment_health(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:

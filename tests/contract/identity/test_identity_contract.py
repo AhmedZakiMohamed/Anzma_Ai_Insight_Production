@@ -105,14 +105,15 @@ def audited(cur):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.0.0"   # step 12: R3-3 transitional names removed (MAJOR)
+    assert api.CONTRACT_VERSION == "2.1.0"   # 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added (MINOR)
     names = ("resolve_principal", "token_from_authorization", "service_route_allowed", "validate_security", "require_service_token",
              "authorize_request", "alert_delivery_decision", "authenticate_socket", "load_socket_authorization",
-             "building_codes", "restrict_filter_options", "health")
+             "building_codes", "building_id", "restrict_filter_options", "health")
     shape = {n: list(inspect.signature(getattr(api.IdentityAPI, n)).parameters) for n in names}
     assert shape["authorize_request"] == ["self", "principal", "method", "path", "query_params", "client_ip", "read_json"]
     assert shape["alert_delivery_decision"] == ["self", "principal", "building_id", "system_code"]
     assert shape["authenticate_socket"] == ["self", "auth", "cookie_header"] and shape["building_codes"] == ["self", "building_ids"]
+    assert shape["building_id"] == ["self", "building_code"]
     assert issubclass(api.AuthBackendUnavailable, api.IdentityError) and issubclass(api.AuthBackendUnavailable, RuntimeError)
     assert api.AuthBackendUnavailable.retryable and api.AuthorizationUnavailable.code == "AUTHZ_UNAVAILABLE"
 
@@ -120,7 +121,7 @@ def test_contract_version_and_protocol_shape():
 @pytest.mark.parametrize("box", [real(), FakeIdentity()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "2.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "2.1.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -228,6 +229,17 @@ def test_building_codes_come_through_the_db_box_api():
     with mock.patch(f"{BOX}.da.get_building_codes", return_value=["B-A"]) as read:
         assert real().building_codes((11,)) == ["B-A"]
     read.assert_called_once_with((11,))
+
+
+def test_building_id_comes_through_the_db_box_api_and_keeps_its_errors():
+    with mock.patch(f"{BOX}.da.get_building_id", return_value=11) as read:
+        assert real().building_id("B-A") == 11
+    read.assert_called_once_with("B-A")
+    with mock.patch(f"{BOX}.da.get_building_id", return_value=None):
+        assert real().building_id("NOPE") is None
+    with mock.patch(f"{BOX}.da.get_building_id", side_effect=RuntimeError("db down")):
+        with pytest.raises(RuntimeError):
+            real().building_id("B-A")
 
 
 def test_token_and_service_route_helpers():

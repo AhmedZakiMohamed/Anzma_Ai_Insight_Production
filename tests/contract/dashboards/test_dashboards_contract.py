@@ -42,8 +42,8 @@ def analytics(result=None, fail_with=None):
     return SimpleNamespace(equipment_health=equipment_health)
 
 
-def real(analytics_box=None, db=None):
-    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics(), FakeIdentity())
+def real(analytics_box=None, db=None, ids=None):
+    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics(), FakeIdentity(ids=ids))
 
 
 # ---- the contract itself ----
@@ -90,24 +90,22 @@ def test_fake_keeps_the_hours_rule():
 
 # ---- the moved scope rules ----
 def test_scoped_user_gets_only_its_building_and_systems():
-    with mock.patch(f"{DB}.get_building_id", return_value=11), \
-         mock.patch(f"{DB}.get_dashboard_overview", return_value={"ok": 1}) as read:
-        assert real().overview(24, system_code="CCTV", building_code="B-A", authorization=CCTV_ONLY) == {"ok": 1}
+    with mock.patch(f"{DB}.get_dashboard_overview", return_value={"ok": 1}) as read:
+        assert real(ids={"B-A": 11}).overview(24, system_code="CCTV", building_code="B-A", authorization=CCTV_ONLY) == {"ok": 1}
     read.assert_called_once_with(24, "CCTV", "B-A", allowed_systems=("CCTV",))
 
 
 def test_out_of_scope_pair_is_refused_before_any_read():
-    with mock.patch(f"{DB}.get_building_id", return_value=12), mock.patch(f"{DB}.get_dashboard_trends") as read:
+    with mock.patch(f"{DB}.get_dashboard_trends") as read:
         with pytest.raises(api.DashboardsAuthorizationError) as e:
-            real().trends(24, system_code="CCTV", building_code="B-B", authorization=CCTV_ONLY)
+            real(ids={"B-B": 12}).trends(24, system_code="CCTV", building_code="B-B", authorization=CCTV_ONLY)
     assert e.value.code == "DASHBOARD_SCOPE_DENIED"
     read.assert_not_called()
 
 
 def test_unknown_building_and_empty_scope_and_unrestricted_user():
-    with mock.patch(f"{DB}.get_building_id", return_value=None):
-        with pytest.raises(api.DashboardsBuildingNotFound, match="Unknown building_code: NOPE."):
-            real().overview(24, building_code="NOPE", authorization=CCTV_ONLY)
+    with pytest.raises(api.DashboardsBuildingNotFound, match="Unknown building_code: NOPE."):
+        real().overview(24, building_code="NOPE", authorization=CCTV_ONLY)
     with pytest.raises(api.DashboardsAuthorizationError) as e:
         real().overview(24, authorization=Authorization(1, "n@x", frozenset(), ()))
     assert e.value.code == "DASHBOARD_SCOPE_DENIED"

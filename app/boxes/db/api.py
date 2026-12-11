@@ -5,7 +5,8 @@ The dashboard KPI, stored-alert and freshness SQL lives in ``impl/stored_reads.p
 """
 from __future__ import annotations
 
-from typing import Any, ContextManager, Protocol
+from datetime import datetime
+from typing import Any, ContextManager, Protocol, TypedDict
 
 from app.boxes.config.api import DbSettings
 from app.boxes.db.errors import DbError, DbUnavailable  # noqa: F401  (re-exported)
@@ -24,7 +25,97 @@ from app.boxes.db.impl.stored_reads import (  # noqa: F401  (re-exported: dashbo
     get_dashboard_summary, get_dashboard_trends, get_equipment_health_data, get_freshness_page, get_latest_alert_cursor,
     get_source_liveness_page)
 
-CONTRACT_VERSION = "3.0.0"   # 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
+
+# ---- row shapes of the freshness / liveness / data-gap / alert-scope reads (G-86, G-145; annotations only, the rows stay plain dicts)
+class SnapshotRow(TypedDict):
+    """Newest evaluation times of the two snapshot tables (None = table empty)."""
+    series_at: datetime | None
+    source_at: datetime | None
+
+
+class FreshnessCountRow(TypedDict):
+    freshness: str
+    count: int
+
+
+class FreshnessRow(TypedDict):
+    building_code: str | None
+    source_code: str | None
+    asset_code: str
+    record_kind: str
+    metric_code: str | None
+    event_type: str | None
+    freshness: str
+    last_observed_at: datetime | None
+    last_received_at: datetime | None
+    age_seconds: int | None
+    expected_interval_seconds: int | None
+    evaluated_at: datetime
+    open_gap_start: datetime | None
+    open_gap_detected_at: datetime | None
+    open_gap_expected_interval: int | None
+    open_gap_opened_in_work_hours: bool | None
+    open_gap_cause: str | None
+
+
+class SourceLivenessRow(TypedDict):
+    building_code: str
+    source_code: str
+    state: str
+    reason_code: str | None
+    reason_message: str | None
+    evaluated_at: datetime
+    last_received_at: datetime | None
+    age_seconds: int | None
+    expected_interval_seconds: int | None
+    active_series_count: int
+    stale_series_count: int
+    missing_series_count: int
+    mass_stale: bool
+    last_success_at: datetime | None
+    last_error_at: datetime | None
+    last_error: str | None
+    connector_status: Any
+
+
+class DataGapRow(TypedDict):
+    gap_id: int
+    building_code: str
+    source_code: str | None
+    asset_code: str
+    record_kind: str
+    metric_code: str | None
+    event_type: str | None
+    gap_start: datetime
+    gap_end: datetime | None
+    detected_at: datetime
+    expected_interval_seconds: int | None
+    opened_in_work_hours: bool | None
+    cause: str
+    cause_updated_at: datetime | None
+    closed_by: str | None
+    closed_at: datetime | None
+    last_evaluated_at: datetime | None
+
+
+class DataGapCauseChange(TypedDict):
+    gap_id: int
+    old_cause: str | None
+    new_cause: str
+    changed_at: datetime
+
+
+class AlertScope(TypedDict):
+    building_id: int
+    system_code: str
+
+
+# None = an explicitly selected building code does not exist
+FreshnessPage = tuple[SnapshotRow, int, list[FreshnessCountRow], list[FreshnessRow]]
+SourceLivenessPage = tuple[SnapshotRow, int, list[SourceLivenessRow]]
+DataGapPage = tuple[list[DataGapRow], int, list[DataGapCauseChange]]
+
+CONTRACT_VERSION = "3.1.0"   # 3.1.0: row TypedDicts of the freshness / liveness / data-gap / alert-scope reads, annotations only (step 22c, MINOR). 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):

@@ -5,12 +5,16 @@ from contextlib import closing
 from datetime import datetime, timedelta
 import logging
 import math
+from typing import TYPE_CHECKING
 
 from app.boxes.config.api import SYSTEM_CODES
 from app.boxes.config.api import NOT_COUNTED_EVENTS
 from app.boxes.db.impl import connection, dashboard_core
 from app.boxes.db.impl.connection import guard
 from app.boxes.db.impl.equipment_health import EquipmentHealthData, fetch as fetch_equipment_health
+
+if TYPE_CHECKING:   # annotations only: db.api imports this module
+    from app.boxes.db.api import AlertScope, DataGapPage, FreshnessPage, SourceLivenessPage
 
 DashboardError, NoDataError = dashboard_core.DashboardError, dashboard_core.NoDataError   # the Dashboards box maps these
 _SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS",
@@ -316,7 +320,7 @@ def get_alerts_after(after_id: int, limit: int | None = None) -> list[dict]:
 
 
 @guard
-def get_alert_scope_map(alert_ids: list[int]) -> dict[int, dict[str, str | int]]:
+def get_alert_scope_map(alert_ids: list[int]) -> dict[int, AlertScope]:
     """Return the stored building/system scope for alert IDs used by live delivery."""
     if not alert_ids:
         return {}
@@ -386,7 +390,7 @@ def get_alert_page(limit: int, offset: int, severity: str | None = None,
 @guard
 def get_source_liveness_page(building_code: str | None, source_code: str | None,
                              state: str | None, limit: int, offset: int,
-                             validate_building: bool = False) -> tuple[dict, int, list[dict]] | None:
+                             validate_building: bool = False) -> SourceLivenessPage | None:
     """Fetch the source-liveness snapshot and page on one connection.
 
     Return None when an explicitly selected building code does not exist.
@@ -437,7 +441,7 @@ def get_source_liveness_page(building_code: str | None, source_code: str | None,
 def get_freshness_page(building_code: str | None, source_code: str | None, asset_code: str | None,
                        metric_code: str | None, state: str | None, limit: int, offset: int,
                        validate_building: bool = False, system_type_code: str | None = None
-                       ) -> tuple[dict, int, list[dict], list[dict]] | None:
+                       ) -> FreshnessPage | None:
     """Fetch freshness snapshot metadata, counts, and one filtered page on one connection.
 
     Return None when an explicitly selected building code does not exist.
@@ -510,7 +514,7 @@ def get_data_gap_page(building_code: str | None, source_code: str | None, asset_
                       cause: str | None, since: datetime | None, status: str,
                       limit: int, offset: int, validate_building: bool = False,
                       system_type_code: str | None = None
-                      ) -> tuple[list[dict], int, list[dict]] | None:
+                      ) -> DataGapPage | None:
     """Fetch a filtered data-gap page, total, and its cause history on one connection.
 
     Return None when an explicitly selected building code does not exist.

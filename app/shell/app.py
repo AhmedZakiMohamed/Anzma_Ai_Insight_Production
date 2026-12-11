@@ -124,7 +124,7 @@ def create_app(container) -> FastAPI:
 
     api.include_router(alerts_api.create_router(container.alerts, container.ingest))
     api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
-    api.include_router(connector_setup_api.create_router())
+    api.include_router(connector_setup_api.create_router(container.identity))
     api.include_router(freshness_api.create_router(container.alerts))
     api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=db_errors))
     api.include_router(alert_stream_api.create_router(container.alerts))

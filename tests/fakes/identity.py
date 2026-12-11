@@ -2,21 +2,21 @@
 
 Scripted: ``principals`` maps a token to a Principal (anything else = no principal), ``decisions`` maps a path to the
 AccessDecision ``authorize_request`` returns (default = granted with ``authorization``), ``codes`` is what ``building_codes``
-answers. It keeps the real rule that a service principal is not a user (``authenticate_socket`` refuses it) and its plain-data
+answers, ``ids`` maps a building code to its id (unknown = None). It keeps the real rule that a service principal is not a user (``authenticate_socket`` refuses it) and its plain-data
 health. Every call is recorded in ``calls``."""
 from __future__ import annotations
 
 from app.boxes.identity.api import AccessDecision, AuthBackendUnavailable, AuthorizationUnavailable, Principal
 
-CONTRACT_VERSION = "2.0.0"
+CONTRACT_VERSION = "2.1.0"
 
 
 class FakeIdentity:
-    def __init__(self, *, principals: dict | None = None, decisions: dict | None = None, authorization=None, codes=(),
+    def __init__(self, *, principals: dict | None = None, decisions: dict | None = None, authorization=None, codes=(), ids: dict | None = None,
                  auth_disabled: bool = False, backend_down: bool = False, authz_down: bool = False, down: bool = False,
                  service_routes=(("POST", "/events"), ("POST", "/alerts/run"))):
         self.principals, self.decisions, self.authorization = dict(principals or {}), dict(decisions or {}), authorization
-        self.codes, self.auth_disabled = list(codes), auth_disabled
+        self.codes, self.ids, self.auth_disabled = list(codes), dict(ids or {}), auth_disabled
         self.backend_down, self.authz_down, self.down = backend_down, authz_down, down
         self.service_routes, self.calls = set(service_routes), []
 
@@ -62,6 +62,10 @@ class FakeIdentity:
     def building_codes(self, building_ids):
         self.calls.append(("building_codes", tuple(building_ids)))
         return list(self.codes)
+
+    def building_id(self, building_code):
+        self.calls.append(("building_id", building_code))
+        return self.ids.get(building_code)
 
     def restrict_filter_options(self, result, authorization, asset_pairs):
         return result

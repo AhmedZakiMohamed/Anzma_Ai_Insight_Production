@@ -31,7 +31,7 @@ from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: F401
 from app.boxes.identity.impl.security import (SERVICE_PRINCIPAL, cookie_secure, db_error_types, default_connection,  # noqa: F401
                                               resolve_principal, token_from_authorization)
 
-CONTRACT_VERSION = "2.0.0"   # 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
+CONTRACT_VERSION = "2.1.0"   # 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6); 2.1.0 (step 22c): building_id added (MINOR)
 
 
 @dataclass(frozen=True)
@@ -82,6 +82,10 @@ class IdentityAPI(Protocol):
 
     def building_codes(self, building_ids: Any) -> list[str]:
         """Building codes for the caller's authorized building ids (the scope lookup Chat took from the DB box)."""
+
+    def building_id(self, building_code: str) -> int | None:
+        """The building id of a building code, or None when the code is unknown (the scope lookup Dashboards and the connector
+        test check took from the DB box). Database errors propagate as before."""
 
     def restrict_filter_options(self, result: dict, authorization: Any, asset_pairs: Any) -> dict:
         """The dashboard filter options narrowed to the caller's scope."""

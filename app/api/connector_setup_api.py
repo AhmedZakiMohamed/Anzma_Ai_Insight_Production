@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.boxes.config.api import SYSTEM_CODES, config_box
-from app.boxes.db import api as database_api
+from app.boxes.identity.api import IdentityAPI
 
 log = logging.getLogger("anzma.connectors.setup")
 
@@ -59,11 +59,11 @@ def _denied() -> HTTPException:
         "message": "Your role must be allowed to test connectors for the selected building and system."})
 
 
-async def _check_scope(request: Request, building_code: str | None, system_code: str | None) -> None:
+async def _check_scope(identity: IdentityAPI, request: Request, building_code: str | None, system_code: str | None) -> None:
     """Policy connectors.test scoped to building + system (rbac.py:157), from the authorization the middleware loaded.
 
     The middleware already refused users without connectors.test and narrowed ``scopes`` to the roles that grant it.
-    Here the building code is resolved to an id through the DB box (same call the Dashboards box uses) and checked
+    Here the building code is resolved to an id through the Identity box and checked
     with ``Authorization.allows_scope``. Fails closed: no authorization, missing or unknown scope, DB error = no test.
     """
     principal = getattr(request.state, "principal", None)
@@ -77,7 +77,7 @@ async def _check_scope(request: Request, building_code: str | None, system_code:
     if system not in SYSTEM_CODES:
         raise HTTPException(422, detail={"code": "SYSTEM_INVALID", "message": "Choose a supported system."})
     try:
-        building_id = await asyncio.to_thread(database_api.get_building_id, building_code)
+        building_id = await asyncio.to_thread(identity.building_id, building_code)
     except Exception as exc:  # noqa: BLE001 - type name only
         log.warning("test-connection scope check unavailable (%s)", type(exc).__name__)
         raise HTTPException(503, detail={"code": "AUTHZ_UNAVAILABLE",
@@ -171,7 +171,7 @@ def _approved_origin(endpoint: str) -> str:
     return origin
 
 
-def create_router() -> APIRouter:
+def create_router(identity: IdentityAPI) -> APIRouter:
     router = APIRouter()
 
     @router.post("/api/v1/connectors/test-connection", summary="Test an approved reference connector")
@@ -192,7 +192,7 @@ def create_router() -> APIRouter:
         if body.connector_id != "anzma.reference-rest":
             raise HTTPException(422, detail={"code": "CONNECTOR_UNAVAILABLE",
                                               "message": "Only the synthetic reference connector is available in this setup preview."})
-        await _check_scope(request, body.building_code, body.system_code)
+        await _check_scope(identity, request, body.building_code, body.system_code)
         credential = body.bearer_token.get_secret_value()
         if not credential or len(credential) > 4096 or any(
                 ord(char) < 32 or ord(char) == 127 for char in credential):

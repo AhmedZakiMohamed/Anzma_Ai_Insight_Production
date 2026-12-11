@@ -23,9 +23,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api import connector_setup_api as api
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tests/ (for fakes)
+from app.api import connector_setup_api as api  # noqa: E402
 from app.boxes.config.api import config_box
 from app.boxes.identity.impl.rbac import Authorization, Scope
+from fakes.identity import FakeIdentity  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
 SECRET = "runner-secret-0123456789"
@@ -88,13 +90,11 @@ def _free_url() -> str:
         return f"http://127.0.0.1:{s.getsockname()[1]}"  # closed again: nothing listens
 
 
-@pytest.fixture(autouse=True)
-def buildings(monkeypatch):
-    def lookup(code):
+class _Identity(FakeIdentity):
+    def building_id(self, code):
         if code == "DOWN":
             raise RuntimeError("db down " + TOKEN)
         return {"B1": 5, "B2": 6}.get(code)
-    monkeypatch.setattr(api.database_api, "get_building_id", lookup)
 
 
 def _client(monkeypatch, url, secret=SECRET, principal="none", authz=None, timeout=None, origin=ORIGIN):
@@ -119,7 +119,7 @@ def _client(monkeypatch, url, secret=SECRET, principal="none", authz=None, timeo
             request.state.authorization = authz
         return await call_next(request)
 
-    app.include_router(api.create_router())
+    app.include_router(api.create_router(_Identity()))
     return TestClient(app)
 
 

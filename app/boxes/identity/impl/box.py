@@ -283,6 +283,9 @@ class IdentityImpl:
     def building_codes(self, building_ids) -> list[str]:
         return da.get_building_codes(building_ids)
 
+    def building_id(self, building_code: str) -> int | None:
+        return da.get_building_id(building_code)
+
     def restrict_filter_options(self, result: dict, authorization, asset_pairs) -> dict:
         return rbac.restrict_filter_options(result, authorization, asset_pairs)
 
