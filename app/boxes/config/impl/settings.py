@@ -400,10 +400,55 @@ class ConnectorSettings:
     core_url: str = "http://127.0.0.1:8000"
     encryption_key: str = field(default="", repr=False)
     encryption_key_id: str = "v1"
+    runner_url: str = ""    # connector runner base URL (internal network only); empty = not configured
+    runner_secret: str = field(default="", repr=False)    # shared service secret, sent as X-Anzma-Runner-Secret
+    runner_timeout_seconds: int = 15    # Core-side hard deadline, above the runner's own 10 s
+    runner_ca_file: str = ""    # optional CA bundle for an internal https runner
 
 
 def _origins(raw: str) -> frozenset:
     return frozenset(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
+
+
+def _runner_url(v: Mapping[str, str]) -> str:
+    """The runner base URL, or "" (= not configured, the setup test answers 503) when it is unsafe or malformed.
+
+    Needs http(s), a host, no userinfo/query/fragment/path. Plain http only for a loopback host or a host listed in
+    ANZMA_RUNNER_ALLOW_HTTP_HOSTS (e.g. the compose-internal ``runner``); the value is never logged.
+    """
+    raw = v.get("ANZMA_RUNNER_URL", "").strip()
+    if not raw:
+        return ""
+    reason = None
+    try:
+        p = urlsplit(raw)
+        host = (p.hostname or "").lower()
+        _ = p.port
+        allowed = {h.strip().lower() for h in v.get("ANZMA_RUNNER_ALLOW_HTTP_HOSTS", "").split(",") if h.strip()}
+        loopback = host == "localhost" or (host.replace(".", "").isdigit() and host.startswith("127.")) or host == "::1"
+        if (p.scheme not in ("http", "https") or not host or p.username is not None or p.password is not None
+                or p.query or p.fragment or p.path not in ("", "/") or raw.endswith("?") or "#" in raw):
+            reason = "must be an http(s) URL with a host and no credentials, path, query or fragment"
+        elif p.scheme == "http" and not (loopback or host in allowed):
+            reason = "plain http needs a loopback host or a host listed in ANZMA_RUNNER_ALLOW_HTTP_HOSTS"
+    except ValueError:
+        reason = "is not a valid URL"
+    if reason:
+        if reason not in _WARNED:
+            _WARNED.add(reason)
+            logger.warning("ANZMA_RUNNER_URL ignored, the connector runner is treated as not configured: %s", reason)
+        return ""
+    return raw.rstrip("/")
+
+
+def _runner_secret(v: Mapping[str, str]) -> str:
+    secret = v.get("ANZMA_RUNNER_SECRET", "")
+    if secret and (len(secret) < 16 or not secret.isascii()):
+        if "secret" not in _WARNED:
+            _WARNED.add("secret")
+            logger.warning("ANZMA_RUNNER_SECRET ignored: it must be ASCII and at least 16 characters")
+        return ""
+    return secret
 
 
 def load_connector_settings(environ: Mapping[str, str] | None = None) -> ConnectorSettings:
@@ -414,7 +459,11 @@ def load_connector_settings(environ: Mapping[str, str] | None = None) -> Connect
         state_dir=v.get("ANZMA_CONNECTOR_STATE_DIR", "/var/lib/anzma-connectors"),
         core_url=v.get("ANZMA_CONNECTOR_CORE_URL", "http://127.0.0.1:8000"),
         encryption_key=v.get("ANZMA_CONNECTOR_ENCRYPTION_KEY", ""),
-        encryption_key_id=v.get("ANZMA_CONNECTOR_ENCRYPTION_KEY_ID", "v1"))
+        encryption_key_id=v.get("ANZMA_CONNECTOR_ENCRYPTION_KEY_ID", "v1"),
+        runner_url=_runner_url(v),
+        runner_secret=_runner_secret(v),
+        runner_ca_file=v.get("ANZMA_RUNNER_CA_FILE", "").strip(),
+        runner_timeout_seconds=_ranged_int(v.get("ANZMA_RUNNER_TIMEOUT_SECONDS", "15"), 15, 11, 60))
 
 
 # ---------------------------------------------------------------- the whole object

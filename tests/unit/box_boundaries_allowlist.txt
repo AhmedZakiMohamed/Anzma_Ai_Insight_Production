@@ -7,6 +7,8 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 19 (Core side of the connector split): 16 -> 15 entries (CORE-CONNECTORS 4 -> 3: connector_setup_api calls the runner over HTTP;
+# the 3 left are connector_management_api, unwired, fate = O3). Counts in the tables below are historical.
 # Step 17 (Dashboards box): 19 -> 16 entries (DB-INTERNAL 10 -> 7: frontend_api now reads through the Dashboards/Alerts box apis
 # (-2: db_adapter, dashboard_core_pg); main.py's /dashboard/filters and /dashboard/summary go through the box (-1: dashboard_core_pg)).
 # Step 16 (Chat box): 19 -> 19 entries. EDGE chat -> db_adapter is gone (chat runs no SQL; its queries are the Analytics box's
@@ -71,7 +73,6 @@
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.checkpoint
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.connector
 CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
-CORE-CONNECTORS | app/api/connector_setup_api.py | connectors.reference_rest.connector
 
 # --- DB-INTERNAL (7) ----------------------------------------
 DB-INTERNAL | app/boxes/alerts/impl/alert_engine.py | app.adapters.database.db_adapter
