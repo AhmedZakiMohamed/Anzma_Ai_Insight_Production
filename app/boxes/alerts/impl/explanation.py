@@ -2,13 +2,15 @@
 import json
 import re
 
-from app.boxes.model.api import ModelAPI, load_prompt
+from app.boxes.model.api import ModelAPI, ModelError, load_prompt
 from app.boxes.alerts.impl.recommendations import eligible
 from app.boxes.alerts.impl.grounding import (
     build_package, check_text, normalize_summary, parse_citations,
 )
 
 SYSTEM_PROMPT = load_prompt("alert_explanation", 1)   # app/boxes/model/prompts/alert_explanation.v1.txt
+REMINDER = load_prompt("alert_explanation_reminder", 1)   # G-60: the "reminder" field of the user message
+RETRY = load_prompt("alert_explanation_retry", 1)         # G-60: "{violations}" = the rejection reasons joined by "; "
 
 
 def parse_json(raw):
@@ -52,9 +54,7 @@ def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
         "evidence": pkg,
         "allowed_causes": [{"id": cause["id"], "text": cause["text"]} for cause in causes],
         "allowed_actions": [{"id": action["id"], "text": action["text"]} for action in actions],
-        "reminder": "Cite events only as [E<number>] with refs that exist in evidence.events, one ref per bracket. "
-                    "Never put causes, actions or ids such as FAN_FAILURE or C1 in brackets; name them in plain words. "
-                    "Use only numbers and times that appear in evidence."
+        "reminder": REMINDER
     })
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
     rejected = []
@@ -62,10 +62,15 @@ def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
         try:
             reply = provider.complete(messages=messages, response_format="json", options={"temperature": 0})
             data = parse_json(reply.content)
-        except Exception as exc:
+        except ModelError as exc:   # a typed Model outcome: its message is fixed text
+            error = f"{type(exc).__name__}: {exc}"[:200]
+        except Exception as exc:    # unreadable reply or a provider bug: same fallback, type name only (G-79)
+            error = type(exc).__name__
+        else:
+            error = None
+        if error is not None:
             return _fallback(alert, pkg, causes, actions,
-                             {"llm_attempted": True, "llm_error": f"{type(exc).__name__}: {exc}"[:200],
-                              "rejected_answers": rejected})
+                             {"llm_attempted": True, "llm_error": error, "rejected_answers": rejected})
 
         summary = str(data.get("summary", "")).strip()
         summary, normalized = normalize_summary(summary)
@@ -92,8 +97,7 @@ def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
         rejected.append({"attempt": attempt, "violations": violations})
         messages += [
             {"role": "assistant", "content": json.dumps(data)},
-            {"role": "user", "content": "Your answer was rejected: " + "; ".join(violations)
-             + ". Rewrite it using only numbers, times and citations present in the evidence."},
+            {"role": "user", "content": RETRY.replace("{violations}", "; ".join(violations))},
         ]
     return _fallback(alert, pkg, causes, actions,
                      {"llm_attempted": True, "llm_error": "answer failed grounding validation twice",

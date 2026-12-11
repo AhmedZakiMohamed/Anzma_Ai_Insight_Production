@@ -13,6 +13,7 @@ from app.domain.authorization import RoleGrant, is_authorized, permitted_systems
 from app.services.managed_identity import Principal
 from app.api.managed_auth_api import _can_assign_grant
 from app.api import chat_lite
+from app.boxes.chat.api import chat_box
 from app.boxes.analytics.impl.use_case import AnalyticsAuthorizationError, AnalyticsUseCase
 
 
@@ -134,12 +135,11 @@ class ManagedAuthorizationTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def cursor(self): return self
-        router = chat_lite.create_router(SimpleNamespace(connection=Connection), use_llm_default=False,
-                                         analytics_use_case=use_case)
+        router = chat_lite.create_router(chat_box(None, use_case, use_llm_default=False))
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
         body = chat_lite.ChatIn(message="Which devices were offline from 2026-11-01 through 2026-11-02?")
-        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A", "BLD-B"]):
+        with patch("app.boxes.chat.impl.answers.database_api.get_building_codes", return_value=["BLD-A", "BLD-B"]):
             result = route.endpoint(body, request)
         self.assertIn("choose one", result["answer"].lower())
         self.assertFalse(result["data_sufficient"])
@@ -154,18 +154,17 @@ class ManagedAuthorizationTests(unittest.TestCase):
 
         analytics_response = {"answer": "ok", "data_sufficient": True}
         use_case = SimpleNamespace(execute=Mock())
-        router = chat_lite.create_router(SimpleNamespace(connection=unexpected_connection), use_llm_default=False,
-                                         analytics_use_case=use_case)
+        router = chat_lite.create_router(chat_box(None, use_case, use_llm_default=False))
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
         body = chat_lite.ChatIn(message="Which devices were offline from 2026-11-01 through 2026-11-02?")
-        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A"]), \
-             patch("app.api.chat_lite._operational_query", return_value=analytics_response) as query:
+        with patch("app.boxes.chat.impl.answers.database_api.get_building_codes", return_value=["BLD-A"]), \
+             patch("app.boxes.chat.impl.answers._operational_query", return_value=analytics_response) as query:
             result = route.endpoint(body, request)
         self.assertEqual(result, analytics_response)
         query.assert_called_once()
-        self.assertIsNone(query.call_args.args[0])
-        self.assertIs(query.call_args.kwargs["analytics_use_case"], use_case)
+        self.assertEqual(query.call_args.args[:2], (body.message, "en"))   # no cursor argument any more (step 16, G-70)
+        self.assertIs(query.call_args.kwargs["analytics"], use_case)
 
     def test_managed_chat_blocks_non_analytics_operations(self):
         authorization = Authorization(7, "operator@example.com", frozenset({"chat.use"}),
@@ -175,12 +174,11 @@ class ManagedAuthorizationTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def cursor(self): return self
-        router = chat_lite.create_router(SimpleNamespace(connection=Connection), use_llm_default=False,
-                                         analytics_use_case=use_case)
+        router = chat_lite.create_router(chat_box(None, use_case, use_llm_default=False))
         route = next(route for route in router.routes if route.path == "/chat" and "POST" in route.methods)
         request = SimpleNamespace(state=SimpleNamespace(authorization=authorization, rbac_systems=["CCTV"]))
         body = chat_lite.ChatIn(message="Show current alerts")
-        with patch("app.api.chat_lite.database_api.get_building_codes", return_value=["BLD-A"]), \
+        with patch("app.boxes.chat.impl.answers.database_api.get_building_codes", return_value=["BLD-A"]), \
              self.assertRaises(HTTPException) as caught:
             route.endpoint(body, request)
         self.assertEqual(caught.exception.status_code, 403)

@@ -7,6 +7,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import chat_lite
+from app.boxes.analytics.api import analytics_box
+from app.boxes.analytics.impl import chat_reads
+from app.boxes.chat.api import chat_box
+from app.boxes.chat.impl import answers
 from app.domain.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
 from app.boxes.analytics.impl.use_case import AnalyticsBuildingNotFound
 
@@ -27,8 +31,9 @@ def _client(authz, use_case=None, connect=None):
         request.state.authorization = authz
         return await call_next(request)
 
-    app.include_router(chat_lite.create_router(SimpleNamespace(connection=connect) if connect else mock.MagicMock(), use_llm_default=False,
-                                               db_errors=(DbDown,), analytics_use_case=use_case))
+    real = analytics_box(SimpleNamespace(connection=connect) if connect else mock.MagicMock())
+    analytics = SimpleNamespace(execute=use_case.execute, chat_reads=real.chat_reads) if use_case else real
+    app.include_router(chat_lite.create_router(chat_box(None, analytics, use_llm_default=False, db_errors=(DbDown,))))
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -62,7 +67,7 @@ class UnrestrictedDefinitionTests(unittest.TestCase):
 
 class ChatPathTests(unittest.TestCase):
     def test_mixed_user_never_takes_the_unscoped_path(self):
-        with mock.patch.object(chat_lite, "_run_readonly_sql") as legacy_sql:
+        with mock.patch.object(chat_reads, "_run_readonly_sql") as legacy_sql:
             for question in ("how many alerts today", "list incidents"):
                 response = _client(MIXED).post("/chat", json={"message": question})
                 self.assertEqual(response.status_code, 403, question)
@@ -70,7 +75,7 @@ class ChatPathTests(unittest.TestCase):
         legacy_sql.assert_not_called()
 
     def test_unrestricted_user_still_takes_the_unscoped_path(self):
-        with mock.patch.object(chat_lite, "_alert_count_answer", return_value={"answer": "ALL"}):
+        with mock.patch.object(answers, "_alert_count_answer", return_value={"answer": "ALL"}):
             response = _client(ALL).post("/chat", json={"message": "how many alerts today"})
         self.assertEqual(response.json(), {"answer": "ALL"})
 
@@ -85,7 +90,7 @@ class ChatPathTests(unittest.TestCase):
         self.assertEqual(response.json()["answer"], "I cannot compute this query: Unknown building_code: NOPE.")
 
     def test_unrestricted_building_filter_on_unsupported_question_is_refused_not_ignored(self):
-        with mock.patch.object(chat_lite, "_run_readonly_sql") as legacy_sql:
+        with mock.patch.object(chat_reads, "_run_readonly_sql") as legacy_sql:
             response = _client(ALL).post("/chat", json={"message": "how many alerts today", "building_code": "B7"})
         legacy_sql.assert_not_called()
         self.assertIn("building filter is not supported", response.json()["answer"])

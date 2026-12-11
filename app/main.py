@@ -391,9 +391,7 @@ api.include_router(freshness_api.create_router(container.alerts))
 api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=DB_ERRORS))
 api.include_router(alert_stream_api.create_router(container.alerts))
 api.include_router(analytics_api.create_router(container.analytics, db_errors=DB_ERRORS))
-api.include_router(chat_lite.create_router(
-    container.operational_db, use_llm_default=SETTINGS.chat.use_llm_default,
-    db_errors=DB_ERRORS, model_provider=container.model, analytics_use_case=container.analytics))
+api.include_router(chat_lite.create_router(container.chat))
 api.include_router(ingestion_api.create_router(container.ingest))
 api.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
 

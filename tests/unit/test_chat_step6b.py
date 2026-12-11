@@ -10,6 +10,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import chat_lite
+from app.boxes.analytics.api import analytics_box
+from app.boxes.analytics.impl import chat_reads
+from app.boxes.chat.api import chat_box
+from app.boxes.chat.impl import answers
 from app.boxes.alerts.impl import alert_config
 
 SNAKE = r"[A-Za-z]+_[A-Za-z_]+|\bTrue\b|\bFalse\b"
@@ -25,8 +29,8 @@ def _post(message, rows=None, **body):
         return []
 
     app = FastAPI()
-    app.include_router(chat_lite.create_router(mock.MagicMock(), use_llm_default=False))
-    with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=fake) as sql:
+    app.include_router(chat_lite.create_router(chat_box(None, analytics_box(mock.MagicMock()), use_llm_default=False)))
+    with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake) as sql:
         body = TestClient(app).post("/chat", json={"message": message, "use_llm": False, **body}).json()
     return body, sql
 
@@ -50,7 +54,7 @@ class AlertCountLabelTests(unittest.TestCase):  # G-33
     def test_arabic_count_has_the_same_note(self):
         body, _ = _post("كم عدد التنبيهات المفتوحة؟", self.COUNT)
         self.assertIn("سجلات تنبيهات مفتوحة", body["answer"])
-        self.assertTrue(body["answer"].endswith(chat_lite.ALERT_COUNT_NOTE["ar"]))
+        self.assertTrue(body["answer"].endswith(answers.ALERT_COUNT_NOTE["ar"]))
 
 
 CAMERAS = "WITH latest AS"
@@ -128,8 +132,8 @@ class PlainFactTests(unittest.TestCase):  # G-36
     def test_fix_answer_uses_plain_reasons(self):
         rec = {"recommendations": [{"text": "Inspect the fan", "because": ["fan_off = True", "zone = Server Room"],
                                     "status": "provisional"}]}
-        with mock.patch.object(chat_lite, "da", SimpleNamespace(get_alert=lambda cur, alert_id: {"alert_id": 7})), \
-                mock.patch.object(chat_lite, "recs", SimpleNamespace(recommend=lambda alert: rec)):
+        with mock.patch.object(chat_reads, "da", SimpleNamespace(get_alert=lambda cur, alert_id: {"alert_id": 7})), \
+                mock.patch.object(answers, "recs", SimpleNamespace(recommend=lambda alert: rec)):
             body, _ = _post("How do I fix it?", session_state={"last_alert_id": 7})
         self.assertIn("Inspect the fan — fan reported off: yes; zone: Server Room", body["answer"])
         self.assertEqual(body["sources"][0]["text"], "PROVISIONAL playbook suggestion: Inspect the fan — reason: "
@@ -161,14 +165,14 @@ class HighTempAlertLabelTests(unittest.TestCase):  # G-25
 
 class UnreachableCodeTests(unittest.TestCase):  # G-31
     def test_route_has_one_crac_branch_and_no_unreachable_reply(self):
-        source = inspect.getsource(chat_lite.create_router)
+        source = inspect.getsource(answers.answer)
         self.assertEqual(len(re.findall(r'if "crac" in low and "temperature" in low', source)), 1)
         self.assertNotIn("one more detail", source)
 
 
 class DemoDatesTests(unittest.TestCase):  # G-35
     def test_demo_dates_are_marked(self):
-        self.assertIn("# demo dates: replace before a customer install (G-35)", inspect.getsource(chat_lite.create_router))
+        self.assertIn("# demo dates: replace before a customer install (G-35)", inspect.getsource(answers.suggested_questions))
 
 
 if __name__ == "__main__":

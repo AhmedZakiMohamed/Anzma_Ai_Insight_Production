@@ -3,7 +3,8 @@
 Provider-neutral chat completion: ``complete()`` returns a ``ModelReply`` (the Ok outcome) or raises a typed
 ``ModelError`` (Unavailable / Timeout / Malformed; ``ModelRefused`` exists but is never emitted). Provider-specific code
 (Ollama today) lives in ``impl/``; ``model_box()`` picks it from ``ModelSettings.provider`` (env ``MODEL_PROVIDER``).
-Prompts are versioned text files in ``prompts/`` read with ``load_prompt()``.
+Prompts are versioned text files in ``prompts/`` read with ``load_prompt()``; provider tuning per purpose is a named profile
+read with ``model_options()`` (G-56), so callers do not carry vendor options.
 """
 from __future__ import annotations
 
@@ -17,9 +18,14 @@ from app.boxes.config.api import ModelSettings
 from app.boxes.model.errors import (ModelError, ModelMalformed, ModelRefused, ModelTimeout,  # noqa: F401  (re-exported)
                                     ModelUnavailable, UnknownProvider)
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"   # 1.1.0: model_options() added (MINOR, step 16)
 PROVIDERS = ("ollama",)
 _PROMPTS = Path(__file__).resolve().parent / "prompts"
+# Provider options per purpose (G-56; values moved unchanged from chat_lite in step 16). Ollama's names: the Ollama provider
+# sends keep_alive at the request top level. Key order is kept: it is the order of the JSON request body.
+_OPTIONS = {
+    "chat_tool_router": {"temperature": 0, "num_ctx": 4096, "num_predict": 120, "keep_alive": "30m"},
+}
 
 
 @dataclass(frozen=True)
@@ -59,6 +65,13 @@ def model_box(settings: ModelSettings) -> ModelAPI:
         return OllamaProvider(host=settings.host.rstrip("/"), model=settings.model, timeout=settings.timeout,
                               contract_version=CONTRACT_VERSION)
     raise UnknownProvider(f"unknown model provider {str(settings.provider)[:40]!r}; supported: {', '.join(PROVIDERS)}")
+
+
+def model_options(purpose: str) -> dict[str, Any]:
+    """A fresh copy of the provider options of a named purpose, for ``complete(options=...)``. Unknown purpose: ValueError."""
+    if purpose not in _OPTIONS:
+        raise ValueError("unknown model options purpose")
+    return dict(_OPTIONS[purpose])
 
 
 def load_prompt(name: str, version: int = 1) -> str:

@@ -1,7 +1,8 @@
 """The Container (docs/BLACK_BOX_ARCHITECTURE.md section 5): builds the boxes and hands their APIs to routers and handlers.
 
 The only shell module that may import a box's ``impl/`` (it needs none yet: ``config_box`` / ``db_box`` / ``model_box`` /
-``ingestion_box`` / ``analytics_box`` / ``alerts_box`` are the public factories). Wiring only, no behaviour of its own.
+``ingestion_box`` / ``analytics_box`` / ``alerts_box`` / ``chat_box`` are the public factories). Wiring only, no behaviour of
+its own.
 """
 from __future__ import annotations
 
@@ -11,8 +12,9 @@ from typing import Mapping
 
 from app.boxes.alerts.api import alerts_box
 from app.boxes.analytics.api import analytics_box
+from app.boxes.chat.api import chat_box
 from app.boxes.config.api import ConfigAPI, Settings, config_box
-from app.boxes.db.api import db_box
+from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
 from app.boxes.ingestion.api import ingestion_box
 from app.boxes.model.api import model_box
 from app.services import rate_limit
@@ -34,7 +36,8 @@ class OperationalDb:
 
 
 class Container:
-    def __init__(self, config: ConfigAPI, settings: Settings, db=None, model=None, ingest=None, analytics=None, alerts=None):
+    def __init__(self, config: ConfigAPI, settings: Settings, db=None, model=None, ingest=None, analytics=None, alerts=None,
+                 chat=None):
         self.config = config
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
@@ -49,6 +52,11 @@ class Container:
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,
                                                                    settings.loops)
+        # Chat box: Model + Analytics only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
+        # chat route) so a database failure becomes its typed ChatUnavailable
+        self.chat = chat if chat is not None else chat_box(self.model, self.analytics,
+                                                           use_llm_default=settings.chat.use_llm_default,
+                                                           db_errors=(*OPERATIONAL_ERRORS, DbUnavailable))
 
     @property
     def db(self):
@@ -64,7 +72,7 @@ class Container:
         """Every box's ``health()`` as BoxHealth. Never raises: a box that fails to answer is reported "down"."""
         report = {}
         for name, box in (("config", self.config), ("db", self.db), ("model", self.model), ("ingestion", self.ingest),
-                           ("analytics", self.analytics), ("alerts", self.alerts)):
+                           ("analytics", self.analytics), ("alerts", self.alerts), ("chat", self.chat)):
             try:
                 report[name] = BoxHealth.from_box(box.health())
             except Exception as exc:
@@ -74,12 +82,13 @@ class Container:
 
 
 def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
-    """Build order follows the import matrix, bottom up: config -> db -> model -> ingestion -> analytics -> alerts. ``overrides`` swaps in
-    fakes (keys "config", "db", "model", "ingestion", "analytics", "alerts")."""
+    """Build order follows the import matrix, bottom up: config -> db -> model -> ingestion -> analytics -> alerts -> chat.
+    ``overrides`` swaps in fakes (keys "config", "db", "model", "ingestion", "analytics", "alerts", "chat")."""
     overrides = dict(overrides or {})
-    unknown = set(overrides) - {"config", "db", "model", "ingestion", "analytics", "alerts"}
+    unknown = set(overrides) - {"config", "db", "model", "ingestion", "analytics", "alerts", "chat"}
     if unknown:
         raise ValueError(f"unknown box override: {sorted(unknown)}")
     config = overrides.get("config") or config_box()
     return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"),
-                     overrides.get("model"), overrides.get("ingestion"), overrides.get("analytics"), overrides.get("alerts"))
+                     overrides.get("model"), overrides.get("ingestion"), overrides.get("analytics"), overrides.get("alerts"),
+                     overrides.get("chat"))

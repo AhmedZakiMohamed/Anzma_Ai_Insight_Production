@@ -35,6 +35,13 @@ class ConnectionProvider(Protocol):
         """psycopg v3 dict-row connection, session in UTC, not read-only (what dashboard_core_pg.open_readonly returned)."""
 
 
+def get_alert(cur, alert_id):
+    """TRANSITIONAL, not part of the Protocol (step 20): one stored alert in the API shape on the caller's cursor, or None
+    (``db_adapter.get_alert``). Used by the Analytics box's chat reads (step 16) instead of a direct ``db_adapter`` import."""
+    from app.adapters.database import db_adapter   # lazy: db_adapter imports this module
+    return db_adapter.get_alert(cur, alert_id)
+
+
 def db_box(settings: DbSettings) -> PgDatabase:
     """The real implementation, for the given DB settings section (it reads no environment itself)."""
     return PgDatabase(settings, CONTRACT_VERSION)

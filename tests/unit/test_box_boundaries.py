@@ -78,6 +78,7 @@ _M: dict[str, tuple[str, ...]] = {
     "analytics": ("app/api/analytics_api.py",),
     # step 15: the rest of Alerts (engines, pipeline, explanation, freshness, asset state) is under app/boxes/alerts/.
     "alerts": ("app/api/freshness_api.py", "app/api/alert_stream_api.py", "app/api/alerts_api.py"),
+    # step 16: the Chat box is under app/boxes/chat/ (assigned by folder); chat_lite.py is its HTTP edge.
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
     "shell": ("app/main.py",),

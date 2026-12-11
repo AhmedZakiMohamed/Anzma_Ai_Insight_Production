@@ -10,6 +10,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import chat_lite
+from app.boxes.analytics.api import analytics_box
+from app.boxes.analytics.impl import chat_reads
+from app.boxes.chat.api import chat_box
+from app.boxes.chat.impl import answers
 from app.domain.rbac import Authorization, Scope
 
 # SQL keywords, snake_case table/column/config names, rule ids, the config module, field-style key=value,
@@ -30,8 +34,9 @@ def _client(use_case=None, authz=None):
             request.state.authorization = authz
         return await call_next(request)
 
-    app.include_router(chat_lite.create_router(mock.MagicMock(), use_llm_default=False,
-                                               analytics_use_case=use_case))
+    real = analytics_box(mock.MagicMock())
+    analytics = SimpleNamespace(execute=use_case.execute, chat_reads=real.chat_reads) if use_case else real
+    app.include_router(chat_lite.create_router(chat_box(None, analytics, use_llm_default=False)))
     return TestClient(app)
 
 
@@ -42,7 +47,7 @@ def _post(message, use_case=None, **body):
 class LegacyPathRemovedTests(unittest.TestCase):
     def test_chat_facts_module_is_gone(self):
         self.assertIsNone(importlib.util.find_spec("app.api.chat_facts"))
-        self.assertFalse(hasattr(chat_lite, "chat_facts"))
+        self.assertFalse(hasattr(answers, "chat_facts"))
 
     def test_ask_route_returns_404_with_auth_off(self):
         from app import main
@@ -81,7 +86,7 @@ class LegacyPathRemovedTests(unittest.TestCase):
     def test_dead_code_is_gone(self):  # G-22, G-26
         for name in ("_agent_answer", "_schema_text", "get_schema", "_schema_snapshot", "AGENT_TOOLS",
                      "_agent_system_prompt", "_numbers_grounded", "_explain_by_pipeline", "pipeline"):
-            self.assertFalse(hasattr(chat_lite, name), name)
+            self.assertFalse(hasattr(answers, name), name)
 
 
 class OutOfScopeReplyTests(unittest.TestCase):
@@ -93,26 +98,26 @@ class OutOfScopeReplyTests(unittest.TestCase):
                  "How many critical alerts are there?", "Show me the faults", "Any problems?")
 
     def test_questions_without_a_checked_tool_get_the_out_of_scope_reply(self):
-        with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
+        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
             for question in self.QUESTIONS:
                 body = _post(question, hours=24)
-                self.assertEqual(body["answer"], chat_lite.OUT_OF_SCOPE["en"], question)
+                self.assertEqual(body["answer"], answers.OUT_OF_SCOPE["en"], question)
                 self.assertEqual((body["source"], body["data_sufficient"], body["sources"]), ("RULES", False, []))
 
     def test_arabic_out_of_scope_reply(self):
-        with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
+        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
             for question in ("ماذا عن الطقس؟", "ما حالة المبنى؟", "كم عدد التنبيهات الحرجة؟", "هل توجد مشكلة؟"):
                 body = _post(question)
-                self.assertEqual((body["answer"], body["language"]), (chat_lite.OUT_OF_SCOPE["ar"], "ar"), question)
+                self.assertEqual((body["answer"], body["language"]), (answers.OUT_OF_SCOPE["ar"], "ar"), question)
 
     def test_wording_is_owner_approved_without_yet_or_fixed_dates(self):
-        self.assertTrue(chat_lite.OUT_OF_SCOPE["en"].startswith("That is outside what I can answer"))
-        for text in chat_lite.OUT_OF_SCOPE.values():
+        self.assertTrue(answers.OUT_OF_SCOPE["en"].startswith("That is outside what I can answer"))
+        for text in answers.OUT_OF_SCOPE.values():
             self.assertNotRegex(text, r"\d{4}-\d{2}-\d{2}|\byet\b|ذلك بعد")
 
     def test_show_is_not_matched_as_how(self):  # G-19
         body = _post("Show equipment health")
-        self.assertEqual((body["answer"], body["source"]), (chat_lite.OUT_OF_SCOPE["en"], "RULES"))
+        self.assertEqual((body["answer"], body["source"]), (answers.OUT_OF_SCOPE["en"], "RULES"))
 
 
 def _door_result():
@@ -125,11 +130,11 @@ class SuggestedQuestionsTests(unittest.TestCase):
         questions = _client().get("/chat/questions").json()["questions"]
         self.assertTrue(questions)
         use_case = SimpleNamespace(execute=mock.Mock(return_value=_door_result()))
-        with mock.patch.object(chat_lite, "_run_readonly_sql", return_value=[]):
+        with mock.patch.object(chat_reads, "_run_readonly_sql", return_value=[]):
             for question in questions:
                 body = _post(question, use_case)
                 self.assertNotEqual(body["source"], "RULES", question)
-                self.assertNotEqual(body["answer"], chat_lite.OUT_OF_SCOPE["en"], question)
+                self.assertNotEqual(body["answer"], answers.OUT_OF_SCOPE["en"], question)
 
     def test_restricted_users_get_only_the_tool_questions_their_scope_allows(self):  # G-28
         doors, offline = _client().get("/chat/questions").json()["questions"][:2]
@@ -162,7 +167,7 @@ def _post_with(message, rows, **body):
         if "FROM alerts" in sql:
             return rows.get("alert", [])
         return rows.get("main", [])
-    with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=fake):
+    with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
         return _post(message, **body)
 
 
@@ -194,8 +199,8 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
     def test_playbook_sources_are_plain(self):
         rec = {"recommendations": [{"text": "Check the CRAC filter", "basis": "High temperature",
                                     "status": "draft", "derived_by": "PLAYBOOK"}]}
-        with mock.patch.object(chat_lite, "da", SimpleNamespace(get_alert=lambda cur, alert_id: ALERT)), \
-                mock.patch.object(chat_lite, "recs", SimpleNamespace(recommend=lambda alert: rec)):
+        with mock.patch.object(chat_reads, "da", SimpleNamespace(get_alert=lambda cur, alert_id: ALERT)), \
+                mock.patch.object(answers, "recs", SimpleNamespace(recommend=lambda alert: rec)):
             body = _post("How do I fix it?", session_state={"last_alert_id": 7})
         self.assertEqual(body["sources"][0]["text"],
                          "PROVISIONAL playbook suggestion: Check the CRAC filter — reason: High temperature; "
@@ -244,8 +249,8 @@ class MetricTargetTests(unittest.TestCase):  # G-20
             if "FROM locations" in sql:
                 return [{"location_id": 2, "name": "Server Room"}]
             return [{"sql": sql, "params": params}]
-        with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=fake):
-            row, status = chat_lite._metric_latest(None, "temperature", "server room")
+        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
+            row, status = chat_reads._metric_latest(None, "temperature", "server room")
         self.assertEqual(status, "ok")
         self.assertIn("l.name = %s", row["sql"])
         self.assertEqual(row["params"], ("temperature", "Server Room"))
@@ -257,17 +262,17 @@ class MetricTargetTests(unittest.TestCase):  # G-20
             if "FROM locations" in sql:
                 return [{"location_id": 2, "name": "CRAC Unit 1 Hall"}]
             return [{"params": params}]
-        with mock.patch.object(chat_lite, "_run_readonly_sql", side_effect=fake):
-            row, _ = chat_lite._metric_latest(None, "temperature", "crac unit 1")
+        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
+            row, _ = chat_reads._metric_latest(None, "temperature", "crac unit 1")
         self.assertEqual(row["params"], ("temperature", "CRAC Unit 1"))
 
 
 class ArabicReasonTests(unittest.TestCase):  # G-21
     def test_arabic_cannot_compute_says_the_reason_is_in_english(self):
-        body = chat_lite._operational_query(object(), "ما الأبواب التي فتحت بعد 8 مساء بين 2026-11-05 و 2026-11-01؟",
-                                            "ar", use_llm=False,
-                                            analytics_use_case=SimpleNamespace(execute=mock.Mock()))
-        self.assertIn(chat_lite.AR_REASON_NOTE, body["answer"])
+        body = answers._operational_query("ما الأبواب التي فتحت بعد 8 مساء بين 2026-11-05 و 2026-11-01؟",
+                                          "ar", use_llm=False,
+                                          analytics=SimpleNamespace(execute=mock.Mock()))
+        self.assertIn(answers.AR_REASON_NOTE, body["answer"])
         self.assertIn("end_date must be on or after start_date", body["answer"])
 
 

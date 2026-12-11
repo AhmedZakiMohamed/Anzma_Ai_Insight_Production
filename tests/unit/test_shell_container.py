@@ -22,7 +22,7 @@ def test_container_builds_with_fakes_and_aggregates_health():
                                          "ingestion": FakeIngest(), "analytics": FakeAnalytics(),
                                          "alerts": FakeAlerts()})
     report = c.health()
-    assert set(report) == {"config", "db", "model", "ingestion", "analytics", "alerts"}
+    assert set(report) == {"config", "db", "model", "ingestion", "analytics", "alerts", "chat"}
     assert all(isinstance(h, BoxHealth) and h.status == "ok" and isinstance(h.checks[0], Check) for h in report.values())
     assert c.db is c.operational_db and c.settings == load_settings({})
 

@@ -7,6 +7,10 @@
 # (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
 #
 # Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 16 (Chat box): 19 -> 19 entries. EDGE chat -> db_adapter is gone (chat runs no SQL; its queries are the Analytics box's
+# transitional chat_reads). EDGE chat -> database_api only changed path (authorized building ids -> codes, Identity's scope
+# lookup, step 11). EDGE chat -> app.boxes.alerts.api is listed again: the same chat -> alerts import (playbook) was exempt
+# while it sat in a router file (step 15); inside the box it is the known violation of doc section 4 (O2).
 # Step 15 (Alerts box): 25 -> 19 entries (DB-INTERNAL 12 -> 8: alert_stream_api and freshness_api use the DB box api; the 5 engine/pipeline/
 # asset_state entries only changed path, step 20; DRIVER 1 path change; EDGE chat 4 -> 2: both chat -> alerts imports now go through
 # app.boxes.alerts.api, which a router file (chat_lite) may import (transitional re-exports, step 16); ROUTER-PRIVATE 4 -> 2: the alert shape is the box's alert_view, nobody imports frontend_api._alert).
@@ -83,8 +87,8 @@ DB-INTERNAL | app/security.py | app.adapters.database.db_adapter
 
 DRIVER | app/boxes/alerts/impl/alert_engine.py | psycopg2  # legacy store_alerts() Json/execute_values, not a connection (step 20)
 # --- EDGE (4, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1)) ---
-EDGE | app/api/chat_lite.py | app.adapters.database.db_adapter  # chat -> db
-EDGE | app/api/chat_lite.py | app.services.database_api  # chat -> db
+EDGE | app/boxes/chat/impl/answers.py | app.boxes.alerts.api  # chat -> alerts: playbook recommendations + plain fact labels (O2, doc 4)
+EDGE | app/boxes/chat/impl/answers.py | app.services.database_api  # chat -> db: authorized building codes, Identity's lookup (step 11)
 
 
 # --- ROUTER-PRIVATE (4) ----------------------------------------

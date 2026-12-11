@@ -119,6 +119,7 @@ class ScopeIsolationTests(unittest.TestCase):
 
     def test_chat_route_runs_only_canonical_scoped_analytics_for_limited_role(self):
         from app.api import chat_lite
+        from app.boxes.chat.api import chat_box
 
         authz = self.security
 
@@ -144,13 +145,14 @@ class ScopeIsolationTests(unittest.TestCase):
             request.state.rbac_systems = ["CCTV"]
             return await call_next(request)
 
-        app.include_router(chat_lite.create_router(SimpleNamespace(connection=lambda: Connection()), False))
+        execute = mock.Mock()
+        app.include_router(chat_lite.create_router(chat_box(None, SimpleNamespace(execute=execute), use_llm_default=False)))
         client = TestClient(app)
         good = {"message": "Most offline devices from 2026-01-01 to 2026-01-02", "building_code": "BLDG-A"}
         result = {"status": "COMPLETE", "rows": [], "total_rows": 0, "limitations": [],
                   "data_as_of": "2026-01-02T00:00:00Z", "limitation_codes": [], "limitation_details": []}
-        with mock.patch("app.boxes.analytics.api.execute_operational_analysis", return_value=result) as execute:
-            response = client.post("/chat", json=good)
+        execute.return_value = result
+        response = client.post("/chat", json=good)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(execute.call_args.kwargs["building_code"], "BLDG-A")
         self.assertEqual(execute.call_args.kwargs["systems"], ["CCTV"])

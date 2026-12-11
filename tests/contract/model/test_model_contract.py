@@ -83,7 +83,7 @@ def failure(request):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"   # 1.1.0: model_options() (step 16)
     params = inspect.signature(api.ModelAPI.complete).parameters
     assert list(params) == ["self", "messages", "tools", "response_format", "options"]
     assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in list(params)[1:])
@@ -131,7 +131,7 @@ def test_refused_exists_but_is_never_emitted():
 
 def test_health_is_plain_data(model):
     h = model.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.1.0")
     assert h["checks"][0]["ok"] is True
 
 
@@ -164,6 +164,25 @@ def test_real_chat_router_request_is_byte_identical(transport):
     assert request.full_url == f"http://u:{SECRET}@ollama:11434/api/chat" and timeout == 17
     assert request.get_method() == "POST" and request.headers == {"Content-type": "application/json"}
     assert "keep_alive" in options   # the caller's dict is not changed
+
+
+def test_chat_tool_router_profile_sends_the_same_bytes_as_the_old_inline_options(transport):
+    """G-56: chat now asks for model_options("chat_tool_router") instead of carrying the dict; the body sent to Ollama is the
+    same bytes as with the old inline dict (literal below, as chat_lite had it at c6b4f9b)."""
+    old_inline = {"temperature": 0, "num_ctx": 4096, "num_predict": 120, "keep_alive": "30m"}
+    profile = api.model_options("chat_tool_router")
+    assert list(profile.items()) == list(old_inline.items())          # same keys, values and order
+    messages = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+    tools = [{"name": "t", "parameters": {"type": "object"}}]
+    box = api.model_box(SETTINGS)
+    box.complete(messages=messages, tools=tools, options=old_inline)
+    box.complete(messages=messages, tools=tools, options=profile)
+    (old_request, _), (new_request, _) = transport.calls
+    assert new_request.data == old_request.data
+    profile["num_ctx"] = 1
+    assert api.model_options("chat_tool_router")["num_ctx"] == 4096   # a fresh copy each time
+    with pytest.raises(ValueError):
+        api.model_options("nope")
 
 
 def test_real_explanation_request_is_byte_identical(transport):

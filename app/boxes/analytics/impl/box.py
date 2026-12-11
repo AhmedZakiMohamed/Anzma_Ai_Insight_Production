@@ -3,9 +3,11 @@ module functions (tool runner, evidence, answer guard), now behind one object. N
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from time import perf_counter
 from typing import Any, Callable, Collection, Mapping
 
+from app.boxes.analytics.impl.chat_reads import ChatReadsImpl
 from app.boxes.analytics.impl.evidence import evidence
 from app.boxes.analytics.impl.evidence.envelope_evidence import EnvelopeEvidenceResult, validate_envelope_evidence
 from app.boxes.analytics.impl.evidence.tool_answer_guard import GuardOutcome, guard_tool_answer, run_guarded_tool
@@ -64,6 +66,13 @@ class AnalyticsImpl(AnalyticsUseCase):
                          require_evidence: bool = True) -> GuardOutcome:
         return run_guarded_tool(self._tools(), tool_name, arguments, cur=cur, answer_fn=answer_fn,
                                 authorized_building_codes=authorized_building_codes, require_evidence=require_evidence)
+
+    @contextmanager
+    def chat_reads(self):
+        """TRANSITIONAL ``ChatReads`` (step 16, O2): Chat's fixed queries on one cursor, opened as the chat route opened it."""
+        with self.db.connection() as conn:
+            with conn.cursor() as cur:
+                yield ChatReadsImpl(cur)
 
     def health(self) -> dict:
         """Never raises; plain data; the message names the failure type only. Checks the tables the tools read."""

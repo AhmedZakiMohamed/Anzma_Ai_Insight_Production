@@ -94,7 +94,8 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertIn("s.asset_id = er.asset_id", text)
 
     def test_chat_lite_still_has_the_documented_name_based_lookups(self):
-        text = read("app/api/chat_lite.py")
+        # step 16: chat_lite's logic is the Chat box; its fixed queries are the Analytics box's chat_reads
+        text = read("app/boxes/chat/impl/answers.py") + read("app/boxes/analytics/impl/chat_reads.py")
         for marker in ("def _lookup_asset_name", "a.name ILIKE %s", '"last_assets": [r["asset_name"] for r in rows]'):
             self.assertIn(marker, text)
 
@@ -125,25 +126,25 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertNotIn("offline_start", migration)       # never given an event_class by the pairing migration
 
     def test_chat_route_orders_typed_tools_before_fixed_helpers(self):
-        route = read("app/api/chat_lite.py").split("def chat(body: ChatIn, request: Request)", 1)[1]
+        route = read("app/boxes/chat/impl/answers.py").split("def answer(body", 1)[1]   # step 16: the route logic
         # Scoped users go only through the typed analytics gate. In the deployment-wide path the typed
         # analytics router precedes the fixed read-only helpers (chat_facts and the SQL agent were removed in step 6).
         scoped_branch = route.index("if authz is not None and not authz.is_unrestricted")
         scoped_tool = route.index("scoped_answer = run_operational(", scoped_branch)
         deployment_tool = route.index("operational = run_operational(", scoped_tool)
-        legacy_db = route.index("with db.connection() as conn:", deployment_tool)
+        legacy_db = route.index("with analytics.chat_reads() as reads:", deployment_tool)
         self.assertLess(scoped_branch, scoped_tool)
         self.assertLess(deployment_tool, legacy_db)
-        self.assertIn("_operational_query(None, *args, analytics_use_case=analytics_use_case", route)
-        self.assertNotIn("chat_facts", read("app/api/chat_lite.py"))
-        self.assertNotIn("run_sql", read("app/api/chat_lite.py"))
+        self.assertIn("_operational_query(*args, analytics=analytics", route)
+        self.assertNotIn("chat_facts", read("app/boxes/chat/impl/answers.py"))
+        self.assertNotIn("run_sql", read("app/boxes/chat/impl/answers.py"))
 
     def test_dashboard_data_uses_latest_record(self):
         self.assertIn("last - timedelta(hours=hours)", read("app/services/database_api.py"))
 
     def test_alert_count_helpers_use_the_alerts_table_and_now(self):
-        text = read("app/api/chat_lite.py")
-        count = text.split("def _count_alerts", 1)[1].split("def _last_alert_id", 1)[0]
+        text = read("app/boxes/analytics/impl/chat_reads.py")   # step 16: moved out of chat
+        count = text.split("def _count_alerts", 1)[1].split("class ChatReadsImpl", 1)[0]
         self.assertIn("FROM alerts", count)
         self.assertIn("NOW() - %s * interval '1 hour'", count)
 

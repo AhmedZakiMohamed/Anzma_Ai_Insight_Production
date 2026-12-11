@@ -47,10 +47,13 @@ MATCH, DIFFERS, ERROR, VACUOUS = "MATCH", "DIFFERS", "ERROR", "VACUOUS"
 # tests/unit/test_task5_static_parity.py fails if a file or symbol listed here disappears.
 # --------------------------------------------------------------------------------------------------------------
 PATH_REGISTER = [
-    {"id": "P2", "file": "app/api/chat_lite.py",
-     "symbols": ["_safe_sql", "_run_readonly_sql",
-                 "_camera_question", "_alert_count_answer", "_count_alerts", "_incident_list", "_lookup_asset_name",
-                 "_lookup_location_name", "_metric_latest", "_hvac_temp_higher_fallback", "_operational_query"]},
+    # step 16: chat_lite's logic moved into the Chat box, its fixed SQL into the Analytics box (P2b); nothing deleted
+    {"id": "P2", "file": "app/boxes/chat/impl/answers.py",
+     "symbols": ["_camera_question", "_alert_count_answer", "_incident_list", "_hvac_temp_higher_fallback",
+                 "_operational_query"]},
+    {"id": "P2b", "file": "app/boxes/analytics/impl/chat_reads.py",
+     "symbols": ["_safe_sql", "_run_readonly_sql", "_count_alerts", "_lookup_asset_name", "_lookup_location_name",
+                 "_metric_latest"]},
     {"id": "P3", "file": "app/boxes/analytics/impl/canonical.py",
      "symbols": ["execute_operational_analysis", "_legacy_result"]},
     {"id": "P4", "file": "app/api/analytics_api.py", "symbols": ["create_router"]},
