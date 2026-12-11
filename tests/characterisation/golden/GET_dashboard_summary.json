@@ -87,10 +87,10 @@
     "body": {
       "filters": {
         "building_id": 2,
-        "data_end_exclusive": "2026-11-03T12:00:01Z",
-        "data_start": "2026-10-31T06:00:00Z",
-        "end_time_exclusive": "2026-11-03T12:00:01Z",
-        "start_time": "2026-10-31T06:00:00Z",
+        "data_end_exclusive": null,
+        "data_start": null,
+        "end_time_exclusive": null,
+        "start_time": null,
         "system_type": "HVAC"
       },
       "kpis": {

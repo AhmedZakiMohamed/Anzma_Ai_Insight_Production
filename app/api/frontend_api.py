@@ -77,6 +77,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
 
     @router.get("/dashboard/summary")
     def dashboard_summary(
+        request: Request,
         system_type: str | None = Query(default=None),
         building_id: int | None = Query(default=None),
         start_time: str | None = Query(default=None),
@@ -84,7 +85,10 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
     ):
         try:
             return dashboards.summary(system_type=system_type, building_id=building_id,
-                                      start_time=start_time, end_time=end_time)
+                                      start_time=start_time, end_time=end_time,
+                                      authorization=getattr(request.state, "authorization", None))
+        except DashboardsAuthorizationError as exc:
+            raise _http(exc) from exc
         except (DashboardsInvalid, ValueError) as exc:   # DashboardsNoData is a DashboardsInvalid: 400 here, as before
             raise HTTPException(status_code=400, detail=str(exc))
         except DashboardsUnavailable as exc:

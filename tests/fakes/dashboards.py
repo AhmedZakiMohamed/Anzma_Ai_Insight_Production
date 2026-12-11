@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from app.boxes.dashboards.errors import DashboardsInvalid
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 
 
 class FakeDashboards:
@@ -36,8 +36,9 @@ class FakeDashboards:
     def filter_options(self, authorization=None) -> dict:
         return self._go("filter_options", authorization=authorization)
 
-    def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None) -> dict:
-        return self._go("summary", system_type=system_type, building_id=building_id, start_time=start_time, end_time=end_time)
+    def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None, authorization=None) -> dict:
+        return self._go("summary", system_type=system_type, building_id=building_id, start_time=start_time, end_time=end_time,
+                        authorization=authorization)
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         self._hours(hours)

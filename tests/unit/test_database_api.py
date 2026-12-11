@@ -110,7 +110,7 @@ class DatabaseApiTests(unittest.TestCase):
         args = {"system_type": "CCTV", "building_id": 11,
                 "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
         with patch.object(database_api, "get_dashboard_summary", return_value=summary) as get_summary:
-            self.assertEqual(_route(main.api, "/dashboard/summary")(**args), summary)
+            self.assertEqual(_route(main.api, "/dashboard/summary")(SimpleNamespace(state=SimpleNamespace()), **args), summary)
         get_summary.assert_called_once_with(**args)
 
     def test_latest_alert_cursor_runs_query_inside_database_api(self):

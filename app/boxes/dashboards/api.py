@@ -20,7 +20,7 @@ from app.boxes.dashboards.errors import (DashboardsAuthorizationError, Dashboard
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.identity.api import IdentityAPI
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"   # 1.1.0: summary() takes an optional authorization (MINOR, step 22b, G-5)
 
 SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS", "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM_TO_UI}
@@ -32,8 +32,11 @@ class DashboardsAPI(Protocol):
         Raises DashboardsNoData, DashboardsUnavailable."""
 
     def summary(self, *, system_type: str | None = None, building_id: int | None = None, start_time: str | None = None,
-                end_time: str | None = None) -> dict:
-        """The legacy validated KPI summary (``GET /dashboard/summary``). Raises DashboardsInvalid (a ValueError; also
+                end_time: str | None = None, authorization: Any = None) -> dict:
+        """The legacy validated KPI summary (``GET /dashboard/summary``). ``authorization`` None = auth off / deployment token:
+        unchanged. Set: the scope is checked again (DashboardsAuthorizationError) and a non-unrestricted caller gets
+        ``data_start`` / ``data_end_exclusive`` null, and ``start_time`` / ``end_time_exclusive`` null when it did not send them
+        (the KPIs still use the default window). Raises DashboardsAuthorizationError, DashboardsInvalid (a ValueError; also
         DashboardsNoData), DashboardsUnavailable."""
 
     def overview(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,

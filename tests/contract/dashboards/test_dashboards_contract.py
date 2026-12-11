@@ -48,11 +48,11 @@ def real(analytics_box=None, db=None):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"
     shape = {n: list(inspect.signature(getattr(api.DashboardsAPI, n)).parameters)
              for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "health")}
     assert shape == {"filter_options": ["self", "authorization"],
-                     "summary": ["self", "system_type", "building_id", "start_time", "end_time"],
+                     "summary": ["self", "system_type", "building_id", "start_time", "end_time", "authorization"],
                      "overview": ["self", "hours", "system_code", "building_code", "authorization"],
                      "trends": ["self", "hours", "system_code", "building_code", "authorization"],
                      "equipment_health": ["self", "hours", "system_code", "building_code", "authorization"],
@@ -72,7 +72,7 @@ def test_system_names_are_owned_here_and_alerts_no_longer_exports_them():
 @pytest.mark.parametrize("box", [real(), FakeDashboards()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("dashboards", "ok", "1.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("dashboards", "ok", api.CONTRACT_VERSION)
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -205,3 +205,48 @@ def test_shell_builds_the_dashboards_box_and_reports_its_health():
     assert c.dashboards.health()["box"] == "dashboards" and c.health()["dashboards"].status == "ok"
     assert shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel(),
                                             "dashboards": FakeDashboards(down=True)}).health()["dashboards"].status == "down"
+
+
+# ---- G-5: summary and the caller's scope ----
+def _summary_reply():
+    return {"filters": {"system_type": "HVAC", "building_id": 11, "start_time": "S", "end_time_exclusive": "E",
+                        "data_start": "S", "data_end_exclusive": "E"}, "kpis": {"k": 1}}
+
+
+HVAC_11 = Authorization(61, "h@x", frozenset({"dashboard.view"}), (Scope(11, "HVAC"),))
+
+
+def _summary(auth, **kw):
+    with mock.patch(f"{DB}.get_dashboard_summary", return_value=_summary_reply()) as q:
+        return real().summary(system_type="HVAC", building_id=11, authorization=auth, **kw), q
+
+
+def test_summary_auth_off_and_unrestricted_are_unchanged():
+    for auth in (None, Authorization(2, "a@x", frozenset(), (Scope(None, None),))):
+        result, q = _summary(auth)
+        assert result == _summary_reply()
+        q.assert_called_once_with(system_type="HVAC", building_id=11, start_time=None, end_time=None)
+
+
+def test_summary_scoped_caller_gets_no_global_extent_and_no_defaulted_times():
+    result, _ = _summary(HVAC_11)
+    assert result["filters"] == {"system_type": "HVAC", "building_id": 11, "start_time": None, "end_time_exclusive": None,
+                                 "data_start": None, "data_end_exclusive": None}
+    assert result["kpis"] == {"k": 1}
+
+
+def test_summary_scoped_caller_explicit_times_are_echoed_as_given():
+    result, q = _summary(HVAC_11, start_time="S", end_time="E")
+    assert result["filters"]["start_time"] == "S" and result["filters"]["end_time_exclusive"] == "E"
+    assert result["filters"]["data_start"] is None and result["filters"]["data_end_exclusive"] is None
+    result, _ = _summary(HVAC_11, start_time="S")
+    assert result["filters"]["start_time"] == "S" and result["filters"]["end_time_exclusive"] is None
+
+
+def test_summary_scoped_caller_outside_scope_is_denied_before_any_read():
+    with mock.patch(f"{DB}.get_dashboard_summary") as q:
+        for building, system in ((12, "HVAC"), (11, "CCTV"), (None, "HVAC"), (11, None)):
+            with pytest.raises(api.DashboardsAuthorizationError) as e:
+                real().summary(system_type=system, building_id=building, authorization=HVAC_11)
+            assert e.value.code == "DASHBOARD_SCOPE_DENIED" and str(e.value) == "The requested dashboard scope is not allowed."
+    q.assert_not_called()

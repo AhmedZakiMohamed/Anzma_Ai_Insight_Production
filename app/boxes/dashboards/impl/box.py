@@ -95,10 +95,22 @@ class DashboardsImpl:
                 result = self.identity.restrict_filter_options(result, authorization, pairs)
             return result
 
-    def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None) -> dict:
+    def summary(self, *, system_type=None, building_id=None, start_time=None, end_time=None, authorization=None) -> dict:
+        # Defence in depth: the gateway already checks the scope; the box must not rely on it (G-5).
+        if authorization is not None and not authorization.allows_scope(building_id, system_type):
+            raise DashboardsAuthorizationError("DASHBOARD_SCOPE_DENIED", "The requested dashboard scope is not allowed.")
         with _typed():
-            return database_api.get_dashboard_summary(system_type=system_type, building_id=building_id,
-                                                      start_time=start_time, end_time=end_time)
+            result = database_api.get_dashboard_summary(system_type=system_type, building_id=building_id,
+                                                        start_time=start_time, end_time=end_time)
+        if authorization is not None and not authorization.is_unrestricted:
+            # The global data extent (and a default window taken from it) is not the caller's to see; the KPIs are unchanged.
+            filters = result["filters"]
+            filters["data_start"] = filters["data_end_exclusive"] = None
+            if start_time is None:
+                filters["start_time"] = None
+            if end_time is None:
+                filters["end_time_exclusive"] = None
+        return result
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         with _typed():

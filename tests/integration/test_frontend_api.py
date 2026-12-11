@@ -323,6 +323,37 @@ def _():
         foreign_analysis = scoped.post("/api/v1/analytics/execute",
             json={**analytics_body, "building_code":building_b["building_code"]}, headers=headers)
         assert foreign_analysis.status_code == 403, foreign_analysis.text
+
+        # G-166: an incident that has an alert outside the user's systems is not theirs (open-incidents card, incident bars)
+        hvac_asset = one("""SELECT a.asset_id,a.location_id FROM assets a JOIN locations l USING(location_id)
+                            WHERE l.building_id=%s AND a.system_type_id=(SELECT system_type_id FROM system_types WHERE code='HVAC')
+                            ORDER BY a.asset_id LIMIT 1""", building_a["building_id"])
+        other_asset = one("""SELECT a.asset_id FROM assets a JOIN locations l USING(location_id)
+                             WHERE l.building_id=%s AND a.system_type_id=(SELECT system_type_id FROM system_types WHERE code='NETWORKING')
+                             ORDER BY a.asset_id LIMIT 1""", building_a["building_id"])
+        assert hvac_asset and other_asset
+        overview_params = {"building": building_a["building_code"], "system_type": "HVAC"}
+
+        def open_and_bars(who, **kw):
+            body = who.get("/dashboard/overview", params=overview_params, **kw).json()
+            return (next(k for k in body["kpis"] if k["key"] == "open_incidents")["value"],
+                    {bar["asset_id"] for bar in body["incident_bars"]})
+        scoped_before, admin_before = open_and_bars(scoped, headers=headers), open_and_bars(client)
+        mixed_id = one("""INSERT INTO incidents(location_id,title,severity,status,first_ts,last_ts)
+                          VALUES (%s,'G-166 mixed-system fixture','warning','open',now(),now()) RETURNING incident_id""",
+                       hvac_asset["location_id"])["incident_id"]
+        try:
+            for asset in (hvac_asset, other_asset):
+                DB.execute("""INSERT INTO alerts(rule_id,detection_method,severity,asset_id,title,summary,first_ts,last_ts,
+                                                 detected_ts,evidence,incident_id)
+                              VALUES (%s,'threshold','warning',%s,'G-166','G-166',now(),now(),now(),'{}'::jsonb,%s)""",
+                           (f"g166-{suffix}-{asset['asset_id']}", asset["asset_id"], mixed_id))
+            assert open_and_bars(scoped, headers=headers) == scoped_before
+            admin_after = open_and_bars(client)
+            assert admin_after[0] == admin_before[0] + 1 and hvac_asset["asset_id"] in admin_after[1]
+        finally:
+            DB.execute("DELETE FROM alerts WHERE incident_id=%s", (mixed_id,))
+            DB.execute("DELETE FROM incidents WHERE incident_id=%s", (mixed_id,))
     finally:
         DB.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
         DB.execute("DELETE FROM roles WHERE role_id=%s", (role_id,))
