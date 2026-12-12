@@ -42,3 +42,12 @@
 - Never invent API response shapes.
 - Keep unverified draft shapes separate from frontend-contract.md.
 - Clearly distinguish completed frontend implementation from backend-verified integration.
+
+## Capturing real API samples (read-only)
+`scripts/capture-samples.mjs` logs in and GETs a hard-coded allowlist (auth/me, admin users/access/roles/permissions/scope-options/audit, dashboard widgets/layout, freshness, liveness, data gaps), max 40 requests, 0.2 s apart, stops at the first 401/403. Output: `contract/samples/real/*.json` (git-ignored until reviewed), max 5 items per list, totals in `_meta`, redacted by default (`--no-redact` writes raw data). Credentials are read from the environment only and never printed or written.
+```sh
+node scripts/capture-samples.mjs --dry-run      # lists what it would call, no network
+read -r "EMAIL?Email: "; read -s "PASSWORD?Password: "; echo   # zsh; in bash: read -r -p "Email: " EMAIL; read -s -p "Password: " PASSWORD; echo
+EMAIL="$EMAIL" PASSWORD="$PASSWORD" node scripts/capture-samples.mjs      # BASE_URL defaults to http://localhost:8000
+unset PASSWORD
+```
