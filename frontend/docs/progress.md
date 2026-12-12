@@ -64,6 +64,27 @@ unset PASSWORD
 - UI for real data: audit target ids that are API endpoint paths are truncated in the table (full text in tooltip) and wrapped in the drawer; no `#` prefix for non user/role targets; unknown actions/target types show the plain code. Nothing is filtered client-side.
 - Writes (create / edit / delete role) are NOT verified against the real backend until you report back.
 
+## Audit toggle
+"Hide access events" Switch on the Audit filter bar, ON by default. Server-side only: sends `exclude_action=api.access_granted` (`ACCESS_GRANTED_ACTION` in `src/api/normalize.ts`); rows are never filtered client-side, so total and paging stay right.
+- URL: absent = hidden; `?access=show` = shown. Changing it resets the offset. It is not counted as a filter and "Clear filters" leaves it alone.
+- Conflict: with `action=api.access_granted` the exclusion is not sent; the switch shows off and disabled with a tooltip.
+- Honesty: while excluding, a polite status note "Access events are hidden. Show" sits above the table; empty states and the `?audit=ID` "not in these results" drawer mention it and offer "Show access events".
+- Mock mode honors `exclude_action` (same semantics; action + exclude gives an empty page). Mock keeps its `api.access_granted` rows.
+- The "View audit log" links (target_type + target_id) are unchanged and unaffected.
+
+### MANUAL TEST CHECKLIST: Audit toggle
+1. Default view (`/admin/audit`): switch ON, request has `exclude_action=api.access_granted`, note visible, real total about 41 (380 without).
+2. Toggle off: URL gets `access=show`, total about 380, note gone, offset reset. Toggle on: param removed.
+3. Deep link `/admin/audit?access=show` loads with the switch off; reload and a shared link keep the state; other filters (dates, actor, target) combine with it.
+4. `?action=api.access_granted`: no `exclude_action` sent, rows appear, switch is off and disabled, tooltip explains (hover and keyboard focus). Clear the action: switch returns to its URL state.
+5. Paging with the toggle on and off: page size, next/prev, total and "N entries" follow the server; past-the-last-page still shows the empty-page state.
+6. Empty result with the toggle on (e.g. a filter with only access events) mentions hidden access events and offers "Show access events".
+7. `?audit=ID` for an access-event ID with the toggle on: "not in these results" hints at hidden events, "Show access events" opens it. With the toggle off, the old copy shows.
+8. "View audit log" from a user drawer and a role drawer (`target_type`/`target_id`) still lists their entries; clicking a target link works.
+9. Mock mode (`?mock=many`, `VITE_MOCK_MODULES=audit`): the toggle hides the 3 `api.access_granted` rows; action + exclude (via URL) cannot happen from the UI; `?mock=empty` shows the hidden-aware empty state.
+10. RTL and dark: switch, label, note and tooltip lay out correctly (logical spacing), contrast is fine.
+11. A11y: switch has the name "Hide access events" and announces its on/off state; the note is read once when it appears, not on every page change.
+
 ### MANUAL TEST CHECKLIST (real backend, use a scratch role)
 Setup: backend running, `VITE_USE_MOCKS=false`, sign in as an Administrator. Badge "Mock data" must NOT appear on Audit or Roles.
 1. Audit list loads; many `api.access_granted` rows are expected (noisy). Total and paging counts look right.

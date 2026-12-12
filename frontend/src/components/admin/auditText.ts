@@ -1,11 +1,11 @@
-import type { AuditEntry } from '@/api/normalize'
+import { ACCESS_GRANTED_ACTION, type AuditEntry } from '@/api/normalize'
 import { t } from '@/lib/i18n'
 
 export const KNOWN_ACTIONS = [
   'role.created', 'role.updated', 'role.deleted',
   'user.updated', 'user.disabled', 'user.enabled', 'user.deleted', 'user.access_updated',
   'auth.invite_created', 'auth.invite_resent', 'auth.invite_revoked',
-  'api.access_granted',
+  ACCESS_GRANTED_ACTION,
   'auth.password_reset_link_created', 'auth.password_reset_requested', 'auth.invite_accepted', 'auth.password_reset',
 ] as const
 type KnownAction = (typeof KNOWN_ACTIONS)[number]

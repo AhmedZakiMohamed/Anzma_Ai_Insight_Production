@@ -2,12 +2,15 @@ import { ApiError, parseApiError } from './errors'
 import { keys } from './keys'
 import { queryClient } from './queryClient'
 
-type Options = Omit<RequestInit, 'body'> & { body?: unknown; query?: Record<string, string | number | undefined> }
+type Options = Omit<RequestInit, 'body'> & { body?: unknown; query?: Record<string, string | number | string[] | undefined> }
 
 function buildUrl(path: string, query?: Options['query']) {
   if (!query) return path
   const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v))
+  for (const [k, v] of Object.entries(query)) {
+    if (Array.isArray(v)) v.forEach((x) => qs.append(k, x))
+    else if (v !== undefined) qs.set(k, String(v))
+  }
   const s = qs.toString()
   return s ? `${path}?${s}` : path
 }

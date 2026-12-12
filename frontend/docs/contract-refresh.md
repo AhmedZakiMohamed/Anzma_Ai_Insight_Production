@@ -2,6 +2,9 @@
 
 Source: `contract/openapi.json` (was `openapi.new.json`), `src/api/types.ts` regenerated with `npm run gen:api`.
 
+## Update: `exclude_action` on GET /admin/audit
+`contract/openapi.json` replaced again (`openapi.new.json` removed), `src/api/types.ts` regenerated. Only change: optional repeatable query `exclude_action` (array of 1-100 char strings, max 10; empty value 422). Answers open question 3 below. Verified by the owner: no filter total 380, `exclude_action=api.access_granted` total 41, `action` + the same `exclude_action` gives an empty page without error. Used by the Audit "Hide access events" toggle (see progress.md); `request()` now accepts array query values (repeated keys).
+
 ## (a) Changelog
 
 ### Paths added (10)

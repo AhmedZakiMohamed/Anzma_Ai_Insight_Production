@@ -349,7 +349,7 @@ export async function mockAudit(f: AuditFilters): Promise<RawAuditList> {
   const before = f.before ? new Date(`${f.before}T23:59:59.999`).getTime() : Infinity
   const rows = mode() === 'empty' ? [] : [...audit, ...manyAudit()].filter((e) => {
     const at = new Date(e.occurred_at).getTime()
-    return (!f.action || e.action === f.action) && (!f.actorId || e.actor_user_id === f.actorId) && (!f.targetType || e.target_type === f.targetType)
+    return (!f.action || e.action === f.action) && !f.excludeAction?.includes(e.action) && (!f.actorId || e.actor_user_id === f.actorId) && (!f.targetType || e.target_type === f.targetType)
       && (!f.targetId || String(e.target_id) === f.targetId) && at >= after && at <= before
   })
   return page(rows, f.limit, f.offset)

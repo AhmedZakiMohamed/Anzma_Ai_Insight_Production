@@ -732,8 +732,13 @@ export function userFiltersToQuery(f: UserFilters) {
 }
 
 /** Dates are YYYY-MM-DD in the URL (local days); the backend gets ISO instants with timezone. */
+/** The noisy audit action the "Hide access events" toggle excludes. The only place this code is spelled out. */
+export const ACCESS_GRANTED_ACTION = 'api.access_granted' as const
+
 export interface AuditFilters {
   action?: string
+  /** Server-side exclusion (repeatable `exclude_action`). Never filter rows client-side: it breaks total and paging. */
+  excludeAction?: string[]
   actorId?: number
   targetType?: string
   targetId?: string
@@ -746,6 +751,7 @@ export const auditRangeInvalid = (f: Pick<AuditFilters, 'after' | 'before'>) => 
 export function auditFiltersToQuery(f: AuditFilters) {
   return {
     action: f.action,
+    exclude_action: f.excludeAction?.length ? f.excludeAction : undefined,
     actor_user_id: f.actorId,
     target_type: f.targetType,
     target_id: f.targetId,

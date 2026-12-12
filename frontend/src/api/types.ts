@@ -1957,6 +1957,7 @@ export interface operations {
                 target_id?: string | null;
                 occurred_after?: string | null;
                 occurred_before?: string | null;
+                exclude_action?: string[] | null;
                 limit?: number;
                 offset?: number;
             };

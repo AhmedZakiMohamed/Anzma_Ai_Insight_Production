@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { AuditEntry } from '@/api/normalize'
 import { EmptyState } from '@/components/states'
 import { SafeValue } from '@/components/ui/SafeValue'
+import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -19,11 +20,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Read-only detail. Open state is the URL (?audit=ID). The API has no by-id endpoint, so the entry comes from the loaded page. */
-export function AuditDrawer({ id, entry, settled, onClose, onCloseFocus }: {
+export function AuditDrawer({ id, entry, settled, accessHidden, onShowAccess, onClose, onCloseFocus }: {
   id: number | undefined
   entry: AuditEntry | undefined
   /** The list has loaded, so a missing entry really is missing from it. */
   settled: boolean
+  /** Access events are excluded from the list, so a missing entry may be one of them. */
+  accessHidden?: boolean
+  onShowAccess?: () => void
   onClose: () => void
   onCloseFocus?: () => boolean
 }) {
@@ -59,7 +63,13 @@ export function AuditDrawer({ id, entry, settled, onClose, onCloseFocus }: {
               </section>
             </>
           )}
-          {!entry && settled && <EmptyState bare title={t('audit.detail.notFound.title')} body={t('audit.detail.notFound.body')} />}
+          {!entry && settled && (
+            <EmptyState
+              bare title={t('audit.detail.notFound.title')}
+              body={accessHidden ? t('audit.detail.notFound.hidden') : t('audit.detail.notFound.body')}
+              action={accessHidden && onShowAccess ? <Button variant="outline" size="sm" onClick={onShowAccess}>{t('audit.hidden.showAction')}</Button> : undefined}
+            />
+          )}
         </div>
       </SheetContent>
     </Sheet>

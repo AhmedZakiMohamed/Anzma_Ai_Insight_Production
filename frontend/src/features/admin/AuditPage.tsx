@@ -2,6 +2,7 @@ import { CalendarX } from 'lucide-react'
 import { useMemo, useRef } from 'react'
 import { useAudit } from '@/api/hooks/useAudit'
 import { auditRangeInvalid } from '@/api/normalize'
+import { DisabledReason } from '@/components/admin/DisabledReason'
 import { AdminPanel, type EmptyCopy } from '@/components/admin/AdminPanel'
 import { AuditDrawer } from '@/components/admin/AuditDrawer'
 import { auditColumns } from '@/components/admin/auditColumns'
@@ -22,7 +23,7 @@ import { PAGE_SIZES, useAuditParams } from './useAuditParams'
 const withCurrent = (values: readonly string[], current: string | undefined) => (current && !values.includes(current) ? [...values, current] : [...values])
 
 export function AuditPage() {
-  const { filters, auditId, compact, active, activeCount, update, clearFilters } = useAuditParams()
+  const { filters, auditId, compact, hideAccess, accessConflict, active, activeCount, update, clearFilters } = useAuditParams()
   const invalid = auditRangeInvalid(filters)
   const q = useAudit(filters)
   const data = q.data
@@ -31,14 +32,22 @@ export function AuditPage() {
   const actions = useMemo(() => withCurrent(KNOWN_ACTIONS, filters.action).map((a) => ({ value: a, label: auditActionLabel(a) })), [filters.action])
   const types = useMemo(() => withCurrent(TARGET_TYPES, filters.targetType).map((a) => ({ value: a, label: targetTypeLabel(a) })), [filters.targetType])
 
+  const excluding = !!filters.excludeAction
+  const showAccess = () => update({ hideAccess: false })
   const total = data?.total ?? 0
   const countText = data ? tf(total === 1 ? 'audit.count.one' : 'audit.count.other', { n: formatNumber(total) }) : ''
   const clear = <Button variant="outline" size="sm" onClick={clearFilters}>{t('filter.clear')}</Button>
+  const showAccessButton = <Button variant="outline" size="sm" onClick={showAccess}>{t('audit.hidden.showAction')}</Button>
   const empty: EmptyCopy | undefined = !data ? undefined
     : total === 0
       ? active
-        ? { title: t('audit.empty.filtered.title'), body: t('audit.empty.filtered.body'), action: clear }
-        : { title: t('audit.empty.title'), body: t('audit.empty.body') }
+        ? {
+            title: t('audit.empty.filtered.title'), body: t(excluding ? 'audit.empty.filteredHidden.body' : 'audit.empty.filtered.body'),
+            action: <div className="flex flex-wrap justify-center gap-2">{clear}{excluding && showAccessButton}</div>,
+          }
+        : excluding
+          ? { title: t('audit.empty.hidden.title'), body: t('audit.empty.hidden.body'), action: showAccessButton }
+          : { title: t('audit.empty.title'), body: t('audit.empty.body') }
       : data.items.length === 0
         ? {
             title: t('audit.empty.page.title'), body: t('audit.empty.page.body'),
@@ -67,6 +76,16 @@ export function AuditPage() {
           </label>
         }
       >
+        <DisabledReason reason={accessConflict ? t('audit.filter.hideAccess.locked') : undefined}>
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <Switch
+              checked={hideAccess && !accessConflict}
+              disabled={accessConflict}
+              onCheckedChange={(c) => update({ hideAccess: c })}
+            />
+            {t('audit.filter.hideAccess')}
+          </label>
+        </DisabledReason>
         <FilterSelect label={t('audit.filter.action')} value={filters.action} options={actions} onChange={(action) => update({ action })} />
         <FilterSelect label={t('audit.filter.targetType')} value={filters.targetType} options={types} onChange={(targetType) => update({ targetType })} />
         <FilterInput label={t('audit.filter.targetId')} value={filters.targetId ?? ''} onCommit={(v) => update({ targetId: v || undefined })} />
@@ -86,6 +105,12 @@ export function AuditPage() {
       {invalid && <p id="audit-range-error" role="alert" className="text-sm text-critical">{t('audit.filter.rangeInvalid')}</p>}
 
       <p className="sr-only" aria-live="polite" role="status">{q.isFetching || invalid ? '' : countText}</p>
+      {excluding && (
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
+          <span role="status" aria-live="polite">{t('audit.hidden.note')}</span>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={showAccess}>{t('audit.hidden.show')}</Button>
+        </p>
+      )}
       <AdminPanel
         pending={q.isPending && !invalid}
         error={q.error}
@@ -121,6 +146,8 @@ export function AuditPage() {
         id={auditId}
         entry={data?.items.find((e) => e.id === auditId)}
         settled={!!data && !q.isPlaceholderData}
+        accessHidden={excluding}
+        onShowAccess={showAccess}
         onClose={() => update({ audit: null })}
         onCloseFocus={restoreFocus}
       />
