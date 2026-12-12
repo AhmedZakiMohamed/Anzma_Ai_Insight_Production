@@ -5,7 +5,7 @@ audit inserts and the safety rules are in the box (``impl/admin.py``). A refusal
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
@@ -177,10 +177,11 @@ def create_router(identity: IdentityAPI) -> APIRouter:
     def list_audit(request: Request, action: str | None = None, actor_user_id: int | None = None,
                    target_type: str | None = None, target_id: str | None = None,
                    occurred_after: datetime | None = None, occurred_before: datetime | None = None,
+                   exclude_action: list[Annotated[str, Query(min_length=1, max_length=100)]] | None = Query(default=None, max_length=10),
                    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
         if _actor(request, "audit.view") is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot view the audit log.")
         return identity.admin_list_audit(action, actor_user_id, target_type, target_id, occurred_after, occurred_before,
-                                         limit, offset)
+                                         limit, offset, exclude_action)
 
     return router

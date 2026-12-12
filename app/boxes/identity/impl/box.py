@@ -365,9 +365,10 @@ class IdentityImpl:
     def admin_delete_user(self, principal, user_id, confirm_email, source_ip) -> dict:
         return admin.delete_user(self._connect, principal, user_id, confirm_email, source_ip)
 
-    def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset) -> dict:
+    def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset,
+                         exclude_actions=None) -> dict:
         return admin.list_audit(self._connect, action, actor_user_id, target_type, target_id, occurred_after, occurred_before,
-                                limit, offset)
+                                limit, offset, exclude_actions)
 
     # ---- scope lookups other boxes used to call on the DB box directly ----
     def building_codes(self, building_ids) -> list[str]:

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.boxes.identity.api import (AccessDecision, AuthBackendUnavailable, AuthorizationUnavailable, LoginOutcome, Principal)
 
-CONTRACT_VERSION = "3.0.0"
+CONTRACT_VERSION = "3.1.0"
 
 
 class FakeIdentity:
@@ -157,8 +157,10 @@ class FakeIdentity:
     def admin_delete_user(self, principal, user_id, confirm_email, source_ip):
         return self._call("admin_delete_user", {}, user_id=user_id, confirm_email=confirm_email)
 
-    def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset):
-        return self._call("admin_list_audit", {}, action=action, limit=limit, offset=offset)
+    def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset,
+                         exclude_actions=None):
+        return self._call("admin_list_audit", {}, action=action, limit=limit, offset=offset,
+                          exclude_actions=list(exclude_actions) if exclude_actions else None)
 
     def health(self) -> dict:
         return {"box": "identity", "status": "down" if self.down else "ok", "contract_version": CONTRACT_VERSION,

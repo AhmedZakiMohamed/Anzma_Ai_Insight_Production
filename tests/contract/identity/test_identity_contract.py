@@ -106,7 +106,7 @@ def audited(cur):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "3.0.0"   # 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added; 3.0.0 (step 22d): handlers moved into the box, re-exports removed (MAJOR)
+    assert api.CONTRACT_VERSION == "3.1.0"   # 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR); 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added; 3.0.0 (step 22d): handlers moved into the box, re-exports removed (MAJOR)
     names = ("resolve_principal", "token_from_authorization", "service_route_allowed", "validate_security", "require_service_token",
              "authorize_request", "alert_delivery_decision", "authenticate_socket", "load_socket_authorization",
              "building_codes", "building_id", "restrict_filter_options", "health")
@@ -125,6 +125,9 @@ def test_contract_version_and_protocol_shape():
     assert shape["admin_update_role"] == ["self", "principal", "authorization", "role_id", "changes", "scopes", "source_ip"]
     assert shape["admin_put_user_access"] == ["self", "principal", "authorization", "user_id", "role_ids", "permission_codes", "scopes", "source_ip"]
     assert shape["request_password_reset"] == ["self", "email", "source_ip"]
+    assert shape["admin_list_audit"] == ["self", "action", "actor_user_id", "target_type", "target_id", "occurred_after",
+                                         "occurred_before", "limit", "offset", "exclude_actions"]
+    assert inspect.signature(api.IdentityAPI.admin_list_audit).parameters["exclude_actions"].default is None
     refusal = api.IdentityRefusal(429, "X", "m", 9)
     assert (refusal.status, refusal.code, refusal.message, refusal.retry_after) == (429, "X", "m", 9) and isinstance(refusal, api.IdentityError)
     assert issubclass(api.AuthBackendUnavailable, api.IdentityError) and issubclass(api.AuthBackendUnavailable, RuntimeError)
@@ -134,7 +137,7 @@ def test_contract_version_and_protocol_shape():
 @pytest.mark.parametrize("box", [real(), FakeIdentity()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "3.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "3.1.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -501,3 +504,88 @@ def test_the_edge_checks_the_permission_before_calling_the_box_and_passes_plain_
     assert c.post("/admin/users/3/disable").status_code == 200 and box.calls[-1][1]["changes"] == {"status": "disabled"}
     assert c.request("DELETE", "/admin/users/3", json={"confirm_email": "x@y.z"}).status_code == 200
     assert box.calls[-1][1] == {"user_id": 3, "confirm_email": "x@y.z"}
+
+
+# ---- GET /admin/audit exclude_action (3.1.0): the real box builds the SQL, the fake and the edge pass the values through ----
+class AuditTx(Tx):
+    """Records (SQL, params); answers the count with ``total`` and the page query with ``items``."""
+
+    def __init__(self, total=0, items=()):
+        super().__init__()
+        self.total, self.items, self.params, self._last = total, list(items), [], ""
+
+    def execute(self, query, params=None):
+        super().execute(query, params)
+        self.params.append(params)
+        self._last = query
+
+    def fetchone(self):
+        return {"n": self.total}
+
+    def fetchall(self):
+        return self.items
+
+
+def audit_page(*, action=None, exclude=None, limit=50, offset=0, total=0, **filters):
+    tx = AuditTx(total, [{"audit_id": 1}])
+    box, _ = admin_box(tx)
+    args = {"actor_user_id": None, "target_type": None, "target_id": None, "occurred_after": None, "occurred_before": None, **filters}
+    page = box.admin_list_audit(action, args["actor_user_id"], args["target_type"], args["target_id"], args["occurred_after"],
+                                args["occurred_before"], limit, offset, *([] if exclude is None else [exclude]))
+    return page, tx
+
+
+def test_audit_without_exclude_is_the_same_query_as_before():
+    page, tx = audit_page(total=3)
+    count_sql, page_sql = tx.sql
+    assert "<> ALL" not in count_sql and "<> ALL" not in page_sql
+    assert tx.params == [(), (50, 0)] and page["total"] == 3
+    page, tx = audit_page(exclude=[], total=3)   # an empty list is the same as absent
+    assert "<> ALL" not in tx.sql[0] and tx.params == [(), (50, 0)]
+
+
+def test_audit_exclude_binds_one_array_in_the_count_and_the_page_query():
+    page, tx = audit_page(exclude=["api.access_granted", "api.access_denied"], total=7, limit=5, offset=0)
+    count_sql, page_sql = tx.sql
+    assert "WHERE TRUE AND action <> ALL(%s)" in count_sql and "WHERE TRUE AND action <> ALL(%s)" in page_sql
+    assert tx.params == [(["api.access_granted", "api.access_denied"],), (["api.access_granted", "api.access_denied"], 5, 0)]
+    assert "api.access" not in count_sql + page_sql   # bound, never interpolated
+    assert (page["total"], page["next_offset"]) == (7, 5)   # paging follows the filtered total
+
+
+def test_audit_exclude_combines_with_the_other_filters_and_paging_ends_at_the_filtered_total():
+    after = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    page, tx = audit_page(action="role.updated", exclude=["x"], actor_user_id=3, target_type="role", target_id="4",
+                          occurred_after=after, total=2, limit=2, offset=0)
+    assert "action=%s AND actor_user_id=%s AND target_type=%s AND target_id=%s AND action <> ALL(%s) AND occurred_at >= %s" in tx.sql[0]
+    assert tx.params[0] == ("role.updated", 3, "role", "4", ["x"], after) and page["next_offset"] is None
+
+
+def test_audit_same_value_in_action_and_exclude_is_an_empty_page_not_an_error():
+    page, tx = audit_page(action="api.access_granted", exclude=["api.access_granted"], total=0)
+    assert tx.params[0] == ("api.access_granted", ["api.access_granted"])   # the database answers: no row can match
+    assert (page["total"], page["next_offset"]) == (0, None)
+
+
+def test_the_edge_passes_exclude_action_values_and_absent_means_none():
+    box = FakeIdentity()
+    c = _edge(box)
+    assert c.get("/admin/audit").status_code == 200 and box.calls[-1][1]["exclude_actions"] is None
+    assert c.get("/admin/audit", params=[("exclude_action", "api.access_granted"), ("exclude_action", "x.y"),
+                                          ("action", "role.created")]).status_code == 200
+    assert box.calls[-1][1] == {"action": "role.created", "limit": 50, "offset": 0, "exclude_actions": ["api.access_granted", "x.y"]}
+
+
+def test_the_edge_validates_exclude_action_size_and_the_openapi_documents_it():
+    box = FakeIdentity()
+    c = _edge(box)
+    assert c.get("/admin/audit", params=[("exclude_action", f"a{i}") for i in range(10)]).status_code == 200
+    n = len(box.calls)
+    for bad in ([("exclude_action", f"a{i}") for i in range(11)], [("exclude_action", "")], [("exclude_action", "x" * 101)]):
+        assert c.get("/admin/audit", params=bad).status_code == 422
+    assert len(box.calls) == n   # refused before the box is called
+    assert c.get("/admin/audit", params={"exclude_action": "x" * 100}).status_code == 200
+    param = next(p for p in c.app.openapi()["paths"]["/admin/audit"]["get"]["parameters"] if p["name"] == "exclude_action")
+    assert param["in"] == "query" and param["required"] is False
+    assert param["schema"]["anyOf"][0]["type"] == "array" and param["schema"]["anyOf"][0]["maxItems"] == 10
+    assert param["schema"]["anyOf"][0]["items"]["minLength"] == 1 and param["schema"]["anyOf"][0]["items"]["maxLength"] == 100

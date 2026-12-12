@@ -181,6 +181,14 @@ class AdminApiPostgresTests(unittest.TestCase):
                                                              "action": "role.updated"})
         self.assertEqual([item["action"] for item in filtered.json()["items"]], ["role.updated"])
 
+        base = {"target_type": "role", "target_id": str(role_id)}
+        hidden = self.client.get("/admin/audit", params={**base, "limit": 1, "exclude_action": ["role.updated", "role.created"]}).json()
+        self.assertEqual((hidden["total"], hidden["next_offset"]), (2, 1))
+        rest = self.client.get("/admin/audit", params={**base, "exclude_action": ["role.updated", "role.created"]}).json()
+        self.assertEqual({item["action"] for item in rest["items"]}, {"role.permission_changed", "role.scope_changed"})
+        both = self.client.get("/admin/audit", params={**base, "action": "role.updated", "exclude_action": "role.updated"}).json()
+        self.assertEqual((both["items"], both["total"], both["next_offset"]), ([], 0, None))
+
     def test_failed_audit_insert_rolls_back_role_mutation(self):
         name = f"Task 6 rollback {uuid4().hex}"
         with mock.patch.object(identity_admin, "_audit", side_effect=RuntimeError("audit test failure")):

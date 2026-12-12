@@ -18,7 +18,7 @@ The authenticated administrator routes manage the database-backed roles, users, 
 
 ## Audit
 
-`GET /admin/audit` requires `audit.view`; filters are `action`, `actor_user_id`, `target_type`, `target_id`, `occurred_after`, and `occurred_before`, with `limit` (1–200) and `offset`. The response is `{ "items": [...], "total": n, "limit": n, "offset": n, "next_offset": n|null }`.
+`GET /admin/audit` requires `audit.view`; filters are `action`, `actor_user_id`, `target_type`, `target_id`, `occurred_after`, and `occurred_before`, with `limit` (1–200) and `offset`. The optional, repeatable `exclude_action` (up to 10 values, each 1–100 characters; unknown values are accepted) hides rows whose `action` equals any listed value, for example `?exclude_action=api.access_granted` hides the per-request access rows. `total` and `next_offset` count only the rows that remain. Absent = the same result as before; the same value in `action` and `exclude_action` returns an empty page, not an error; more than 10 values or an empty/over-long value is a 422. Nothing is recorded differently: the rows are still written, only the listing is filtered. The response is `{ "items": [...], "total": n, "limit": n, "offset": n, "next_offset": n|null }`.
 
 Each successful role/user mutation inserts its audit row in the same database transaction. A failed mutation therefore cannot leave a success audit row, and a failed audit insert rolls the mutation back. Audit records are append-only under the existing database trigger. Passwords, password hashes, session tokens, and invitation tokens are never accepted or returned by these routes.
 

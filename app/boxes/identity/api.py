@@ -18,6 +18,7 @@ the same JSON. The re-exports only those routers needed (``auth_service``, ``acc
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Protocol
@@ -32,7 +33,7 @@ from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket  # noqa: F401
 from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: F401
 from app.boxes.identity.impl.security import SERVICE_PRINCIPAL, token_from_authorization  # noqa: F401
 
-CONTRACT_VERSION = "3.0.0"   # 3.0.0 (step 22d): the identity routers' handlers moved into the box, 25 methods added, IdentityRefusal added, the transitional re-exports they needed removed (MAJOR). 2.1.0 (step 22c): building_id added (MINOR). 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
+CONTRACT_VERSION = "3.1.0"   # 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR). 3.0.0 (step 22d): the identity routers' handlers moved into the box, 25 methods added, IdentityRefusal added, the transitional re-exports they needed removed (MAJOR). 2.1.0 (step 22c): building_id added (MINOR). 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
 
 
 @dataclass(frozen=True)
@@ -184,8 +185,11 @@ class IdentityAPI(Protocol):
         """Permanently delete a disabled or pending user after the exact email is confirmed."""
 
     def admin_list_audit(self, action: str | None, actor_user_id: int | None, target_type: str | None, target_id: str | None,
-                         occurred_after: datetime | None, occurred_before: datetime | None, limit: int, offset: int) -> dict:
-        """One page of the audit log (422 AUDIT_FILTER_INVALID when the dates are reversed)."""
+                         occurred_after: datetime | None, occurred_before: datetime | None, limit: int, offset: int,
+                         exclude_actions: Sequence[str] | None = None) -> dict:
+        """One page of the audit log (422 AUDIT_FILTER_INVALID when the dates are reversed). ``exclude_actions`` hides rows whose
+        action is any listed value (total and paging count the same rows); None or empty = no exclusion; the same value in
+        ``action`` and ``exclude_actions`` gives an empty page."""
 
     def health(self) -> dict:
         """Plain data, never raises: {"box": "identity", "status", "contract_version", "checks"}."""

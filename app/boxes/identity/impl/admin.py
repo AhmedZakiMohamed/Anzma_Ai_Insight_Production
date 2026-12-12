@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -757,7 +758,8 @@ def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip:
 
 
 def list_audit(connect, action: str | None, actor_user_id: int | None, target_type: str | None, target_id: str | None,
-               occurred_after: datetime | None, occurred_before: datetime | None, limit: int, offset: int) -> dict:
+               occurred_after: datetime | None, occurred_before: datetime | None, limit: int, offset: int,
+               exclude_actions: Sequence[str] | None = None) -> dict:
     if occurred_after and occurred_before and occurred_after > occurred_before:
         raise _refuse(422, "AUDIT_FILTER_INVALID", "occurred_after must not be later than occurred_before.")
     clauses, params = ["TRUE"], []
@@ -766,6 +768,9 @@ def list_audit(connect, action: str | None, actor_user_id: int | None, target_ty
         if value is not None:
             clauses.append(f"{column}=%s")
             params.append(value)
+    if exclude_actions:
+        clauses.append("action <> ALL(%s)")
+        params.append(list(exclude_actions))
     if occurred_after is not None:
         clauses.append("occurred_at >= %s")
         params.append(occurred_after)
