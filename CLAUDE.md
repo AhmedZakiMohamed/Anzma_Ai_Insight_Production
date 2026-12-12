@@ -7,7 +7,7 @@ The project rules live in `docs/AGENTS.md` and are imported here so every sessio
 ## Quick orientation (read this before exploring the tree)
 
 - CEO sources: `docs/product_reference/` (start with its `README.md`). The v0.2 engineering architecture `.md` is the primary engineering source.
-- Backend: FastAPI + Socket.IO in `app/` — routes in `app/api/`, each black box (Config, DB, Model, Ingestion, Analytics, Alerts, Chat) in `app/boxes/<box>/` (public `api.py`, private `impl/`; typed analytics tools in `app/boxes/analytics/impl/tools/`); identity/RBAC in `app/domain/` and `app/security.py`, remaining SQL in `app/repositories/`, `app/services/` (module map: `docs/BLACK_BOX_ARCHITECTURE.md` section 8).
+- Backend: FastAPI + Socket.IO in `app/` — routes in `app/api/`, each black box (Config, DB, Model, Ingestion, Analytics, Alerts, Chat, Dashboards, Identity) in `app/boxes/<box>/` (public `api.py`, private `impl/`; typed analytics tools in `app/boxes/analytics/impl/tools/`; identity/RBAC in `app/boxes/identity/`; all SQL in `app/boxes/db/impl/`); `app/main.py` is wiring only and `app/shell/` builds the app and the Container; the connector runner is a separate process in `connectors/runner` (current state and module map: `docs/BLACK_BOX_ARCHITECTURE.md`).
 - Connectors: `connectors/sdk` (contract), `connectors/reference_rest` (reference vendor server + connector), `connectors/reference_simulator`.
 - Database: PostgreSQL 16, ordered migrations in `db/migrations/`.
 - UI today: static pages in `app/dashboard/static/`. The React + TypeScript console from the v0.2 plan does not exist yet.
