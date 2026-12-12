@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.ingestion.api import BatchOutcome, IngestionError
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 BATCH = {"batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11", "status": "ACCEPTED", "contract_version": "1.0",
          "counts": {"received": 0, "accepted": 0, "duplicate": 0, "rejected": 0}, "results": [], "rejected": [],
          "rejected_truncated": False, "warnings": [], "transaction": "COMMITTED"}
@@ -28,6 +28,10 @@ class FakeIngest:
         self.calls.append(("ingest_batch", authorization, body, batch_id))
         self._check(authorization)
         return BatchOutcome(self.result, self.replay)
+
+    def authenticate_key(self, authorization) -> None:
+        self.calls.append(("authenticate_key", authorization))
+        self._check(authorization)
 
     def get_batch(self, authorization, batch_id) -> dict:
         self.calls.append(("get_batch", authorization, batch_id))

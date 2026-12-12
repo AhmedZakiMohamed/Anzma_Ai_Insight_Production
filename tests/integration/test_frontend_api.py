@@ -1024,7 +1024,7 @@ def _():
     assert after_empty["last_success_at"] == after_empty["last_received_at"]
 
 
-@test("ingestion request validation: key shape gates errors, field path only, other routes keep default envelope")
+@test("ingestion request validation: only an authenticated key sees the field path, other routes keep default envelope")
 def _():
     marker = "request-input-must-not-be-echoed"
     payload = {"contract_version": "1.0", "batch_id": marker,
@@ -1037,12 +1037,17 @@ def _():
     invalid = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
                                       headers={"Authorization": "Bearer not-a-source-key"})
     key_shaped = "azk_0123456789ab_" + "s" * 40
+    unknown = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
+                                      headers={"Authorization": f"Bearer {key_shaped}"})
+    token = _ingestion_setup()[4]
     malformed = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
-                                        headers={"Authorization": f"Bearer {key_shaped}"})
+                                        headers={"Authorization": f"Bearer {token}"})
 
     assert missing.status_code == 401 and missing.json()["error"]["code"] == "AUTH_MISSING"
     assert invalid.status_code == 401 and invalid.json()["error"]["code"] == "AUTH_INVALID"
     assert set(missing.json()) == {"error"} and set(missing.json()["error"]) == {"code", "message", "retryable"}
+    assert unknown.status_code == 401 and unknown.json() == invalid.json()   # G-76: unknown well-formed key, no field path
+    assert "batch_id" not in unknown.text and marker not in unknown.text
     assert malformed.status_code == 422 and malformed.json()["error"]["code"] == "SCHEMA_INVALID"
     assert "batch_id" in malformed.json()["error"]["message"]
     assert marker not in malformed.text and "input" not in malformed.json()

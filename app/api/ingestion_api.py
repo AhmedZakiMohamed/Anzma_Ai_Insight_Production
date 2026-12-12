@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.wire_validation import FUTURE_TOLERANCE, as_utc, normalize_severity
@@ -96,25 +97,31 @@ def _error_response(exc: IngestionError):
     return JSONResponse(status_code=exc.status, content=exc.response(exc.batch_id), headers=headers)
 
 
-async def request_validation_error(request: Request, exc: RequestValidationError):
+def request_validation_handler(ingest: IngestAPI):
     """Registered by ``app/shell/app.py`` for the whole app: ingest routes get the ingest 1.0 error envelope, every other
-    route the FastAPI default."""
-    if not request.url.path.startswith("/api/v1/ingest/"):
-        return await request_validation_exception_handler(request, exc)
+    route the FastAPI default. The 422 field path is shown only after the source key is authenticated (G-76)."""
+    async def request_validation_error(request: Request, exc: RequestValidationError):
+        if not request.url.path.startswith("/api/v1/ingest/"):
+            return await request_validation_exception_handler(request, exc)
 
-    authorization = request.headers.get("authorization")
-    if authorization is None:
-        return _error_response(IngestionError(401, "AUTH_MISSING", "A source API key is required."))
-    token = token_from_authorization(authorization)
-    if parse_key_prefix(token) is None:
-        return _error_response(IngestionError(401, "AUTH_INVALID", "A valid source API key is required."))
+        authorization = request.headers.get("authorization")
+        if authorization is None:
+            return _error_response(IngestionError(401, "AUTH_MISSING", "A source API key is required."))
+        token = token_from_authorization(authorization)
+        if parse_key_prefix(token) is None:
+            return _error_response(IngestionError(401, "AUTH_INVALID", "A valid source API key is required."))
+        try:
+            await run_in_threadpool(ingest.authenticate_key, authorization)  # blocking DB lookup, off the event loop
+        except IngestionError as error:
+            return _error_response(error)
 
-    errors = exc.errors()
-    location = next((error.get("loc", ()) for error in errors if error.get("loc")), ())
-    field_path = ".".join(str(part) for part in location
-                           if part not in {"body", "query", "path", "header", "cookie"}) or "request"
-    return _error_response(IngestionError(
-        422, "SCHEMA_INVALID", f"Request validation failed at field '{field_path}'."))
+        errors = exc.errors()
+        location = next((error.get("loc", ()) for error in errors if error.get("loc")), ())
+        field_path = ".".join(str(part) for part in location
+                               if part not in {"body", "query", "path", "header", "cookie"}) or "request"
+        return _error_response(IngestionError(
+            422, "SCHEMA_INVALID", f"Request validation failed at field '{field_path}'."))
+    return request_validation_error
 
 
 def create_router(ingest: IngestAPI) -> APIRouter:

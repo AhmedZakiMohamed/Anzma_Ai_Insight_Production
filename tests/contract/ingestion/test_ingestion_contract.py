@@ -127,7 +127,7 @@ def payload(value=12.5):
 def client(box) -> TestClient:
     app = FastAPI()
     app.include_router(ingestion_api.create_router(box))
-    app.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
+    app.exception_handler(RequestValidationError)(ingestion_api.request_validation_handler(box))
     return TestClient(app)
 
 
@@ -155,10 +155,11 @@ def stored_accepted():
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"
     shape = {n: list(inspect.signature(getattr(api.IngestAPI, n)).parameters)
-             for n in ("ingest_batch", "get_batch", "create_event", "health")}
+             for n in ("ingest_batch", "authenticate_key", "get_batch", "create_event", "health")}
     assert shape == {"ingest_batch": ["self", "authorization", "body", "batch_id"],
+                     "authenticate_key": ["self", "authorization"],
                      "get_batch": ["self", "authorization", "batch_id"],
                      "create_event": ["self", "asset_id", "event_type", "ts", "severity", "details"],
                      "health": ["self"]}
@@ -183,7 +184,7 @@ def test_a_missing_key_is_the_typed_ingestion_error_on_both(box):
 def test_health_is_plain_data_on_both(box):
     h = box.health()
     assert isinstance(h, dict) and h["box"] == "ingestion" and h["status"] == "ok" and h["checks"][0]["ok"]
-    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == "1.0.0"
+    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == "1.1.0"
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -255,6 +256,62 @@ def test_wire_schema_not_applied_and_database_down_are_503_without_driver_text(c
     assert (r.status_code, r.json()["error"]["code"], r.json()["error"]["retryable"]) == (503, "SERVICE_UNAVAILABLE", True)
     assert (g.status_code, g.json()["error"]["message"]) == (503, "Database is unavailable.")
     assert SECRET not in r.text + g.text + caplog.text
+
+
+BAD_BODY = {"batch_id": "x"}
+KEY_OF_NOBODY = "azk_0123456789ab_" + "s" * 40
+
+
+def test_wire_bad_body_with_an_unknown_well_formed_key_is_401_and_shows_no_field_names():
+    good_body = client(real()).post("/api/v1/ingest/batches", json=payload(), headers=auth(KEY_OF_NOBODY))
+    r = client(real()).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth(KEY_OF_NOBODY))
+    assert seen(r) == seen(good_body)                      # same answer as an unknown key on a valid body
+    assert (r.status_code, r.json()) == (401, {"error": {"code": "AUTH_INVALID", "retryable": False,
+                                                          "message": "A valid source API key is required."}})
+    assert "batch_id" not in r.text and "retry-after" not in r.headers
+
+
+def test_wire_bad_body_with_a_valid_key_is_the_old_422_after_exactly_one_lookup_and_no_write():
+    db, limiter = ScriptedDb(rules()), Limiter()
+    r = client(api.ingestion_box(db, limiter)).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth())
+    assert seen(r) == golden("POST_api_v1_ingest_batches", "validation-bad-body")
+    assert len(db.conns) == 1 and db.conns[0].closed and db.conns[0].commits == 0
+    assert [s for s in db.log if "INSERT" in s] == [] and sum("FROM source_credentials" in s for s in db.log) == 1
+    assert limiter.keys == []                              # the check never consumes a rate-limit token
+
+
+def test_wire_bad_body_with_a_revoked_key_gets_what_a_valid_body_gets_not_the_422():
+    revoked = credential(revoked_at=datetime(2020, 1, 1, tzinfo=timezone.utc))
+    r = client(real(credential=revoked)).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth())
+    ok_body = client(real(credential=revoked)).post("/api/v1/ingest/batches", json=payload(), headers=auth())
+    assert r.status_code == 403 and seen(r) == seen(ok_body) and "batch_id" not in r.text
+
+
+def test_wire_bad_body_without_a_key_or_with_a_malformed_key_never_touches_the_database():
+    db = ScriptedDb(rules())
+    c = client(api.ingestion_box(db, Limiter()))
+    assert c.post("/api/v1/ingest/batches", json=BAD_BODY).json()["error"]["code"] == "AUTH_MISSING"
+    assert c.post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth("nope")).json()["error"]["code"] == "AUTH_INVALID"
+    assert db.conns == []
+
+
+def test_wire_bad_body_while_the_database_is_down_is_the_503_envelope_without_driver_text(caplog):
+    with caplog.at_level(logging.DEBUG):
+        r = client(real(FakeDb(down=True))).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth())
+    assert r.status_code == 503 and r.json() == {"error": {"code": "SERVICE_UNAVAILABLE", "retryable": True,
+                                                            "message": "Database is unavailable; retry the same batch_id."}}
+    assert "batch_id\": " not in r.text and SECRET not in r.text + caplog.text
+
+
+def test_wire_bad_body_when_migrations_are_missing_is_503_not_422():
+    r = client(real(schema=False)).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth())
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "INGESTION_SCHEMA_NOT_APPLIED")
+
+
+def test_wire_bad_body_with_the_fake_asks_the_box_to_authenticate():
+    fake = FakeIngest(fail_with=api.IngestionError(401, "AUTH_INVALID", "A valid source API key is required."))
+    r = client(fake).post("/api/v1/ingest/batches", json=BAD_BODY, headers=auth())
+    assert r.status_code == 401 and fake.calls == [("authenticate_key", f"Bearer {TOKEN}")]
 
 
 def test_wire_get_with_a_bad_batch_id_is_422_and_never_touches_the_database():

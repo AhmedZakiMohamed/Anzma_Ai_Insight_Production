@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,12 @@ class IngestAPI(Protocol):
         """Authenticate the source key (``Authorization: Bearer azk_...``), admit it through the rate limiter, process
         the batch. Raises IngestionError (``status``/``code``/``retryable``; 429 carries ``retry_after``; 503
         INGESTION_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE) for every rejection."""
+
+    def authenticate_key(self, authorization: str | None) -> None:
+        """Check the source key only (one connection, nothing written, no rate-limit token used). Returns None for a
+        valid key; raises the same IngestionError as ``ingest_batch`` for a missing / invalid (401) or disabled (403)
+        key, 503 SERVICE_UNAVAILABLE / INGESTION_SCHEMA_NOT_APPLIED (no batch_id). The edge calls it before it reveals
+        schema (422) details, so only an authenticated source learns field names."""
 
     def get_batch(self, authorization: str | None, batch_id: str) -> dict[str, Any]:
         """The recorded outcome of this source's batch with the full rejection payloads. Raises IngestionError

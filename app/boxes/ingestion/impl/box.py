@@ -61,6 +61,21 @@ class IngestionImpl:
             raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same batch_id.",
                                  retryable=True, batch_id=batch_id) from exc
 
+    def authenticate_key(self, authorization: str | None) -> None:
+        try:
+            conn = self.db.connection()
+            try:
+                with conn.cursor() as cur:
+                    if not schema_ready(cur):
+                        raise IngestionError(503, "INGESTION_SCHEMA_NOT_APPLIED", _SCHEMA_MISSING, retryable=False)
+                    batches.authenticate(cur, authorization)  # no commit: last_used_at is rolled back on close
+            finally:
+                conn.close()
+        except DB_ERRORS as exc:
+            logger.warning("ingestion key check unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same batch_id.",
+                                 retryable=True) from exc
+
     def get_batch(self, authorization: str | None, batch_id: str) -> dict[str, Any]:
         try:
             try:

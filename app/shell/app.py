@@ -131,7 +131,7 @@ def create_app(container) -> FastAPI:
     api.include_router(analytics_api.create_router(container.analytics, db_errors=db_errors))
     api.include_router(chat_lite.create_router(container.chat))
     api.include_router(ingestion_api.create_router(container.ingest))
-    api.exception_handler(RequestValidationError)(ingestion_api.request_validation_error)
+    api.exception_handler(RequestValidationError)(ingestion_api.request_validation_handler(container.ingest))
     api.state.live = LiveAlerts(container, origins)
     return api
 
