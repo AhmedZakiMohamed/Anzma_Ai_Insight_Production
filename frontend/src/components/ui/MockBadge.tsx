@@ -1,12 +1,13 @@
 import { FlaskConical } from 'lucide-react'
 import { USE_MOCKS } from '@/mocks'
+import { isMock, type MockModule } from '@/mocks/mode'
 import { getMockModules } from '@/mocks/auth'
 import { t, tf } from '@/lib/i18n'
 
-/** Dev-only marker for screens served from src/mocks. Renders nothing when mocks are off. */
-export function MockBadge() {
-  if (!USE_MOCKS) return null
-  const modules = getMockModules()
+/** Dev-only marker for screens served from src/mocks. With `module` it follows that module's switch; renders nothing when real data is served. */
+export function MockBadge({ module }: { module?: MockModule }) {
+  if (module ? !isMock(module) : !USE_MOCKS) return null
+  const modules = module ? null : getMockModules()
   return (
     <>
     <span className="inline-flex h-5 items-center gap-1 rounded-sm border border-border-strong bg-surface-2 px-1.5 text-xs text-muted">

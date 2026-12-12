@@ -1,7 +1,7 @@
 // DRAFT, not verified against the backend. Every shape below comes from backend CODE read by the backend owner, not from samples
 // (docs/draft-shapes.md, "Admin (code-derived, not sample-verified)"). Fixtures are invented values for that shape.
 // State is in memory: reloading the page resets it. The mock actor is user 1 (mocks/auth.ts).
-// URL switch (reload after changing it): ?mock=error | slow | empty | forbidden | many | readonly | escalate | emailfail
+// URL switch (remembered for the session; `?mock=` clears it; per-module switch: mocks/mode.ts): ?mock=error | slow | empty | forbidden | many | readonly | escalate | emailfail
 //   forbidden  every request 403 (ForbiddenState)      readonly  reads work, every change fails with 403 (actions disabled)
 //   escalate   granting roles.manage / users.manage fails with 403 PERMISSION_ESCALATION; an all-data scope fails with 403 ROLE_SCOPE_ESCALATION
 //   emailfail  inviting creates the pending user, then answers 503 (email not sent)
@@ -13,10 +13,11 @@ import type {
 } from '@/api/models/admin'
 import type { AuditFilters, UserFilters } from '@/api/normalize'
 import filtersJson from './dashboard_filters.json'
+import { mockVariant } from './mode'
 
 const ME = 1
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-const mode = () => new URLSearchParams(window.location.search).get('mock')
+const mode = () => mockVariant()
 const MIN = 60_000
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString()
 

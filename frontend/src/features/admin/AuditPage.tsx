@@ -54,7 +54,7 @@ export function AuditPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('page.audit.title')} />
+      <PageHeader title={t('page.audit.title')} mockModule="audit" />
 
       <FilterBar
         active={active}

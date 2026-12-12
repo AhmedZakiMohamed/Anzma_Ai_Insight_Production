@@ -35,6 +35,7 @@ export function RolesPage() {
     <div className="space-y-4">
       <PageHeader
         title={t('page.roles.title')}
+        mockModule="roles"
         actions={
           <DisabledReason reason={denied}>
             <Button disabled={!!denied} onClick={() => setCreating(true)}>

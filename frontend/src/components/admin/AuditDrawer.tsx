@@ -48,7 +48,7 @@ export function AuditDrawer({ id, entry, settled, onClose, onCloseFocus }: {
                     <Link to={`/admin/users?user=${entry.actorId}`} className="text-primary underline-offset-2 hover:underline focus-visible:outline-offset-2">{entry.actorEmail}</Link>
                   )}
                 </Field>
-                <Field label={t('audit.field.target')}><TargetCell entry={entry} /></Field>
+                <Field label={t('audit.field.target')}><TargetCell entry={entry} wrap /></Field>
                 <Field label={t('audit.field.ip')}><span dir="ltr">{entry.sourceIp ?? t('common.dash')}</span></Field>
                 <Field label={t('audit.field.id')}><span dir="ltr">{entry.id}</span></Field>
               </dl>

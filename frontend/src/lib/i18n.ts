@@ -630,6 +630,7 @@ const en = {
   'page.roles.title': 'Roles',
   'page.audit.title': 'Audit log',
   'admin.error.unknown': 'The request failed. Try again.',
+  'admin.error.AUTH_FORBIDDEN': 'You do not have permission to do this.',
   'admin.error.USER_NOT_FOUND': 'This user no longer exists.',
   'admin.error.CANNOT_MODIFY_SELF': 'You cannot do this to your own account.',
   'admin.error.LAST_ADMINISTRATOR': 'This is the last active administrator. Another administrator must stay active.',

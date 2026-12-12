@@ -51,3 +51,31 @@ read -r "EMAIL?Email: "; read -s "PASSWORD?Password: "; echo   # zsh; in bash: r
 EMAIL="$EMAIL" PASSWORD="$PASSWORD" node scripts/capture-samples.mjs      # BASE_URL defaults to http://localhost:8000
 unset PASSWORD
 ```
+
+## Stage 3a: Audit and Roles are REAL by default
+- Real: `audit` (GET /admin/audit) and `roles` (GET/POST/PATCH/DELETE /admin/roles, GET /admin/scope-options). Not real yet: users, dashboardBuilder (still follow `VITE_USE_MOCKS`). Mocks are kept.
+- Switch (`src/mocks/mode.ts`, `MIGRATED` list): a migrated module serves a mock only when
+  1. the URL has `?mock=<state>` (error, slow, empty, forbidden, many, readonly, escalate, emailfail). It is remembered for the browser session; `?mock=` (empty) clears it. Applies to both modules.
+  2. `VITE_MOCK_MODULES=audit,roles` (dev only, `.env.development.local`) forces those modules to mocks.
+- "Mock data" badge: shown only where a mock is serving that screen (Audit/Roles follow their module; other screens follow `VITE_USE_MOCKS`).
+- Login: with `VITE_USE_MOCKS=true` auth is a mock session, so real Audit/Roles calls would answer 401. To test real, set `VITE_USE_MOCKS=false` in `.env.development.local` (this makes every non-migrated screen real too, with unverified shapes).
+- Mixed mode caveat: the Users screen (mock) and its invite / access editor read the REAL roles list, so role ids do not match mock users. Test Users only with `VITE_MOCK_MODULES=roles,audit` or after Users goes real.
+- Errors: `{detail:{code,message}}` maps to `admin.error.<code>`; unknown code shows the server message; 403 on read = ForbiddenState, on write = toast, draft kept.
+- UI for real data: audit target ids that are API endpoint paths are truncated in the table (full text in tooltip) and wrapped in the drawer; no `#` prefix for non user/role targets; unknown actions/target types show the plain code. Nothing is filtered client-side.
+- Writes (create / edit / delete role) are NOT verified against the real backend until you report back.
+
+### MANUAL TEST CHECKLIST (real backend, use a scratch role)
+Setup: backend running, `VITE_USE_MOCKS=false`, sign in as an Administrator. Badge "Mock data" must NOT appear on Audit or Roles.
+1. Audit list loads; many `api.access_granted` rows are expected (noisy). Total and paging counts look right.
+2. Filters: action, target type, target id, actor id, from/to dates; each updates the URL and the list; clear works; inverted dates show the error without a request.
+3. Paging: next/prev, page size 25/50/100, past-the-last-page offset shows the empty-page state.
+4. Open a row: drawer shows time, action, actor, target (long endpoint path wraps), IP, detail (null shows a dash). Close returns focus to the row.
+5. Deep link `?audit=ID` for an entry outside the current page: shows "not in these results".
+6. Roles list loads (system roles badged, scopes summarized).
+7. Create a throwaway role: toast, row appears, drawer opens; an audit `role.created` entry exists.
+8. Edit its permissions, then scopes: "no data access" (no rows) vs "all data"; narrow a building/system. Save, reload, values persist (codes, not ids).
+9. Role drawer "View audit log" opens `/admin/audit?target_type=role&target_id=ID` with those filters and shows the entries.
+10. Delete the throwaway role: confirm, toast, gone. Deleting a role with users shows the ROLE_IN_USE copy.
+11. System role (Administrator/Operator/Viewer): name, description, scope locked; only permissions editable; delete unavailable.
+12. Restricted user (no roles.manage / audit.view): Roles and Audit show ForbiddenState; write actions disabled or toast on 403, draft kept.
+13. Force mocks still work: `/admin/audit?mock=error`, `?mock=empty`, `?mock=many`, `/admin/roles?mock=forbidden`; badge appears; `?mock=` returns to real.

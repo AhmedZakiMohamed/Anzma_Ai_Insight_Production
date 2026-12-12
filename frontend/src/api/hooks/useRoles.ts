@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { USE_MOCKS } from '@/mocks'
+import { isMock } from '@/mocks/mode'
 import { mockCreateRole, mockDeleteRole, mockRoles, mockScopeOptions, mockUpdateRole } from '@/mocks/admin'
 import { t } from '@/lib/i18n'
 import type { RawRole, RawRolesList, RawScope, RawScopeOptions } from '../models/admin'
@@ -12,10 +12,11 @@ import { fromScope, normalizePermission, normalizeRole, normalizeScopeOptions, t
 
 /** GET /admin/roles (roles.manage). The response carries the permission catalogue, so there is no second request. */
 export function useRoles() {
+  const mock = isMock('roles')
   return useQuery({
-    queryKey: keys.admin.roles,
+    queryKey: [...keys.admin.roles, mock ? 'mock' : 'real'],
     queryFn: async () => {
-      const res = USE_MOCKS ? await mockRoles() : await request<RawRolesList>('/admin/roles')
+      const res = mock ? await mockRoles() : await request<RawRolesList>('/admin/roles')
       return { roles: res.items.map(normalizeRole), catalogue: res.permission_catalogue.map(normalizePermission) }
     },
   })
@@ -23,9 +24,10 @@ export function useRoles() {
 
 /** GET /admin/scope-options: buildings and systems the actor may grant (already limited to their own scope). */
 export function useScopeOptions() {
+  const mock = isMock('roles')
   return useQuery({
-    queryKey: keys.admin.scopeOptions,
-    queryFn: async () => normalizeScopeOptions(USE_MOCKS ? await mockScopeOptions() : await request<RawScopeOptions>('/admin/scope-options')),
+    queryKey: [...keys.admin.scopeOptions, mock ? 'mock' : 'real'],
+    queryFn: async () => normalizeScopeOptions(mock ? await mockScopeOptions() : await request<RawScopeOptions>('/admin/scope-options')),
     staleTime: 5 * 60_000,
   })
 }
@@ -47,7 +49,7 @@ export { useAdminMutation }
 export function useCreateRole() {
   return useAdminMutation(
     async (v: { name: string; description?: string }): Promise<Role> =>
-      normalizeRole(USE_MOCKS ? await mockCreateRole(v) : await request<RawRole>('/admin/roles', { method: 'POST', body: v })),
+      normalizeRole(isMock('roles') ? await mockCreateRole(v) : await request<RawRole>('/admin/roles', { method: 'POST', body: v })),
     (v) => `${t('admin.done.createRole')}: ${v.name}`,
   )
 }
@@ -61,7 +63,7 @@ export function useUpdateRole() {
       const body: { name?: string; description?: string | null; permission_codes?: string[]; scopes?: RawScope[] } = {
         name: patch.name, description: patch.description, permission_codes: patch.permissionCodes, scopes: patch.scopes?.map(fromScope),
       }
-      return normalizeRole(USE_MOCKS ? await mockUpdateRole(id, body) : await request<RawRole>(`/admin/roles/${id}`, { method: 'PATCH', body }))
+      return normalizeRole(isMock('roles') ? await mockUpdateRole(id, body) : await request<RawRole>(`/admin/roles/${id}`, { method: 'PATCH', body }))
     },
     (v) => `${t('admin.done.saveRole')}: ${v.label}`,
   )
@@ -71,7 +73,7 @@ export function useUpdateRole() {
 export function useDeleteRole() {
   return useAdminMutation(
     async ({ id }: { id: number; label: string }) => {
-      if (USE_MOCKS) await mockDeleteRole(id)
+      if (isMock('roles')) await mockDeleteRole(id)
       else await request<void>(`/admin/roles/${id}`, { method: 'DELETE' })
     },
     (v) => `${t('admin.done.deleteRole')}: ${v.label}`,
