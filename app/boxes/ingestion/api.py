@@ -18,10 +18,9 @@ from app.boxes.db.api import ConnectionProvider
 from app.boxes.ingestion.errors import (EventConflict, EventError, EventInvalid, EventUnavailable,  # noqa: F401  (re-exported)
                                         IdentityConflict, IdentityNotFound, IngestionError, InvalidExternalId,
                                         RecordRejected)
-from app.boxes.ingestion.impl.batches import parse_key_prefix  # noqa: F401  (re-exported)
-from app.boxes.ingestion.impl.identity import (AssetIdentity, BuildingIdentity, ExternalAssetMapping,  # noqa: F401  (re-exported)
-                                               IdentityMappings, IdentityStore, MapItemResult, MapManyResult,
-                                               MappingResult, MapRequest, SourceIdentity)
+from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, ExternalAssetMapping,  # noqa: F401  (re-exported)
+                                       IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
+                                       MapRequest, SourceIdentity, parse_key_prefix)
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -57,7 +56,7 @@ class IngestAPI(Protocol):
 
 def ingestion_box(db: ConnectionProvider, limiter: AdmissionLimiter) -> IngestAPI:
     """The real implementation over the operational connections and the per-source ingestion rate limiter."""
-    from app.boxes.ingestion.impl.box import IngestionImpl   # lazy: impl imports the DTOs above
+    from app.boxes.ingestion.impl.box import IngestionImpl   # lazy: impl imports api.py
     return IngestionImpl(db, limiter, CONTRACT_VERSION)
 
 

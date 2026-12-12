@@ -110,3 +110,17 @@ def test_real_model_box_is_built_once_from_settings_without_a_network_call():
     c = shell.build_container(overrides={"config": FakeConfig(load_settings({"OLLAMA_HOST": "http://m:1/"})),
                                          "db": FakeDb()})
     assert isinstance(c.model, OllamaProvider) and c.model.host == "http://m:1" and c.model is c.model
+
+
+def test_cors_origins_come_from_the_container_settings(monkeypatch):
+    from app.shell.app import create_app
+    monkeypatch.setenv("ANZMA_CORS_ALLOWED_ORIGINS", "https://ui.example, ftp://bad.example")
+    c = shell.build_container(overrides={"db": FakeDb(), "model": FakeModel(),   # real Config: it reads the environment
+                                         "ingestion": FakeIngest(), "analytics": FakeAnalytics(), "alerts": FakeAlerts(),
+                                         "dashboards": FakeDashboards(), "identity": FakeIdentity()})
+    assert c.settings.cors == ("https://ui.example",)
+    monkeypatch.setenv("ANZMA_CORS_ALLOWED_ORIGINS", "https://other.example")   # read after the build: must not matter
+    app = create_app(c)
+    cors = next(m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware")
+    assert list(cors.kwargs["allow_origins"]) == ["https://ui.example"]
+    assert app.state.live.sio.eio.cors_allowed_origins == ["https://ui.example"]

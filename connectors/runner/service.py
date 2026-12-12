@@ -14,6 +14,7 @@ import os
 import re
 import socket
 import threading
+import traceback
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import monotonic
@@ -162,6 +163,8 @@ def _probe(config: RunnerConfig, origin: str, token: str):
                                                  peer_check=check).test_connection())
         except Exception as exc:  # noqa: BLE001 - type name only: exception text could carry the token
             log.error("probe failed unexpectedly (%s)", type(exc).__name__)
+            log.debug("probe failure at %s", " > ".join(  # locations only: never the message, args or locals (token)
+                f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in traceback.extract_tb(exc.__traceback__)))
         finally:
             config.probe_slots.release()
 

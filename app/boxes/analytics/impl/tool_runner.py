@@ -37,6 +37,8 @@ building exists).
 from __future__ import annotations
 
 import logging
+import os
+import traceback
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Callable, Collection, Mapping, Protocol
@@ -175,10 +177,17 @@ def run_tool(name: str, args: Mapping[str, Any] | None, auth_context: AuthContex
                              allow_unverified_evidence)
     except Exception as exc:                                  # last line of defence: the contract is "always an Envelope"
         logger.error("run_tool failed unexpectedly: %s", type(exc).__name__)  # no traceback: it can carry host/user/db
+        logger.debug("run_tool failure at %s", failure_locations(exc))        # where only, so operators can find the line
         envelope = _refusal(name, args, None, LimitationCode.TOOL_UNAVAILABLE,
                             f"The tool call failed unexpectedly ({type(exc).__name__}); nothing was returned.")
     _audit(auth_context, name, args, envelope)
     return envelope
+
+
+def failure_locations(exc: BaseException) -> str:
+    """``file.py:line function`` for each frame, outermost first. Never the message, arguments, locals or source text
+    (they can carry hosts, users or data)."""
+    return " > ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in traceback.extract_tb(exc.__traceback__))
 
 
 def _run_tool(name, args, auth_context, registry, authorizer, evidence_cursor_factory, allow_unverified_evidence):

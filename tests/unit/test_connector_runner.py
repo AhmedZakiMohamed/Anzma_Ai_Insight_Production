@@ -223,6 +223,18 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn(TOKEN, "\n".join(logs.output))
         self.assertNotIn(SECRET, "\n".join(logs.output))
 
+    def test_probe_failure_logs_locations_at_debug_without_the_message(self):
+        with self.assertLogs("anzma.connectors.runner", level="DEBUG") as logs, \
+                mock.patch.object(service.ReferenceRESTConnector, "test_connection",
+                                  side_effect=RuntimeError("leak " + TOKEN)):
+            self.call(body=self.good())
+        debug = [r for r in logs.records if r.levelname == "DEBUG" and "probe failure at" in r.getMessage()]
+        self.assertEqual(len(debug), 1)
+        self.assertIn("work", debug[0].getMessage())
+        for record in logs.records:
+            self.assertNotIn(TOKEN, record.getMessage())
+            self.assertIsNone(record.exc_info)
+
     def test_token_not_in_logs_or_responses_on_normal_calls(self):
         with self.assertLogs("anzma.connectors.runner", level="DEBUG") as logs:
             texts = [self.call(body=self.good())[1], self.call(body=self.good(endpoint_url="http://127.0.0.1:1"))[1]]

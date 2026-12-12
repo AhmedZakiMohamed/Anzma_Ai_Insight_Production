@@ -12,15 +12,14 @@ from uuid import UUID
 
 from app.boxes.db.api import json_param
 from app.boxes.ingestion.errors import IdentityNotFound, IngestionError, RecordRejected
-from app.boxes.ingestion.impl.identity import IdentityMappings
 from app.boxes.ingestion.impl.identity_pg import IdentityPostgresStore
+from app.boxes.ingestion.types import IdentityMappings, parse_key_prefix
 
 
 CONTRACT_VERSION = "1.0"   # the ingest 1.0 WIRE version (not the box CONTRACT_VERSION in api.py)
 MAX_RECORDS = 5000
 MAX_OPAQUE_BYTES = 8192
 FUTURE_TOLERANCE = timedelta(minutes=5)
-SOURCE_KEY = re.compile(r"^azk_([0-9a-f]{12})_([A-Za-z0-9_-]{40,})$")
 ASSET_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 REASON_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 QUALITY = {"GOOD", "UNCERTAIN", "BAD"}
@@ -30,11 +29,6 @@ SCOPES = {"telemetry": "ingest:telemetry", "event": "ingest:event", "state": "in
 def json_hash(value: dict[str, Any]) -> str:
     canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
-def parse_key_prefix(token: str) -> str | None:
-    match = SOURCE_KEY.fullmatch(token or "")
-    return match.group(1) if match else None
 
 
 def authenticate(cur, authorization: str | None) -> dict[str, Any]:

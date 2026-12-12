@@ -313,3 +313,17 @@ def test_guard_turns_driver_errors_into_db_unavailable(caplog):
         raise ValueError("not a driver error")
     with pytest.raises(ValueError):
         other()
+
+
+def test_unknown_driver_name_warns_and_falls_back(drivers, caplog):
+    with caplog.at_level(logging.WARNING, logger="anzma.db"):
+        d = api.db_box(replace(SETTINGS, driver="mysql"))
+    assert d.driver == "psycopg2" and "'mysql'" in caplog.text and "psycopg2" in caplog.text
+    assert SECRET not in caplog.text and "18001" not in caplog.text
+
+
+def test_unset_or_installed_driver_does_not_warn(drivers, caplog):
+    with caplog.at_level(logging.WARNING, logger="anzma.db"):
+        api.db_box(SETTINGS)
+        api.db_box(replace(SETTINGS, driver="psycopg"))
+    assert caplog.text == ""

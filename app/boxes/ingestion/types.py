@@ -1,14 +1,24 @@
-"""Asset identity mapping (Ingestion box, private): canonical, source-scoped identities used by ingestion and access-control analytics.
+"""Ingestion box types and the identity mapping policy (public-side module; api.py re-exports from here, impl imports it too).
+
+Asset identity mapping: canonical, source-scoped identities used by ingestion and access-control analytics.
 
 This first version covers buildings, sources, assets, and door aliases. Person identity is deliberately out of scope:
 the current schema has no person identity table and no personnel authorization model.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import ContextManager, Protocol
 
 from app.boxes.ingestion.errors import IdentityConflict, IdentityNotFound, InvalidExternalId
+
+SOURCE_KEY = re.compile(r"^azk_([0-9a-f]{12})_([A-Za-z0-9_-]{40,})$")
+
+
+def parse_key_prefix(token: str) -> str | None:
+    match = SOURCE_KEY.fullmatch(token or "")
+    return match.group(1) if match else None
 
 
 @dataclass(frozen=True)

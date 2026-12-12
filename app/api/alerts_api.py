@@ -1,9 +1,8 @@
 """HTTP edge of the Alerts & Incidents box: the incident routes, ``/alerts/run``, ``/alerts/{id}/explain`` and the legacy
-manual-write routes ``POST /alerts`` and ``POST /events`` (moved from ``app/main.py``; paths, validators, status codes and
-bodies unchanged). ``POST /events`` belongs to the Ingestion box (it only calls ``ingest.create_event``); it lives here
-because it shares the request validation of ``POST /alerts`` (G-84)."""
+manual-write route ``POST /alerts`` (moved from ``app/main.py``; paths, validators, status codes and bodies unchanged).
+``POST /events`` is in ``ingestion_api.py``; the request validation both share is in ``wire_validation.py`` (G-84)."""
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -13,21 +12,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.boxes.alerts.api import (AlertNotFound, AlertsAPI, DuplicateAlert, IncidentNotFound, UnknownAsset,
                                   UnknownBuilding, UnknownRule)
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable
-from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable, IngestAPI
 from app.boxes.identity.api import rbac
+from app.api.wire_validation import FUTURE_TOLERANCE, as_utc, normalize_severity
 
 logger = logging.getLogger("anzma")
 # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
-
-SEVERITIES = ("INFO", "WARNING", "CRITICAL")
-FUTURE_TOLERANCE = timedelta(minutes=5)          # same rule as API_CONTRACT.md: now + 5 min at most
-
-
-def _utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        raise ValueError("timestamp must include a timezone, e.g. 2026-11-11T08:00:00Z")
-    return value.astimezone(timezone.utc)
 
 
 def _db_unavailable(exc: Exception) -> HTTPException:
@@ -52,15 +42,12 @@ class AlertCreate(BaseModel):
     @field_validator("severity")
     @classmethod
     def _severity(cls, v):
-        v = v.upper()
-        if v not in SEVERITIES:
-            raise ValueError("severity must be INFO, WARNING or CRITICAL")
-        return v
+        return normalize_severity(v)
 
     @model_validator(mode="after")
     def _times(self):
-        self.first_ts = _utc(self.first_ts)
-        self.last_ts = _utc(self.last_ts) if self.last_ts else self.first_ts
+        self.first_ts = as_utc(self.first_ts)
+        self.last_ts = as_utc(self.last_ts) if self.last_ts else self.first_ts
         if self.last_ts < self.first_ts:
             raise ValueError("last_ts must not be before first_ts")
         if self.last_ts > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
@@ -68,31 +55,7 @@ class AlertCreate(BaseModel):
         return self
 
 
-class EventCreate(BaseModel):
-    asset_id: int
-    event_type: str                                      # event_types.name, e.g. "door_forced" (any case)
-    ts: datetime
-    severity: str = "INFO"
-    details: dict[str, Any] | None = None
-
-    @field_validator("severity")
-    @classmethod
-    def _severity(cls, v):
-        v = v.upper()
-        if v not in SEVERITIES:
-            raise ValueError("severity must be INFO, WARNING or CRITICAL")
-        return v
-
-    @field_validator("ts")
-    @classmethod
-    def _ts(cls, v):
-        v = _utc(v)
-        if v > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
-            raise ValueError("timestamps in the future are rejected")
-        return v
-
-
-def create_router(alerts: AlertsAPI, ingest: IngestAPI) -> APIRouter:
+def create_router(alerts: AlertsAPI) -> APIRouter:
     router = APIRouter()
 
     @router.get("/incidents")
@@ -166,18 +129,5 @@ def create_router(alerts: AlertsAPI, ingest: IngestAPI) -> APIRouter:
             raise HTTPException(409, exc.message)
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
-
-    @router.post("/events", status_code=201, tags=["Events"])
-    def create_event(body: EventCreate):
-        """Store one event in event_records. The next detection run (automatic every DETECT_INTERVAL s) can raise alerts from it."""
-        try:
-            return ingest.create_event(asset_id=body.asset_id, event_type=body.event_type, ts=body.ts,
-                                       severity=body.severity, details=body.details)
-        except EventInvalid as exc:
-            raise HTTPException(422, exc.message)
-        except EventConflict as exc:
-            raise HTTPException(409, exc.message)
-        except EventUnavailable:
-            raise HTTPException(status_code=503, detail="Database unavailable")
 
     return router

@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.*)
-from app.api import alerts_api  # noqa: E402  (the HTTP edge of this box, for the wire test)
+from app.api import alerts_api, ingestion_api  # noqa: E402  (the HTTP edges, for the wire test)
 from app.boxes.alerts import api, errors  # noqa: E402
 from app.boxes.alerts.impl import pipeline  # noqa: E402
 from app.boxes.config.api import LoopSettings  # noqa: E402
@@ -296,7 +296,8 @@ def test_feed_detects_polls_and_delivers_then_stops(monkeypatch):
 # ---- wire contract of the edge over the fake box: the status code and detail text of the old handlers ----
 def client(alerts=None, ingest=None):
     app = FastAPI()
-    app.include_router(alerts_api.create_router(alerts or FakeAlerts(), ingest or FakeIngest()))
+    app.include_router(alerts_api.create_router(alerts or FakeAlerts()))
+    app.include_router(ingestion_api.create_router(ingest or FakeIngest()))   # POST /events moved here (G-84)
     return TestClient(app)
 
 

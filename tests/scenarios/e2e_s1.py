@@ -84,6 +84,7 @@ def main():
     from app.boxes.analytics.impl.evidence import evidence
     from app.boxes.alerts.impl import incident_engine as inc
     from app.boxes.alerts.impl import pipeline
+    from app.boxes.analytics.api import analytics_box
 
     conn = build(args.db) if args.build else connect(args.db)
     cur = conn.cursor()
@@ -184,7 +185,8 @@ def main():
     section("5. Explanation, grounding check, recommendation" + (" (live model requested)" if args.llm else " (fallback path)"))
     first = next(a for a in s1 if a["rule_id"] == "HVAC_HIGH_TEMP")
     provider = model_box(config_box().model()) if args.llm else None
-    out = pipeline.explain_alert(cur, first["alert_id"], use_llm=args.llm, provider=provider)
+    out = pipeline.explain_alert(cur, first["alert_id"], use_llm=args.llm, provider=provider,
+                                 analytics=analytics_box(None))
     conn.commit()
     v = out["validation"]
     print(f"  ai_source={out['ai_source']}  model_used={out['model_used']}  data_sufficiency={out['data_sufficiency']}")

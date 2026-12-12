@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from uuid import uuid4
 
-from app.boxes.ingestion.impl.identity import (
+from app.boxes.ingestion.types import (
     AssetIdentity,
     BuildingIdentity,
     ExternalAssetMapping,

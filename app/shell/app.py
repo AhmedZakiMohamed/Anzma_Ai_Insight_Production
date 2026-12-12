@@ -19,7 +19,7 @@ from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, aut
 from app.api.auth_middleware import create_middleware
 from app.boxes.config.api import auth_off_warning, validate_security
 from app.boxes.db import api as da
-from app.security import configure_cors, cors_origins_from_env, socketio_cors_origins
+from app.security import configure_cors, socketio_cors_origins
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard", "static")
 logger = logging.getLogger("anzma")
@@ -88,7 +88,7 @@ def create_app(container) -> FastAPI:
     validate_security(container.settings.auth)
     _warn_if_auth_off(container.settings)
     api = FastAPI(title="Anzma Dashboard API")
-    origins = cors_origins_from_env()
+    origins = list(container.settings.cors)
     configure_cors(api, origins)
     api.middleware("http")(create_middleware(container.identity))
     # a lost / unreachable database from either driver, or from the Day 2 adapter, is a 503, never a crash
@@ -122,7 +122,7 @@ def create_app(container) -> FastAPI:
             return JSONResponse(status_code=503, content={"status": "not_ready", "database": "down"})
         return {"status": "ready", "database": "up"}
 
-    api.include_router(alerts_api.create_router(container.alerts, container.ingest))
+    api.include_router(alerts_api.create_router(container.alerts))
     api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
     api.include_router(connector_setup_api.create_router(container.identity))
     api.include_router(freshness_api.create_router(container.alerts))

@@ -2,8 +2,7 @@
 pipeline.py (Day 2): the end-to-end workflow in one function.
 Stored facts -> alert detection -> incidents -> evidence -> explanation -> grounding check -> recommendations.
 Everything reads/writes through the DB box api / incident_engine / evidence; the Alerts box calls this and passes the Analytics
-box as ``analytics`` (G-70). Without one (scripts, integration tests that have no box) the module-level evidence functions
-of the Analytics api are used: transitional.
+box as ``analytics`` (G-70); it is required (the module-level evidence fallback is gone).
 A lost or unreachable database raises the DB box DbUnavailable (map it to 503 DATA_UNAVAILABLE).
 """
 from datetime import datetime, timedelta, timezone
@@ -12,7 +11,7 @@ from app.boxes.alerts.impl import alert_config as cfg
 from app.boxes.alerts.impl import alert_engine
 from app.boxes.alerts.errors import DuplicateAlert, UnknownAsset
 from app.boxes.db import api as da
-from app.boxes.analytics.api import AnalyticsAPI, alert_evidence, incident_evidence
+from app.boxes.analytics.api import AnalyticsAPI
 from app.boxes.alerts.impl import incident_engine as inc
 from app.boxes.alerts.impl import alert_validation as val
 from app.boxes.model.api import ModelAPI
@@ -70,7 +69,7 @@ def create_alert(cur, *, rule_id, asset_id, severity, summary, title, first_ts, 
 
 @da.guard
 def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelAPI | None = None,
-                  analytics: AnalyticsAPI | None = None):
+                  *, analytics: AnalyticsAPI):
     """Explanation + grounding check + recommendations for one stored alert.
 
     By default the response is saved on the alert. Callers that only need an ephemeral explanation can pass
@@ -80,7 +79,7 @@ def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelAPI 
     if alert is None:
         raise LookupError(f"alert {alert_id} not found")
     asset = da.get_asset(cur, alert["asset_id"])
-    verification = (analytics.alert_evidence if analytics is not None else alert_evidence)(cur, alert_id)
+    verification = analytics.alert_evidence(cur, alert_id)
     alert["_g3_evidence"] = alert_evidence_context(cur, alert)
     response = val.explain_alert(alert, asset, use_llm=use_llm, verification=verification,
                                  as_of=da.latest_ts(cur), provider=provider)
@@ -91,12 +90,12 @@ def explain_alert(cur, alert_id, use_llm=True, persist=True, provider: ModelAPI 
 
 @da.guard
 def explain_incident(cur, incident_id, use_llm=True, provider: ModelAPI | None = None,
-                     analytics: AnalyticsAPI | None = None):
+                     *, analytics: AnalyticsAPI):
     """One grounding-checked explanation per alert of the incident, plus verified evidence and merged recommendations."""
     incident = inc.get_incident(cur, incident_id)
     if incident is None:
         raise LookupError(f"incident {incident_id} not found")
     return {"incident": incident,
-            "evidence": (analytics.incident_evidence if analytics is not None else incident_evidence)(cur, incident_id),
+            "evidence": analytics.incident_evidence(cur, incident_id),
             "explanations": {a: explain_alert(cur, a, use_llm, provider=provider, analytics=analytics)
                              for a in incident["alert_ids"]}}

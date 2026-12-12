@@ -139,8 +139,8 @@ def test_evidence_calls_use_the_callers_cursor_and_return_none_for_an_unknown_al
     conn = FakeDb(rows=[]).connection()
     cur = conn.cursor()
     assert real().alert_evidence(cur, 99) is None
-    assert api.alert_evidence(cur, 99) is None                # the module-level form (Alerts pipeline, step 15)
-    assert "FROM alerts WHERE alert_id" in " ".join(cur.executed[0][0].split()) and len(cur.executed) == 2
+    assert not hasattr(api, "alert_evidence") and not hasattr(api, "incident_evidence")   # G-70: module-level forms are gone
+    assert "FROM alerts WHERE alert_id" in " ".join(cur.executed[0][0].split()) and len(cur.executed) == 1
 
 
 def test_the_response_contract_constants_and_helpers_are_exported():

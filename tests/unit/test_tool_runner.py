@@ -1,6 +1,7 @@
 """Task 4: run_tool guards, with fake tools and no database (the SQL-backed proof is tests/integration/test_tool_runner_sql.py)."""
 from __future__ import annotations
 
+import logging
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -294,3 +295,15 @@ def test_every_outcome_is_an_envelope_that_serializes():
         assert isinstance(env, Envelope)
         data = env.to_dict()
         assert data["status"] and (data["limitations"] or data["rows"] or data["complete"])
+
+
+def test_unexpected_failure_logs_locations_at_debug_but_never_the_message(caplog, monkeypatch):
+    def explode(*a, **k):
+        raise RuntimeError("password=hunter2 host=10.0.0.5")
+    monkeypatch.setattr(tr, "_run_tool", explode)
+    with caplog.at_level(logging.DEBUG, logger="anzma.analytics.tools"):
+        run_tool("fake.tool", GOOD, ctx("MAIN-TOWER"))
+    debug = [r for r in caplog.records if r.levelno == logging.DEBUG]
+    assert len(debug) == 1 and "explode" in debug[0].getMessage() and "test_tool_runner.py:" in debug[0].getMessage()
+    for r in caplog.records:
+        assert "hunter2" not in r.getMessage() and "10.0.0.5" not in r.getMessage() and r.exc_info is None

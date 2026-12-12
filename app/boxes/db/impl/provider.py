@@ -40,6 +40,8 @@ class PgDatabase:
         self._version = contract_version
         # psycopg2 first, then psycopg; ANZMA_DRIVER forces one if installed
         self.driver = settings.driver if settings.driver in _DRIVERS else next(iter(_DRIVERS))
+        if settings.driver and settings.driver not in _DRIVERS:   # name only, never a value of another setting
+            logger.warning("ANZMA_DRIVER=%r is not an installed driver; using %s.", settings.driver[:32], self.driver)
 
     def require_password(self) -> bool:
         """G-42, one check for every connection path. An unset or blank PGPASSWORD raises MissingSecret before any

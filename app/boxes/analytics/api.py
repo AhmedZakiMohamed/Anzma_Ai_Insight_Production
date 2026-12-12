@@ -7,9 +7,8 @@ Moved, not redesigned (step 14): deterministic typed tools, the result envelope,
 re-exported here. ``health()`` is plain data and never raises.
 
 TRANSITIONAL, outside ``CONTRACT_VERSION``: ``ChatReads`` (Chat's
-fixed read-only fallback queries, moved out of Chat in step 16 so Chat runs no SQL; O2), the module-level ``alert_evidence`` /
-``incident_evidence`` (the Alerts pipeline has no box object yet, step 15) and the ``cursor=`` parameter of
-``execute`` (a caller-owned cursor, no app caller since step 16). The ``principal=`` parameter (the R3-3 grants path) was removed in step 12. ``execute_operational_analysis`` (Chat's no-box fallback) is no longer re-exported (step 16, G-70).
+fixed read-only fallback queries, moved out of Chat in step 16 so Chat runs no SQL; O2), the ``cursor=`` parameter of
+``execute`` (a caller-owned cursor, no app caller since step 16). The ``principal=`` parameter (the R3-3 grants path) was removed in step 12. ``execute_operational_analysis`` (Chat's no-box fallback) is no longer re-exported (step 16, G-70), nor are the module-level ``alert_evidence`` / ``incident_evidence`` (the Alerts pipeline takes the box, G-70 closed).
 """
 from __future__ import annotations
 
@@ -19,7 +18,6 @@ from typing import Any, Callable, Collection, ContextManager, Mapping, Protocol,
 from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
                                         AnalyticsDataUnavailable, ToolRegistryError)
 from app.boxes.analytics.impl.evidence.envelope_evidence import EnvelopeEvidenceResult  # noqa: F401  (re-exported)
-from app.boxes.analytics.impl.evidence.evidence import alert_evidence, incident_evidence  # noqa: F401  (re-exported)
 from app.boxes.analytics.impl.evidence.tool_answer_guard import GuardOutcome  # noqa: F401  (re-exported)
 from app.boxes.analytics.impl.evidence.validation import (COMPLETE, FAILED, GROUNDING_SUPPORTED, NO_DATA,  # noqa: F401  (re-exported)
                                                           NOT_VALIDATED, PARTIAL, SCOPE, freshness_limitation,
