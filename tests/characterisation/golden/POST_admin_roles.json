@@ -5,7 +5,7 @@
       "is_system": false,
       "name": "char-new-role",
       "permission_codes": [],
-      "role_id": 10,
+      "role_id": "<role new>",
       "scopes": []
     },
     "headers": {

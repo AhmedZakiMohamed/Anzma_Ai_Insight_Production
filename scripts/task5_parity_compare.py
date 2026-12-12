@@ -317,7 +317,7 @@ def main(argv=None):
     ap.add_argument("--building", default="MAIN-TOWER")
     ap.add_argument("--start", default="2026-11-01")
     ap.add_argument("--end", default="2026-11-07")
-    ap.add_argument("--hours", type=int, default=168)
+    ap.add_argument("--hours", type=int, default=168, help="ignored (nothing reads it); kept so existing callers do not break")
     ap.add_argument("--oracle", help="fixture expectations.json (connectors/reference_rest/fixture/expectations.json)")
     ap.add_argument("--out", default=str(ROOT / "docs" / "checkpoints" / "evidence-task5"))
     args = ap.parse_args(argv)

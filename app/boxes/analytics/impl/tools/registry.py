@@ -38,7 +38,7 @@ class ToolRegistry:
         return sorted(self._by_name)
 
     def agent_tools(self) -> list[dict[str, Any]]:
-        """Entries ready to be appended to ``AGENT_TOOLS`` (sorted, so prompts and tests are stable)."""
+        """Entries in the ``ToolSpec.to_agent_tool()`` dict shape (sorted, so prompts and tests are stable). No code in ``app/`` besides ``AnalyticsBox.agent_tools`` calls this; there is no ``AGENT_TOOLS`` list."""
         return [self._by_name[n].to_agent_tool() for n in self.names()]
 
     def call(self, name: str, arguments: Mapping[str, Any] | None = None) -> Envelope:

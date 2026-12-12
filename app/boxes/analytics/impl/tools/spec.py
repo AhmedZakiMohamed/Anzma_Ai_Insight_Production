@@ -1,7 +1,7 @@
 """ToolSpec: the declaration Amr's chat layer consumes (design note: docs/TOOL_REGISTRY_DESIGN.md).
 
-A ToolSpec is converted to the *existing* ``AGENT_TOOLS`` dict shape (``name``/``description``/``parameters``),
-so the Model box (``ModelAPI``) is untouched. ``handler`` and ``version`` never reach the model.
+A ToolSpec is converted to a ``name``/``description``/``parameters`` dict (the old ``AGENT_TOOLS`` shape; that list no
+longer exists), so the Model box (``ModelAPI``) is untouched. ``handler`` and ``version`` never reach the model.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class ToolSpec:
         return self.name.replace(".", "__")
 
     def to_agent_tool(self) -> dict[str, Any]:
-        """Same dict shape as the entries of ``AGENT_TOOLS`` in chat_lite.py."""
+        """name/description/parameters dict (the shape of the removed ``AGENT_TOOLS`` entries in chat_lite.py)."""
         return {"name": self.model_name, "description": self.description, "parameters": dict(self.parameters)}
 
     def validate_arguments(self, arguments: Mapping[str, Any] | None) -> list[str]:

@@ -169,6 +169,7 @@ CASES = [
     Case("GET /api/v1/freshness", "validation-bad-limit", "admin", "GET", "/api/v1/freshness", 400, {"params": {"limit": 0}}),
     Case("GET /api/v1/sources/liveness", "admin", "admin", "GET", "/api/v1/sources/liveness", 200, {}),
     Case("GET /api/v1/sources/liveness", "forbidden-scope", "restricted", "GET", "/api/v1/sources/liveness", 403, {}),
+    Case("GET /api/v1/sources/liveness", "forbidden-system-type-ignored", "restricted", "GET", "/api/v1/sources/liveness", 403, SCOPED),
     Case("GET /api/v1/sources/liveness", "validation-bad-limit", "admin", "GET", "/api/v1/sources/liveness", 400, {"params": {"limit": 0}}),
     Case("GET /api/v1/data-gaps", "admin", "admin", "GET", "/api/v1/data-gaps", 200, {}),
     Case("GET /api/v1/data-gaps", "restricted-in-scope", "restricted", "GET", "/api/v1/data-gaps", 200, SCOPED),

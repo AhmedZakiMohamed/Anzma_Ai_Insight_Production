@@ -27,6 +27,18 @@
     },
     "status": 403
   },
+  "forbidden-system-type-ignored": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "The requested data scope is not available to this account."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
   "no-credentials": {
     "body": {
       "detail": {

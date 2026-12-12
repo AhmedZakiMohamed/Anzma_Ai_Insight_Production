@@ -20,6 +20,8 @@ def test_route_behaviour(case, ctx):
     c = facts(ctx)
     response = c.call(case.user, case.method, _resolve(case.url, c), **_resolve(case.kwargs, c))
     assert response.status_code == case.status, f"{case.key} [{case.label}]: {response.status_code} {response.text[:400]}"
+    if case.key == "POST /admin/roles" and response.status_code == 200:  # the new role's id is only known now
+        c.ids["role"][response.json()["role_id"]] = "<role new>"
     char_helpers.check_golden(case.key, case.label, c.snap(response))
 
 
