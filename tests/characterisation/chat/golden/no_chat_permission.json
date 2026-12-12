@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "This account does not have permission for this action."
+    }
+  },
+  "model_calls": 0,
+  "status": 403
+}

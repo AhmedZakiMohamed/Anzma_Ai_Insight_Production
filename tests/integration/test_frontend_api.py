@@ -16,8 +16,9 @@ import subprocess
 import uuid
 
 TEST_DB = "anzma_api_test"
-HOST, PORT = os.getenv("PGHOST", "localhost"), os.getenv("PGPORT", "5432")
-USER, PASSWORD = os.getenv("PGUSER", "postgres"), os.getenv("PGPASSWORD", "")
+from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 18000-19999
+HOST, PORT = require_disposable_pg()
+USER, PASSWORD = os.getenv("PGUSER", "postgres"), os.environ["PGPASSWORD"]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
@@ -62,7 +63,7 @@ os.environ.update(PGHOST=HOST, PGPORT=PORT, PGUSER=USER, PGPASSWORD=PASSWORD, PG
                   ANZMA_INGEST_RATE_LIMIT_PER_MIN="100000", ANZMA_INGEST_RATE_LIMIT_BURST="100000")
 from fastapi.testclient import TestClient         # noqa: E402
 import app.main as App                                        # noqa: E402
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings  # noqa: E402
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings  # noqa: E402
 
 # Exercise operational APIs through real DB-backed user sessions, never by
 # treating the machine credential as an operator identity.
@@ -104,7 +105,8 @@ def one(sql, *params):
 @test("user API auth: missing, invalid, and valid credentials; health remains public")
 def _():
     anonymous = TestClient(App.api)
-    assert App.authenticator.authenticate("short") is False
+    from app.boxes.identity.impl import security as identity_security
+    assert identity_security.authenticator.authenticate("short") is False
     missing = anonymous.get("/incidents")
     invalid = anonymous.get("/incidents", headers={"Authorization": "Bearer invalid"})
     assert missing.status_code == 401 and missing.json()["detail"]["code"] == "AUTH_MISSING"
@@ -113,7 +115,7 @@ def _():
     try:
         import asyncio
         try:
-            asyncio.run(App._startup())
+            asyncio.run(App.api.state.live.startup())
             raise AssertionError("startup accepted a missing API token")
         except RuntimeError as exc:
             assert "at least 32 characters" in str(exc)
@@ -135,11 +137,11 @@ def _():
     assert anonymous.post("/auth/logout").status_code == 200
     assert anonymous.get("/incidents").status_code == 401
     # Socket authentication is the same replaceable user authenticator, independent of ingestion keys.
-    assert asyncio.run(App.connect("unit", {}, {"token": TEST_USER_TOKEN})) is True
-    assert asyncio.run(App.connect("service", {}, {"token": TEST_SERVICE_TOKEN})) is False
-    assert asyncio.run(App.connect("unit-cookie", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
-    assert asyncio.run(App.connect("unit", {}, {"token": "invalid"})) is False
-    assert asyncio.run(App.connect("unit", {}, None)) is False
+    assert asyncio.run(App.api.state.live.connect("unit", {}, {"token": TEST_USER_TOKEN})) is True
+    assert asyncio.run(App.api.state.live.connect("service", {}, {"token": TEST_SERVICE_TOKEN})) is False
+    assert asyncio.run(App.api.state.live.connect("unit-cookie", {"HTTP_COOKIE": f"anzma_session={TEST_USER_TOKEN}"}, None)) is True
+    assert asyncio.run(App.api.state.live.connect("unit", {}, {"token": "invalid"})) is False
+    assert asyncio.run(App.api.state.live.connect("unit", {}, None)) is False
 
 
 def _ingestion_setup():
@@ -321,6 +323,37 @@ def _():
         foreign_analysis = scoped.post("/api/v1/analytics/execute",
             json={**analytics_body, "building_code":building_b["building_code"]}, headers=headers)
         assert foreign_analysis.status_code == 403, foreign_analysis.text
+
+        # G-166: an incident that has an alert outside the user's systems is not theirs (open-incidents card, incident bars)
+        hvac_asset = one("""SELECT a.asset_id,a.location_id FROM assets a JOIN locations l USING(location_id)
+                            WHERE l.building_id=%s AND a.system_type_id=(SELECT system_type_id FROM system_types WHERE code='HVAC')
+                            ORDER BY a.asset_id LIMIT 1""", building_a["building_id"])
+        other_asset = one("""SELECT a.asset_id FROM assets a JOIN locations l USING(location_id)
+                             WHERE l.building_id=%s AND a.system_type_id=(SELECT system_type_id FROM system_types WHERE code='NETWORKING')
+                             ORDER BY a.asset_id LIMIT 1""", building_a["building_id"])
+        assert hvac_asset and other_asset
+        overview_params = {"building": building_a["building_code"], "system_type": "HVAC"}
+
+        def open_and_bars(who, **kw):
+            body = who.get("/dashboard/overview", params=overview_params, **kw).json()
+            return (next(k for k in body["kpis"] if k["key"] == "open_incidents")["value"],
+                    {bar["asset_id"] for bar in body["incident_bars"]})
+        scoped_before, admin_before = open_and_bars(scoped, headers=headers), open_and_bars(client)
+        mixed_id = one("""INSERT INTO incidents(location_id,title,severity,status,first_ts,last_ts)
+                          VALUES (%s,'G-166 mixed-system fixture','warning','open',now(),now()) RETURNING incident_id""",
+                       hvac_asset["location_id"])["incident_id"]
+        try:
+            for asset in (hvac_asset, other_asset):
+                DB.execute("""INSERT INTO alerts(rule_id,detection_method,severity,asset_id,title,summary,first_ts,last_ts,
+                                                 detected_ts,evidence,incident_id)
+                              VALUES (%s,'threshold','warning',%s,'G-166','G-166',now(),now(),now(),'{}'::jsonb,%s)""",
+                           (f"g166-{suffix}-{asset['asset_id']}", asset["asset_id"], mixed_id))
+            assert open_and_bars(scoped, headers=headers) == scoped_before
+            admin_after = open_and_bars(client)
+            assert admin_after[0] == admin_before[0] + 1 and hvac_asset["asset_id"] in admin_after[1]
+        finally:
+            DB.execute("DELETE FROM alerts WHERE incident_id=%s", (mixed_id,))
+            DB.execute("DELETE FROM incidents WHERE incident_id=%s", (mixed_id,))
     finally:
         DB.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
         DB.execute("DELETE FROM roles WHERE role_id=%s", (role_id,))
@@ -478,9 +511,7 @@ def _():
         overview = client.get("/dashboard/overview", params={"hours": 1}).json()
         hvac = next(system for system in overview["systems"] if system["type"] == "HVAC")
         assert hvac["unknown"] >= 1 and hvac["no_data"] >= 1 and hvac["status"] != "OK"
-        chat = client.post("/chat", json={"message": "What is the current building status?", "hours": 1,
-                                          "use_llm": False}).json()
-        assert chat["source"] == "DATABASE" and "1 unknown" in chat["answer"]
+        # The chat per-system status answer (chat_facts) was removed in step 6 (R3-5); chat no longer reports this.
     finally:
         DB.execute("DELETE FROM telemetry_records WHERE asset_id = ANY(%s)", ([stale_id, never_id],))
         DB.execute("DELETE FROM assets WHERE asset_id = ANY(%s)", ([stale_id, never_id],))
@@ -573,8 +604,9 @@ def _():
     assert q["questions"]
     hv = client.post("/chat", json={"message": "Why is CRAC 1 temperature high?", "use_llm": False}).json()
     assert hv["source"] == "FALLBACK" and hv["grounding"]["passed"] is True and hv["sources"]
-    assert all("verified in database" in s["text"] for s in hv["sources"]) and "[F1]" in hv["answer"]
-    from app.domain.alerts.alert_config import T
+    assert hv["sources"][0]["text"].startswith("Temperature readings for ") and "[F1]" in hv["answer"]
+    assert not any("SELECT" in s["text"] or "_temp_warn" in s["text"] for s in hv["sources"])   # G-18
+    from app.boxes.alerts.impl.alert_config import T
     latest_crac = one("""SELECT a.name, l.name AS zone FROM telemetry_records t
                         JOIN assets a USING (asset_id) JOIN locations l USING (location_id)
                         JOIN metric_types m USING (metric_id) JOIN system_types st USING (system_type_id)
@@ -583,7 +615,7 @@ def _():
     configured_threshold = T["server_temp_warn"] if latest_crac["zone"] == "Server Room" else T["hvac_temp_warn"]
     assert latest_crac["name"] in hv["answer"] and f"{configured_threshold:g}C" in hv["answer"]
     assert "configured" in hv["answer"] and "hardcoded" not in hv["answer"].lower()
-    inc = client.post("/chat", json={"message": "What is wrong with the building?", "use_llm": False}).json()
+    inc = client.post("/chat", json={"message": "Are there any open incidents?", "use_llm": False}).json()
     assert inc["answer"].startswith("Open incidents") and "CRAC" in inc["answer"]
     other = client.post("/chat", json={"message": "tell me a joke please", "use_llm": False}).json()
     assert other["source"] == "RULES" and other["grounding"]["passed"] is False
@@ -992,7 +1024,7 @@ def _():
     assert after_empty["last_success_at"] == after_empty["last_received_at"]
 
 
-@test("ingestion request validation: key shape gates errors, field path only, other routes keep default envelope")
+@test("ingestion request validation: only an authenticated key sees the field path, other routes keep default envelope")
 def _():
     marker = "request-input-must-not-be-echoed"
     payload = {"contract_version": "1.0", "batch_id": marker,
@@ -1005,12 +1037,17 @@ def _():
     invalid = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
                                       headers={"Authorization": "Bearer not-a-source-key"})
     key_shaped = "azk_0123456789ab_" + "s" * 40
+    unknown = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
+                                      headers={"Authorization": f"Bearer {key_shaped}"})
+    token = _ingestion_setup()[4]
     malformed = TestClient(App.api).post("/api/v1/ingest/batches", json=payload,
-                                        headers={"Authorization": f"Bearer {key_shaped}"})
+                                        headers={"Authorization": f"Bearer {token}"})
 
     assert missing.status_code == 401 and missing.json()["error"]["code"] == "AUTH_MISSING"
     assert invalid.status_code == 401 and invalid.json()["error"]["code"] == "AUTH_INVALID"
     assert set(missing.json()) == {"error"} and set(missing.json()["error"]) == {"code", "message", "retryable"}
+    assert unknown.status_code == 401 and unknown.json() == invalid.json()   # G-76: unknown well-formed key, no field path
+    assert "batch_id" not in unknown.text and marker not in unknown.text
     assert malformed.status_code == 422 and malformed.json()["error"]["code"] == "SCHEMA_INVALID"
     assert "batch_id" in malformed.json()["error"]["message"]
     assert marker not in malformed.text and "input" not in malformed.json()
@@ -1028,8 +1065,8 @@ def _():
             return self.now
 
     clock = FakeClock()
-    prior_limiter = App.rate_limit.ingestion_rate_limiter
-    App.rate_limit.ingestion_rate_limiter = InMemoryTokenBucket(
+    prior_limiter = App.container.ingest.limiter
+    App.container.ingest.limiter = InMemoryTokenBucket(
         RateLimitSettings(per_minute=1, burst=1), clock=clock)
     try:
         asset1, metric1, building1, source1, token1 = _ingestion_setup()
@@ -1093,7 +1130,7 @@ def _():
         assert retried.status_code == 200 and retried.json()["counts"]["accepted"] == 1
         assert retried.json()["batch_id"] == retry_id
     finally:
-        App.rate_limit.ingestion_rate_limiter = prior_limiter
+        App.container.ingest.limiter = prior_limiter
 
 
 @test("ingestion admin audit: JSON lifecycle events, not-found/failure outcomes, and no key/hash disclosure")

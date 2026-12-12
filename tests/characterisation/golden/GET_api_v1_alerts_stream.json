@@ -1,0 +1,113 @@
+{
+  "admin": {
+    "body": {
+      "after_id": 0,
+      "has_more": true,
+      "items": [
+        {
+          "asset_id": 7,
+          "asset_name": "Server Room Reader",
+          "detected_ts": "2026-11-01T10:00:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-01T10:00:00Z",
+          "id": 1,
+          "incident_id": 1,
+          "last_ts": "2026-11-01T10:00:00Z",
+          "rule_id": "ACC_DOOR_FORCED",
+          "severity": "CRITICAL",
+          "status": "OPEN",
+          "summary": "Server Room Reader (Server Room): door reported as forced open.",
+          "system_type": "ACCESS",
+          "title": "Door forced open - Server Room Reader",
+          "zone": "Server Room"
+        },
+        {
+          "asset_id": 9,
+          "asset_name": "Control Room Camera",
+          "detected_ts": "2026-11-01T15:15:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-01T15:00:00Z",
+          "id": 2,
+          "incident_id": 2,
+          "last_ts": "2026-11-01T16:00:00Z",
+          "rule_id": "CCTV_OFFLINE_LONG",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "Control Room Camera (Control Room) was offline for 60 min.",
+          "system_type": "CCTV",
+          "title": "Camera offline too long - Control Room Camera",
+          "zone": "Control Room"
+        },
+        {
+          "asset_id": 6,
+          "asset_name": "Main Door Reader",
+          "detected_ts": "2026-11-01T20:00:00Z",
+          "detection_method": "THRESHOLD",
+          "first_ts": "2026-11-01T20:00:00Z",
+          "id": 3,
+          "incident_id": 3,
+          "last_ts": "2026-11-01T20:00:00Z",
+          "rule_id": "ACC_DOOR_HELD_OPEN",
+          "severity": "WARNING",
+          "status": "OPEN",
+          "summary": "Main Door Reader: door held open for 240 s (limit 120 s).",
+          "system_type": "ACCESS",
+          "title": "Door held open too long - Main Door Reader",
+          "zone": "Lobby"
+        }
+      ],
+      "next_after_id": 3
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This endpoint does not yet support your assigned data scope."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-after-id": {
+    "body": {
+      "detail": [
+        {
+          "ctx": {
+            "ge": 0
+          },
+          "input": "-1",
+          "loc": [
+            "query",
+            "after_id"
+          ],
+          "msg": "Input should be greater than or equal to 0",
+          "type": "greater_than_equal"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

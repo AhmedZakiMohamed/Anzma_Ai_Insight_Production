@@ -1,0 +1,262 @@
+{
+  "body": {
+    "answer": "In the Core records currently available, I found 3 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. MAIN-TOWER/Char CHAR-DOOR-1: 2; MAIN-TOWER/Char CHAR-DOOR-2: 1. Upstream history completeness is unverified.",
+    "data_as_of": null,
+    "data_sufficient": false,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "limitations": [
+      "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
+      "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes.",
+      "No reliable data timestamp was available for this result."
+    ],
+    "result": {
+      "canonical_columns": [
+        "building_code",
+        "source_code",
+        "door_external_id",
+        "asset_code",
+        "asset_name",
+        "opening_count",
+        "uncounted_door_forced_events"
+      ],
+      "canonical_complete": false,
+      "canonical_query_version": "1",
+      "canonical_result_ids": [
+        "res_<uuid>"
+      ],
+      "canonical_source_ids": [
+        "SRC-CHAR-CHAT"
+      ],
+      "columns": [
+        {
+          "key": "building_code",
+          "type": "string"
+        },
+        {
+          "key": "door",
+          "type": "string"
+        },
+        {
+          "key": "location",
+          "type": "string"
+        },
+        {
+          "key": "observed_at_local",
+          "type": "datetime"
+        },
+        {
+          "key": "timezone",
+          "type": "string"
+        },
+        {
+          "key": "evidence_refs",
+          "type": "array"
+        }
+      ],
+      "complete": null,
+      "completeness": "UNKNOWN",
+      "data_as_of": null,
+      "generated_at": "<volatile>",
+      "limitation_codes": [
+        "COMPLETION_NOT_CONFIRMED",
+        "TIMEZONE_PROVENANCE_UNCONFIRMED",
+        "DATA_AS_OF_UNKNOWN"
+      ],
+      "limitation_details": [
+        {
+          "code": "COMPLETION_NOT_CONFIRMED",
+          "details": {
+            "reason": "the coverage provider returned no information",
+            "sources": [
+              "SRC-CHAR-CHAT"
+            ]
+          },
+          "message": "Ingestion completeness for this period is not confirmed, so the result may be missing events."
+        },
+        {
+          "code": "TIMEZONE_PROVENANCE_UNCONFIRMED",
+          "details": {
+            "timezone": "Etc/GMT-2"
+          },
+          "message": "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes."
+        },
+        {
+          "code": "DATA_AS_OF_UNKNOWN",
+          "message": "No reliable data timestamp was available for this result."
+        }
+      ],
+      "limitations": [
+        "Ingestion completeness for this period is not confirmed, so the result may be missing events.",
+        "The building timezone equals the value migration 009 backfilled automatically, and nothing records whether an operator set it. It is also a fixed UTC offset with no DST rules, so after-hours boundaries may be wrong around DST changes.",
+        "No reliable data timestamp was available for this result."
+      ],
+      "parameters": {
+        "after_local": "20:00",
+        "building_code": "MAIN-TOWER",
+        "end_date": "2026-11-02",
+        "start_date": "2026-11-01"
+      },
+      "quality": "SOURCE_RECORDS",
+      "query_version": "0.1",
+      "result_id": "<volatile>",
+      "rows": [
+        {
+          "asset_code": "CHAR-DOOR-1",
+          "building": "Main Tower",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "CHAR-DOOR-1",
+            "asset_name": "Char CHAR-DOOR-1",
+            "building_code": "MAIN-TOWER",
+            "door_external_id": "EXT-CHAR-DOOR-1",
+            "evidence_refs": [
+              {
+                "event_type": "door_opened",
+                "id": "956",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T19:30:00Z"
+              },
+              {
+                "event_type": "door_opened",
+                "id": "957",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T21:15:00Z"
+              }
+            ],
+            "opening_count": 2,
+            "source_code": "SRC-CHAR-CHAT",
+            "uncounted_door_forced_events": 0
+          },
+          "door": "Char CHAR-DOOR-1",
+          "evidence_refs": [
+            {
+              "event_id": 956,
+              "event_type": "door_opened",
+              "id": "956",
+              "kind": "event_record",
+              "observed_at": "2026-11-01T19:30:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "D1"
+            }
+          ],
+          "location": "Lobby",
+          "observed_at_local": "2026-11-01T21:30:00",
+          "observed_at_utc": "2026-11-01T19:30:00Z",
+          "timezone": "Etc/GMT-2"
+        },
+        {
+          "asset_code": "CHAR-DOOR-1",
+          "building": "Main Tower",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "CHAR-DOOR-1",
+            "asset_name": "Char CHAR-DOOR-1",
+            "building_code": "MAIN-TOWER",
+            "door_external_id": "EXT-CHAR-DOOR-1",
+            "evidence_refs": [
+              {
+                "event_type": "door_opened",
+                "id": "956",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T19:30:00Z"
+              },
+              {
+                "event_type": "door_opened",
+                "id": "957",
+                "kind": "event_record",
+                "observed_at": "2026-11-01T21:15:00Z"
+              }
+            ],
+            "opening_count": 2,
+            "source_code": "SRC-CHAR-CHAT",
+            "uncounted_door_forced_events": 0
+          },
+          "door": "Char CHAR-DOOR-1",
+          "evidence_refs": [
+            {
+              "event_id": 957,
+              "event_type": "door_opened",
+              "id": "957",
+              "kind": "event_record",
+              "observed_at": "2026-11-01T21:15:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "D2"
+            }
+          ],
+          "location": "Lobby",
+          "observed_at_local": "2026-11-01T23:15:00",
+          "observed_at_utc": "2026-11-01T21:15:00Z",
+          "timezone": "Etc/GMT-2"
+        },
+        {
+          "asset_code": "CHAR-DOOR-2",
+          "building": "Main Tower",
+          "building_code": "MAIN-TOWER",
+          "canonical_values": {
+            "asset_code": "CHAR-DOOR-2",
+            "asset_name": "Char CHAR-DOOR-2",
+            "building_code": "MAIN-TOWER",
+            "door_external_id": "EXT-CHAR-DOOR-2",
+            "evidence_refs": [
+              {
+                "event_type": "door_opened",
+                "id": "958",
+                "kind": "event_record",
+                "observed_at": "2026-11-02T20:45:00Z"
+              }
+            ],
+            "opening_count": 1,
+            "source_code": "SRC-CHAR-CHAT",
+            "uncounted_door_forced_events": 0
+          },
+          "door": "Char CHAR-DOOR-2",
+          "evidence_refs": [
+            {
+              "event_id": 958,
+              "event_type": "door_opened",
+              "id": "958",
+              "kind": "event_record",
+              "observed_at": "2026-11-02T20:45:00Z",
+              "source_code": "SRC-CHAR-CHAT",
+              "source_event_id": "D3"
+            }
+          ],
+          "location": "Lobby",
+          "observed_at_local": "2026-11-02T22:45:00",
+          "observed_at_utc": "2026-11-02T20:45:00Z",
+          "timezone": "Etc/GMT-2"
+        }
+      ],
+      "source_ids": [
+        "SRC-CHAR-CHAT"
+      ],
+      "status": "PARTIAL",
+      "tool": "doors.after_hours",
+      "total_rows": 3,
+      "trace_id": "<volatile>",
+      "truncated": false
+    },
+    "source": "DETERMINISTIC_ANALYTICS",
+    "sources": [
+      {
+        "ref": "E1",
+        "text": "Core event_id=956; source_event_id=D1; source=SRC-CHAR-CHAT"
+      },
+      {
+        "ref": "E2",
+        "text": "Core event_id=957; source_event_id=D2; source=SRC-CHAR-CHAT"
+      },
+      {
+        "ref": "E3",
+        "text": "Core event_id=958; source_event_id=D3; source=SRC-CHAR-CHAT"
+      }
+    ],
+    "tool_routing": "MODEL_TOOL",
+    "window": null
+  },
+  "model_calls": 1,
+  "status": 200
+}

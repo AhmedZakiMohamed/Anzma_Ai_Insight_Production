@@ -1,0 +1,12 @@
+{
+  "public": {
+    "body": {
+      "database": "up",
+      "status": "ready"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

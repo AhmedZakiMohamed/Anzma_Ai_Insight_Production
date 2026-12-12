@@ -21,8 +21,9 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from app.adapters.database import db_adapter as da
-from app.adapters.model_providers.ollama_provider import OllamaProvider
+from app.boxes.db import api as da
+from app.boxes.config.api import config_box
+from app.boxes.model.api import model_box
 CHECKS = []
 
 
@@ -33,7 +34,7 @@ def check(label, ok, detail=""):
 
 def connect(db, **kw):
     return da.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
-                      user=os.getenv("PGUSER", "postgres"), password=os.getenv("PGPASSWORD", ""), dbname=db, **kw)
+                      user=os.getenv("PGUSER", "postgres"), password=os.environ["PGPASSWORD"], dbname=db, **kw)
 
 
 def build(db):
@@ -79,16 +80,17 @@ def main():
     ap.add_argument("--llm", action="store_true", help="try the live model; the deterministic fallback is used if down")
     args = ap.parse_args()
 
-    from app.domain.alerts import alert_engine  # noqa: F401
-    from app.domain.evidence import evidence
-    from app.domain.incidents import incident_engine as inc
-    from app.services import pipeline
+    from app.boxes.alerts.impl import alert_engine  # noqa: F401
+    from app.boxes.analytics.impl.evidence import evidence
+    from app.boxes.alerts.impl import incident_engine as inc
+    from app.boxes.alerts.impl import pipeline
+    from app.boxes.analytics.api import analytics_box
 
     conn = build(args.db) if args.build else connect(args.db)
     cur = conn.cursor()
 
     section("0. Environment")
-    print(f"  database: {args.db}   driver: {da.DRIVER}   run at: {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+    print(f"  database: {args.db}   run at: {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
 
     # ---------------------------------------------------------------- A4: S1 rows exist BEFORE detection
     section("1. S1 fault rows in the database BEFORE detection (A4)")
@@ -182,8 +184,9 @@ def main():
     # ---------------------------------------------------------------- explanation, grounding check, recommendation
     section("5. Explanation, grounding check, recommendation" + (" (live model requested)" if args.llm else " (fallback path)"))
     first = next(a for a in s1 if a["rule_id"] == "HVAC_HIGH_TEMP")
-    provider = OllamaProvider.from_env() if args.llm else None
-    out = pipeline.explain_alert(cur, first["alert_id"], use_llm=args.llm, provider=provider)
+    provider = model_box(config_box().model()) if args.llm else None
+    out = pipeline.explain_alert(cur, first["alert_id"], use_llm=args.llm, provider=provider,
+                                 analytics=analytics_box(None))
     conn.commit()
     v = out["validation"]
     print(f"  ai_source={out['ai_source']}  model_used={out['model_used']}  data_sufficiency={out['data_sufficiency']}")
@@ -236,6 +239,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except da.DatabaseUnavailable as exc:
+    except da.DbUnavailable as exc:
         print(f"DATABASE UNAVAILABLE: {exc}")
         sys.exit(2)

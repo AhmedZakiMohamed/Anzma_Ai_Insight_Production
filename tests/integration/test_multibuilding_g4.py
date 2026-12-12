@@ -37,7 +37,7 @@ class MultiBuildingG4Tests(unittest.TestCase):
     def setUpClass(cls):
         cls.conn = psycopg.connect(
             host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=os.environ["PGDATABASE"],
-            user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD", ""), row_factory=psycopg.rows.dict_row,
+            user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"], row_factory=psycopg.rows.dict_row,
         )
         cls.client = TestClient(api)
         session_token = os.environ.get("ANZMA_USER_SESSION_TOKEN")

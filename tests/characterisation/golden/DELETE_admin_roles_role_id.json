@@ -1,0 +1,49 @@
+{
+  "admin": {
+    "body": {
+      "role_id": "<role drop>",
+      "status": "deleted"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "already-deleted": {
+    "body": {
+      "detail": {
+        "code": "ROLE_NOT_FOUND",
+        "message": "The role does not exist."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

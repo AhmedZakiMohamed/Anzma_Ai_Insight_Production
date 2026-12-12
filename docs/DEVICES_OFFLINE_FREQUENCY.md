@@ -1,6 +1,6 @@
 # devices.offline_frequency (design note and fixture review)
 
-- **Code:** `app/domain/tools/devices_offline_frequency.py` (shared: `periods.py` `build_period`, `coverage.py`, `envelope.py`).
+- **Code:** `app/boxes/analytics/impl/tools/devices_offline_frequency.py` (shared: `periods.py` `build_period`, `coverage.py`, `envelope.py`).
 - **Tests:** `tests/unit/test_devices_offline_frequency.py` (no DB; includes golden-fixture replay) and
   `tests/integration/test_devices_offline_frequency_sql.py` (disposable PostgreSQL, applies migrations 003-014).
 - **Depends on:** migration 014 (`event_class`, `outage_class`, `resolves_event_type_id`). Without it the tool returns

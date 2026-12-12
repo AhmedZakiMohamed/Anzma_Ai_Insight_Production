@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from unittest import mock
 
-from app.services import email_service as module
-from app.services.email_service import EmailConfigurationError, EmailDeliveryError, EmailService, MailSettings
+from app.boxes.identity.impl import email_service as module
+from app.boxes.identity.impl.email_service import EmailConfigurationError, EmailDeliveryError, EmailService, MailSettings
 
 
 VALID_ENV = {

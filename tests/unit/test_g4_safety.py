@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import unittest
 
-from app.domain.evidence import validation
-from app.services.asset_state import alert_evidence_context
+from app.boxes.alerts.impl import alert_validation as validation
+from app.boxes.alerts.impl.asset_state import alert_evidence_context
 
 
 class RecordingCursor:

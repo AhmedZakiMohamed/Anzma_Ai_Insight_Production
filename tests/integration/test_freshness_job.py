@@ -13,8 +13,9 @@ from uuid import uuid4
 
 import psycopg
 
-from app.adapters.database import db_adapter as da
-from app.services.freshness import run_once
+from app.boxes.db import api as da
+from app.boxes.alerts.impl.freshness import run_once
+from pg_guard import require_disposable_pg
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,11 +28,10 @@ def test_db():
     if not DATABASE.startswith("anzma_e3_"):
         raise RuntimeError("ANZMA_E3_TEST_DATABASE must name a disposable anzma_e3_* database")
     host = os.environ.get("PGHOST")
+    require_disposable_pg()
     port = os.environ.get("PGPORT")
-    if not host or not port:
-        raise RuntimeError("PGHOST and PGPORT must explicitly target the disposable PostgreSQL")
     return da.connect(host=host, port=port, dbname=DATABASE,
-                      user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+                      user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
 
 
 class FreshnessJobIntegrationTests(unittest.TestCase):
@@ -39,11 +39,10 @@ class FreshnessJobIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         if not DATABASE.startswith("anzma_e3_"):
             raise RuntimeError("ANZMA_E3_TEST_DATABASE must name a disposable anzma_e3_* database")
-        if os.environ.get("PGHOST") != "127.0.0.1" or os.environ.get("PGPORT") != "25443":
-            raise RuntimeError("set PGHOST=127.0.0.1 and PGPORT=25443 for the E3 disposable container")
+        require_disposable_pg()
         cls.conn = psycopg.connect(
-            host="127.0.0.1", port=25443, dbname=DATABASE,
-            user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
+            host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
+            user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"],
         )
         cls.location_id, cls.system_type_id, cls.building_id = cls.conn.execute(
             """SELECT l.location_id,a.system_type_id,l.building_id
@@ -299,7 +298,7 @@ class FreshnessJobIntegrationTests(unittest.TestCase):
 
     def test_once_entry_point_emits_real_json_summary(self):
         env = os.environ.copy()
-        env.update(PGHOST="127.0.0.1", PGPORT="25443", PGDATABASE=DATABASE)
+        env.update(PGDATABASE=DATABASE)
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/freshness_job.py"), "--once"],
             cwd=ROOT, env=env, text=True, capture_output=True, check=False,

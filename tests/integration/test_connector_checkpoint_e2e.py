@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from app.adapters.database import db_adapter as da
+from app.boxes.db import api as da
 from connectors.reference_rest import connector, server
 from connectors.reference_rest.checkpoint import SyncCheckpointStore
 

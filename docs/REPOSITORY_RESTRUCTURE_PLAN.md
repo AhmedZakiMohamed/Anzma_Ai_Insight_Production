@@ -1,3 +1,5 @@
+> Superseded by docs/BLACK_BOX_ARCHITECTURE.md (2026-12-08)
+
 # Repository Restructure Plan
 
 **Status:** Proposed plan; no restructuring changes are implied by this document

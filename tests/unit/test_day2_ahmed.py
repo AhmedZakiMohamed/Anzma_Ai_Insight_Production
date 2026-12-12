@@ -19,12 +19,12 @@ except ImportError:
     extras.Json = lambda x: x; extras.execute_values = lambda *a, **k: None
     sys.modules["psycopg2"], sys.modules["psycopg2.extras"] = pkg, extras
 
-from app.adapters.model_providers import ai_explainer
-from app.adapters.model_providers.ollama_provider import OllamaProvider
-from app.domain.alerts import alert_engine
-from app.domain.operations import integrity_rules as ir
-from app.domain.ai import recommendations as recs
-from app.domain.evidence import validation as val
+from app.boxes.alerts.impl import ai_explainer
+from app.boxes.model.impl.ollama import OllamaProvider
+from app.boxes.alerts.impl import alert_engine
+from app.boxes.analytics.impl.operations import integrity_rules as ir
+from app.boxes.alerts.impl import recommendations as recs
+from app.boxes.alerts.impl import alert_validation as val
 
 RESULTS = []
 
@@ -173,7 +173,7 @@ def _():
     assert ir.check_rule_target("HVAC_HIGH_TEMP", "NETWORK")
     assert ir.check_rule_target("FIRE_SMOKE", "ACCESS")
     assert ir.check_rule_target("SEC_BLIND_SPOT_ACCESS", "CCTV") == []
-    from app.domain.alerts.alert_config import RULES
+    from app.boxes.alerts.impl.alert_config import RULES
     for rid in RULES:                                   # every configured rule maps to a system family
         assert not any("no known system family" in m for m in ir.check_rule_target(rid, "HVAC")), rid
 
@@ -374,14 +374,14 @@ def _():
 
 @check_case("playbook: actions without approval records remain provisional and have no invented approver")
 def _():
-    from app.domain.alerts import alert_config as cfg
+    from app.boxes.alerts.impl import alert_config as cfg
     acts = [a for b in cfg.PLAYBOOKS.values() for a in b["actions"]]
     assert acts and all(a["status"] == "provisional" and not a["approver"] for a in acts)
 
 
 @check_case("playbook: a DRAFT action is never recommended, never eligible and is rejected by the validator")
 def _():
-    from app.domain.alerts import alert_config as cfg
+    from app.boxes.alerts.impl import alert_config as cfg
     action = next(a for a in cfg.PLAYBOOKS["HVAC_TEMP"]["actions"] if a["id"] == "HVAC_COOLING")
     assert "HVAC_COOLING" in {x["action_id"] for x in recs.recommend(HIGH)["recommendations"]}
     action["status"] = cfg.DRAFT

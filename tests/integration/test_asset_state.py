@@ -12,21 +12,24 @@ from unittest.mock import patch
 import psycopg
 from psycopg.rows import dict_row
 
-from app.repositories.dashboard_core_pg import asset_status_rows
-from app.services.asset_state import alert_evidence_context, run_once
+from pg_guard import require_disposable_pg
+from app.boxes.db.api import asset_status_rows
+from app.boxes.alerts.impl.asset_state import alert_evidence_context, run_once
 
 
 HOST = os.getenv("PGHOST", "")
 PORT = os.getenv("PGPORT", "")
 USER = os.getenv("PGUSER", "")
-PASSWORD = os.getenv("PGPASSWORD", "")
+PASSWORD = os.environ["PGPASSWORD"]
 TEMPLATE = os.getenv("ANZMA_G3_TEMPLATE_DATABASE", "")
 
 
 class AssetStatePersistenceTests(unittest.TestCase):
     def setUp(self):
-        if HOST != "127.0.0.1" or PORT != "25443":
-            self.skipTest("G3 integration tests require the API-container disposable DB proxy on 127.0.0.1:25443")
+        try:
+            require_disposable_pg()
+        except RuntimeError as exc:
+            self.skipTest(str(exc))
         if not re.fullmatch(r"anzma_g3_[a-z0-9_]+", TEMPLATE):
             self.skipTest("set ANZMA_G3_TEMPLATE_DATABASE to a dedicated anzma_g3_* template")
         self.database = f"anzma_g3_case_{uuid4().hex[:12]}"
@@ -251,7 +254,7 @@ class AssetStatePersistenceTests(unittest.TestCase):
         self.conn.commit()
         run_once(self.conn, self.now)
         before = self.current()
-        with patch("app.services.asset_state.derive_asset_state", side_effect=RuntimeError("injected failure")):
+        with patch("app.boxes.alerts.impl.asset_state.derive_asset_state", side_effect=RuntimeError("injected failure")):
             with self.assertRaisesRegex(RuntimeError, "injected failure"):
                 run_once(self.conn, self.now + timedelta(seconds=1))
         self.assertEqual(self.current(), before)

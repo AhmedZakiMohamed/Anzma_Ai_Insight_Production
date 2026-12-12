@@ -1,3 +1,5 @@
+> Superseded by docs/BLACK_BOX_ARCHITECTURE.md (2026-12-08)
+
 # Anzma AI Insight Core — Modular Architecture
 
 **Status:** Proposed architecture for Week 3 productization

@@ -1,4 +1,4 @@
-"""HTTP-level tests for POST /auth/login, GET /auth/me and revoke_cookie_session (no real database)."""
+"""HTTP-level tests for POST /auth/login, GET /auth/me and IdentityAPI.revoke_session (no real database)."""
 import unittest
 from datetime import timedelta
 import os
@@ -8,9 +8,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import auth_api
-from app.domain import auth_service as svc
-from app.security import AuthBackendUnavailable
-from app.services.rate_limit import InMemoryTokenBucket, RateLimitSettings
+from app.boxes.identity.api import identity_box
+from app.boxes.identity.impl import auth_service as svc
+from app.boxes.identity.errors import AuthBackendUnavailable
+from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket, RateLimitSettings
 from tests.unit.auth_fakes import NOW, FakeConnection, FakeCursor, make_user
 
 GOOD = "correct horse battery"
@@ -32,14 +33,13 @@ class LoginApiTests(unittest.TestCase):
     def setUp(self):
         self.cur = FakeCursor([make_user()])
         self.factory = Factory(self.cur)
-        for patcher in (mock.patch.object(auth_api, "default_connection", self.factory),
-                        mock.patch.object(auth_api, "login_rate_limiter",
-                                          InMemoryTokenBucket(RateLimitSettings(6000, 1000)))):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.client = self.client_with(InMemoryTokenBucket(RateLimitSettings(6000, 1000)))
+
+    def client_with(self, limiter):
+        """The router over the real Identity box with this limiter and this scripted connection (injected, nothing patched)."""
         app = FastAPI()
-        app.include_router(auth_api.router)
-        self.client = TestClient(app)
+        app.include_router(auth_api.create_router(identity_box(False, None, login_limiter=limiter, connect=self.factory)))
+        return TestClient(app)
 
     def post(self, email="ops@example.com", password=GOOD):
         return self.client.post("/auth/login", json={"email": email, "password": password})
@@ -86,25 +86,36 @@ class LoginApiTests(unittest.TestCase):
         self.assertEqual(self.post().status_code, 429)  # the right password is refused while locked
 
     def test_the_per_address_rate_limit_answers_429_before_touching_the_database(self):
-        with mock.patch.object(auth_api, "login_rate_limiter", InMemoryTokenBucket(RateLimitSettings(60, 1))):
-            self.assertEqual(self.post().status_code, 200)
-            opened = self.factory.conn
-            r = self.post()
-            self.assertEqual((r.status_code, r.json()["detail"]["code"]), (429, "AUTH_RATE_LIMITED"))
-            self.assertIn("retry-after", r.headers)
-            self.assertIs(self.factory.conn, opened)
+        self.client = self.client_with(InMemoryTokenBucket(RateLimitSettings(60, 1)))
+        self.assertEqual(self.post().status_code, 200)
+        opened = self.factory.conn
+        r = self.post()
+        self.assertEqual((r.status_code, r.json()["detail"]["code"]), (429, "AUTH_RATE_LIMITED"))
+        self.assertIn("retry-after", r.headers)
+        self.assertIs(self.factory.conn, opened)
 
     def test_login_and_account_link_limits_read_positive_environment_settings(self):
         with mock.patch.dict(os.environ, {
             "ANZMA_LOGIN_RATE_LIMIT_PER_MIN": "17", "ANZMA_LOGIN_RATE_LIMIT_BURST": "4",
             "ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN": "9", "ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST": "3",
         }):
-            self.assertEqual(auth_api._login_rate_settings(), RateLimitSettings(17, 4))
-            self.assertEqual(auth_api._account_link_rate_settings(), RateLimitSettings(9, 3))
+            box = identity_box(False, None)   # no limiter given: the box builds both from the Config box (env read at build)
+            self.assertEqual(box._login_limiter.settings, RateLimitSettings(17, 4))
+            self.assertEqual(box._account_link_limiter.settings, RateLimitSettings(9, 3))
         with mock.patch.dict(os.environ, {
             "ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN": "0", "ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST": "invalid",
         }):
-            self.assertEqual(auth_api._account_link_rate_settings(), RateLimitSettings(10, 5))
+            self.assertEqual(identity_box(False, None)._account_link_limiter.settings, RateLimitSettings(10, 5))
+
+    def test_the_container_builds_both_limiters_from_settings(self):
+        from app.boxes.config.api import config_box
+        from app.shell.container import build_container
+        with mock.patch.dict(os.environ, {"ANZMA_LOGIN_RATE_LIMIT_PER_MIN": "17", "ANZMA_LOGIN_RATE_LIMIT_BURST": "4",
+                                          "ANZMA_ACCOUNT_LINK_RATE_LIMIT_PER_MIN": "9", "ANZMA_ACCOUNT_LINK_RATE_LIMIT_BURST": "3"}):
+            settings = config_box().load_settings()
+        box = build_container(settings).identity
+        self.assertEqual((box._login_limiter.settings, box._account_link_limiter.settings),
+                         (RateLimitSettings(17, 4), RateLimitSettings(9, 3)))
 
     def test_database_outage_is_a_503_not_a_401(self):
         self.factory.down = True
@@ -127,19 +138,17 @@ class RevokeCookieSessionTests(unittest.TestCase):
         cur = FakeCursor([make_user()])
         cur.add_session("A" * 43)
         factory = Factory(cur)
-        with mock.patch.object(auth_api, "default_connection", factory):
-            self.assertTrue(auth_api.revoke_cookie_session("A" * 43))
+        self.assertTrue(identity_box(False, None, connect=factory).revoke_session("A" * 43))
         self.assertEqual((factory.conn.commits, factory.conn.closed), (1, True))
         self.assertEqual(cur.actions(), ["auth.logout"])
 
     def test_junk_tokens_do_not_open_the_database_and_outages_do_not_raise(self):
         opened = mock.Mock()
-        with mock.patch.object(auth_api, "default_connection", opened):
-            self.assertFalse(auth_api.revoke_cookie_session(None))
-            self.assertFalse(auth_api.revoke_cookie_session("short"))
+        box = identity_box(False, None, connect=opened)
+        self.assertFalse(box.revoke_session(None))
+        self.assertFalse(box.revoke_session("short"))
         opened.assert_not_called()
-        with mock.patch.object(auth_api, "default_connection", Factory(FakeCursor(), down=True)):
-            self.assertFalse(auth_api.revoke_cookie_session("A" * 43))
+        self.assertFalse(identity_box(False, None, connect=Factory(FakeCursor(), down=True)).revoke_session("A" * 43))
 
 
 if __name__ == "__main__":

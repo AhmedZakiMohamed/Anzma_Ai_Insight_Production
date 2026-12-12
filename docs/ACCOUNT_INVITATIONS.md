@@ -44,6 +44,7 @@ All admin endpoints require an authenticated user with `users.manage`. The serve
 - `POST /admin/users/{user_id}/invitation/resend` issues and emails a new invite, revoking the prior unused invitation.
 - `DELETE /admin/users/{user_id}/invitation` revokes the unused invitation; success is `200`, absent invitation is `404`.
 - `POST /admin/users/{user_id}/password-reset` issues and emails a reset link only for an active user and revokes the prior unused reset link. Success returns a relative `/reset-password#token=...` URL and expiry for compatibility.
+- Resend and password-reset require the actor to already hold every permission and building/system scope of the target account (any status). Otherwise they return `403 USER_TARGET_PRIVILEGED` and issue no token, so a delegated user manager cannot obtain a link for an account that outranks them.
 
 The administrator responses retain a one-time link for compatibility with the existing API. Treat it as a secret: do not paste it into tickets, chat, shell history, or logs. The email is sent through the configured SMTP transport.
 

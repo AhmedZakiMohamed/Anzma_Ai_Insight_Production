@@ -1,0 +1,4 @@
+# Third-party / generated files kept out of the graphify map
+app/dashboard/static/chart.umd.js
+test_logs/
+test-results/

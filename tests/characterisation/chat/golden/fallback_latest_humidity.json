@@ -1,0 +1,23 @@
+{
+  "body": {
+    "answer": "There is no humidity data for that asset or zone in the database.",
+    "count": 0,
+    "data_sufficient": false,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "metric": "humidity",
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Humidity readings for that asset or zone — no readings"
+      }
+    ],
+    "target": "lobby",
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

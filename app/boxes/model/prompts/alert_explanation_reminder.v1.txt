@@ -1,0 +1,1 @@
+Cite events only as [E<number>] with refs that exist in evidence.events, one ref per bracket. Never put causes, actions or ids such as FAN_FAILURE or C1 in brackets; name them in plain words. Use only numbers and times that appear in evidence.

@@ -3,12 +3,12 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.adapters.model_providers.ollama_provider import OllamaProvider
-from app.domain.tools.envelope import (ENVELOPE_FIELDS, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode,
+from app.boxes.model.impl.ollama import OllamaProvider
+from app.boxes.analytics.impl.tools.envelope import (ENVELOPE_FIELDS, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode,
                                        ResultStatus, Row, cannot_compute, compute_result_id, iso_utc, unsupported,
                                        worst_quality)
-from app.domain.tools.registry import ToolRegistry, ToolRegistryError
-from app.domain.tools.spec import ToolSpec
+from app.boxes.analytics.impl.tools.registry import ToolRegistry, ToolRegistryError
+from app.boxes.analytics.impl.tools.spec import ToolSpec
 
 T0 = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
 CLOCK = lambda: T0 + timedelta(minutes=5)
@@ -132,7 +132,7 @@ def make_spec(**kw):
 class SpecAndRegistryTests(unittest.TestCase):
     def test_agent_tool_shape_matches_agent_tools_entries(self):
         tool = make_spec().to_agent_tool()
-        self.assertEqual(set(tool), {"name", "description", "parameters"})  # same keys as run_sql in chat_lite.AGENT_TOOLS
+        self.assertEqual(set(tool), {"name", "description", "parameters"})  # shape used by chat_lite.AGENT_TOOLS
         self.assertEqual(tool["name"], "demo__echo")
         self.assertNotIn("handler", tool)
 

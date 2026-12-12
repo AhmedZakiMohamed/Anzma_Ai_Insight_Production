@@ -1,0 +1,14 @@
+{
+  "public": {
+    "body": {
+      "status": "logged_out"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "set-cookie": [
+        "anzma_session=<value>; HttpOnly; Max-Age=0; Path=/; SameSite=strict"
+      ]
+    },
+    "status": 200
+  }
+}

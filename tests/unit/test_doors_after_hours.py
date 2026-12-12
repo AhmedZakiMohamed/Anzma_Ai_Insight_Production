@@ -9,11 +9,11 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app.domain.tools import doors_after_hours as dah
-from app.domain.tools.coverage import SourceCoverage
-from app.domain.tools.envelope import ResultStatus
-from app.domain.tools.periods import PeriodError, build_after_hours_period
-from app.domain.tools.registry import ToolRegistry
+from app.boxes.analytics.impl.tools import doors_after_hours as dah
+from app.boxes.analytics.impl.tools.coverage import SourceCoverage
+from app.boxes.analytics.impl.tools.envelope import ResultStatus
+from app.boxes.analytics.impl.tools.periods import PeriodError, build_after_hours_period
+from app.boxes.analytics.impl.tools.registry import ToolRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 UTC = timezone.utc

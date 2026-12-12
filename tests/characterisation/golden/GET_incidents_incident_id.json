@@ -1,0 +1,143 @@
+{
+  "admin": {
+    "body": {
+      "alert_ids": [
+        7,
+        8
+      ],
+      "building": "Data Center Annex",
+      "first_ts": "2026-11-02T15:00:00+00:00",
+      "grouping_rule": "same_asset_or_system_within_15_min",
+      "id": 6,
+      "last_ts": "2026-11-02T16:30:00+00:00",
+      "location_id": 5,
+      "rank": 5,
+      "recommended_actions": [
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_VERIFY",
+          "priority": 1,
+          "text": "Confirm the reading on site and check the unit's local controller for active faults."
+        },
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_COOLING",
+          "priority": 3,
+          "text": "Check compressor operation, refrigerant pressure and the setpoint."
+        },
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_TICKET",
+          "priority": 9,
+          "text": "Open a maintenance ticket if readings do not return to normal after these checks."
+        }
+      ],
+      "severity": "warning",
+      "status": "open",
+      "title": "HVAC temperature above threshold - CRAC Unit 1 at Cold Aisle A (+1 related alert)",
+      "zone": "Cold Aisle A"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-foreign-record-404 (step 17: M1)": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "alert_ids": [
+        7,
+        8
+      ],
+      "building": "Data Center Annex",
+      "first_ts": "2026-11-02T15:00:00+00:00",
+      "grouping_rule": "same_asset_or_system_within_15_min",
+      "id": 6,
+      "last_ts": "2026-11-02T16:30:00+00:00",
+      "location_id": 5,
+      "rank": 5,
+      "recommended_actions": [
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_VERIFY",
+          "priority": 1,
+          "text": "Confirm the reading on site and check the unit's local controller for active faults."
+        },
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_COOLING",
+          "priority": 3,
+          "text": "Check compressor operation, refrigerant pressure and the setpoint."
+        },
+        {
+          "alert_ids": [
+            7,
+            8
+          ],
+          "id": "HVAC_TICKET",
+          "priority": 9,
+          "text": "Open a maintenance ticket if readings do not return to normal after these checks."
+        }
+      ],
+      "severity": "warning",
+      "status": "open",
+      "title": "HVAC temperature above threshold - CRAC Unit 1 at Cold Aisle A (+1 related alert)",
+      "zone": "Cold Aisle A"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "unknown-incident": {
+    "body": {
+      "detail": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "The requested record was not found."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

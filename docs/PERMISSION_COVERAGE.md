@@ -1,6 +1,6 @@
 # Permission and Operation Coverage (Package A)
 
-This inventory reflects the current FastAPI route table, `app/domain/rbac.py` route policy,
+This inventory reflects the current FastAPI route table, `app/boxes/identity/impl/rbac.py` route policy,
 and the Socket.IO handlers in `app/main.py`. An HTTP permission is checked by the centralized
 RBAC middleware before the handler runs; scoped data reads also need the caller's building and
 system scope. A role with no `role_scopes` rows has no data scope. Ingestion uses source API-key
@@ -26,10 +26,10 @@ authentication and is separate from operator RBAC.
 | `POST /alerts/{alert_id}/explain` | `alerts.explain` | alerts | Resource scope is checked. |
 | `GET /incidents`, `GET /incidents/{incident_id}`, `GET /incidents/{incident_id}/evidence` | `incidents.view` | incidents | Incident building and linked evidence scopes are checked. |
 | `POST /incidents/{incident_id}/status` | `incidents.ack` or `incidents.resolve` | incidents | Required permission depends on requested status. |
-| `POST /ask`, `GET /chat/questions`, `POST /chat` | `chat.use` | chat | Chat/analytics inputs are restricted to authorized scope. |
+| `GET /chat/questions`, `POST /chat` | `chat.use` | chat | Chat/analytics inputs are restricted to authorized scope. |
 | `POST /api/v1/analytics/execute` | `analytics.run` | analytics | Trusted building/system scope is enforced. |
 | `GET /api/v1/alerts/stream`, `GET /api/v1/alerts/stream/latest` | `alerts.view` | alerts | Stream results are scoped to the user's current authorization. |
-| `GET /api/v1/freshness`, `GET /api/v1/sources/liveness`, `GET /api/v1/data-gaps` | `sources.view` | sources | Read results are scoped. |
+| `GET /api/v1/freshness`, `GET /api/v1/sources/liveness`, `GET /api/v1/data-gaps` | `sources.view` | sources | Freshness and data gaps are filtered by building and system in SQL. Liveness is source-level and denied to system-restricted users. |
 | `POST /api/v1/connectors/test-connection` | `connectors.test` | sources | Connector connectivity check. |
 | `POST /events` | `sources.manage` | sources | Legacy event write endpoint; service-token access is separately constrained. |
 | `GET /api/v1/dashboard/widgets`, `GET /api/v1/dashboard/layout`, `GET /api/v1/dashboard/layout/default` | Authenticated identity; no specific permission | dashboard | Widget catalog is filtered by current permissions; saved layout reads are user-owned. |
@@ -79,7 +79,8 @@ No permission was added or renamed. Any new catalog entry needs separate review 
 grouped by the catalog's `category`. `GET /admin/scope-options` returns current building IDs/codes/names
 and system type codes. `GET` and `PUT /admin/users/{user_id}/access` expose shared role IDs,
 personal permission codes/scopes, and effective permissions/scopes. The user's effective access is
-the union of assigned shared roles and one lazily created personal role. A personal role is hidden
+made up of the assigned shared roles and one lazily created personal role. Each permission applies
+only within the scopes of the role (shared or personal) that grants it. A personal role is hidden
 from the shared role list and can be changed only through the per-user access route. Permission and
 scope grants are checked against the acting administrator's own effective access. See migration
 021 and `app/api/admin_api.py` for the storage and enforcement details.

@@ -1,0 +1,69 @@
+{
+  "admin-repeat-run-creates-nothing": {
+    "body": {
+      "alerts_attached": 0,
+      "as_of": "2026-11-03T12:00:00+00:00",
+      "detected": 10,
+      "incidents_created": 0,
+      "limitations": [
+        "Data is current only up to 2026-11-03 12:00 UTC (the latest stored record); later events are not reflected."
+      ],
+      "new_alerts": 0,
+      "window": {
+        "from": "2026-10-04T12:00:00+00:00",
+        "to": "2026-11-03T12:00:00+00:00"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-hours": {
+    "body": {
+      "detail": [
+        {
+          "ctx": {
+            "ge": 1
+          },
+          "input": "0",
+          "loc": [
+            "query",
+            "hours"
+          ],
+          "msg": "Input should be greater than or equal to 1",
+          "type": "greater_than_equal"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

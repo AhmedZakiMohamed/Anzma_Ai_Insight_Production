@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import unittest
 
-from app.adapters.database import db_adapter
-from app.domain.operations import integrity_rules
-from app.domain.operations.event_vocabulary import CLASS_TRANSLATION, DIVERGENT_CLASSES, VOCABULARY_TRANSLATION
+from app.boxes.db import api as db_api
+from app.boxes.analytics.impl.operations import integrity_rules
+from app.boxes.analytics.impl.operations.event_vocabulary import CLASS_TRANSLATION, DIVERGENT_CLASSES, VOCABULARY_TRANSLATION
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOGUE = json.loads((ROOT / "tests/fixtures/event_catalog_014.json").read_text(encoding="utf-8"))["catalogue"]
@@ -30,7 +30,7 @@ class VocabularyTranslationTests(unittest.TestCase):
 
     def test_engine_names_match_event_map(self):
         for name, (_cls, engine, _legacy) in VOCABULARY_TRANSLATION.items():
-            self.assertEqual(engine, db_adapter.EVENT_MAP[name][0] if name in db_adapter.EVENT_MAP else None, name)
+            self.assertEqual(engine, db_api.EVENT_MAP[name][0] if name in db_api.EVENT_MAP else None, name)
 
     def test_engine_class_matches_integrity_rules(self):
         for name, (_cls, engine, legacy) in VOCABULARY_TRANSLATION.items():

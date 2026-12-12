@@ -1,17 +1,18 @@
 """Task 4: run_tool guards, with fake tools and no database (the SQL-backed proof is tests/integration/test_tool_runner_sql.py)."""
 from __future__ import annotations
 
+import logging
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import pytest
 
-from app.domain.tools.envelope import (Envelope, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode, ResultStatus,
+from app.boxes.analytics.impl.tools.envelope import (Envelope, EnvelopeBuilder, EvidenceRef, Limitation, LimitationCode, ResultStatus,
                                        Row)
-from app.domain.tools.registry import ToolRegistry
-from app.domain.tools.spec import ToolSpec
-from app.services import tool_runner as tr
-from app.services.tool_runner import AuthContext, run_tool
+from app.boxes.analytics.impl.tools.registry import ToolRegistry
+from app.boxes.analytics.impl.tools.spec import ToolSpec
+from app.boxes.analytics.impl import tool_runner as tr
+from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
 
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
 SCHEMA = {"type": "object", "properties": {"building": {"type": "string"}, "start": {"type": "string"},
@@ -218,7 +219,7 @@ def test_empty_results_and_tool_refusals_pass_through_with_their_own_reason():
     assert env.status is ResultStatus.COMPLETE and env.rows == ()
 
     def unknown_building(**arguments):
-        from app.domain.tools.envelope import cannot_compute
+        from app.boxes.analytics.impl.tools.envelope import cannot_compute
         return cannot_compute(tool="fake.tool", query_version="1", parameters=arguments,
                               limitation=Limitation(LimitationCode.INVALID_PARAMETER, "Unknown building code."))
     assert run(unknown_building).limitations[0].message == "Unknown building code."
@@ -277,7 +278,7 @@ def test_without_a_verifier_and_without_opting_out_the_tool_is_not_even_run(monk
     real_import = builtins.__import__
 
     def no_repo(name, *a, **k):
-        if name == "app.repositories.tool_readonly_pg":
+        if name == "app.boxes.analytics.impl.readonly":
             raise ImportError("driver missing")
         return real_import(name, *a, **k)
     monkeypatch.setattr(builtins, "__import__", no_repo)
@@ -294,3 +295,15 @@ def test_every_outcome_is_an_envelope_that_serializes():
         assert isinstance(env, Envelope)
         data = env.to_dict()
         assert data["status"] and (data["limitations"] or data["rows"] or data["complete"])
+
+
+def test_unexpected_failure_logs_locations_at_debug_but_never_the_message(caplog, monkeypatch):
+    def explode(*a, **k):
+        raise RuntimeError("password=hunter2 host=10.0.0.5")
+    monkeypatch.setattr(tr, "_run_tool", explode)
+    with caplog.at_level(logging.DEBUG, logger="anzma.analytics.tools"):
+        run_tool("fake.tool", GOOD, ctx("MAIN-TOWER"))
+    debug = [r for r in caplog.records if r.levelno == logging.DEBUG]
+    assert len(debug) == 1 and "explode" in debug[0].getMessage() and "test_tool_runner.py:" in debug[0].getMessage()
+    for r in caplog.records:
+        assert "hunter2" not in r.getMessage() and "10.0.0.5" not in r.getMessage() and r.exc_info is None

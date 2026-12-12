@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, time, timezone
 
-from app.domain.alerts.alert_engine import is_occupied, local_hour
+from app.boxes.alerts.impl.alert_engine import is_occupied, local_hour
 
 
 class BuildingScheduleTests(unittest.TestCase):

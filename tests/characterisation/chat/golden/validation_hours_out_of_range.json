@@ -1,0 +1,20 @@
+{
+  "body": {
+    "detail": [
+      {
+        "ctx": {
+          "le": 168
+        },
+        "input": 500,
+        "loc": [
+          "body",
+          "hours"
+        ],
+        "msg": "Input should be less than or equal to 168",
+        "type": "less_than_equal"
+      }
+    ]
+  },
+  "model_calls": 0,
+  "status": 422
+}

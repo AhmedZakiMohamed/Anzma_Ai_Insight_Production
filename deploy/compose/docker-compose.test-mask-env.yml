@@ -1,0 +1,6 @@
+# Added by scripts/test/run_integration.sh ONLY when a repo-root .env exists: an empty file is mounted over
+# /app/.env so the developer's real settings (auth switches, passwords, tokens) are invisible to the tests.
+services:
+  tests:
+    volumes:
+      - ../../.test-logs/empty.env:/app/.env:ro

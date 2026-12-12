@@ -1,0 +1,12 @@
+{
+  "public": {
+    "body": {
+      "bytes": 62547,
+      "sha256": "f131381faa57365b3a5eb071e3997f6fbce8ce70f4472033ecf9224db7e2359d"
+    },
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "status": 200
+  }
+}

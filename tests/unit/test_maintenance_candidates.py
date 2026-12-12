@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from app.domain.alerts.alert_config import T
-from app.domain.tools import maintenance_candidates as mc
-from app.domain.tools.envelope import Row
+from app.boxes.alerts.impl.alert_config import T
+from app.boxes.analytics.impl.tools import maintenance_candidates as mc
+from app.boxes.analytics.impl.tools.envelope import Row
 
 ROOT = Path(__file__).resolve().parents[2]
 APPROVED_AT = datetime(2026, 11, 30, tzinfo=timezone.utc)

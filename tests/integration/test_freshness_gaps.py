@@ -8,9 +8,10 @@ from uuid import uuid4
 
 import psycopg
 
-from app.adapters.database import db_adapter as da
-from app.services.freshness import run_once
+from app.boxes.db import api as da
+from app.boxes.alerts.impl.freshness import run_once
 
+from pg_guard import require_disposable_pg  # noqa: E402
 
 DATABASE = os.environ.get("ANZMA_E4A_TEST_DATABASE", "")
 # 02:00 in Africa/Cairo on this Wednesday, deliberately outside 08:00-18:00.
@@ -23,10 +24,9 @@ class FreshnessGapLifecycleTests(unittest.TestCase):
     def setUpClass(cls):
         if not DATABASE.startswith("anzma_e4a_"):
             raise RuntimeError("ANZMA_E4A_TEST_DATABASE must name a disposable anzma_e4a_* database")
-        if os.environ.get("PGHOST") != "127.0.0.1" or os.environ.get("PGPORT") != "25443":
-            raise RuntimeError("set PGHOST=127.0.0.1 and PGPORT=25443 for the disposable database")
-        cls.db = psycopg.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
-                                 user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+        require_disposable_pg()
+        cls.db = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
+                                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         cls.metric_id = cls.db.execute("SELECT metric_id FROM metric_types WHERE name='temperature'").fetchone()[0]
         cls.metric_code = "temperature"
         cls.db.commit()
@@ -93,8 +93,8 @@ class FreshnessGapLifecycleTests(unittest.TestCase):
         self.db.commit()
 
     def evaluate(self, now=NOW):
-        conn = da.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
-                          user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""))
+        conn = da.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=DATABASE,
+                          user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
         try:
             return run_once(conn, now)
         finally:

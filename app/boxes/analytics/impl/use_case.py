@@ -1,0 +1,174 @@
+"""Authorized Analytics feature entry point shared by HTTP and chat callers."""
+from __future__ import annotations
+
+from datetime import date, time
+from typing import Any
+
+from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
+                                        AnalyticsDataUnavailable)
+from app.boxes.config.api import SYSTEM_CODES
+from app.boxes.config.api import FAULT_EVENTS, FAULT_RECOVERY_PAIRS, NOT_COUNTED_EVENTS
+from app.boxes.analytics.impl.tools.default_tools import ensure_default_tools_registered
+from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY, ToolRegistry
+from app.boxes.analytics.impl.canonical import legacy_result_from_envelopes
+from app.boxes.db import api as database_api
+from app.boxes.analytics.impl.tool_runner import AuthContext, run_tool
+
+
+class AnalyticsUseCase:
+    """Authorize, run guarded analytics tools, and preserve the existing response contract."""
+
+    def __init__(self, connect, registry: ToolRegistry | None = None, building_id=None):
+        self.connect = connect
+        self.registry = DEFAULT_REGISTRY if registry is None else registry
+        self._building_id_lookup = building_id   # the Container passes Identity's building_id; None = the DB box's own (tests, scripts)
+
+    def _building_id(self, building_code: str) -> int | None:
+        return (self._building_id_lookup or database_api.get_building_id)(building_code)
+
+    def equipment_health(self, hours: int, *, system_code: str | None = None,
+                         building_code: str | None = None,
+                         authorization=None) -> dict[str, Any]:
+        """Return deterministic equipment-health results using the in-process A_DB API."""
+        if not 1 <= hours <= 168:
+            raise ValueError("hours must be between 1 and 168.")
+
+        authz = authorization
+        if authz is not None and hasattr(authz, "allows_scope"):
+            if not building_code and not authz.has_all_buildings:
+                raise AnalyticsAuthorizationError(
+                    "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
+            building_id = self._building_id(building_code) if building_code else None
+            if building_code and building_id is None:
+                raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
+            permitted = tuple(code for code in SYSTEM_CODES if authz.allows_scope(building_id, code))
+            requested = (system_code,) if system_code is not None else permitted
+            if not requested or any(code not in permitted for code in requested):
+                raise AnalyticsAuthorizationError(
+                    "ANALYSIS_SCOPE_DENIED",
+                    "Your role does not allow equipment health for this building and system scope.")
+            systems = tuple(requested)
+        elif authz is not None:   # a caller identity that cannot state a scope is refused, never treated as unrestricted
+            raise AnalyticsAuthorizationError(
+                "ANALYSIS_SCOPE_DENIED",
+                "Your role does not allow equipment health for this building and system scope.")
+        else:
+            systems = (system_code,) if system_code is not None else tuple(SYSTEM_CODES)
+
+        data = database_api.get_equipment_health_data(
+            hours=hours, system_codes=systems, building_code=building_code,
+            fault_recovery_pairs=FAULT_RECOVERY_PAIRS, not_counted_events=NOT_COUNTED_EVENTS,
+            fault_events=FAULT_EVENTS,
+        )
+        if not data.building_found:
+            raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
+        if data.first_ts is None or data.last_ts is None:
+            raise AnalyticsDataUnavailable("The database has no telemetry or events.")
+
+        items = []
+        for row in data.rows:
+            if row["active_criticals"]:
+                status, reason = "CRITICAL", f"{row['active_criticals']} active critical condition(s)"
+            elif row["active_warning_alerts"]:
+                status, reason = "WARNING", f"{row['active_warning_alerts']} active warning condition(s)"
+            elif row["reports"] and row["telemetry"] == 0 and row["heartbeats"] == 0:
+                status, reason = "WARNING", "No telemetry or heartbeat received in the window"
+            elif row["warnings"]:
+                status, reason = "WARNING", f"{row['warnings']} warning event(s) in the window"
+            elif not row["reports"]:
+                status, reason = "UNKNOWN", "No telemetry or events have ever been recorded"
+            else:
+                status, reason = "OK", "No warning or critical events"
+            items.append({**row, "status": status, "reason": reason})
+        return {"start": data.start, "last": data.last_ts, "items": items}
+
+    def execute(self, analysis: str, start_date: date, end_date: date, *,
+                building_code: str | None = None, after_local: time = time(20, 0),
+                systems: list[str] | tuple[str, ...] | None = None,
+                authorization=None, cursor=None) -> dict[str, Any]:
+        if end_date < start_date:
+            raise ValueError("end_date must be on or after start_date")
+        if analysis not in {"doors.after_hours", "devices.offline_frequency"}:
+            raise ValueError(f"unsupported analysis: {analysis}")
+
+        authz = authorization
+        authorized_systems = systems
+        if authz is not None and hasattr(authz, "allows_scope"):
+            if not building_code and not authz.has_all_buildings:
+                raise AnalyticsAuthorizationError(
+                    "BUILDING_SCOPE_REQUIRED", "Select one building within your assigned access.")
+            building_id = self._building_id(building_code) if building_code else None
+            if building_code and building_id is None:
+                raise AnalyticsBuildingNotFound(f"Unknown building_code: {building_code}.")
+            if analysis == "doors.after_hours":
+                requested = {code.strip().upper() for code in systems} if systems is not None else {"ACCESS_CONTROL"}
+                if requested != {"ACCESS_CONTROL"} or not authz.allows_scope(building_id, "ACCESS_CONTROL"):
+                    raise AnalyticsAuthorizationError(
+                        "ANALYSIS_SCOPE_DENIED", "Your role does not allow this analysis for the selected building.")
+            else:
+                permitted = tuple(code for code in SYSTEM_CODES if authz.allows_scope(building_id, code))
+                requested = tuple(dict.fromkeys(code.strip().upper() for code in systems)) \
+                    if systems is not None else permitted
+                if not requested or any(code not in permitted for code in requested):
+                    raise AnalyticsAuthorizationError(
+                        "ANALYSIS_SCOPE_DENIED",
+                        "Your role does not allow this analysis for the selected building and systems.")
+                authorized_systems = requested
+        elif authz is not None:   # a caller identity that cannot state a scope is refused, never treated as unrestricted
+            raise AnalyticsAuthorizationError(
+                "ANALYSIS_SCOPE_DENIED", "Your role does not allow this analysis for the selected building.")
+
+        # Signed-in users are authorized above (Identity scope) before any database access. The
+        # deployment-token mode intentionally retains its existing deployment-wide
+        # building scope, materialized from registered buildings here.
+        ensure_default_tools_registered(self.registry)
+        if cursor is not None:
+            return self._execute_with_cursor(cursor, analysis, start_date, end_date, building_code,
+                                             after_local, authorized_systems, authz)
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                return self._execute_with_cursor(cur, analysis, start_date, end_date, building_code,
+                                                 after_local, authorized_systems, authz)
+
+    def _execute_with_cursor(self, cur, analysis, start_date, end_date, building_code,
+                             after_local, systems, authorization):
+        if building_code:
+            cur.execute("SELECT building_id, building_code FROM buildings WHERE building_code = %s ORDER BY building_code",
+                        (building_code,))
+        else:
+            cur.execute("SELECT building_id, building_code FROM buildings ORDER BY building_code")
+        registered = cur.fetchall()
+        if building_code and not registered:
+            raise ValueError("building_code is not registered")
+        if not registered:
+            raise ValueError("no buildings are registered")
+
+        if authorization is None:   # deployment-token mode keeps its deployment-wide scope
+            building_codes = [row["building_code"] for row in registered]
+        else:                        # G-156: the allow-list is the caller's Identity scope, not every building
+            relevant = ("ACCESS_CONTROL",) if analysis == "doors.after_hours" else (systems or tuple(SYSTEM_CODES))
+            building_codes = [row["building_code"] for row in registered
+                              if any(authorization.allows_scope(row["building_id"], code) for code in relevant)]
+            if not building_codes:
+                raise AnalyticsAuthorizationError(
+                    "ANALYSIS_SCOPE_DENIED", "Your role does not allow this analysis for the selected building.")
+        auth_context = AuthContext(
+            subject=str(authorization.user_id) if authorization is not None else "deployment-token",
+            authorized_buildings=frozenset(building_codes),
+        )
+        envelopes = []
+        for code in building_codes:
+            args = {"building": code, "start": start_date.isoformat(), "end": end_date.isoformat()}
+            if analysis == "doors.after_hours":
+                args["after_local"] = after_local.isoformat(timespec="minutes")
+            elif systems is not None:
+                args["systems"] = list(systems)
+            envelopes.append(run_tool(analysis, args, auth_context, registry=self.registry).to_dict())
+
+        parameters = {"start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
+                      "building_code": building_code}
+        if analysis == "doors.after_hours":
+            parameters["after_local"] = after_local.isoformat(timespec="minutes")
+        elif systems is not None:
+            parameters["systems"] = list(systems)
+        return legacy_result_from_envelopes(analysis, envelopes, parameters, cur)

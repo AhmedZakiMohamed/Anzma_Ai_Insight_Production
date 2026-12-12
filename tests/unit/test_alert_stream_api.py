@@ -7,36 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import alert_stream_api
-
-
-class Result:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def fetchall(self):
-        return self.rows
-
-    def fetchone(self):
-        return self.rows[0] if self.rows else None
-
-
-class FakeConnection:
-    def __init__(self, rows):
-        self.rows = rows
-        self.query = None
-        self.params = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_args):
-        return False
-
-    def execute(self, query, params=None):
-        self.query, self.params = query, params
-        if "MAX(alert_id)" in query:
-            return Result([{"latest_event_id": self.rows[-1]["id"] if self.rows else 0}])
-        return Result(self.rows)
+from tests.fakes.alerts import FakeAlerts
 
 
 def alert_row(alert_id):
@@ -52,9 +23,14 @@ def alert_row(alert_id):
 
 class AlertStreamAPITests(unittest.TestCase):
     def client_for(self, rows):
-        self.connection = FakeConnection(rows)
+        self.replay_calls = []
         app = FastAPI()
-        app.include_router(alert_stream_api.create_router(lambda: self.connection))
+        latest_cursor = lambda: rows[-1]["id"] if rows else 0
+        def get_alerts_after(after_id, limit):
+            self.replay_calls.append((after_id, limit))
+            return rows
+        app.include_router(alert_stream_api.create_router(
+            FakeAlerts(latest_alert_cursor=latest_cursor, alerts_after=get_alerts_after)))
         return TestClient(app)
 
     def test_replay_is_oldest_first_and_advances_cursor(self):
@@ -66,8 +42,7 @@ class AlertStreamAPITests(unittest.TestCase):
         self.assertEqual(body["next_after_id"], 4)
         self.assertTrue(body["has_more"])
         self.assertEqual([item["id"] for item in body["items"]], [4])
-        self.assertIn("al.alert_id > %s ORDER BY al.alert_id ASC LIMIT %s", self.connection.query)
-        self.assertEqual(self.connection.params, (3, 2))
+        self.assertEqual(self.replay_calls, [(3, 2)])
 
     def test_empty_replay_keeps_the_supplied_cursor(self):
         response = self.client_for([]).get("/api/v1/alerts/stream", params={"after_id": 99})
@@ -78,6 +53,26 @@ class AlertStreamAPITests(unittest.TestCase):
         response = self.client_for([alert_row(17)]).get("/api/v1/alerts/stream/latest")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"latest_event_id": 17})
+
+    def test_latest_route_maps_database_unavailable_to_503(self):
+        from app.boxes.db.api import DbUnavailable
+
+        app = FastAPI()
+        app.include_router(alert_stream_api.create_router(
+            FakeAlerts(latest_alert_cursor=lambda: (_ for _ in ()).throw(DbUnavailable("offline")))))
+        response = TestClient(app).get("/api/v1/alerts/stream/latest")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})
+
+    def test_replay_route_maps_database_unavailable_to_503(self):
+        from app.boxes.db.api import DbUnavailable
+
+        app = FastAPI()
+        app.include_router(alert_stream_api.create_router(
+            FakeAlerts(alerts_after=lambda *_: (_ for _ in ()).throw(DbUnavailable("offline")))))
+        response = TestClient(app).get("/api/v1/alerts/stream")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "Alert stream is temporarily unavailable"})
 
     def test_cursor_and_page_size_are_bounded(self):
         client = self.client_for([])

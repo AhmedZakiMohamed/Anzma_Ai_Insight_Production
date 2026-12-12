@@ -1,0 +1,178 @@
+"""HTTP edge of the Ingestion box: the ingest 1.0 routes (moved from ``app/main.py``, paths and bodies unchanged) and the
+legacy ``POST /events`` (moved from alerts_api in G-84; its validators are shared with ``POST /alerts`` in wire_validation.py)."""
+import json
+import re
+from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.api.wire_validation import FUTURE_TOLERANCE, as_utc, normalize_severity
+from app.boxes.ingestion.api import (EventConflict, EventInvalid, EventUnavailable, IngestAPI, IngestionError,
+                                     parse_key_prefix)
+from app.boxes.identity.api import token_from_authorization
+
+
+class EventCreate(BaseModel):
+    asset_id: int
+    event_type: str                                      # event_types.name, e.g. "door_forced" (any case)
+    ts: datetime
+    severity: str = "INFO"
+    details: dict[str, Any] | None = None
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, v):
+        return normalize_severity(v)
+
+    @field_validator("ts")
+    @classmethod
+    def _ts(cls, v):
+        v = as_utc(v)
+        if v > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
+            raise ValueError("timestamps in the future are rejected")
+        return v
+
+
+class IngestionConnector(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str = Field(min_length=1, max_length=64)
+    version: str = Field(min_length=1, max_length=32)
+
+
+class IngestionSource(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    source_code: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+    connector: IngestionConnector
+    connector_status: dict[str, Any] | None = None
+
+
+class IngestionBatch(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    contract_version: str
+    batch_id: str
+    sent_at: str
+    source: IngestionSource
+    building_code: str
+    records: list[Any]
+    delivery_mode: str = "LIVE"
+
+    @field_validator("contract_version")
+    @classmethod
+    def _contract_version(cls, value):
+        if not re.fullmatch(r"\d+\.\d+", value):
+            raise ValueError("contract_version must use MAJOR.MINOR format")
+        return value
+
+    @field_validator("batch_id")
+    @classmethod
+    def _batch_id(cls, value):
+        try:
+            return str(UUID(value))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("batch_id must be a UUID") from exc
+
+    @field_validator("sent_at")
+    @classmethod
+    def _sent_at_format(cls, value):
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z", value):
+            raise ValueError("sent_at must be RFC 3339 UTC with a trailing Z")
+        return value
+
+    @field_validator("records")
+    @classmethod
+    def _record_count(cls, value):
+        return value
+
+
+def _error_response(exc: IngestionError):
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None
+    return JSONResponse(status_code=exc.status, content=exc.response(exc.batch_id), headers=headers)
+
+
+def request_validation_handler(ingest: IngestAPI):
+    """Registered by ``app/shell/app.py`` for the whole app: ingest routes get the ingest 1.0 error envelope, every other
+    route the FastAPI default. The 422 field path is shown only after the source key is authenticated (G-76)."""
+    async def request_validation_error(request: Request, exc: RequestValidationError):
+        if not request.url.path.startswith("/api/v1/ingest/"):
+            return await request_validation_exception_handler(request, exc)
+
+        authorization = request.headers.get("authorization")
+        if authorization is None:
+            return _error_response(IngestionError(401, "AUTH_MISSING", "A source API key is required."))
+        token = token_from_authorization(authorization)
+        if parse_key_prefix(token) is None:
+            return _error_response(IngestionError(401, "AUTH_INVALID", "A valid source API key is required."))
+        try:
+            await run_in_threadpool(ingest.authenticate_key, authorization)  # blocking DB lookup, off the event loop
+        except IngestionError as error:
+            return _error_response(error)
+
+        errors = exc.errors()
+        location = next((error.get("loc", ()) for error in errors if error.get("loc")), ())
+        field_path = ".".join(str(part) for part in location
+                               if part not in {"body", "query", "path", "header", "cookie"}) or "request"
+        return _error_response(IngestionError(
+            422, "SCHEMA_INVALID", f"Request validation failed at field '{field_path}'."))
+    return request_validation_error
+
+
+def create_router(ingest: IngestAPI) -> APIRouter:
+    router = APIRouter()
+
+    @router.post("/api/v1/ingest/batches", tags=["Ingestion"], dependencies=[])
+    def ingest_batch(body: IngestionBatch, request: Request,
+                     authorization: str | None = Header(default=None)):
+        """Ingest a canonical batch. Existing POST /events and POST /alerts remain unchanged."""
+        batch_id = body.batch_id
+        try:
+            content_length = int(request.headers.get("content-length", "0") or 0)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
+                                                                       "message": "Content-Length must be an integer.",
+                                                                       "retryable": False}})
+        if content_length > 5 * 1024 * 1024:
+            return JSONResponse(status_code=413, content=IngestionError(
+                413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
+        body_size = len(json.dumps(body.model_dump(mode="json"), ensure_ascii=False,
+                                   separators=(",", ":")).encode("utf-8"))
+        if body_size > 5 * 1024 * 1024:
+            return JSONResponse(status_code=413, content=IngestionError(
+                413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
+        try:
+            outcome = ingest.ingest_batch(authorization, body.model_dump(mode="json"), batch_id=batch_id)
+        except IngestionError as exc:
+            return _error_response(exc)
+        headers = {"Idempotent-Replay": "true"} if outcome.replay else {}
+        status = 422 if outcome.result["status"] == "REJECTED" else 200
+        return JSONResponse(status_code=status, content=jsonable_encoder(outcome.result), headers=headers)
+
+    @router.get("/api/v1/ingest/batches/{batch_id}", tags=["Ingestion"], dependencies=[])
+    def get_ingestion_batch(batch_id: str, authorization: str | None = Header(default=None)):
+        """Return the recorded per-record outcomes and complete rejection payloads for this source's batch."""
+        try:
+            return ingest.get_batch(authorization, batch_id)
+        except IngestionError as exc:
+            return _error_response(exc)
+
+    @router.post("/events", status_code=201, tags=["Events"])
+    def create_event(body: EventCreate):
+        """Store one event in event_records. The next detection run (automatic every DETECT_INTERVAL s) can raise alerts from it."""
+        try:
+            return ingest.create_event(asset_id=body.asset_id, event_type=body.event_type, ts=body.ts,
+                                       severity=body.severity, details=body.details)
+        except EventInvalid as exc:
+            raise HTTPException(422, exc.message)
+        except EventConflict as exc:
+            raise HTTPException(409, exc.message)
+        except EventUnavailable:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+
+    return router

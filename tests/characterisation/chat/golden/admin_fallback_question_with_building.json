@@ -1,0 +1,15 @@
+{
+  "body": {
+    "answer": "The building filter is not supported for this question; ask without choosing a building.",
+    "data_sufficient": false,
+    "grounding": {
+      "passed": false
+    },
+    "language": "en",
+    "source": "DETERMINISTIC_ANALYTICS",
+    "sources": [],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

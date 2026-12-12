@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "127.0.0.1")
 PORT = os.environ.get("PGPORT", "5432")
 USER = os.environ.get("PGUSER", "postgres")
-PASSWORD = os.environ.get("PGPASSWORD", "")
+PASSWORD = os.environ["PGPASSWORD"]
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 PRE_013 = ["003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation",
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
@@ -128,10 +128,8 @@ class EventCatalogueMigrationTests(unittest.TestCase):
             """SELECT o.name, c.name FROM event_types c JOIN event_types o ON o.event_type_id = c.resolves_event_type_id"""
         ).fetchall())
         sys.path.insert(0, str(ROOT))
-        from app.api import chat_facts
-        from app.repositories import dashboard_core_pg as core
+        from app.boxes.config import api as core
         self.assertEqual(db_pairs, set(core.FAULT_RECOVERY_PAIRS))
-        self.assertEqual(db_pairs, set(chat_facts.PAIRS))
         view = self.conn.execute("SELECT pg_get_viewdef('v_camera_status'::regclass)").fetchone()[0]
         self.assertIn("camera_offline", view)
         self.assertIn("camera_online", view)

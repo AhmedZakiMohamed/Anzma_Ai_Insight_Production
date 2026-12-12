@@ -1,0 +1,21 @@
+{
+  "body": {
+    "answer": "There are no open incidents in the database.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "source": "FALLBACK",
+    "sources": [
+      {
+        "ref": "F1",
+        "text": "Incident records — 0 open incidents"
+      }
+    ],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

@@ -18,10 +18,10 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
-from app.adapters.database import db_adapter as da
-from app.domain.identity import IdentityMappings
-from app.repositories.identity_pg import IdentityPostgresStore
+from app.boxes.db import api as da
+from app.boxes.ingestion.api import asset_identity
 
 
 AUDIT_LOGGER = logging.getLogger("anzma.audit")
@@ -53,7 +53,7 @@ def connect():
     return da.connect(
         host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
         dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD", ""),
+        password=pg_password(),
     )
 
 
@@ -178,7 +178,7 @@ def main() -> int:
                 value = "default (90 days)" if row["max_backdate_days"] is None else f"{row['max_backdate_days']} days"
                 print(f"Back-date limit for {args.source_code}: {value}.")
             else:
-                result = IdentityMappings(IdentityPostgresStore(cur)).map_asset(
+                result = asset_identity(cur).map_asset(
                     source_code=args.source_code, external_id=args.external_id, asset_code=args.asset_code)
                 if result.created:
                     print(f"Mapped {args.source_code}:{args.external_id} to {args.asset_code}.")

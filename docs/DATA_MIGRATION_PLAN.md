@@ -43,7 +43,7 @@ Format: **Current structure → Proposed canonical structure → Required adapta
 | Incident engine `app/domain/incidents/incident_engine.py` | alerts, incidents, assets, locations; grouping rule `same_asset_or_system_within_15_min` | Preserve grouping and lifecycle; any building scoping is future work. |
 | Evidence `app/domain/evidence/evidence.py` | `alerts.evidence` JSON; re-reads events/telemetry by existing record IDs | Preserve IDs, values and evidence JSON; normalized evidence is only a proposal. |
 | Validation / AI `app/domain/evidence/validation.py`, `app/adapters/model_providers/ai_explainer.py`, `app/domain/ai/recommendations.py` | alerts, evidence and approved playbooks | Preserve grounding and recommendation rules. |
-| Chat `app/api/chat_lite.py`, `app/api/chat_facts.py` | compatibility views, KPI functions and read-only query/tool flow | Preserve existing routes and output behavior; building-scoped queries remain unimplemented. |
+| Chat `app/api/chat_lite.py` (`app/api/chat_facts.py` was removed on 2026-12-09, R3-5) | compatibility views, KPI functions and read-only query/tool flow | Preserve existing routes and output behavior; building-scoped queries remain unimplemented. |
 | Dashboard `app/api/frontend_api.py`, `app/dashboard/static/dashboard.html` | dashboard queries and response shapes | Preserve API shapes while extending storage. |
 | Tests | `tests/unit/test_day2_ahmed.py`; integration tests under `tests/integration/`; scenario under `tests/scenarios/` | Run in an isolated disposable database; do not point destructive test setup at the shared application volume. |
 
@@ -151,7 +151,7 @@ Against a restored scratch copy with the app pointed at it:
 | Incidents | `(incident_id, alert_ids, severity, status, first_ts, last_ts, title)` and ranking from `incident_engine.list_incidents` | identical |
 | Evidence | `evidence.alert_evidence(alert_id)` for every alert: `total`, `verified`, `unverified` | identical; `unverified = 0` |
 | AI/recommendations | `pipeline.explain_alert(..., use_llm=False, persist=False)` for every alert: `validation.status`, `data_sufficiency`, `recommendations[].action_id`, `probable_causes[].id` | identical (deterministic path) |
-| Chat | `test_chat_consistency.py` (31 checks) and the deterministic chat intents | all pass |
+| Chat | the chat characterisation goldens (`tests/characterisation/chat/`); `test_chat_consistency.py` was removed with `chat_facts` on 2026-12-09 (R3-5) | all pass |
 | Test suites | `test_day2_ahmed.py`, `test_day2_integration.py`, `test_frontend_api.py` | all pass |
 | Integrity | `integrity_rules.stored_violations(cur)` | `{'telemetry': 0, 'events': 0}` |
 

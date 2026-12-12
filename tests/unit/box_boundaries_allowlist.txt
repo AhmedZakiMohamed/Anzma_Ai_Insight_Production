@@ -1,0 +1,91 @@
+# shortcut: entries match per (rule, file, import) pair, so a listed file can gain more of the same violation unnoticed; box steps must also grep (e.g. step 7 greps env reads). Known gaps: `from os import *`, getattr(os, ...), dotenv_values, importlib, private names via full dotted path, runtime-injected dependencies.
+# Known black-box boundary violations, baseline for tests/unit/test_box_boundaries.py.
+# SHRINK-ONLY. Format:  RULE | importer file | imported module or forbidden call   (text after " #" is ignored)
+#   - A new violation fails the test: fix the import, do not add a line.
+#   - When you fix one, the test fails with "no longer exist": delete exactly the lines it names.
+# Rules and the module -> box map: see the docstring and MODULE_BOX in test_box_boundaries.py
+# (map = docs/BLACK_BOX_ARCHITECTURE.md section 8; allowed edges = section 4).
+#
+# Step 11 (Identity box): 7 -> 5 entries (EDGE chat -> db gone: Chat asks the Identity box for building codes; ROUTER-PRIVATE main -> auth_api._cookie_secure
+# gone: /auth/session and /auth/logout moved into auth_api.py). The 3 CORE-CONNECTORS (O3) and the Chat -> alerts edge (G-95) are untouched.
+# Baseline on branch boxes/structure @ 0b2d6be: 67 entries in 33 files.
+# Step 20 slice 2 (DB box): 9 -> 7 entries (DB-INTERNAL 2 -> 0: main.py and security.py go through app.boxes.db.api.connect).
+# Step 20 slice 1 (Alerts box SQL/driver behind the DB box api): 15 -> 9 entries (DB-INTERNAL 7 -> 2: alert_engine, asset_state x2, incident_engine, pipeline;
+# DRIVER 1 -> 0: alert_engine legacy store_alerts now lives in app/boxes/db/impl/provider.py). Counts in the tables below are historical.
+# Step 19 (Core side of the connector split): 16 -> 15 entries (CORE-CONNECTORS 4 -> 3: connector_setup_api calls the runner over HTTP;
+# the 3 left are connector_management_api, unwired, fate = O3). Counts in the tables below are historical.
+# Step 17 (Dashboards box): 19 -> 16 entries (DB-INTERNAL 10 -> 7: frontend_api now reads through the Dashboards/Alerts box apis
+# (-2: db_adapter, dashboard_core_pg); main.py's /dashboard/filters and /dashboard/summary go through the box (-1: dashboard_core_pg)).
+# Step 16 (Chat box): 19 -> 19 entries. EDGE chat -> db_adapter is gone (chat runs no SQL; its queries are the Analytics box's
+# transitional chat_reads). EDGE chat -> database_api only changed path (authorized building ids -> codes, Identity's scope
+# lookup, step 11). EDGE chat -> app.boxes.alerts.api is listed again: the same chat -> alerts import (playbook) was exempt
+# while it sat in a router file (step 15); inside the box it is the known violation of doc section 4 (O2).
+# Step 15 (Alerts box): 25 -> 19 entries (DB-INTERNAL 12 -> 8: alert_stream_api and freshness_api use the DB box api; the 5 engine/pipeline/
+# asset_state entries only changed path, step 20; DRIVER 1 path change; EDGE chat 4 -> 2: both chat -> alerts imports now go through
+# app.boxes.alerts.api, which a router file (chat_lite) may import (transitional re-exports, step 16); ROUTER-PRIVATE 4 -> 2: the alert shape is the box's alert_view, nobody imports frontend_api._alert).
+# G-68/G-69 (2026-12-10): 28 -> 25 entries (EDGE 7 -> 4): equipment_health constants and the alert T thresholds now live in the
+# Config box (reference_data); alert_config.T is the same dict. Counts in the tables below are historical, from before this change.
+# Step 14 (Analytics box): 35 -> 28 entries (DB-INTERNAL 16 -> 12: evidence, default_tools, tool_runner, freshness now use the DB box api;
+# EDGE 10 -> 7: validation.py split, its alert flow went to Alerts; the maintenance_candidates -> alert_config entry only changed its path).
+# Step 13 (Ingestion box): 36 -> 35 entries (DB-INTERNAL 17 -> 16: services/ingestion.py moved into app/boxes/ingestion). The
+# connector_* routers stay in app/api (CORE-CONNECTORS 4, ROUTER-PRIVATE 1): their fate is step 19 / O3.
+#
+# By rule                         By importer box
+#   CORE-CONNECTORS   4             alerts 10   analytics 9   chat 8   db 7   identity 9
+#   DB-INTERNAL      10             ingestion 8   model 0 (was 5; step 10)   shell (main.py) 8
+#   DRIVER            1   (was 5; step 8)            frontend_api.py (split Dashboards+Alerts) 3
+#   EDGE              2   (was 16; 14 before step 10, which removed ai_explainer 3 + validation->model 1)
+#   ENV               0   (was 20 listed entries at step 7; the Config box now owns every env read)
+#   ROUTER-PRIVATE    2
+#
+# Reconciliation with doc section 4 "Today's known violations" and audit section 5
+# (audit = docs/reviews/BLACK_BOX_STRUCTURE_AUDIT_2026-12-08.md). Counting unit here = (importer file,
+# imported module or call), one entry per pair, not per line.
+#
+# | Doc/audit item                                             | Here                          | Difference |
+# |------------------------------------------------------------|-------------------------------|------------|
+# | domain -> DB adapter (alert_engine, evidence,              | DB-INTERNAL 4 of 17           | Doc names 4 files. Matrix alone allows Alerts/Analytics -> DB, so a transitional   |
+# |   incident_engine, pipeline)                               |                               | rule flags any non-DB import of db_adapter/repositories (until app/boxes/db/ exists, |
+# |                                                            |                               | then R0-IMPL replaces it). It also finds 13 more: routers alert_stream_api,         |
+# |                                                            |                               | freshness_api, frontend_api (2), main.py (2); default_tools:76 (audit s5); and      |
+# |                                                            |                               | NEW findings security.py, services/asset_state (2), freshness, ingestion, tool_runner. |
+# | routes -> adapters/repositories (audit s5: alert_stream,   | DB-INTERNAL 4 + EDGE 1        | chat_lite -> db_adapter is counted once, as EDGE chat -> db (doc s4: Chat does not call DB). |
+# |   chat_lite, freshness_api, frontend_api)                  |                               |            |
+# | Analytics -> Alerts (maintenance_candidates)               | EDGE 1                        | equal      |
+# | Analytics -> Alerts/Model (validation.py:19-22)            | EDGE 4                        | equal (explanation, recommendations, grounding, model_provider) |
+# | Chat -> Alerts (chat_lite:27,31: alert_config, pipeline,   | EDGE 6 (chat)                 | `inc` is a function parameter (chat_lite.py:886), not an import, so not counted. Counted |
+# |   inc)                                                     |                               | instead: recommendations (Alerts), db_adapter + database_api (Chat -> DB, not allowed by s4) |
+# |                                                            |                               | and chat_facts -> database_api (file removed in step 6). |
+# | DB -> Analytics constants (database_api, dashboard_core_pg)| EDGE 2                        | equal |
+# | route -> route private helper (alert_stream_api:7,         | ROUTER-PRIVATE 4              | alert_stream_api->frontend_api._alert, main->frontend_api._alert (audit/doc); |
+# |   main:1018; audit also _approved_origin)                  |                               | connector_management_api->connector_setup_api._approved_origin (audit); main->auth_api._cookie_secure is NEW. |
+# | Core -> connectors (connector_setup_api:14,                | CORE-CONNECTORS 4             | one entry per imported connectors module: setup 1, management 3 |
+# |   connector_management_api)                                |                               | |
+# | Two drivers imported directly (audit s2/s5:                | DRIVER 5                      | alert_engine (psycopg2), frontend_api (psycopg) as in audit; also chat_lite (psycopg2) |
+# |   alert_engine:13, frontend_api:18)                        |                               | and main.py (psycopg + psycopg2). |
+# | PG* read in 7 places (audit s2; doc 2.1 lists 6 files)     | ENV 21 (17 files)             | Counts every env/dotenv use outside Config (not only PG*): PG* places are inside it. Pairs, |
+# |                                                            |                               | not lines, so doc's "security.py 23 hits" is 2 entries (getenv, environ). |
+# | (not in doc/audit) Model -> Alerts                         | EDGE 3 (ai_explainer)         | NEW finding: the facade imports explanation, recommendations, grounding. Housekeeping |
+# |                                                            |                               | candidate in step 21 (doc 8.4). |
+# | SQL in ~26 app/ files + 8 scripts (audit s2)               | not counted                   | This guard checks imports/calls only, not SQL text. Drivers and DB-INTERNAL are the |
+# |                                                            |                               | enforceable proxy until step 20. |
+# | routers import only api.py (doc s4 "Other layers")        | not counted today             | No api.py exists yet; from the first app/boxes/<box>/ R0-IMPL / R0-PUBLIC apply to routers. |
+# | Connector runner imports nothing from app/                 | 0 entries                     | CONNECTORS-APP rule active, zero hits (matches audit s4). |
+#
+# EDGE entries read "importer box -> imported box" below.
+
+# --- CORE-CONNECTORS (4) ----------------------------------------
+CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.checkpoint
+CORE-CONNECTORS | app/api/connector_management_api.py | connectors.reference_rest.connector
+CORE-CONNECTORS | app/api/connector_management_api.py | connectors.sdk
+
+# --- DB-INTERNAL (0; main.py and security.py use app.boxes.db.api.connect in step 20 slice 2) ----------------------------------------
+
+# --- DRIVER (0; was 4, frontend_api and main.py moved behind the DB box in step 8) ----------------------------------------
+
+# --- EDGE (1, was 7; step 14 removed validation.py x3 (split, O4); step 10: ai_explainer moved to Alerts (3) and validation's annotation-only model import dropped (1); later steps removed 2 more) ---
+EDGE | app/boxes/chat/impl/answers.py | app.boxes.alerts.api  # chat -> alerts: playbook recommendations + plain fact labels (O2, doc 4)
+
+
+# --- ROUTER-PRIVATE (1) ----------------------------------------
+ROUTER-PRIVATE | app/api/connector_management_api.py | app.api.connector_setup_api._approved_origin

@@ -1,0 +1,20 @@
+{
+  "body": {
+    "detail": [
+      {
+        "ctx": {
+          "min_length": 2
+        },
+        "input": "x",
+        "loc": [
+          "body",
+          "message"
+        ],
+        "msg": "String should have at least 2 characters",
+        "type": "string_too_short"
+      }
+    ]
+  },
+  "model_calls": 0,
+  "status": 422
+}

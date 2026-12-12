@@ -1,13 +1,13 @@
 """Role/route matrix and scope-isolation regression tests for Task RBAC."""
 import unittest
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from app.domain import rbac
+from app.boxes.identity.impl import rbac
+from app.boxes.identity.impl import security as identity_security
 
 
 ROLE_PERMISSIONS = {
@@ -35,7 +35,7 @@ class RoutePermissionMatrixTests(unittest.TestCase):
             "/incidents/8", "/incidents/8/evidence", "/chat/questions", "/api/v1/alerts/stream",
             "/api/v1/alerts/stream/latest", "/api/v1/freshness", "/api/v1/sources/liveness",
             "/api/v1/data-gaps")] + [("POST", path) for path in (
-            "/alerts", "/alerts/8/explain", "/alerts/run", "/incidents/8/status", "/chat", "/ask",
+            "/alerts", "/alerts/8/explain", "/alerts/run", "/incidents/8/status", "/chat",
             "/api/v1/analytics/execute", "/api/v1/connectors/test-connection", "/events",
             "/auth/forgot-password",
             "/admin/users/invitations", "/admin/users/8/invitation/resend",
@@ -119,22 +119,9 @@ class ScopeIsolationTests(unittest.TestCase):
 
     def test_chat_route_runs_only_canonical_scoped_analytics_for_limited_role(self):
         from app.api import chat_lite
+        from app.boxes.chat.api import chat_box
 
         authz = self.security
-
-        class Cursor:
-            pass
-
-        class Connection:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                return False
-
-            @contextmanager
-            def cursor(self):
-                yield Cursor()
 
         app = FastAPI()
 
@@ -144,13 +131,14 @@ class ScopeIsolationTests(unittest.TestCase):
             request.state.rbac_systems = ["CCTV"]
             return await call_next(request)
 
-        app.include_router(chat_lite.create_router(lambda: Connection(), object(), object(), False))
+        execute = mock.Mock()
+        app.include_router(chat_lite.create_router(chat_box(None, SimpleNamespace(execute=execute), identity=None, use_llm_default=False)))
         client = TestClient(app)
         good = {"message": "Most offline devices from 2026-01-01 to 2026-01-02", "building_code": "BLDG-A"}
         result = {"status": "COMPLETE", "rows": [], "total_rows": 0, "limitations": [],
                   "data_as_of": "2026-01-02T00:00:00Z", "limitation_codes": [], "limitation_details": []}
-        with mock.patch("app.services.analytics.canonical.execute_operational_analysis", return_value=result) as execute:
-            response = client.post("/chat", json=good)
+        execute.return_value = result
+        response = client.post("/chat", json=good)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(execute.call_args.kwargs["building_code"], "BLDG-A")
         self.assertEqual(execute.call_args.kwargs["systems"], ["CCTV"])
@@ -172,9 +160,11 @@ class ScopeIsolationTests(unittest.TestCase):
         self.assertIsNone(rbac.scope_filter_error(self.security, "/alerts", {"system_type": "CCTV"}))
         self.assertIn("system", rbac.scope_filter_error(self.security, "/alerts", {"system": "HVAC"}))
         self.assertIn("outside", rbac.scope_filter_error(self.security, "/alerts", {"system_type": "HVAC"}))
-        for path in ("/api/v1/freshness", "/api/v1/sources/liveness", "/api/v1/data-gaps"):
+        for path in ("/api/v1/freshness", "/api/v1/data-gaps"):
             self.assertIsNone(rbac.scope_filter_error(self.security, path, {"system_type": "CCTV"}))
             self.assertIn("system", rbac.scope_filter_error(self.security, path, {}))
+        self.assertIsNotNone(rbac.scope_filter_error(self.security, "/api/v1/sources/liveness",
+                                                     {"system_type": "CCTV"}))
         self.assertIsNone(rbac.chat_scope_error(self.security, {"message": "How many offline devices?"}))
         self.assertIn("safely scoped", rbac.chat_scope_error(self.security, {"message": "What is the HVAC status?"}))
 
@@ -195,6 +185,14 @@ class ScopeIsolationTests(unittest.TestCase):
         self.assertIn("system", rbac.scope_filter_error(scoped, "/alerts", {"system": "CCTV"}))
         self.assertIsNone(rbac.scope_filter_error(scoped, "/alerts", {"system_type": "CCTV"}))
 
+    def test_source_liveness_is_refused_to_system_restricted_users(self):
+        """Liveness is per data source, which can span systems; it cannot be filtered by system."""
+        scoped = rbac.Authorization(28, "cctv@example.test", frozenset({"sources.view"}),
+                                    (rbac.Scope(None, "CCTV"),))
+        self.assertIsNotNone(rbac.scope_filter_error(scoped, "/api/v1/sources/liveness", {"system_type": "CCTV"}))
+        for path in ("/api/v1/freshness", "/api/v1/data-gaps"):
+            self.assertIsNone(rbac.scope_filter_error(scoped, path, {"system_type": "CCTV"}))
+
     def test_incident_location_building_scope_is_checked_independently(self):
         scoped = rbac.Authorization(24, "cctv@example.test", frozenset({"incidents.view"}),
                                     (rbac.Scope(None, "CCTV"),))
@@ -211,6 +209,49 @@ class ScopeIsolationTests(unittest.TestCase):
         self.assertIn("does not support", rbac.scope_filter_error(scoped, "/admin/audit", {}))
 
 
+class RoleCombinationTests(unittest.TestCase):
+    """A permission applies only within the scopes of the roles that grant it (review finding H3)."""
+
+    ROWS = [
+        # Security role: alerts.view, limited to CCTV and access control.
+        {"permission_code": "alerts.view", "scope_id": 1, "building_id": None, "system_type_code": "CCTV",
+         "email": "mixed@example.test", "role_name": "Security"},
+        {"permission_code": "alerts.view", "scope_id": 2, "building_id": None, "system_type_code": "ACCESS_CONTROL",
+         "email": "mixed@example.test", "role_name": "Security"},
+        # Executive role: every building and system, but only the dashboard.
+        {"permission_code": "dashboard.view", "scope_id": 3, "building_id": None, "system_type_code": None,
+         "email": "mixed@example.test", "role_name": "Executive"},
+    ]
+
+    def _authorization(self):
+        rows = self.ROWS
+
+        class Cursor:
+            def execute(self, *_):
+                pass
+
+            def fetchall(self):
+                return rows
+
+        return rbac.load_authorization(Cursor(), 31)
+
+    def test_each_permission_is_limited_to_its_own_roles_scopes(self):
+        authz = self._authorization()
+        alerts = authz.for_permissions(["alerts.view"])
+        self.assertTrue(alerts.allows_scope(5, "CCTV"))
+        self.assertFalse(alerts.allows_scope(5, "HVAC"))
+        self.assertFalse(alerts.has_all_systems)
+        dashboard = authz.for_permissions(["dashboard.view"])
+        self.assertTrue(dashboard.allows_scope(5, "HVAC"))
+        # Narrowing is reversible: it keeps the per-permission map, not just the narrowed scopes.
+        self.assertTrue(alerts.for_permissions(["dashboard.view"]).allows_scope(5, "HVAC"))
+        self.assertFalse(authz.for_permissions(["users.manage"]).scopes)
+
+    def test_hand_built_authorization_keeps_legacy_behaviour(self):
+        legacy = rbac.Authorization(1, "x@example.test", frozenset({"alerts.view"}), (rbac.Scope(None, None),))
+        self.assertIs(legacy.for_permissions(["alerts.view"]), legacy)
+
+
 class HttpRbacMiddlewareTests(unittest.TestCase):
     def setUp(self):
         self.security = rbac.Authorization(7, "security@example.test", frozenset({"chat.use", "alerts.view"}),
@@ -218,7 +259,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
 
     def test_authenticated_http_route_applies_role_permission_and_audits_decision(self):
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         class Cursor:
             def __init__(self, permission):
@@ -275,9 +316,9 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
         for permission, expected in (("chat.use", 200), ("analytics.run", 403)):
             with self.subTest(permission=permission):
                 conn = Connection(permission)
-                with mock.patch.object(main, "AUTH_DISABLED", False), \
-                     mock.patch.object(main, "authenticator", Auth()), \
-                     mock.patch.object(main.da, "connect", return_value=conn):
+                with mock.patch.object(main.container.identity, "auth_disabled", False), \
+                     mock.patch.object(identity_security, "authenticator", Auth()), \
+                     mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
                     response = TestClient(main.api).get("/chat/questions", headers={"Authorization": "Bearer token"})
                 self.assertEqual(response.status_code, expected)
                 self.assertEqual(conn.commits, 1)
@@ -287,7 +328,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
 
     def test_collection_request_outside_system_scope_is_denied_and_audited(self):
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         class Cursor:
             def __init__(self):
@@ -331,18 +372,71 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                 return Principal("user", 1, "operator@example.test", "Operator", 5)
 
         conn = Connection()
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch.object(main.da, "connect", return_value=conn):
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch.object(identity_security, "authenticator", Auth()), \
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/alerts?system_type=HVAC",
                                                  headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(len(conn.cur.audit), 1)
         self.assertEqual(conn.cur.audit[0][2], "api.access_denied")
 
+    def test_combined_roles_do_not_open_hvac_alerts_to_a_security_user(self):
+        from app import main
+        from app.boxes.identity.impl.auth_service import Principal
+        rows = RoleCombinationTests.ROWS
+
+        class Cursor:
+            def __init__(self):
+                self.rows = []
+                self.audit = []
+
+            def execute(self, query, params=None):
+                if "SELECT DISTINCT p.permission_code" in query:
+                    self.rows = rows
+                elif "INSERT INTO audit_log" in query:
+                    self.audit.append(params)
+
+            def fetchall(self):
+                return self.rows
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+
+            def cursor(self):
+                return self.cur
+
+            def commit(self):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        class Auth:
+            def resolve(self, _token):
+                return Principal("user", 31, "mixed@example.test", "Mixed", 5)
+
+        conn = Connection()
+        with mock.patch.object(main.container.identity, "auth_disabled", False),              mock.patch.object(identity_security, "authenticator", Auth()),              mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
+            # No system filter: the merged roles would look like "all systems" and return HVAC alerts.
+            response = TestClient(main.api).get("/alerts", headers={"Authorization": "Bearer token"})
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertIn("system", response.json()["detail"]["message"])
+        self.assertEqual(conn.cur.audit[0][2], "api.access_denied")
+
     def test_out_of_scope_alert_is_hidden_as_not_found_and_audited(self):
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         class Cursor:
             def __init__(self):
@@ -391,9 +485,9 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                 return Principal("user", 8, "scope@example.test", "Scoped", 5)
 
         conn = Connection()
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch.object(main.da, "connect", return_value=conn):
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch.object(identity_security, "authenticator", Auth()), \
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/alerts/71", headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"]["code"], "RESOURCE_NOT_FOUND")
@@ -401,7 +495,7 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
 
     def test_incident_location_outside_scope_is_hidden_even_if_linked_alert_is_in_scope(self):
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         class Cursor:
             def __init__(self):
@@ -455,9 +549,9 @@ class HttpRbacMiddlewareTests(unittest.TestCase):
                 return Principal("user", 8, "scope@example.test", "Scoped", 5)
 
         conn = Connection()
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main, "authenticator", Auth()), \
-             mock.patch.object(main.da, "connect", return_value=conn):
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch.object(identity_security, "authenticator", Auth()), \
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=conn):
             response = TestClient(main.api).get("/incidents/42", headers={"Authorization": "Bearer token"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"]["code"], "RESOURCE_NOT_FOUND")
@@ -472,7 +566,7 @@ class SocketAlertScopeTests(unittest.TestCase):
 
     def test_socket_alert_delivery_rechecks_live_session_permission_and_scope(self):
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         class Cursor:
             def execute(self, query, params=None):
@@ -500,49 +594,50 @@ class SocketAlertScopeTests(unittest.TestCase):
         principal = Principal("user", 4, "cctv@example.test", "CCTV", 12)
         authorization = rbac.Authorization(4, "cctv@example.test", frozenset({"alerts.view"}),
                                            (rbac.Scope(8, "CCTV"),))
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main.da, "connect", return_value=Connection()), \
-             mock.patch.object(main.rbac, "load_authorization", return_value=authorization):
-            self.assertEqual(main._socket_alert_decision(principal, 8, "CCTV"), "allow")
-            self.assertEqual(main._socket_alert_decision(principal, 8, "HVAC"), "scope")
-            self.assertEqual(main._socket_alert_decision(principal, 9, "CCTV"), "scope")
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch("app.boxes.db.impl.connection.connect", return_value=Connection()), \
+             mock.patch.object(rbac, "load_authorization", return_value=authorization):
+            self.assertEqual(main.container.identity.alert_delivery_decision(principal, 8, "CCTV"), "allow")
+            self.assertEqual(main.container.identity.alert_delivery_decision(principal, 8, "HVAC"), "scope")
+            self.assertEqual(main.container.identity.alert_delivery_decision(principal, 9, "CCTV"), "scope")
 
     def test_service_sockets_are_rejected_without_a_db_lookup(self):
         from app import main
-        from app.security import SERVICE_PRINCIPAL
+        from app.boxes.identity.impl.security import SERVICE_PRINCIPAL
 
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main.da, "connect", side_effect=AssertionError("unexpected DB lookup")):
-            self.assertEqual(main._socket_alert_decision(SERVICE_PRINCIPAL, 8, "HVAC"), "revoke")
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch("app.boxes.db.impl.connection.connect", side_effect=AssertionError("unexpected DB lookup")):
+            self.assertEqual(main.container.identity.alert_delivery_decision(SERVICE_PRINCIPAL, 8, "HVAC"), "revoke")
 
     def test_user_socket_connect_requires_alert_permission_and_disconnect_clears_identity(self):
         import asyncio
         from app import main
-        from app.domain.auth_service import Principal
+        from app.boxes.identity.impl.auth_service import Principal
 
         sid = "task-socket-sid"
         principal = Principal("user", 4, "cctv@example.test", "CCTV", 12)
         authorization = rbac.Authorization(4, "cctv@example.test", frozenset({"alerts.view"}),
                                            (rbac.Scope(8, "CCTV"),))
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main, "resolve_principal", return_value=principal), \
-             mock.patch.object(main, "_load_socket_user_authorization", return_value=authorization):
-            self.assertTrue(asyncio.run(main.connect(sid, {}, {"token": "session"})))
-            self.assertEqual(main._socket_principals[sid], principal)
-            asyncio.run(main.disconnect(sid))
-        self.assertNotIn(sid, main._socket_principals)
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch.object(main.container.identity, "resolve_principal", return_value=principal), \
+             mock.patch.object(main.container.identity, "load_socket_authorization", return_value=authorization):
+            self.assertTrue(asyncio.run(main.api.state.live.connect(sid, {}, {"token": "session"})))
+            self.assertEqual(main.api.state.live.sockets[sid], principal)
+            asyncio.run(main.api.state.live.disconnect(sid))
+        self.assertNotIn(sid, main.api.state.live.sockets)
 
     def test_live_alerts_are_emitted_only_to_connections_with_matching_scope(self):
         import asyncio
         from unittest.mock import AsyncMock, call
         from app import main
-        from app.domain.auth_service import Principal
-        from app.security import SERVICE_PRINCIPAL
+        from app.boxes.identity.impl.auth_service import Principal
+        from app.boxes.identity.impl.security import SERVICE_PRINCIPAL
 
         user = Principal("user", 4, "cctv@example.test", "CCTV", 12)
-        main._socket_principals.clear()
-        main._socket_principals.update({"service-token": SERVICE_PRINCIPAL, "cctv-user": user})
-        self.addCleanup(main._socket_principals.clear)
+        live = main.api.state.live
+        live.sockets.clear()
+        live.sockets.update({"service-token": SERVICE_PRINCIPAL, "cctv-user": user})
+        self.addCleanup(live.sockets.clear)
 
         def decide(principal, building_id, system_code):
             if principal.kind == "service":
@@ -552,10 +647,10 @@ class SocketAlertScopeTests(unittest.TestCase):
         alerts = [{"id": 91, "system_type": "CCTV"}, {"id": 92, "system_type": "HVAC"}]
         scopes = {91: {"building_id": 8, "system_code": "CCTV"},
                   92: {"building_id": 8, "system_code": "HVAC"}}
-        with mock.patch.object(main, "AUTH_DISABLED", False), \
-             mock.patch.object(main, "_socket_alert_decision", side_effect=decide), \
-             mock.patch.object(main.sio, "emit", new_callable=AsyncMock) as emit:
-            last_id = asyncio.run(main._emit_scoped_alerts(alerts, scopes))
+        with mock.patch.object(main.container.identity, "auth_disabled", False), \
+             mock.patch.object(main.container.identity, "alert_delivery_decision", side_effect=decide), \
+             mock.patch.object(live.sio, "emit", new_callable=AsyncMock) as emit:
+            last_id = asyncio.run(live.emit_scoped(alerts, scopes))
 
         self.assertEqual(last_id, 92)
         self.assertEqual(emit.await_args_list, [

@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timezone
 
-from app.domain.asset_state import derive_asset_state
+from app.boxes.alerts.impl.asset_state_rules import derive_asset_state
 
 
 class AssetStateDerivationTests(unittest.TestCase):

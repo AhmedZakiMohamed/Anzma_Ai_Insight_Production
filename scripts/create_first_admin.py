@@ -22,8 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
-from app.domain.passwords import PasswordPolicyError, hash_password, validate_password
+from app.boxes.identity.api import PasswordPolicyError, hash_password, validate_password
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('anzma_last_administrator_guard'))"  # same lock the DB guards take
@@ -72,11 +73,11 @@ def create_first_admin(cur, *, email: str, display_name: str, password_hash: str
 
 
 def connect():
-    from app.adapters.database import db_adapter as da  # imported here so the pure functions work without a driver
+    from app.boxes.db import api as da  # imported here so the pure functions work without a driver
     return da.connect(
         host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
         dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD", ""),
+        password=pg_password(),
     )
 
 

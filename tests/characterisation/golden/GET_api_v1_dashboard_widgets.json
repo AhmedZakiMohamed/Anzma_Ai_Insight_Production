@@ -1,0 +1,251 @@
+{
+  "admin": {
+    "body": {
+      "widgets": [
+        {
+          "required_permission": "dashboard.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Overview",
+          "widget_id": "overview"
+        },
+        {
+          "required_permission": "dashboard.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Trends",
+          "widget_id": "trends"
+        },
+        {
+          "required_permission": "equipment.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Equipment health",
+          "widget_id": "equipment_health"
+        },
+        {
+          "required_permission": "alerts.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Alerts",
+          "widget_id": "alerts"
+        },
+        {
+          "required_permission": "incidents.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Incidents",
+          "widget_id": "incidents"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Data freshness",
+          "widget_id": "freshness"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Source liveness",
+          "widget_id": "source_liveness"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Data gaps",
+          "widget_id": "data_gaps"
+        },
+        {
+          "required_permission": "chat.use",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Assistant",
+          "widget_id": "chat"
+        },
+        {
+          "required_permission": "analytics.run",
+          "scopes": [
+            {
+              "building_code": null,
+              "building_id": null,
+              "system_type": null
+            }
+          ],
+          "title": "Analytics",
+          "widget_id": "analytics"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted": {
+    "body": {
+      "widgets": [
+        {
+          "required_permission": "dashboard.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Overview",
+          "widget_id": "overview"
+        },
+        {
+          "required_permission": "dashboard.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Trends",
+          "widget_id": "trends"
+        },
+        {
+          "required_permission": "equipment.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Equipment health",
+          "widget_id": "equipment_health"
+        },
+        {
+          "required_permission": "alerts.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Alerts",
+          "widget_id": "alerts"
+        },
+        {
+          "required_permission": "incidents.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Incidents",
+          "widget_id": "incidents"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Data freshness",
+          "widget_id": "freshness"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Source liveness",
+          "widget_id": "source_liveness"
+        },
+        {
+          "required_permission": "sources.view",
+          "scopes": [
+            {
+              "building_code": "DATA-CENTER-ANNEX",
+              "building_id": 2,
+              "system_type": "HVAC"
+            }
+          ],
+          "title": "Data gaps",
+          "widget_id": "data_gaps"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

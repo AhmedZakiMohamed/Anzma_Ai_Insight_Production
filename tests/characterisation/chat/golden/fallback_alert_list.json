@@ -1,0 +1,26 @@
+{
+  "body": {
+    "answer": "There are 0 alert records in the database (all time). This count can differ from the dashboard's alert tiles.",
+    "count": 0,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "open_only": false,
+    "session_state": {
+      "last_assets": []
+    },
+    "severity": null,
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Alert records (all time) — 0 matches; can differ from the dashboard's alert tiles"
+      }
+    ],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

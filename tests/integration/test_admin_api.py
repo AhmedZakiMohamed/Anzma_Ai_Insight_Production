@@ -14,9 +14,11 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import admin_api, auth_api
-from app.domain import account_tokens, auth_service, rbac
-from app.domain.passwords import hash_password
-from app.security import default_connection
+from app.boxes.identity.api import identity_box
+from app.boxes.identity.impl import admin as identity_admin
+from app.boxes.identity.impl import account_tokens, auth_service, rbac
+from app.boxes.identity.impl.passwords import hash_password
+from app.boxes.identity.impl.security import default_connection
 
 
 ENABLED = (os.getenv("ANZMA_ADMIN_API_TESTS") == "1"
@@ -67,17 +69,19 @@ class AdminApiPostgresTests(unittest.TestCase):
         self.emails: list[str] = []
         self.role_ids: list[int] = []
         self.actor_permissions = frozenset({"*"})
+        self.actor_scopes = (rbac.Scope(None, None),)
         app = FastAPI()
 
         @app.middleware("http")
         async def attach_admin(request: Request, call_next):
             request.state.principal = auth_service.Principal("user", self.admin_id, self.admin_email)
             request.state.authorization = rbac.Authorization(
-                self.admin_id, self.admin_email, self.actor_permissions, (rbac.Scope(None, None),))
+                self.admin_id, self.admin_email, self.actor_permissions, self.actor_scopes)
             return await call_next(request)
 
-        app.include_router(admin_api.router)
-        app.include_router(auth_api.router)
+        identity = identity_box(False, None)
+        app.include_router(admin_api.create_router(identity))
+        app.include_router(auth_api.create_router(identity))
         self.client = TestClient(app)
         self.addCleanup(self._cleanup)
 
@@ -179,7 +183,7 @@ class AdminApiPostgresTests(unittest.TestCase):
 
     def test_failed_audit_insert_rolls_back_role_mutation(self):
         name = f"Task 6 rollback {uuid4().hex}"
-        with mock.patch.object(admin_api, "_audit", side_effect=RuntimeError("audit test failure")):
+        with mock.patch.object(identity_admin, "_audit", side_effect=RuntimeError("audit test failure")):
             with self.assertRaisesRegex(RuntimeError, "audit test failure"):
                 self.client.post("/admin/roles", json={"name": name})
         conn = default_connection()
@@ -502,6 +506,60 @@ class AdminApiPostgresTests(unittest.TestCase):
                 self.assertEqual(audit_rows[-1]["detail"]["removed"], removed)
         finally:
             conn.close()
+
+    def test_scoped_user_manager_cannot_take_over_a_more_privileged_account(self):
+        """A users.manage holder must not reset, re-invite or edit an account that outranks them."""
+        conn = default_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT building_id FROM buildings WHERE building_code IS NOT NULL ORDER BY building_id LIMIT 1")
+                building_id = cur.fetchone()["building_id"]
+        finally:
+            conn.close()
+        # The actor is a user manager scoped to one building, like a delegated site manager.
+        self.actor_permissions = frozenset({"users.manage"})
+        self.actor_scopes = (rbac.Scope(building_id, None),)
+
+        reset = self.client.post(f"/admin/users/{self.admin_id}/password-reset")
+        self.assertEqual(reset.status_code, 403, reset.text)
+        self.assertEqual(reset.json()["detail"]["code"], "USER_TARGET_PRIVILEGED")
+        self.assertNotIn("url", reset.json())
+
+        email_change = self.client.patch(f"/admin/users/{self.admin_id}", json={"email": "attacker@example.test"})
+        self.assertEqual(email_change.status_code, 403, email_change.text)
+        self.assertEqual(email_change.json()["detail"]["code"], "USER_TARGET_PRIVILEGED")
+
+        conn = default_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT email FROM users WHERE user_id=%s", (self.admin_id,))
+                self.assertEqual(cur.fetchone()["email"], self.admin_email)
+                cur.execute("""SELECT count(*) AS n FROM account_tokens
+                                WHERE user_id=%s AND purpose='password_reset'""", (self.admin_id,))
+                self.assertEqual(cur.fetchone()["n"], 0)
+        finally:
+            conn.close()
+
+        # A pending invitee holding the Administrator role cannot be re-invited by the scoped manager either.
+        pending_id, _ = self._new_user()
+        conn = default_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT role_id FROM roles WHERE name='Administrator'")
+                cur.execute("INSERT INTO user_roles(user_id,role_id) VALUES (%s,%s)",
+                            (pending_id, cur.fetchone()["role_id"]))
+            conn.commit()
+        finally:
+            conn.close()
+        resend = self.client.post(f"/admin/users/{pending_id}/invitation/resend")
+        self.assertEqual(resend.status_code, 403, resend.text)
+        self.assertEqual(resend.json()["detail"]["code"], "USER_TARGET_PRIVILEGED")
+
+        # The same manager may still edit an account that holds nothing beyond their own access.
+        plain_id, _ = self._new_user()
+        renamed = self.client.patch(f"/admin/users/{plain_id}", json={"display_name": "Renamed by manager"})
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+
 
     def test_non_admin_cannot_disable_enable_or_delete_users(self):
         user_id, email = self._new_user()

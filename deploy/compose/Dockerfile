@@ -20,7 +20,20 @@ RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
 COPY . .
 
 
-RUN useradd --create-home appuser && chown -R appuser /app
+# Test image only (docker-compose.test.yml sets INSTALL_PG_CLIENT=1): psql/pg_dump/pg_restore 16 to match the postgres:16 server.
+ARG INSTALL_PG_CLIENT=0
+RUN if [ "$INSTALL_PG_CLIENT" = 1 ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends ca-certificates curl gnupg lsb-release postgresql-common \
+      && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+      && apt-get install -y --no-install-recommends postgresql-client-16 \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
+
+RUN useradd --create-home appuser \
+    && mkdir -p /var/lib/anzma-connectors \
+    && chown -R appuser /app /var/lib/anzma-connectors
 USER appuser
 
 

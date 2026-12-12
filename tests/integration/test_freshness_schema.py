@@ -26,7 +26,7 @@ class FreshnessSchemaTests(unittest.TestCase):
             port=os.environ.get("PGPORT", "5432"),
             dbname=DATABASE,
             user=os.environ.get("PGUSER", "postgres"),
-            password=os.environ.get("PGPASSWORD", ""),
+            password=os.environ["PGPASSWORD"],
         )
 
     @classmethod

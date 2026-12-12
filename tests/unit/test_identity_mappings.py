@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.domain.identity import (AssetIdentity, BuildingIdentity, ExternalAssetMapping, IdentityConflict,
+from app.boxes.ingestion.api import (AssetIdentity, BuildingIdentity, ExternalAssetMapping, IdentityConflict,
                                  IdentityMappings, IdentityNotFound, InvalidExternalId, SourceIdentity)
 
 from contextlib import contextmanager

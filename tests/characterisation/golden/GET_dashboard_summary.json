@@ -1,0 +1,154 @@
+{
+  "admin": {
+    "body": {
+      "filters": {
+        "building_id": null,
+        "data_end_exclusive": "2026-11-03T12:00:01Z",
+        "data_start": "2026-10-31T06:00:00Z",
+        "end_time_exclusive": "2026-11-03T12:00:01Z",
+        "start_time": "2026-10-31T06:00:00Z",
+        "system_type": null
+      },
+      "kpis": {
+        "alert_rate_per_hour": {
+          "unit": "alerts/hour",
+          "value": 0.1282
+        },
+        "alerts_raised": {
+          "unit": "alerts",
+          "value": 10
+        },
+        "avg_packet_loss": {
+          "unit": "%",
+          "value": 0.24159744408945683
+        },
+        "avg_zone_temp": {
+          "unit": "C",
+          "value": 17.8007774227902
+        },
+        "critical_alerts": {
+          "unit": "alerts",
+          "value": 4
+        },
+        "healthy_assets_pct": {
+          "status_counts": {
+            "critical": 3,
+            "no_data": 0,
+            "normal": 6,
+            "unknown": 0,
+            "warning": 3
+          },
+          "unit": "%",
+          "value": 50.0
+        },
+        "heartbeat_compliance": {
+          "expected": 948,
+          "received": 940,
+          "unit": "%",
+          "value": 99.16
+        },
+        "monitored_assets": {
+          "unit": "assets",
+          "value": 12
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Select an authorized building to view this data."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-in-scope": {
+    "body": {
+      "filters": {
+        "building_id": 2,
+        "data_end_exclusive": null,
+        "data_start": null,
+        "end_time_exclusive": null,
+        "start_time": null,
+        "system_type": "HVAC"
+      },
+      "kpis": {
+        "alert_rate_per_hour": {
+          "unit": "alerts/hour",
+          "value": 0.0128
+        },
+        "alerts_raised": {
+          "unit": "alerts",
+          "value": 1
+        },
+        "avg_packet_loss": {
+          "unit": "%",
+          "value": null
+        },
+        "avg_zone_temp": {
+          "unit": "C",
+          "value": 24.275878594249193
+        },
+        "critical_alerts": {
+          "unit": "alerts",
+          "value": 1
+        },
+        "healthy_assets_pct": {
+          "status_counts": {
+            "critical": 0,
+            "no_data": 0,
+            "normal": 0,
+            "unknown": 0,
+            "warning": 1
+          },
+          "unit": "%",
+          "value": 0.0
+        },
+        "heartbeat_compliance": {
+          "expected": 79,
+          "received": 79,
+          "unit": "%",
+          "value": 100.0
+        },
+        "monitored_assets": {
+          "unit": "assets",
+          "value": 1
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "validation-bad-time": {
+    "body": {
+      "detail": "Timestamp must end with Z and use UTC."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  }
+}

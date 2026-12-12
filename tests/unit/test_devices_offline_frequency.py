@@ -11,11 +11,11 @@ from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from app.domain.tools import devices_offline_frequency as dof
-from app.domain.tools.coverage import SourceCoverage
-from app.domain.tools.envelope import ResultStatus
-from app.domain.tools.periods import PeriodError, build_period, resolve_local
-from app.domain.tools.registry import ToolRegistry
+from app.boxes.analytics.impl.tools import devices_offline_frequency as dof
+from app.boxes.analytics.impl.tools.coverage import SourceCoverage
+from app.boxes.analytics.impl.tools.envelope import ResultStatus
+from app.boxes.analytics.impl.tools.periods import PeriodError, build_period, resolve_local
+from app.boxes.analytics.impl.tools.registry import ToolRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 UTC = timezone.utc
@@ -530,7 +530,7 @@ class ToolWiringTests(unittest.TestCase):
         self.assertEqual((d["tool"], d["query_version"], row(d)["outages_started_in_period"]), ("devices.offline_frequency", "1", 1))
 
     def test_registers_next_to_doors_after_hours(self):
-        from app.domain.tools import doors_after_hours as dah
+        from app.boxes.analytics.impl.tools import doors_after_hours as dah
         cur = FakeCursor(CAIRO, [])
 
         @contextmanager

@@ -292,7 +292,7 @@ class FakeCursor:
 
 class OperationalAnalyticsTests(unittest.TestCase):
     def setUp(self):
-        from app.services.analytics import operational
+        from app.boxes.analytics.impl import operational
         self.analytics = operational
         self.buildings = [{"building_code": "HQ", "timezone": "Africa/Cairo"}]
 

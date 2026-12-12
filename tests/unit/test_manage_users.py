@@ -1,6 +1,6 @@
 import unittest
 
-from app.domain.passwords import hash_password, verify_password
+from app.boxes.identity.impl.passwords import hash_password, verify_password
 from scripts.manage_users import (LastAdministratorError, disable_user, enable_user,
                                   reset_password)
 

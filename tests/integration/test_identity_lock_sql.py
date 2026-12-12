@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import psycopg
 from tests.integration import test_identity_mappings_sql as base
-from app.domain.identity import IdentityMappings, MapRequest
-from app.repositories.identity_pg import IdentityPostgresStore
-from app.services.ingestion import process_batch
+from app.boxes.ingestion.api import IdentityMappings, MapRequest
+from app.boxes.ingestion.impl.batches import process_batch
+from app.boxes.ingestion.impl.identity_pg import IdentityPostgresStore
 
 Z = "%Y-%m-%dT%H:%M:%SZ"
 VIOLATION = psycopg.errors.IntegrityConstraintViolation

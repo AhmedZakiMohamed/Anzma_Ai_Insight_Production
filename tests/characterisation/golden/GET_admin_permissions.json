@@ -1,0 +1,284 @@
+{
+  "admin": {
+    "body": {
+      "count": 17,
+      "groups": [
+        {
+          "category": "administration",
+          "items": [
+            {
+              "category": "administration",
+              "description": "View the audit log",
+              "is_sensitive": true,
+              "permission_code": "audit.view"
+            },
+            {
+              "category": "administration",
+              "description": "Create and edit roles, their permissions and scopes",
+              "is_sensitive": true,
+              "permission_code": "roles.manage"
+            },
+            {
+              "category": "administration",
+              "description": "Create, activate and disable users and assign roles",
+              "is_sensitive": true,
+              "permission_code": "users.manage"
+            }
+          ]
+        },
+        {
+          "category": "alerts",
+          "items": [
+            {
+              "category": "alerts",
+              "description": "Request AI explanations for alerts",
+              "is_sensitive": false,
+              "permission_code": "alerts.explain"
+            },
+            {
+              "category": "alerts",
+              "description": "Trigger alert detection runs manually",
+              "is_sensitive": false,
+              "permission_code": "alerts.run_detection"
+            },
+            {
+              "category": "alerts",
+              "description": "View alerts and their evidence",
+              "is_sensitive": false,
+              "permission_code": "alerts.view"
+            }
+          ]
+        },
+        {
+          "category": "analytics",
+          "items": [
+            {
+              "category": "analytics",
+              "description": "Run analytics tools (for example doors after hours, offline frequency)",
+              "is_sensitive": false,
+              "permission_code": "analytics.run"
+            }
+          ]
+        },
+        {
+          "category": "chat",
+          "items": [
+            {
+              "category": "chat",
+              "description": "Use the AI chat assistant",
+              "is_sensitive": false,
+              "permission_code": "chat.use"
+            }
+          ]
+        },
+        {
+          "category": "dashboard",
+          "items": [
+            {
+              "category": "dashboard",
+              "description": "Customize own dashboard layout and filters",
+              "is_sensitive": false,
+              "permission_code": "dashboard.customize"
+            },
+            {
+              "category": "dashboard",
+              "description": "View the dashboard overview, trends and equipment health",
+              "is_sensitive": false,
+              "permission_code": "dashboard.view"
+            }
+          ]
+        },
+        {
+          "category": "equipment",
+          "items": [
+            {
+              "category": "equipment",
+              "description": "View equipment status and health",
+              "is_sensitive": false,
+              "permission_code": "equipment.view"
+            }
+          ]
+        },
+        {
+          "category": "incidents",
+          "items": [
+            {
+              "category": "incidents",
+              "description": "Acknowledge incidents",
+              "is_sensitive": false,
+              "permission_code": "incidents.ack"
+            },
+            {
+              "category": "incidents",
+              "description": "Resolve incidents",
+              "is_sensitive": false,
+              "permission_code": "incidents.resolve"
+            },
+            {
+              "category": "incidents",
+              "description": "View incidents",
+              "is_sensitive": false,
+              "permission_code": "incidents.view"
+            }
+          ]
+        },
+        {
+          "category": "sources",
+          "items": [
+            {
+              "category": "sources",
+              "description": "Run connector connectivity tests",
+              "is_sensitive": true,
+              "permission_code": "connectors.test"
+            },
+            {
+              "category": "sources",
+              "description": "Create and change data sources, keys and asset mappings",
+              "is_sensitive": true,
+              "permission_code": "sources.manage"
+            },
+            {
+              "category": "sources",
+              "description": "View data sources and their freshness and liveness",
+              "is_sensitive": false,
+              "permission_code": "sources.view"
+            }
+          ]
+        }
+      ],
+      "items": [
+        {
+          "category": "administration",
+          "description": "View the audit log",
+          "is_sensitive": true,
+          "permission_code": "audit.view"
+        },
+        {
+          "category": "administration",
+          "description": "Create and edit roles, their permissions and scopes",
+          "is_sensitive": true,
+          "permission_code": "roles.manage"
+        },
+        {
+          "category": "administration",
+          "description": "Create, activate and disable users and assign roles",
+          "is_sensitive": true,
+          "permission_code": "users.manage"
+        },
+        {
+          "category": "alerts",
+          "description": "Request AI explanations for alerts",
+          "is_sensitive": false,
+          "permission_code": "alerts.explain"
+        },
+        {
+          "category": "alerts",
+          "description": "Trigger alert detection runs manually",
+          "is_sensitive": false,
+          "permission_code": "alerts.run_detection"
+        },
+        {
+          "category": "alerts",
+          "description": "View alerts and their evidence",
+          "is_sensitive": false,
+          "permission_code": "alerts.view"
+        },
+        {
+          "category": "analytics",
+          "description": "Run analytics tools (for example doors after hours, offline frequency)",
+          "is_sensitive": false,
+          "permission_code": "analytics.run"
+        },
+        {
+          "category": "chat",
+          "description": "Use the AI chat assistant",
+          "is_sensitive": false,
+          "permission_code": "chat.use"
+        },
+        {
+          "category": "dashboard",
+          "description": "Customize own dashboard layout and filters",
+          "is_sensitive": false,
+          "permission_code": "dashboard.customize"
+        },
+        {
+          "category": "dashboard",
+          "description": "View the dashboard overview, trends and equipment health",
+          "is_sensitive": false,
+          "permission_code": "dashboard.view"
+        },
+        {
+          "category": "equipment",
+          "description": "View equipment status and health",
+          "is_sensitive": false,
+          "permission_code": "equipment.view"
+        },
+        {
+          "category": "incidents",
+          "description": "Acknowledge incidents",
+          "is_sensitive": false,
+          "permission_code": "incidents.ack"
+        },
+        {
+          "category": "incidents",
+          "description": "Resolve incidents",
+          "is_sensitive": false,
+          "permission_code": "incidents.resolve"
+        },
+        {
+          "category": "incidents",
+          "description": "View incidents",
+          "is_sensitive": false,
+          "permission_code": "incidents.view"
+        },
+        {
+          "category": "sources",
+          "description": "Run connector connectivity tests",
+          "is_sensitive": true,
+          "permission_code": "connectors.test"
+        },
+        {
+          "category": "sources",
+          "description": "Create and change data sources, keys and asset mappings",
+          "is_sensitive": true,
+          "permission_code": "sources.manage"
+        },
+        {
+          "category": "sources",
+          "description": "View data sources and their freshness and liveness",
+          "is_sensitive": false,
+          "permission_code": "sources.view"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

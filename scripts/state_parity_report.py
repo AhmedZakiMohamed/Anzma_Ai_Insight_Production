@@ -17,13 +17,14 @@ from uuid import uuid4
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from scripts._pg import pg_password  # noqa: E402
 
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.asset_state import OPERATIONAL_BY_BUCKET, derive_asset_state
-from app.repositories.dashboard_core_pg import asset_status_rows
-from app.services.asset_state import _availability, _dashboard_window
+from app.boxes.alerts.impl.asset_state_rules import OPERATIONAL_BY_BUCKET, derive_asset_state
+from app.boxes.db.api import asset_status_rows
+from app.boxes.alerts.impl.asset_state import _availability, _dashboard_window
 
 
 def _emit(row):
@@ -173,8 +174,9 @@ def main(argv=None):
         parser.error("--db or PGDATABASE is required")
     if args.scenarios and not re.fullmatch(r"anzma_g3_[a-z0-9_]+", args.db):
         parser.error("--scenarios requires a disposable database named anzma_g3_*")
+    # Standalone ops tool: needs psycopg v3 features (autocommit, conn.execute) the DB box connect() does not promise; owner-approved script entry candidate (step 20 slice 2).
     conn = psycopg.connect(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=args.db,
-                           user=os.environ["PGUSER"], password=os.getenv("PGPASSWORD", ""), row_factory=dict_row)
+                           user=os.environ["PGUSER"], password=pg_password(), row_factory=dict_row)
     try:
         now = datetime.now(timezone.utc).replace(microsecond=0)
         start, end = _dashboard_window(conn)

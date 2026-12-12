@@ -1,6 +1,6 @@
 # doors.after_hours (design note and fixture review)
 
-- **Code:** `app/domain/tools/{doors_after_hours,periods,coverage}.py` (envelope/registry: `docs/TOOL_REGISTRY_DESIGN.md`).
+- **Code:** `app/boxes/analytics/impl/tools/{doors_after_hours,periods,coverage}.py` (envelope/registry: `docs/TOOL_REGISTRY_DESIGN.md`).
 - **Tests:** `tests/unit/test_doors_after_hours.py` (no DB, includes golden-fixture replay) and
   `tests/integration/test_doors_after_hours_sql.py` (disposable PostgreSQL; **written but not yet executed**, no server was available).
 - **Not wired:** `DEFAULT_REGISTRY` is still empty. Registering needs a read-only dict-row cursor factory and, later, a

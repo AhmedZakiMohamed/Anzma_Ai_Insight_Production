@@ -16,13 +16,11 @@
   const TIMEOUT_MS = 180000;       // local model can take a while (two attempts)
   const SLOW_NOTE_MS = 10000;
 
+  // Used only if GET /chat/questions fails. The widget cannot know the user's scope, so it offers only the two
+  // typed-tool questions (the first two of GET /chat/questions), which restricted users can also ask.
   const FALLBACK_QUESTIONS = [
-    "What is the current building status?",
-    "What were the recent faults?",
-    "What is the CCTV availability percentage?",
-    "Are there any network issues?",
-    "What are the repair priorities?",
-    "How did energy consumption change?"
+    "Which doors opened after hours from 2026-11-01 to 2026-11-07?",
+    "Which devices went offline most often from 2026-11-01 to 2026-11-07?"
   ];
 
   let chatState = { last_alert_id: null, last_incident_id: null, last_assets: [] };
@@ -258,7 +256,7 @@
       chips.appendChild(c);
     });
     return h("div", { class: "cw-msg cw-bot cw-welcome" },
-      h("div", { class: "cw-bubble", text: "Hi! Ask me about the building: status, faults, cameras, network, repair priorities or energy. I only answer from the database and I'll say when the data isn't enough." }),
+      h("div", { class: "cw-bubble", text: "Hi! Ask me about after-hours door openings, offline devices, alerts, open incidents, offline cameras, or temperature and humidity readings. I only answer from the database and I'll say when the data isn't enough." }),
       chips);
   }
 

@@ -8,7 +8,6 @@
 | AI | Small model; one request at a time; Arabic quality and response time untested |
 | Device | 8 CPU cores, 32 GB RAM, 512 GB SSD; optional 6–8 GB GPU |
 | Data and network | Seeded or simulated data; local access |
-| Graphite | Optional for a demo; budget some additional RAM and storage if metrics are retained |
 | Pros | Lowest-cost way to show the product; easy to reset and demonstrate |
 | Cons | Not production sizing; no live building data, production security, backup or recovery qualification |
 | Best fit | Product demonstration and engineering evaluation |
@@ -23,7 +22,6 @@
 | AI | Start with CPU inference and one request at a time, or add a GPU after a representative workload benchmark. The earlier 7–8B Q4 and 2–4 simultaneous responses are targets to validate |
 | Device | Planning tier: 16 CPU cores, 64 GB RAM, 2 TB NVMe; optional 16–24 GB GPU. Teammate’s lower-cost pilot target of 4 vCPU / 8 GB / 250–500 GB is explicitly not tested and should not be treated as production sizing |
 | Data and network | Live data; approved routes from the Core to building APIs; read-only; no video storage, though CCTV event metadata can still be sensitive |
-| Graphite | Add only if the customer needs monitoring; size its RAM and disk separately based on metric volume and retention |
 | Pros | One server to install, patch, back up, and support; simplest live topology; data stays on site |
 | Cons | One failure point; database, API, and model compete for server resources; some OT teams will not allow Core-to-building-system routes |
 | Best fit | Single-site pilot or deployment with an IT-approved network path |
@@ -38,7 +36,6 @@
 | AI | Same AI options and Core sizing as S1; gateway does not run the model |
 | Device | Core: 16 CPU cores, 64 GB RAM, 2 TB NVMe, optional 16–24 GB GPU. Gateway: 4 CPU cores, 16 GB RAM, 256 GB SSD, two network interfaces |
 | Data and network | Read-only source access from gateway; gateway-to-Core traffic over an approved route. Enforce firewall allowlists and prevent the gateway from routing between OT and IT networks |
-| Graphite | Prefer centralized monitoring on the Core or an approved monitoring service; avoid adding a separate monitoring server at each site unless required |
 | Pros | Only the gateway touches building systems; Core stays in the IT zone; can support a controlled store-and-forward design if buffering and replay are built and tested |
 | Cons | Two devices to install, secure, update, monitor, and support; buffering and replay are not verified current features; gateway separation needs careful network configuration |
 | Best fit | Sites with strict OT segmentation or a policy that prevents the Core from connecting directly to building systems |
@@ -53,7 +50,6 @@
 | AI | Local model in the private environment avoids sending prompts to a model provider. A hosted LLM would be a separate option requiring approval and an implemented provider adapter |
 | Device | Core VM: planning target of 16 vCPU, 64 GB RAM, 1–2 TB managed disk plus snapshots. Each site gateway: 4 cores, 16 GB RAM, 256 GB SSD, two network interfaces |
 | Data and network | Site data leaves the building for the private environment; confirm region, backup location, access, retention, and customer approval |
-| Graphite | Run monitoring centrally if approved; include its storage and retention in the cloud estimate |
 | Pros | Central updates and monitoring across sites; no Core server room needed at each customer site; cloud VM can be resized |
 | Cons | Monthly hosting cost; depends on network connectivity; region and backup location matter; private cloud does not automatically provide high availability |
 | Best fit | Multi-site customers with an approved private-cloud operator and clear data-residency rules |
@@ -69,7 +65,7 @@
 | Freshness and source status | A separate, optional freshness worker evaluates expected reporting, data gaps, and source liveness. Missing data is not treated as proof that equipment is offline. |
 | Dashboard and events | A browser dashboard shows system/asset health, alerts, incidents, and trends. Socket.IO sends new-alert updates to connected dashboards. Operator access currently uses a shared deployment token; named-user roles are not verified. |
 | AI service | The ModelProvider boundary currently has an Ollama adapter. The Compose default is Qwen2.5:3b. AI explanations use available evidence and can fall back to deterministic explanations; response quality and performance need benchmarking. |
-| Current deployment package | Docker Compose includes PostgreSQL, API/dashboard, Ollama/model setup, and an optional freshness worker. There is no production vendor connector service, Graphite monitoring stack, GraphRAG service, or high-availability deployment in the current package. |
+| Current deployment package | Docker Compose includes PostgreSQL, API/dashboard, Ollama/model setup, and an optional freshness worker. There is no production vendor connector service, GraphRAG service, or high-availability deployment in the current package. |
 
 ## Scale path from the current prototype
 
@@ -80,9 +76,8 @@
 | 3 · Scale PostgreSQL | Measure records/day, row/index/WAL growth, query latency, retention, and restore time. Tune indexes and retention first. Consider partitioning, a separate DB host, replicas, or HA only when measured load and recovery targets justify them. |
 | 4 · Scale API and workers | Start with the current single API service and optional freshness worker. Before multiple API replicas, add shared rate limiting/session state, coordinated background jobs, and a shared Socket.IO transport; then load-test the complete path. |
 | 5 · Upgrade the LLM | Keep deterministic analytics and evidence retrieval as the source of facts. Benchmark stronger bilingual models against fixed Anzma questions, context size, concurrency, latency, and peak RAM/VRAM. Add GPU or a separate inference host only when results require it. |
-| 6 · Add GraphRAG if intended | If “stronger Graphite” means GraphRAG, treat it as a future retrieval layer over approved manuals, procedures, and asset/vendor relationships. Return cited, relevant passages to the LLM; do not send the whole database. It adds retrieval/index services and resource use, and retrieved context can increase prompt tokens. |
-| 7 · Add Graphite monitoring if intended | If you mean Graphite metrics monitoring, it is a separate observability service, not an LLM feature. It stores host, container, API, database, connector, and model metrics. Size its RAM and disk from metric count, sampling interval, and retention; it does not consume LLM tokens. |
-| 8 · Production deployment gates | Add and verify TLS, named-user access/RBAC, secret handling, connector isolation, gateway buffering/replay where needed, backup restore, monitoring, and customer-like install/upgrade before describing a tier as production-ready. |
+| 6 · Add GraphRAG if intended | Add a future retrieval layer over approved manuals, procedures, and asset/vendor relationships. Return cited, relevant passages to the LLM; do not send the whole database. It adds retrieval/index services and resource use, and retrieved context can increase prompt tokens. |
+| 7 · Production deployment gates | Add and verify TLS, named-user access/RBAC, secret handling, connector isolation, gateway buffering/replay where needed, backup restore, and customer-like install/upgrade before describing a tier as production-ready. |
 
 ## Workload assumptions and prototype check
 

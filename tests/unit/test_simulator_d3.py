@@ -35,6 +35,7 @@ GOOD_ENV = {
 
 
 class SimulatorD3MockTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
     def test_rate_limit_retry_then_terminal_422_does_not_block_next_batch(self):
         with tempfile.TemporaryDirectory() as temp:
             store = Outbox(Path(temp) / "outbox.sqlite3")
@@ -60,6 +61,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(store.get("pending-429")["status"], "failed")
             self.assertEqual(store.get("after-poison")["status"], "done")
             store.close()
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_retry_same_bytes_after_network_and_5xx(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -89,6 +92,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(delays, [1, 2])
             self.assertEqual([row["batch_id"] for row in report.batches], ["same-id"] * 3)
             store.close()
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_backoff_cap_full_jitter_and_retry_after_then_reset(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -129,6 +134,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(delays, [0.5, 5, 0.5])
             store.close()
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_auth_fault_pauses_then_resumes_exact_pending_body(self):
         with tempfile.TemporaryDirectory() as temp:
             store = Outbox(Path(temp) / "outbox.sqlite3")
@@ -165,6 +172,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(store.pending("SIM_TEST")[0]["batch_id"], "missing-auth")
             store.close()
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_terminal_4xx_poison_batches_are_kept_but_do_not_block_fifo(self):
         with tempfile.TemporaryDirectory() as temp:
             store = Outbox(Path(temp) / "outbox.sqlite3")
@@ -193,6 +202,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(store.get("good")["status"], "done")
             store.close()
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_byte_cap_preserves_queue_and_drop_counter_is_persistent_and_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "outbox.sqlite3"
@@ -215,6 +226,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertLess(len(json.dumps(body["source"]["connector_status"]).encode()), 8192)
             store.close()
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_cli_pauses_at_full_buffer_without_deleting_or_sending(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "outbox.sqlite3"
@@ -233,6 +246,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(store.dropped_records(), 0)
             store.close()
 
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
+
     def test_corrupt_outbox_stops_startup_and_leaves_file_untouched(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "broken.sqlite3"
@@ -250,6 +265,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 3)
             self.assertIn("OUTBOX_CORRUPT", completed.stdout)
             self.assertEqual(path.read_bytes(), damaged)
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_keepalive_interval_fresh_ids_and_pending_suppression(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -271,6 +288,8 @@ class SimulatorD3MockTests(unittest.TestCase):
             forced = enqueue_keepalive_if_due(store, config, now + timedelta(seconds=300), force=True)
             self.assertNotEqual(second["batch_id"], forced["batch_id"])
             store.close()
+
+    @unittest.skipIf(sys.platform == "win32", "simulator Outbox requires a POSIX 0700 state dir; NTFS has no mode bits (Outbox raises on Windows)")
 
     def test_api_key_is_redacted_from_core_error_and_persisted_response(self):
         secret = GOOD_ENV["ANZMA_SIMULATOR_API_KEY"]

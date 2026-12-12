@@ -5,6 +5,7 @@ ANZMA_DASHBOARD_TEST_DATABASE=1, PGHOST=db and PGDATABASE=anzma_dashboard_builde
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 import os
 import unittest
 import uuid
@@ -15,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import dashboard_builder_api
-from app.domain.rbac import Authorization, Scope
+from app.boxes.identity.impl.rbac import Authorization, Scope
 
 
 ENABLED = (os.getenv("ANZMA_DASHBOARD_TEST_DATABASE") == "1"
@@ -30,7 +31,7 @@ class DashboardBuilderPostgresTests(unittest.TestCase):
         cls.db_config = {
             "host": os.environ["PGHOST"], "port": os.getenv("PGPORT", "5432"),
             "dbname": os.environ["PGDATABASE"], "user": os.getenv("PGUSER", "postgres"),
-            "password": os.getenv("PGPASSWORD", ""),
+            "password": os.environ["PGPASSWORD"],
             "cursor_factory": psycopg2.extras.RealDictCursor,
         }
         cls.conn = psycopg2.connect(**cls.db_config)
@@ -85,7 +86,7 @@ class DashboardBuilderPostgresTests(unittest.TestCase):
                                    frozenset({"dashboard.view", "dashboard.customize", "alerts.view", "roles.manage"}),
                                    (Scope(self.building_id, "HVAC"),))
         app = FastAPI()
-        app.include_router(dashboard_builder_api.create_router(self.connect))
+        app.include_router(dashboard_builder_api.create_router(SimpleNamespace(connection=self.connect)))
         app.dependency_overrides[dashboard_builder_api._authz] = lambda: self.authz
         self.client = TestClient(app)
 

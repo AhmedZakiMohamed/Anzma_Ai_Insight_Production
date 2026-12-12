@@ -18,9 +18,10 @@ from datetime import datetime, timedelta, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPO = ROOT
 sys.path.insert(0, ROOT)
-import app.adapters.database.db_adapter as da                                   # noqa: E402  (selects the driver)
+import app.boxes.db.api as da                                   # noqa: E402  (selects the driver)
 
-HOST, PORT = os.getenv("PGHOST", "localhost"), os.getenv("PGPORT", "5432")
+from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 18000-19999
+HOST, PORT = require_disposable_pg()
 USER, PASSWORD = os.getenv("PGUSER", "anzma"), os.getenv("PGPASSWORD", "anzma")
 TEST_DB = "anzma_integrity_test"
 SEQUENCE = [os.path.join(REPO, "db", "init", "anzma_schema_and_seed.sql"),

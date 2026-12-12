@@ -247,7 +247,7 @@ Compatibility note: today’s `no_data` health status (KPI) and `heartbeat_compl
 | Dead-letter handling | `ingestion_rejections` (reason + payload) is the minimal dead-letter store, with a replay tool that re-submits fixed records | A broker DLQ — **not justified** at this scale |
 | Back-pressure | HTTP 429/503 with `Retry-After` when the DB is unavailable (`db_adapter.DatabaseUnavailable` already maps to 503) | Queue |
 
-Design requirement: ingestion must never block the intelligence loop; the detection loop (`app/main.py::_alert_loop`) must tolerate ingestion load (separate connections; statement timeouts as in `app/api/chat_lite.py`).
+Design requirement: ingestion must never block the intelligence loop; the detection loop (`app/main.py::_alert_loop`) must tolerate ingestion load (separate connections; statement timeouts as in `app/boxes/analytics/impl/chat_reads.py`).
 
 ---
 

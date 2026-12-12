@@ -2,7 +2,7 @@
 
 - **Status:** Implemented as additive code; **needs Amr's review** before chat consumes it (`docs/CHANGE_COORDINATION.md`: chat and the model interface are Amr's).
 - **Scope:** envelope + `ToolSpec` + registry only. `doors.after_hours` and `devices.offline_frequency` are **not** implemented here.
-- **Code:** `app/domain/tools/{envelope,spec,registry}.py`; tests: `tests/unit/test_tool_envelope.py`. No DB, FastAPI or model imports.
+- **Code:** `app/boxes/analytics/impl/tools/{envelope,spec,registry}.py`; tests: `tests/unit/test_tool_envelope.py`. No DB, FastAPI or model imports.
 
 ## What Amr consumes
 
@@ -21,7 +21,9 @@ if name in DEFAULT_REGISTRY:
 
 **Name mapping.** Canonical names are dotted (`doors.after_hours`). Function names sent to the model use `__` (`doors__after_hours`) because dots are not valid in OpenAI/Ollama-style function names. `registry.get/call` accept both. `run_sql` and `explain_alert` are untouched and stay in `AGENT_TOOLS`.
 
-**Row cap.** `chat_lite` currently truncates tool output with `result[:2500]`; cutting an envelope's JSON mid-string would corrupt it. Amr should cap with `EnvelopeBuilder(max_rows=...)` (sets `truncated`, keeps `total_rows`) rather than slicing the string. Not changed here.
+**Code-location note (2026-12-12, step 24; G-26, G-107).** The snippet above was a proposal for `chat_lite`. In the current code (grep over `app/`) there is no `AGENT_TOOLS` list, so the snippet above and the sentence about `run_sql` / `explain_alert` staying in it describe the old proposal only. `agent_tools()` is defined on the registry and on `AnalyticsBox`, and is called only by tests (`tests/unit`, `tests/contract/analytics`), not by any production code; the remaining `AGENT_TOOLS` mentions are docstrings in `app/boxes/analytics/impl/tools/{registry,spec}.py`, now worded as history. The import path is now `app.boxes.analytics.impl.tools.registry`. How the Chat box calls tools today was not traced for this note.
+
+**Row cap.** `chat_lite` truncated tool output with `result[:2500]` when this note was written (that slice is not found anywhere in `app/` now; `app/boxes/chat/impl/answers.py:452` caps rows at 200 on another path); cutting an envelope's JSON mid-string would corrupt it. Amr should cap with `EnvelopeBuilder(max_rows=...)` (sets `truncated`, keeps `total_rows`) rather than slicing the string. Not changed here.
 
 ## Envelope
 

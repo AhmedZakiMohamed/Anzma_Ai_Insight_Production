@@ -3,22 +3,15 @@
 
 Runs the same questions through every path that answers them and writes one comparison table:
 
-    chat_facts (fixed answers)            app/api/chat_facts.py
-    chat run_sql (reference queries)      app/api/chat_lite.py  (executed through the real _run_readonly_sql wrapper)
-    chat_lite fixed helpers               _camera_question / _count_alerts
     typed tools                           doors.after_hours, devices.offline_frequency
-    canonical facade                      app/services/analytics/canonical.py
-    legacy service                        app/services/analytics/operational.py
-    dashboard repository                  app/repositories/dashboard_core_pg.py
+    canonical facade                      app/boxes/analytics/impl/canonical.py
+    legacy service                        app/boxes/analytics/impl/operational.py
+    dashboard repository                  app/boxes/db/impl/dashboard_core.py
 
 It NEVER writes to the database and NEVER deletes or edits a code path. Task 5 forbids removing any path before parity
 is confirmed; retirement is a separate, human-approved step (see docs/TASK5_DUPLICATE_PATH_COMPARISON.md).
-
-run_sql note: the production run_sql tool executes SQL written by the language model, so its answers are not
-reproducible. This script executes REFERENCE queries (the SQL a model following the system prompt rules would write)
-through the same wrapper, and also a "model-style" variant that anchors the window on now(), because the prompt gives
-the model the wall-clock time. To audit real model behaviour, ask the questions through POST /chat (use_llm true) and
-read the SQL in the response `sources[].text`.
+Retired so far: P1 chat_facts, the chat_lite SQL agent and POST /ask (owner decision R3-5, work order 2026-12-08
+step 6), together with their collectors C1-C4 and C8.
 
 Safety (docs/CHANGE_COORDINATION.md, "Database command safety rules"):
   * run it only against a DISPOSABLE database, from inside that Compose project's container;
@@ -46,6 +39,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts._pg import pg_password  # noqa: E402
 
 MATCH, DIFFERS, ERROR, VACUOUS = "MATCH", "DIFFERS", "ERROR", "VACUOUS"
 
@@ -54,52 +48,33 @@ MATCH, DIFFERS, ERROR, VACUOUS = "MATCH", "DIFFERS", "ERROR", "VACUOUS"
 # tests/unit/test_task5_static_parity.py fails if a file or symbol listed here disappears.
 # --------------------------------------------------------------------------------------------------------------
 PATH_REGISTER = [
-    {"id": "P1", "file": "app/api/chat_facts.py",
-     "symbols": ["try_answer", "_intent", "_conditions", "_faults", "_cctv", "_status", "_system", "_repair",
-                 "_energy", "_critical_alerts", "PAIRS"]},
-    {"id": "P2", "file": "app/api/chat_lite.py",
-     "symbols": ["AGENT_TOOLS", "_agent_system_prompt", "_agent_answer", "_safe_sql", "_run_readonly_sql",
-                 "_camera_question", "_alert_count_answer", "_count_alerts", "_incident_list", "_lookup_asset_name",
-                 "_lookup_location_name", "_metric_latest", "_hvac_temp_higher_fallback", "_operational_query"]},
-    {"id": "P3", "file": "app/services/analytics/canonical.py",
+    # step 16: chat_lite's logic moved into the Chat box, its fixed SQL into the Analytics box (P2b); nothing deleted
+    {"id": "P2", "file": "app/boxes/chat/impl/answers.py",
+     "symbols": ["_camera_question", "_alert_count_answer", "_incident_list", "_hvac_temp_higher_fallback",
+                 "_operational_query"]},
+    {"id": "P2b", "file": "app/boxes/analytics/impl/chat_reads.py",
+     "symbols": ["_safe_sql", "_run_readonly_sql", "_count_alerts", "_lookup_asset_name", "_lookup_location_name",
+                 "_metric_latest"]},
+    {"id": "P3", "file": "app/boxes/analytics/impl/canonical.py",
      "symbols": ["execute_operational_analysis", "_legacy_result"]},
     {"id": "P4", "file": "app/api/analytics_api.py", "symbols": ["create_router"]},
-    {"id": "P5", "file": "app/domain/tools/doors_after_hours.py",
+    {"id": "P5", "file": "app/boxes/analytics/impl/tools/doors_after_hours.py",
      "symbols": ["run_doors_after_hours", "aggregate_events", "SQL_EVENTS"]},
-    {"id": "P6", "file": "app/domain/tools/devices_offline_frequency.py",
+    {"id": "P6", "file": "app/boxes/analytics/impl/tools/devices_offline_frequency.py",
      "symbols": ["run_devices_offline_frequency", "SQL_PERIOD_EVENTS", "SQL_LOOKBACK_EVENTS"]},
-    {"id": "P7", "file": "app/domain/tools/maintenance_candidates.py", "symbols": ["run_maintenance_candidates"]},
-    {"id": "P8", "file": "app/services/analytics/operational.py",
+    {"id": "P7", "file": "app/boxes/analytics/impl/tools/maintenance_candidates.py", "symbols": ["run_maintenance_candidates"]},
+    {"id": "P8", "file": "app/boxes/analytics/impl/operational.py",
      "symbols": ["doors_after_hours", "offline_frequency", "_validate_building_timezones"]},
-    {"id": "P9", "file": "app/repositories/dashboard_core_pg.py",
+    {"id": "P9", "file": "app/boxes/db/impl/dashboard_core.py",
      "symbols": ["FAULT_RECOVERY_PAIRS", "open_readonly", "_data_extent", "_monitored_assets", "_asset_status_rows",
                  "_asset_status_counts", "_alert_counts", "get_dashboard_summary"]},
-    {"id": "P10", "file": "app/api/frontend_api.py", "symbols": ["create_router", "_building_id"]},
-    {"id": "P11", "file": "legacy/chat_api.py", "symbols": ["create_chat_router"]},
-    {"id": "P12", "file": "legacy/chat_engine.py", "symbols": ["KEYWORDS"]},
-    {"id": "P13", "file": "legacy/dashboard_api.py", "symbols": ["FAULT_TYPES", "OPENERS"]},
-    {"id": "P14", "file": "app/domain/operations/integrity_rules.py", "symbols": ["CLOSERS"]},
-    {"id": "P15", "file": "app/domain/operations/event_vocabulary.py", "symbols": ["VOCABULARY_TRANSLATION"]},
+    {"id": "P10", "file": "app/api/frontend_api.py", "symbols": ["create_router"]},
+    {"id": "P14", "file": "app/boxes/analytics/impl/operations/integrity_rules.py", "symbols": ["CLOSERS"]},
+    {"id": "P15", "file": "app/boxes/analytics/impl/operations/event_vocabulary.py", "symbols": ["VOCABULARY_TRANSLATION"]},
     {"id": "P16", "file": "db/migrations/004_chat_views.sql", "symbols": ["v_camera_status"]},
     {"id": "P17", "file": "db/migrations/014_event_catalogue_pairing.sql", "symbols": ["resolves_event_type_id"]},
     {"id": "P18", "file": "db/migrations/014_operational_analysis_events.sql", "symbols": ["offline_start", "offline_end"]},
 ]
-
-# Questions that a typed tool should answer. chat_facts runs first in POST /chat, so any intent it returns for them
-# shadows the typed tool. `intended` is what the question is really asking for.
-ROUTING_PROBES = [
-    ("How many times were doors opened after 8 pm between 2026-11-01 and 2026-11-07?", "doors.after_hours"),
-    ("Which doors were accessed after 20:00 between 2026-11-01 and 2026-11-07?", "doors.after_hours"),
-    ("Show access control door openings after 8 pm from 2026-11-01 to 2026-11-07", "doors.after_hours"),
-    ("كم مرة فتح الباب بعد 8 مساء بين 2026-11-01 و 2026-11-07", "doors.after_hours"),
-    ("اكسيس كونترول: الأبواب المفتوحة بعد 8 مساء بين 2026-11-01 و 2026-11-07", "doors.after_hours"),
-    ("Which devices were offline most often between 2026-11-01 and 2026-11-07?", "devices.offline_frequency"),
-    ("Which cameras were offline the most between 2026-11-01 and 2026-11-07?", "devices.offline_frequency"),
-    ("Which network devices went offline the most from 2026-11-01 to 2026-11-07?", "devices.offline_frequency"),
-    ("which switch had the most link down incidents between 2026-11-01 and 2026-11-07", "devices.offline_frequency"),
-    ("أكثر الأجهزة انقطاعا بين 2026-11-01 و 2026-11-07", "devices.offline_frequency"),
-]
-
 
 # --------------------------------------------------------------------------------------------------------------
 # Pure helpers (no database, no third-party imports) - unit-tested in tests/unit/test_task5_static_parity.py
@@ -172,16 +147,6 @@ def resolve_names(names, index):
     return ids, ambiguous
 
 
-def routing_shadow(probes, intent_fn):
-    """For each probe, which chat_facts intent (if any) would answer it before the typed tool is consulted."""
-    rows = []
-    for question, intended in probes:
-        intent = intent_fn(question.lower())
-        rows.append({"question": question, "intended": intended, "chat_facts_intent": intent,
-                     "shadowed_by_chat_facts": intent is not None})
-    return rows
-
-
 def check_register(register, root=ROOT):
     """Return a list of problems: a registered file or symbol that no longer exists (i.e. a deleted path)."""
     problems = []
@@ -225,160 +190,10 @@ def _qry(ctx, sql, params=None):
     return [dict(r) for r in ctx.cur.fetchall()]
 
 
-def _run_sql(ctx, sql):
-    """Execute through the production run_sql wrapper (SELECT/WITH only, LIMIT 200 appended, read-only txn)."""
-    from app.api import chat_lite
-    try:
-        return [dict(r) for r in chat_lite._run_readonly_sql(ctx.cur, sql)]
-    finally:
-        ctx.conn.rollback()
-
-
 def _names(ctx):
     if ctx.name_idx is None:
         ctx.name_idx = name_index(_qry(ctx, "SELECT asset_id, name FROM assets"))
     return ctx.name_idx
-
-
-def c1_critical_alerts(ctx):
-    from app.api import chat_facts, chat_lite
-    from app.repositories import dashboard_core_pg as core
-    hours = ctx.hours
-    with core.open_readonly() as conn:
-        start, end_x, last = chat_facts._window(conn, hours)
-        dash = core._alert_counts(conn, {"system": None, "building": None, "start": start, "end": end_x})["critical_alerts"]
-        summary = core.get_dashboard_summary(conn, start_time=core.format_ts(start),
-                                             end_time=core.format_ts(end_x))["kpis"]["critical_alerts"]["value"]
-    reply = chat_facts.try_answer("critical alerts", "en", hours) or {}
-    found = re.search(r"There are (\d+) critical alerts", reply.get("answer", ""))
-    chat_n = int(found.group(1)) if found else None
-    ref = int(_run_sql(ctx, "SELECT count(*) AS n FROM event_records WHERE severity = 'critical' "
-                            f"AND ts >= '{start.isoformat()}' AND ts < '{end_x.isoformat()}'")[0]["n"])
-    wall = int(_run_sql(ctx, "SELECT count(*) AS n FROM event_records WHERE severity = 'critical' "
-                             f"AND ts >= now() - interval '{hours} hours'")[0]["n"])
-    alerts_tbl = chat_lite._count_alerts(ctx.cur, severity="critical", hours=hours)
-    ctx.conn.rollback()
-    checks = [compare("dashboard._alert_counts", dash, "chat_facts", chat_n),
-              compare("dashboard._alert_counts", dash, "dashboard.get_dashboard_summary", summary),
-              compare("dashboard._alert_counts", dash, "run_sql reference (event_records, fixed window)", ref),
-              compare("dashboard._alert_counts", dash, "run_sql model-style (event_records, now()-interval)", wall,
-                      must_match=False),
-              compare("dashboard._alert_counts", dash, "chat_lite._count_alerts (alerts table, now()-interval)",
-                      alerts_tbl, must_match=False)]
-    return {"id": "C1", "title": f"Critical alerts, last {hours} h", "checks": checks,
-            "window": {"start": start, "end_exclusive": end_x, "latest_record": last}}
-
-
-def c2_status_counts(ctx):
-    from app.api import chat_facts
-    from app.config.reference_data import SYSTEM_CODES
-    from app.repositories import dashboard_core_pg as core
-    label_to_code = {v: k for k, v in chat_facts.NAMES.items()}
-    with core.open_readonly() as conn:
-        start, end_x, _ = chat_facts._window(conn, ctx.hours)
-        dash = {}
-        for code in SYSTEM_CODES:
-            params = {"system": code, "building": None, "start": start, "end": end_x}
-            c = core._asset_status_counts(conn, params)
-            dash[code] = [core._monitored_assets(conn, params), c["normal"], c["warning"], c["critical"],
-                          c["no_data"], c["unknown"]]
-    reply = chat_facts.try_answer("building status", "en", ctx.hours) or {}
-    chat = {}
-    pattern = re.compile(r"^- (?P<label>.+?): .+? \((?P<n>\d+) assets: (?P<ok>\d+) ok, (?P<w>\d+) warning, "
-                         r"(?P<c>\d+) critical, (?P<nd>\d+) no data, (?P<u>\d+) unknown\)", re.M)
-    for m in pattern.finditer(reply.get("answer", "")):
-        code = label_to_code.get(m["label"], m["label"])
-        chat[code] = [int(m[k]) for k in ("n", "ok", "w", "c", "nd", "u")]
-    return {"id": "C2", "title": f"Status counts per system [assets, ok, warning, critical, no_data, unknown], last {ctx.hours} h",
-            "checks": [compare("dashboard (_monitored_assets/_asset_status_counts)", dash, "chat_facts._status", chat)]}
-
-
-_FAULT_SQL = """
-WITH pairs(fault, recov) AS (VALUES {vals}),
-latest AS (
-    SELECT DISTINCT ON (er.asset_id, p.fault) er.asset_id, p.fault, et.name AS ev, er.severity, er.ts
-      FROM event_records er
-      JOIN event_types et ON et.event_type_id = er.event_type_id
-      JOIN pairs p ON et.name IN (p.fault, p.recov)
-     WHERE er.ts < %(end)s
-     ORDER BY er.asset_id, p.fault, er.ts DESC, er.event_id DESC)
-SELECT l.asset_id, l.fault, (l.ev = l.fault) AS active_raw,
-       (l.ev = l.fault AND l.severity IN ('critical', 'warning') AND NOT EXISTS (
-            SELECT 1 FROM alerts al
-             WHERE al.asset_id = l.asset_id AND al.severity = l.severity AND al.status = 'resolved'
-               AND l.ts BETWEEN al.first_ts AND al.last_ts)) AS active_dashboard
-  FROM latest l"""
-
-
-def c3_active_faults(ctx):
-    from app.api import chat_facts
-    from app.repositories import dashboard_core_pg as core
-    with core.open_readonly() as conn:
-        _, end_x, _ = chat_facts._window(conn, ctx.hours)
-        rows = chat_facts._conditions(conn, end_x)
-    if rows is None:
-        raise RuntimeError("chat_facts._conditions failed (it returns None on a query error)")
-    index = _names(ctx)
-    chat, ambiguous = {}, []
-    for row in rows:
-        found = index.get(row["asset"], [])
-        if len(found) != 1:
-            ambiguous.append({"name": row["asset"], "matching_asset_ids": found})
-            continue
-        chat[f"{found[0]}:{row['fault']}"] = bool(row["active"])
-    vals = ", ".join(f"('{f}', '{r}')" for f, r in chat_facts.PAIRS)          # constants only
-    ref = _qry(ctx, _FAULT_SQL.format(vals=vals), {"end": end_x})
-    ref_raw = {f"{r['asset_id']}:{r['fault']}": bool(r["active_raw"]) for r in ref}
-    ref_dash = {f"{r['asset_id']}:{r['fault']}": bool(r["active_dashboard"]) for r in ref}
-    chat_cmp = {k: v for k, v in chat.items()}
-    ref_raw_cmp = {k: v for k, v in ref_raw.items() if k in chat or not ambiguous}
-    ref_dash_cmp = {k: v for k, v in ref_dash.items() if k in chat or not ambiguous}
-    return {"id": "C3", "title": "ACTIVE fault per (asset_id, fault type) at window end",
-            "checks": [compare("chat_facts._conditions (names mapped to asset_id)", chat_cmp,
-                               "reference: same pairs, event_id tie-break", ref_raw_cmp),
-                       compare("chat_facts._conditions (names mapped to asset_id)", chat_cmp,
-                               "reference: dashboard semantics (tie-break + resolved-alert retirement)", ref_dash_cmp)],
-            "ambiguous_names": ambiguous}
-
-
-_OFFLINE_NOW_SQL = """
-SELECT l.asset_id, st.code AS system
-  FROM (SELECT DISTINCT ON (er.asset_id) er.asset_id, et.name AS ev
-          FROM event_records er JOIN event_types et ON et.event_type_id = er.event_type_id
-         WHERE et.name IN ('camera_offline', 'camera_online') AND er.ts < %(end)s::timestamptz
-         ORDER BY er.asset_id, er.ts DESC, er.event_id DESC) l
-  JOIN assets a ON a.asset_id = l.asset_id
-  JOIN system_types st ON st.system_type_id = a.system_type_id
- WHERE l.ev = 'camera_offline'"""
-
-
-def c4_cctv_offline(ctx):
-    from app.api import chat_facts, chat_lite
-    from app.repositories import dashboard_core_pg as core
-    with core.open_readonly() as conn:
-        _, end_x, _ = chat_facts._window(conn, ctx.hours)
-    text = (chat_facts.try_answer("cctv availability percentage", "en", ctx.hours) or {}).get("answer", "")
-    found = re.search(r"CCTV availability: ([\d.]+)% \((\d+) of (\d+) cameras available", text)
-    pct = {"percent": float(found.group(1)), "available": int(found.group(2)), "total": int(found.group(3))} if found else None
-    facts_offline = re.findall(r"^- (.+?): offline$", text, re.M)
-    index = _names(ctx)
-    facts_ids, facts_amb = resolve_names(facts_offline, index)
-    reply = chat_lite._camera_question(ctx.cur, SimpleNamespace(hours=ctx.hours, use_llm=False), "en", "offline cameras")
-    ctx.conn.rollback()
-    lite_names = ((reply or {}).get("session_state") or {}).get("last_assets", [])
-    lite_ids, lite_amb = resolve_names(lite_names, index)
-    ref_end = _qry(ctx, _OFFLINE_NOW_SQL, {"end": end_x.isoformat()})
-    ref_all = _qry(ctx, _OFFLINE_NOW_SQL, {"end": "infinity"})
-    ref_cctv_ids = {r["asset_id"] for r in ref_end if r["system"] == "CCTV"}
-    ref_all_ids = {r["asset_id"] for r in ref_all}
-    return {"id": "C4", "title": "Cameras currently offline (asset_id sets)",
-            "checks": [compare("chat_facts._cctv offline list (names->asset_id)", facts_ids,
-                               "reference: CCTV, latest event before window end", ref_cctv_ids),
-                       compare("chat_lite._camera_question (names->asset_id)", lite_ids,
-                               "reference: all assets, all time", ref_all_ids),
-                       compare("chat_facts._cctv offline list", facts_ids, "chat_lite._camera_question", lite_ids,
-                               must_match=False)],
-            "chat_facts_availability": pct, "ambiguous_names": facts_amb + lite_amb}
 
 
 def _oracle(ctx):
@@ -396,9 +211,9 @@ def _external_to_code(ctx):
 
 
 def c5_offline_frequency(ctx):
-    from app.domain.tools.devices_offline_frequency import run_devices_offline_frequency
-    from app.services.analytics import operational
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.boxes.analytics.impl.tools.devices_offline_frequency import run_devices_offline_frequency
+    from app.boxes.analytics.impl import operational
+    from app.boxes.analytics.impl.canonical import execute_operational_analysis
     sd, ed = date.fromisoformat(ctx.start), date.fromisoformat(ctx.end)
     env = run_devices_offline_frequency(ctx.cur, building=ctx.building, start=ctx.start, end=ctx.end).to_dict()
     tool = {r["asset_code"]: r["outages_started_in_period"] for r in env["rows"] if r["outages_started_in_period"]}
@@ -426,9 +241,9 @@ def c5_offline_frequency(ctx):
 
 
 def c6_doors_after_hours(ctx):
-    from app.domain.tools.doors_after_hours import run_doors_after_hours
-    from app.services.analytics import operational
-    from app.services.analytics.canonical import execute_operational_analysis
+    from app.boxes.analytics.impl.tools.doors_after_hours import run_doors_after_hours
+    from app.boxes.analytics.impl import operational
+    from app.boxes.analytics.impl.canonical import execute_operational_analysis
     oracle = _oracle(ctx)
     after = (oracle or {}).get("period", {}).get("after_local", "20:00")
     after_t = time.fromisoformat(after)
@@ -464,22 +279,12 @@ def c7_identity_hazards(ctx):
                 "asset_names_that_are_substrings_of_other_names": substring}
     clean = {k: [] for k in findings}
     return {"id": "C7", "title": "Name-keyed lookups: ambiguity present in this dataset",
-            "checks": [compare("name-keyed lookups (chat_lite._lookup_*, last_assets, chat_facts output)", clean,
+            "checks": [compare("name-keyed lookups (chat_lite._lookup_*, last_assets)", clean,
                                "dataset (zero ambiguity expected for name use to be safe)", findings, empty_ok=True)]}
 
 
-def c8_routing(ctx=None):
-    from app.api import chat_facts
-    rows = routing_shadow(ROUTING_PROBES, chat_facts._intent)
-    shadowed = {r["question"]: r["chat_facts_intent"] for r in rows if r["shadowed_by_chat_facts"]}
-    return {"id": "C8", "title": "Typed-tool questions answered first by chat_facts (routing precedence)",
-            "checks": [compare("expected: none shadowed", {}, "observed chat_facts._intent hits", shadowed, empty_ok=True)],
-            "probes": rows}
-
-
-STATIC_COLLECTORS = [c8_routing]
-DB_COLLECTORS = [c1_critical_alerts, c2_status_counts, c3_active_faults, c4_cctv_offline, c5_offline_frequency,
-                 c6_doors_after_hours, c7_identity_hazards, c8_routing]
+STATIC_COLLECTORS = []   # --static-only checks the path register only
+DB_COLLECTORS = [c5_offline_frequency, c6_doors_after_hours, c7_identity_hazards]
 
 
 def run_collectors(collectors, ctx):
@@ -507,12 +312,12 @@ def _target_guard(confirm):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--static-only", action="store_true", help="no database: routing probe and path register only")
+    ap.add_argument("--static-only", action="store_true", help="no database: path register only")
     ap.add_argument("--confirm-disposable", help="must equal PGDATABASE")
     ap.add_argument("--building", default="MAIN-TOWER")
     ap.add_argument("--start", default="2026-11-01")
     ap.add_argument("--end", default="2026-11-07")
-    ap.add_argument("--hours", type=int, default=168)
+    ap.add_argument("--hours", type=int, default=168, help="ignored (nothing reads it); kept so existing callers do not break")
     ap.add_argument("--oracle", help="fixture expectations.json (connectors/reference_rest/fixture/expectations.json)")
     ap.add_argument("--out", default=str(ROOT / "docs" / "checkpoints" / "evidence-task5"))
     args = ap.parse_args(argv)
@@ -529,11 +334,12 @@ def main(argv=None):
         results = run_collectors(STATIC_COLLECTORS, ctx)
     else:
         meta["target"] = _target_guard(args.confirm_disposable)
+        # Standalone ops tool: needs psycopg v3 features (autocommit, conn.execute) the DB box connect() does not promise; owner-approved script entry candidate (step 20 slice 2).
         import psycopg
         from psycopg.rows import dict_row
         conn = psycopg.connect(host=os.getenv("PGHOST", "localhost"), port=os.getenv("PGPORT", "5432"),
                                dbname=os.getenv("PGDATABASE", "anzma"), user=os.getenv("PGUSER", "postgres"),
-                               password=os.getenv("PGPASSWORD", ""), row_factory=dict_row, autocommit=True)
+                               password=pg_password(), row_factory=dict_row, autocommit=True)
         ctx.conn, ctx.cur = conn, conn.cursor()
         conn.execute("SET TIME ZONE 'UTC'")
         try:

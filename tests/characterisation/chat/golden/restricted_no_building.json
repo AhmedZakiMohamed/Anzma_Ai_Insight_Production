@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "Select an authorized building before using chat."
+    }
+  },
+  "model_calls": 0,
+  "status": 403
+}

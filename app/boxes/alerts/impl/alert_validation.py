@@ -1,0 +1,188 @@
+"""
+alert_validation.py  (Day 2 - Ahmed: evidence grounding and AI reliability)
+
+The alert-explanation flow (grounding check, sufficiency, ``explain_alert``): moved unchanged out of
+``app/domain/evidence/validation.py`` in step 14 (O4). The tool-answer response contract it builds on stays in the
+Analytics box and is imported from its ``api``. Original description:
+
+
+Aligned with API_CONTRACT.md section 8, with ONE contract change (see CONTRACT_CHANGES.md):
+  validation = {"status": grounding_supported|not_validated|failed, "scope": "grounding",
+                "checks_run": [...], "errors": [...], "attempts": n}
+  "grounding_supported" only when checks_run is non-empty and every check passed. It means: every number, time,
+  date and citation in the text exists in the stored evidence, and every cause/action comes from the approved
+  playbook. It does NOT mean the explanation is semantically correct; nothing here is called "validated"
+  because no independent semantic check exists.
+  data_sufficiency : complete | partial | no_data
+  ai_source        : llm | fallback | rules
+  references       : {"assets": [ids], "incidents": [ids]}
+
+Validation runs on the FINAL text whatever produced it (model or deterministic fallback). checks_run lists only
+checks that really ran. These checks are GROUNDING checks (values, citations, playbook membership); they are not a
+semantic check of meaning - see the note in the hand-over about DATA_MODEL rule 7.
+"""
+from app.boxes.analytics.api import (COMPLETE, FAILED, GROUNDING_SUPPORTED, NO_DATA, NOT_VALIDATED, PARTIAL, SCOPE,  # noqa: F401
+                                     freshness_limitation, standard_response)
+from app.boxes.alerts.impl import explanation as ai
+from app.boxes.alerts.impl import recommendations as recs
+from app.boxes.alerts.impl import grounding
+import re
+
+AI_SOURCE = {"LLM": "llm", "FALLBACK": "fallback", "RULES": "rules"}
+
+
+# check names implemented for ALERT explanations (first four are shared with the chat validator in the contract;
+# the last three are alert-specific and must be added to the contract's checks_run list)
+ALERT_CHECKS = ["citation_exists", "number_in_evidence", "time_in_evidence", "date_in_evidence",
+                "cause_supported_by_facts", "action_in_playbook", "evidence_ref_exists"]
+
+
+def _check_name(violation):
+    v = violation.lower()
+    if "citation" in v:
+        return "citation_exists"
+    if v.startswith("number"):
+        return "number_in_evidence"
+    if v.startswith("time"):
+        return "time_in_evidence"
+    if v.startswith("date"):
+        return "date_in_evidence"
+    return "other"
+
+
+def assess_evidence(evidence, causes_supported=True):
+    """-> (data_sufficiency, limitations) for one alert's evidence."""
+    ev = evidence or {}
+    events, facts = ev.get("events") or [], ev.get("facts") or {}
+    if not events or not facts:
+        return NO_DATA, ["No supporting events are stored for this alert, so no conclusion can be drawn."]
+    limitations, level = [], COMPLETE
+    total = ev.get("event_count", len(events))
+    if total > len(events):
+        limitations.append(f"Evidence lists {len(events)} of {total} supporting events "
+                           f"(first, last and peak are always included).")
+    if not causes_supported:
+        level = PARTIAL
+    return level, limitations
+
+
+def assess_cited_uncertainty(alert, explanation_text):
+    """Lower sufficiency only when final-text citations point at UNCERTAIN measurements."""
+    data_path = alert.get("_g3_evidence") or {}
+    cited, _malformed = grounding.parse_citations(explanation_text or "")
+    dependencies = sorted(set(cited) & set(data_path.get("uncertain_evidence_refs") or []))
+    if not dependencies:
+        return None, None
+    refs = ", ".join(f"[{ref}]" for ref in dependencies)
+    return PARTIAL, f"Cited measurement evidence {refs} has quality UNCERTAIN; its reading is provisional."
+
+
+def validate_explanation(alert, asset, explanation, attempts=1):
+    """Re-check a finished explanation against stored evidence. Returns the contract's `validation` object."""
+    pkg = grounding.build_package(alert, asset)
+    errors = list(grounding.check_text(explanation.get("summary", ""), pkg))
+    summary = explanation.get("summary", "")
+    # This is a narrow certainty-language guard, not a general semantic verifier.
+    # Evidence matching a reading/citation does not establish a causal diagnosis.
+    if re.search(r"\b(definitely caused|certainly caused|the cause is|confirms that|proves that|diagnosed as|was caused by)\b", summary, re.I):
+        errors.append("summary states a definitive cause that the grounding checks cannot verify")
+    result = recs.recommend(alert)
+    ok_causes = {c["id"] for c in result["probable_causes"]}
+    ok_actions = {r["action_id"] for r in result["recommendations"]}
+    refs = {e["ref"] for e in pkg["events"]}
+    for c in explanation.get("probable_causes", []):
+        if c.get("id") not in ok_causes:
+            errors.append(f"cause {c.get('id')} is not supported by the measured facts")
+    for a in explanation.get("recommended_actions", []):
+        if a.get("id") not in ok_actions:
+            errors.append(f"action {a.get('id')} is not an eligible playbook action for this alert")
+    for r in explanation.get("evidence_refs", []):
+        if r not in refs:
+            errors.append(f"evidence ref {r} does not exist")
+    return {"status": FAILED if errors else GROUNDING_SUPPORTED, "scope": SCOPE,
+            "checks_run": list(ALERT_CHECKS), "errors": errors, "attempts": attempts}
+
+
+def _refs(alert, asset):
+    aid = alert.get("asset_id", asset.get("id"))
+    inc = alert.get("incident_id")
+    return {"assets": [aid] if aid is not None else [], "incidents": [inc] if inc is not None else []}
+
+
+def _verification_summary(verification):
+    if verification is None:
+        return None
+    return {"checked": verification["total"], "verified": verification["verified"],
+            "unverified": len(verification["unverified"]), "problems": verification["unverified"]}
+
+
+def explain_alert(alert, asset, use_llm=True, verification=None, as_of=None,
+                  provider=None):   # a Model box ModelAPI (not imported: Analytics may not import Model, doc section 4)
+    """Alert -> explanation -> grounding check -> contract response (+ playbook recommendations).
+
+    verification: result of evidence.alert_evidence() (rows re-read from the fact tables). When given, the evidence
+    returned is that verified list, and any unverified row stops the explanation: nothing is explained or
+    recommended from evidence that no longer matches the stored records.
+    as_of: timestamp of the latest stored record; adds a freshness limitation.
+    """
+    fresh = freshness_limitation(as_of)
+    summary = _verification_summary(verification)
+
+    if verification is not None and verification["unverified"]:
+        n_bad, n = len(verification["unverified"]), verification["total"]
+        limitations = [f"{n_bad} of {n} evidence rows could not be verified against the stored records, so no "
+                       f"explanation or recommendation is produced from this alert's evidence."]
+        if fresh:
+            limitations.append(fresh)
+        errors = [f"evidence {u['ref']}: {u['problem']}" for u in verification["unverified"]]
+        return standard_response(
+            answer=alert.get("summary", ""), evidence=verification["events"], references=_refs(alert, asset),
+            model_used=None, tool_used="explain_alert", ai_source="rules",
+            data_sufficiency=PARTIAL if verification["verified"] else NO_DATA,
+            validation={"status": FAILED, "scope": SCOPE, "checks_run": ["evidence_row_verified"],
+                        "errors": errors, "attempts": 0},
+            limitations=limitations) | {"recommendations": [], "probable_causes": [], "evidence_verification": summary}
+
+    rec = recs.recommend(alert)
+    sufficiency, limitations = assess_evidence(alert.get("evidence"), causes_supported=bool(rec["probable_causes"]))
+    limitations = limitations + rec["limitations"]
+    if fresh:
+        limitations.append(fresh)
+
+    if sufficiency == NO_DATA:
+        return standard_response(
+            answer=f"The database does not hold enough evidence to explain this alert. {alert.get('summary', '')}".strip(),
+            evidence=[], references=_refs(alert, asset), model_used=None, tool_used="explain_alert",
+            ai_source="rules", data_sufficiency=sufficiency,
+            validation={"status": NOT_VALIDATED, "scope": SCOPE, "checks_run": [], "errors": [], "attempts": 0},
+            limitations=limitations) | {"recommendations": [], "probable_causes": [],
+                                        "evidence_verification": summary}
+
+    explanation = ai.explain(alert, asset, use_llm=use_llm, provider=provider)
+    g = explanation.get("grounding", {})
+    attempts = g.get("attempts") or (len(g.get("rejected_answers", [])) or 0)
+    validation = validate_explanation(alert, asset, explanation, attempts=attempts)
+    if verification is not None:
+        validation["checks_run"] = ["evidence_row_verified"] + validation["checks_run"]
+    if g.get("llm_attempted") and explanation["source"] == "FALLBACK":
+        limitations.append("The language model was unavailable or its answer was rejected; this explanation was "
+                           "built deterministically from the stored evidence.")
+    if validation["status"] == FAILED:
+        limitations.append("The explanation failed the grounding check, so only the raw alert summary is shown.")
+        answer = alert.get("summary", "")
+    else:
+        answer = explanation["summary"]
+
+    cited_sufficiency, cited_limitation = assess_cited_uncertainty(alert, answer)
+    if cited_sufficiency == PARTIAL:
+        sufficiency = PARTIAL
+        limitations.append(cited_limitation)
+
+    evidence = verification["events"] if verification is not None else (alert.get("evidence") or {}).get("events", [])
+    return standard_response(
+        answer=answer, evidence=evidence, references=_refs(alert, asset),
+        model_used=explanation.get("model"), tool_used="explain_alert",
+        ai_source=AI_SOURCE[explanation["source"]], data_sufficiency=sufficiency,
+        validation=validation, limitations=limitations) | {
+        "recommendations": rec["recommendations"], "probable_causes": rec["probable_causes"],
+        "evidence_verification": summary}

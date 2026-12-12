@@ -1,3 +1,9 @@
+# The two vendor-origin lists are read from ONE place and given to both processes: the runner enforces them (authoritative),
+# Core keeps the same lists as a cheap pre-check on purpose (G-127; the characterisation golden expects 422 without a runner).
+x-connector-origins: &connector-origins
+  ANZMA_CONNECTOR_ALLOWED_ORIGINS: ${ANZMA_CONNECTOR_ALLOWED_ORIGINS:-}
+  ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS: ${ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS:-}
+
 services:
   db:
     image: postgres:16
@@ -23,10 +29,14 @@ services:
     ports:
       - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_HOST_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres} -d ${PGDATABASE:-anzma}"]
+      # Probe TCP, not the unix socket: on an empty volume Postgres first runs a
+      # socket-only init server, then restarts. A socket probe reports "ready" during
+      # init and `migrate` then fails with "connection refused" mid-restart.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PGUSER:-postgres} -d ${PGDATABASE:-anzma}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 120s
 
 
 
@@ -78,14 +88,18 @@ services:
       PGDATABASE: ${API_PGDATABASE:-${PGDATABASE:-anzma}}
       PGUSER: ${PGUSER:-postgres}
       PGPASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env}
-      ANZMA_CONNECTOR_ALLOWED_ORIGINS: ${ANZMA_CONNECTOR_ALLOWED_ORIGINS:-}
-      ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS: ${ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS:-}
+      <<: *connector-origins
+      # Connector runner (opt-in profile "runner"). No default secret: empty = the setup "Test connection" answers 503.
+      # Plain http to the runner is allowed only for this compose-internal host; use https plus ANZMA_RUNNER_CA_FILE across hosts (G-117).
+      ANZMA_RUNNER_URL: ${ANZMA_RUNNER_URL:-http://runner:18112}
+      ANZMA_RUNNER_ALLOW_HTTP_HOSTS: runner
+      ANZMA_RUNNER_SECRET: ${ANZMA_RUNNER_SECRET:-}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
       ANZMA_API_TOKEN: ${ANZMA_API_TOKEN:?Set ANZMA_API_TOKEN in .env}
       ANZMA_ENVIRONMENT: ${ANZMA_ENVIRONMENT:-development}
-      ANZMA_AUTH_DISABLED: ${ANZMA_AUTH_DISABLED:-false}
+      ANZMA_AUTH_DISABLED: "false"  # fixed: compose reads .env for ${...}, and .env must not switch auth off
       ANZMA_LEGACY_TOKEN_ENABLED: ${ANZMA_LEGACY_TOKEN_ENABLED:-true}
       ANZMA_COOKIE_SECURE: ${ANZMA_COOKIE_SECURE:-false}
       ANZMA_SESSION_HOURS: ${ANZMA_SESSION_HOURS:-8}
@@ -140,6 +154,31 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+
+  # Connector runner: probes vendor systems for Core (docs/BLACK_BOX_ARCHITECTURE.md 2.10, 9). Opt-in: `--profile runner`.
+  # NO published port: only services on this compose network reach it (never add `ports:`). It binds 0.0.0.0 inside its own
+  # container only because the compose network address is not known in advance.
+  runner:
+    build:
+      context: ../..
+      dockerfile: connectors/runner/Dockerfile
+    profiles: ["runner"]
+    restart: unless-stopped
+    environment:
+      <<: *connector-origins
+      # Not `:?` here: compose interpolates every service even when its profile is off. The runner exits without a valid secret.
+      ANZMA_RUNNER_SECRET: ${ANZMA_RUNNER_SECRET:-}
+      ANZMA_RUNNER_BIND: 0.0.0.0
+      ANZMA_RUNNER_PORT: "18112"
+    expose:
+      - "18112"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18112/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 
   # Opt-in, database-only evaluator; the API container does not own its lifecycle.

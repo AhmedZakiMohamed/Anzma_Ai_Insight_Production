@@ -1,0 +1,26 @@
+{
+  "body": {
+    "answer": "CRAC Unit 1 temperature is not above its configured 29C warning threshold: latest reading 24.23C at 2026-11-03 12:00:00+00:00 [F1].",
+    "asset_name": "CRAC Unit 1",
+    "count": 1,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_alert_id": null
+    },
+    "source": "FALLBACK",
+    "sources": [
+      {
+        "ref": "F1",
+        "text": "Temperature readings for CRAC Unit 1 — latest 24.23C at 2026-11-03 12:00:00+00:00; configured warning threshold 29C"
+      }
+    ],
+    "threshold": 29.0,
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

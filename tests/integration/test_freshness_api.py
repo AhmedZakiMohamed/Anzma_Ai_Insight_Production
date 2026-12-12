@@ -13,8 +13,10 @@ import psycopg
 
 
 DATABASE = os.getenv("ANZMA_E5_TEST_DATABASE", "")
-if not DATABASE.startswith("anzma_e5_") or os.getenv("PGHOST") != "127.0.0.1" or os.getenv("PGPORT") != "25443":
-    raise RuntimeError("E5 integration tests require disposable anzma_e5_* on 127.0.0.1:25443")
+from pg_guard import require_disposable_pg  # noqa: E402
+PGHOST, PGPORT = require_disposable_pg()
+if not DATABASE.startswith("anzma_e5_"):
+    raise RuntimeError("E5 integration tests require a disposable anzma_e5_* database")
 
 TOKEN = secrets.token_urlsafe(32)
 SERVICE_TOKEN = "e5-integration-service-token-not-for-deployment-2026"
@@ -26,8 +28,8 @@ import app.main as App  # noqa: E402
 class FreshnessApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.db = psycopg.connect(host="127.0.0.1", port=25443, dbname=DATABASE,
-                                 user=os.environ["PGUSER"], password=os.environ.get("PGPASSWORD", ""),
+        cls.db = psycopg.connect(host=PGHOST, port=int(PGPORT), dbname=DATABASE,
+                                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"],
                                  autocommit=True)
         cls.client = TestClient(App.api)
         role_id = cls.db.execute("SELECT role_id FROM roles WHERE name='Technical'").fetchone()[0]
@@ -285,7 +287,9 @@ class FreshnessApiTests(unittest.TestCase):
         self.assertIn(response.json()["state_counts"]["STALE"], (0, 1))
         self.assertIn("evaluation_age_seconds", response.json())
         for path in ("/api/v1/freshness", "/api/v1/data-gaps", "/api/v1/sources/liveness"):
-            self.assertEqual(self.client.post(path, headers=self.auth()).status_code, 405)
+            denied = self.client.post(path, headers=self.auth())  # unmapped route: fail closed, audited (owner-approved)
+            self.assertEqual(denied.status_code, 403)
+            self.assertEqual(denied.json()["detail"]["code"], "AUTH_FORBIDDEN")
         before = self._hashes()
         self.client.get("/api/v1/freshness", headers=self.auth())
         self.client.get("/api/v1/sources/liveness", headers=self.auth())

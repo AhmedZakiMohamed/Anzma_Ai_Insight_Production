@@ -1,5 +1,6 @@
 -- Personal per-user RBAC role plus database-enforced critical permission and audit guards.
--- Additive/idempotent. Migration 016 remains reserved; 017-020 are already present.
+-- Additive/idempotent. The 016 app_* tables were dropped by migration 023 (step 12);
+-- migrations 017-020 create the current users/roles/session/token/dashboard schema used below.
 BEGIN;
 
 ALTER TABLE roles ADD COLUMN IF NOT EXISTS personal_user_id BIGINT;

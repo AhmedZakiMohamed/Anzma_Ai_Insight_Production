@@ -1,0 +1,26 @@
+{
+  "body": {
+    "answer": "There is 1 offline camera as of 2026-11-03 07:00:00+00:00 (latest camera status event): Control Room Camera.",
+    "count": 1,
+    "data_sufficient": true,
+    "grounding": {
+      "passed": true
+    },
+    "language": "en",
+    "session_state": {
+      "last_assets": [
+        "Control Room Camera"
+      ]
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Camera status events up to 2026-11-03 07:00:00+00:00 — 1 offline camera"
+      }
+    ],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}

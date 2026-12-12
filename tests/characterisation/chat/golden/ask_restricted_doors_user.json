@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "API endpoint has no registered permission policy."
+    }
+  },
+  "model_calls": 0,
+  "status": 403
+}

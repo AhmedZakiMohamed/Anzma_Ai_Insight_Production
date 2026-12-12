@@ -13,14 +13,14 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.evidence.envelope_evidence import validate_envelope_evidence
-from app.domain.tools import maintenance_candidates as mc
+from app.boxes.analytics.impl.evidence.envelope_evidence import validate_envelope_evidence
+from app.boxes.analytics.impl.tools import maintenance_candidates as mc
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("PGHOST", "")
 PORT = os.environ.get("PGPORT", "5432")
 USER = os.environ.get("PGUSER", "postgres")
-PASSWORD = os.environ.get("PGPASSWORD", "")
+PASSWORD = os.environ["PGPASSWORD"]
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 PRE_013 = ["003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation",
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",

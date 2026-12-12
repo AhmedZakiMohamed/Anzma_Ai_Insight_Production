@@ -42,3 +42,10 @@ if __name__ == "__main__":
         test()
         print(f"PASS {test.__name__}")
     print(f"{len(tests)}/{len(tests)} passed")
+
+
+def test_db_healthcheck_probes_tcp_so_first_install_initdb_is_not_reported_ready():
+    """Postgres' first-run init server listens on the unix socket only; a socket probe passes
+    too early and `migrate` then hits "connection refused" during the restart (finding H5)."""
+    assert 'pg_isready -h 127.0.0.1 -U ${PGUSER:-postgres} -d ${PGDATABASE:-anzma}' in COMPOSE
+    assert "start_period:" in COMPOSE

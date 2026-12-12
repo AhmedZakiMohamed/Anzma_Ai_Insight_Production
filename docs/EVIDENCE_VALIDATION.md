@@ -5,14 +5,16 @@ not wired into a production request path. It is not a claim that Tool Envelope C
 
 ## Current execution paths
 
-The existing alert path is active: `app/main.py` alert/incident routes call `app/services/pipeline.py`; `pipeline.explain_alert`
-calls `app/domain/evidence/evidence.py::alert_evidence`, while incident evidence calls `incident_evidence`. Those functions
+The existing alert path is active: `app/main.py` alert/incident routes call `app/boxes/alerts/impl/pipeline.py`; `pipeline.explain_alert`
+calls `app/boxes/analytics/impl/evidence/evidence.py::alert_evidence`, while incident evidence calls `incident_evidence`. Those functions
 re-read referenced event/telemetry rows from PostgreSQL and check fact identity, timestamp/value/event type, and building.
 The alert asset and cited facts must resolve to the same building. Asset identity need not match: compound evidence from
 several assets in one building is valid. The route currently supplies no `authorized_building_codes` ACL context.
 
-`app/domain/evidence/tool_answer_guard.py::guard_tool_answer` and `run_guarded_tool` are callable seams only. They are not
-called from `app/api/chat_lite.py`, `app/main.py`, or another active app path. `app/domain/tools/registry.py::DEFAULT_REGISTRY`
+> Code-location note (2026-12-12, step 24; G-107): the paragraph below was not re-verified after the move into boxes. Found by grep: `app/boxes/analytics/impl/box.py` now wraps `guard_tool_answer` and `run_guarded_tool`, and `tools/default_tools.py` has `register_default_tools()` for `DEFAULT_REGISTRY`; the alert routes are in `app/api/alerts_api.py`, not `app/main.py`. Treat 'callable seams only' and 'empty ToolRegistry' as possibly stale until checked.
+
+`app/boxes/analytics/impl/evidence/tool_answer_guard.py::guard_tool_answer` and `run_guarded_tool` are callable seams only. They are not
+called from `app/api/chat_lite.py`, `app/main.py`, or another active app path. `app/boxes/analytics/impl/tools/registry.py::DEFAULT_REGISTRY`
 is an empty `ToolRegistry`; the tool modules are not registered there. Therefore no production Tool Envelope request is
 currently protected by this guard, and no public response uses its `GuardOutcome` shape.
 
@@ -30,7 +32,7 @@ telemetry row with the same numeric ID cannot collide. Each unique typed ID is f
 Asset equality is intentionally not enforced. Invalid data or database lookup errors fail closed; database errors are
 represented by issue codes rather than leaked exception details.
 
-Blocking issue codes are defined in `EvidenceCode` in `app/domain/evidence/envelope_evidence.py` and include missing or
+Blocking issue codes are defined in `EvidenceCode` in `app/boxes/analytics/impl/evidence/envelope_evidence.py` and include missing or
 unresolved building scope, unauthorized building, malformed/unsupported references, missing evidence, missing database
 rows, cross-building evidence, timestamp/type/metric/value/unit/quality mismatch, non-read-only transaction and lookup
 failure. Duplicate refs are non-blocking. `evidence.py::_verify` applies the same-building boundary to the established
@@ -38,7 +40,7 @@ alert evidence JSON format; it continues to allow cross-asset evidence within th
 
 ## Numeric claims, integrity fingerprint, and fallback
 
-`app/domain/evidence/numeric_integrity.py` is pure Python. `result_fingerprint` returns `sha256:<hex>` over policy 1 and
+`app/boxes/analytics/impl/evidence/numeric_integrity.py` is pure Python. `result_fingerprint` returns `sha256:<hex>` over policy 1 and
 the authoritative fields listed in `FINGERPRINT_FIELDS`; it excludes only `generated_at` and `trace_id`. Object keys and
 reference sets are canonicalized; meaningful row/session/column order remains meaningful. Non-finite numbers are rejected.
 `seal_result` captures a JSON copy and fingerprint before an answer generator can mutate the model-facing copy.
@@ -70,7 +72,7 @@ python -m pytest -q tests/integration/test_envelope_evidence_validation.py tests
 python tests/integration/test_day2_integration.py
 python tests/integration/test_frontend_api.py
 python tests/unit/test_day2_ahmed.py
-python tests/integration/test_chat_consistency.py http://127.0.0.1:18000
+# test_chat_consistency.py was removed on 2026-12-09 with chat_facts (R3-5); historical result below
 ```
 
 Results from the final applicable runs: unit selection 67 passed; Task 7 PostgreSQL tests 5 passed; combined PostgreSQL

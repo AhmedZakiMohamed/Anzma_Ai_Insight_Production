@@ -8,13 +8,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
 import unittest
 
-from app.adapters.database import db_adapter
-from app.api import chat_facts
-from app.domain.operations import integrity_rules
-from app.repositories import dashboard_core_pg as core
+from app.boxes.db import api as db_api
+from app.boxes.analytics.impl.operations import integrity_rules
+from app.boxes.config import api as core   # FAULT_RECOVERY_PAIRS (the DB box's KPI core reads this same object)
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = json.loads((ROOT / "tests/fixtures/event_catalog_014.json").read_text(encoding="utf-8"))
@@ -49,36 +47,16 @@ class LegacyListParityTests(unittest.TestCase):
     def test_dashboard_fault_recovery_pairs_match(self):
         self.assertEqual(set(core.FAULT_RECOVERY_PAIRS), expected_pairs())
 
-    def test_chat_facts_pairs_match(self):
-        self.assertEqual(set(chat_facts.PAIRS), expected_pairs())
-
-    def test_chat_facts_sql_hardcodes_the_same_openers_and_closers(self):
-        source = (ROOT / "app/api/chat_facts.py").read_text(encoding="utf-8")
-        start = source.index("def _faults(")
-        body = source[start:source.index("\ndef ", start + 1)]
-        in_list = re.search(r"et\.name IN \(([^)]*)\) THEN", body)
-        case_block = re.search(r"t2\.name = CASE et\.name(.*?)END\)", body, re.S)
-        self.assertTrue(in_list and case_block, "chat_facts._faults SQL changed; update this parity test")
-        openers = {o for o, _ in expected_pairs()}
-        self.assertEqual(set(re.findall(r"'([a-z_]+)'", in_list.group(1))), openers)
-        when_pairs = set(re.findall(r"WHEN '([a-z_]+)' THEN '([a-z_]+)'", case_block.group(1)))
-        else_closer = re.search(r"ELSE '([a-z_]+)'", case_block.group(1))
-        self.assertIsNotNone(else_closer)
-        # the ELSE branch is the one opener without a WHEN
-        else_opener = openers - {o for o, _ in when_pairs}
-        self.assertEqual(len(else_opener), 1)
-        self.assertEqual(when_pairs | {(next(iter(else_opener)), else_closer.group(1))}, expected_pairs())
-
     def test_integrity_rule_closers_match_after_name_translation(self):
         """CLOSERS uses engine names and omits hvac (the engine has no HVAC pair); translate through EVENT_MAP."""
-        to_engine = {name: engine for name, (engine, _unit) in db_adapter.EVENT_MAP.items()}
+        to_engine = {name: engine for name, (engine, _unit) in db_api.EVENT_MAP.items()}
         translated = {(to_engine[o], to_engine[c]) for o, c in expected_pairs() if o in to_engine and c in to_engine}
         self.assertEqual(translated, set(integrity_rules.CLOSERS.items()))
         untranslatable = {(o, c) for o, c in expected_pairs() if o not in to_engine or c not in to_engine}
         self.assertEqual(untranslatable, {("hvac_fault", "hvac_recovered")})
 
     def test_event_map_only_names_catalogue_types(self):
-        self.assertLessEqual(set(db_adapter.EVENT_MAP), set(CATALOGUE))
+        self.assertLessEqual(set(db_api.EVENT_MAP), set(CATALOGUE))
 
     def test_availability_pairs_are_exactly_the_cctv_and_network_pairs(self):
         self.assertEqual(expected_pairs("AVAILABILITY"),

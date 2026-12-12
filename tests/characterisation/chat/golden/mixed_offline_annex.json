@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": {
+      "code": "AUTH_FORBIDDEN",
+      "message": "The requested chat topic is outside your assigned system scope."
+    }
+  },
+  "model_calls": 0,
+  "status": 403
+}

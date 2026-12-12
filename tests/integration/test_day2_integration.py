@@ -13,9 +13,10 @@ import sys
 from datetime import timedelta, datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import app.adapters.database.db_adapter as da                                   # noqa: E402  (selects the driver)
+import app.boxes.db.api as da                                   # noqa: E402  (selects the driver)
 
-HOST, PORT = os.getenv("PGHOST", "localhost"), os.getenv("PGPORT", "5432")
+from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 18000-19999
+HOST, PORT = require_disposable_pg()
 USER, PASSWORD = os.getenv("PGUSER", "anzma"), os.getenv("PGPASSWORD", "anzma")
 TEST_DB = "anzma_day2_test"
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -80,16 +81,20 @@ def build_database():
     return conn, before, after
 
 
-import app.adapters.model_providers.ai_explainer as ai_explainer                                       # noqa: E402
-from app.adapters.model_providers.ollama_provider import OllamaProvider                                  # noqa: E402
-import app.adapters.database.db_adapter as da                                   # noqa: E402
-import app.domain.evidence.evidence as evd                                    # noqa: E402
-import app.domain.incidents.incident_engine as inc                             # noqa: E402
-import app.domain.operations.integrity_rules as ir                              # noqa: E402
-import app.services.pipeline as pipeline                                           # noqa: E402
-import app.domain.ai.recommendations as recs                            # noqa: E402
-import app.domain.evidence.validation as val                                  # noqa: E402
-import app.domain.alerts.alert_config as cfg                                # noqa: E402
+import app.boxes.alerts.impl.ai_explainer as ai_explainer                                                        # noqa: E402
+from app.boxes.model.impl.ollama import OllamaProvider                                                    # noqa: E402
+import app.boxes.db.api as da                                   # noqa: E402
+import app.boxes.analytics.impl.evidence.evidence as evd                                    # noqa: E402
+import app.boxes.alerts.impl.incident_engine as inc                             # noqa: E402
+import app.boxes.analytics.impl.operations.integrity_rules as ir                              # noqa: E402
+import app.boxes.alerts.impl.pipeline as pipeline                                           # noqa: E402
+from app.boxes.analytics.api import analytics_box                                           # noqa: E402
+import app.boxes.alerts.impl.recommendations as recs                            # noqa: E402
+import app.boxes.alerts.impl.alert_validation as val                                  # noqa: E402
+import app.boxes.alerts.impl.alert_config as cfg                                # noqa: E402
+
+# The pipeline needs the Analytics box (G-70). Its evidence checks only read through the cursor they are given, so no DB is passed.
+ANALYTICS = analytics_box(None)
 
 RESULTS = []
 
@@ -345,7 +350,7 @@ def stored(rule):
 @test("validation: deterministic explanation of a stored alert is grounding_supported because checks really ran")
 def _():
     a = stored("HVAC_HIGH_TEMP")
-    out = pipeline.explain_alert(CUR, a["id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     assert out["validation"]["status"] == "grounding_supported" and out["validation"]["checks_run"] and not out["validation"]["errors"]
     assert out["ai_source"] == "fallback" and out["references"]["assets"] == [a["asset_id"]]
@@ -396,7 +401,7 @@ def _():
 @test("data sufficiency: 'partial' with a limitation when the stored data cannot name a cause (denial reasons missing)")
 def _():
     a = stored("ACC_DENIAL_SPIKE")
-    out = pipeline.explain_alert(CUR, a["id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     assert out["data_sufficiency"] == "partial" and out["limitations"], out["data_sufficiency"]
     assert out["validation"]["status"] == "grounding_supported"
@@ -430,7 +435,7 @@ def _():
     CUR.execute("""SELECT count(*) AS n FROM telemetry_records WHERE asset_id=%s AND ts >= (
                    SELECT max(ts) - interval '290 minutes' FROM telemetry_records)""", (asset_id("CCTV-CAM-02"),))
     assert CUR.fetchone()["n"] == 0, "seed has no camera readings in the last 5 h; the engine must not fill the gap"
-    out = pipeline.explain_alert(CUR, open_one["alert_id"], use_llm=False); CONN.rollback()
+    out = pipeline.explain_alert(CUR, open_one["alert_id"], use_llm=False, analytics=ANALYTICS); CONN.rollback()
     assert out["validation"]["status"] == "grounding_supported"
 
 
@@ -497,7 +502,7 @@ def _():
 def _():
     provider = OllamaProvider(host="http://127.0.0.1:1", model="qwen2.5:3b", timeout=2)
     a = stored("NET_PACKET_LOSS")
-    out = pipeline.explain_alert(CUR, a["id"], use_llm=True, provider=provider)
+    out = pipeline.explain_alert(CUR, a["id"], use_llm=True, provider=provider, analytics=ANALYTICS)
     CUR.execute("SELECT explanation_source, explained_at, explanation FROM alerts WHERE alert_id=%s", (a["id"],))
     row = CUR.fetchone()
     CONN.rollback()
@@ -511,7 +516,7 @@ def _():
 def _():
     provider = OllamaProvider(host="http://127.0.0.1:1", model="qwen2.5:3b", timeout=2)
     i = stored("HVAC_HIGH_TEMP")["incident_id"]
-    out = pipeline.explain_incident(CUR, i, use_llm=True, provider=provider)
+    out = pipeline.explain_incident(CUR, i, use_llm=True, provider=provider, analytics=ANALYTICS)
     CONN.rollback()
     assert out["evidence"]["verified"] == out["evidence"]["total"] > 0
     assert set(out["explanations"]) == set(out["incident"]["alert_ids"])
@@ -526,7 +531,7 @@ def _():
     statuses = set()
     for row in alerts_where(rule_id="HVAC_HIGH_TEMP") + alerts_where(rule_id="ACC_DENIAL_SPIKE") + \
             alerts_where(rule_id="FIRE_SMOKE"):
-        out = pipeline.explain_alert(CUR, row["alert_id"], use_llm=False)
+        out = pipeline.explain_alert(CUR, row["alert_id"], use_llm=False, analytics=ANALYTICS)
         statuses.add(out["validation"]["status"])
         assert out["validation"]["scope"] == "grounding" and out["validation"]["checks_run"]
     CONN.rollback()
@@ -549,7 +554,7 @@ def _first_telemetry_ref(alert_row):
 @test("C12: explain_alert reports verified rows and a zero unverified count on untouched data")
 def _():
     a = alerts_where(rule_id="HVAC_HIGH_TEMP")[0]
-    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     v = out["evidence_verification"]
     assert v["unverified"] == 0 and v["verified"] == v["checked"] > 0
@@ -563,7 +568,7 @@ def _():
     a = alerts_where(rule_id="HVAC_HIGH_TEMP")[0]
     ref = _first_telemetry_ref(a)
     CUR.execute("UPDATE telemetry_records SET value = value + 5 WHERE telemetry_id=%s", (ref["record_id"],))
-    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     v = out["evidence_verification"]
     assert v["unverified"] >= 1 and any("value differs" in p["problem"] for p in v["problems"]), v
@@ -578,7 +583,7 @@ def _():
     a = alerts_where(rule_id="ACC_DOOR_FORCED")[0]
     ref = a["evidence"]["events"][0]
     CUR.execute("UPDATE event_records SET ts = ts + interval '1 second' WHERE event_id=%s", (ref["record_id"],))
-    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     assert out["evidence_verification"]["unverified"] >= 1
     assert any("timestamp differs" in p["problem"] for p in out["evidence_verification"]["problems"])
@@ -591,7 +596,7 @@ def _():
     ev = a["evidence"]
     _first_telemetry_ref({"evidence": ev})["value"] += 5
     CUR.execute("UPDATE alerts SET evidence=%s WHERE alert_id=%s", (da.Json(CUR, ev), a["alert_id"]))
-    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     assert out["evidence_verification"]["unverified"] >= 1 and out["validation"]["status"] == "failed"
 
@@ -607,7 +612,7 @@ def _():
 @test("as_of: every explanation carries the freshness limitation")
 def _():
     a = alerts_where(rule_id="NET_PACKET_LOSS")[0]
-    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False)
+    out = pipeline.explain_alert(CUR, a["alert_id"], use_llm=False, analytics=ANALYTICS)
     CONN.rollback()
     stamp = da.latest_ts(CUR).strftime("%Y-%m-%d %H:%M")
     assert any("current only up to " + stamp in x for x in out["limitations"]), out["limitations"]
@@ -618,7 +623,7 @@ def _():
     try:
         da.connect(host=HOST, port="1", user=USER, password=PASSWORD, dbname="postgres", connect_timeout=2)
         raise AssertionError("connected to a port nobody listens on")
-    except da.DatabaseUnavailable as exc:
+    except da.DbUnavailable as exc:
         assert "unavailable" in str(exc)
 
 
@@ -632,11 +637,11 @@ def _():
     admin = connect("postgres"); admin.autocommit = True
     admin.cursor().execute("SELECT pg_terminate_backend(%s)", (pid,))
     admin.close()
-    for call in (lambda: pipeline.detect(vcur), lambda: pipeline.explain_alert(vcur, 1, use_llm=False)):
+    for call in (lambda: pipeline.detect(vcur), lambda: pipeline.explain_alert(vcur, 1, use_llm=False, analytics=ANALYTICS)):
         try:
             call()
             raise AssertionError("a dead connection did not raise")
-        except da.DatabaseUnavailable:
+        except da.DbUnavailable:
             pass
     try:
         victim.close()
