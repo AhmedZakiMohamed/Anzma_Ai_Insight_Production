@@ -92,3 +92,54 @@ None in `admin.ts` / `dashboardBuilder.ts`: no mismatch was clearly wrong, and e
 6. Why was `system_type` dropped from `/sources/liveness`?
 7. When will `/api/v1/connectors/*` management routes be exposed (and which permission do they need besides `connectors.test`)?
 8. Is `effective.permissions` ever `["*"]` for administrators, or always the explicit list? (We support both.)
+
+
+## Sample-verified drift (Stage 2)
+
+Compared `contract/samples/real/*.json` (redacted) with `src/api/models`, `src/api/normalize.ts`, hooks and `src/mocks`. Envelope key `_meta` is added by the capture script and ignored. Result: the models were already close; most drift was in mocks and a few nullable/optional fields.
+
+| Sample | Verdict | Drift found and fix |
+|--------|---------|---------------------|
+| auth_me | match | Mock `user` had an extra `status` key: removed. `user` has only `user_id, email, display_name`. |
+| admin_users / admin_user | match | Pagination `{ total, limit, offset, next_offset }` as modelled; `next_offset` is null on the last page. Mock keys already identical. Only `active` seen. |
+| admin_user_access | match | `effective.scopes` here use `building_code` (not `building_id` as in /auth/me): types already correct (`RawScope`). |
+| admin_scope_options | match | Buildings carry both `building_id` and `building_code`; we use the code only (role scopes are codes). Order is by code, not id. |
+| admin_roles | match, extra: none | Mock catalogue descriptions and `alerts.run_detection.is_sensitive` (real: false) corrected. Real permission_codes arrive sorted by code. Real seed roles: Administrator, Operation, Security, Maintenance, Executive (+1 not in sample). |
+| admin_permissions | extra fields | `count` and `groups: { category, items[] }` are not modelled: added `RawPermissionsList`. No hook uses it (roles has the catalogue). |
+| admin_audit | partial | `target_id` is a string path (mock sent numbers): mock now stringifies. `detail` is an open object with `reason: null`: type is now `Record<string, unknown> \| null`. Real action `api.access_granted` and target type `api_endpoint` were unknown to the UI: added labels and mock rows. |
+| dashboard_widgets | match | Scopes `{ building_id, building_code, system_type }` (all null) as modelled. |
+| dashboard_layout | match | `source: "role_default"`. |
+| dashboard_layout_default | drift | No `source` key: `RawLayoutResponse.source` is now optional (absent = default). |
+| freshness | match | `state_counts` UPPERCASE keys, `open_gap` object, `last_received_at` null. Mock JSON has exactly the real keys and types (checked by script). |
+| data_gaps | match | `cause_history` always `[]`, `closed_by`/`closed_at`/`gap_end` null. Mock JSON key-identical. |
+| sources_liveness | envelope only | `items: []`; item shape NOT verified. |
+
+Never thrown on: unknown extra keys (normalizers pick named fields only).
+Null handling: audit `detail`, `actor_user_id`, `actor_email`, `source_ip`, `source_code`, `metric_code`, `event_type`, `last_received_at`, `open_gap`, `gap_end` are nullable in types and the UI. `last_observed_at` is non-null in the sample and stays `string`.
+
+### Query parameters vs openapi.json
+- `/sources/liveness`: accepts `building, building_code, source_code, state, limit, offset`. **No `system_type`**: no longer sent (`livenessFiltersToQuery`); the System filter is disabled on the Liveness tab with a tooltip. `LivenessFilters` no longer has `systemType`.
+- `/freshness`: `system_type, building, state (UPPERCASE), asset_code, limit, offset` all exist. OK. (`building_code`, `source_code`, `metric_code` unused.)
+- `/data-gaps`: `status, system_type, building, asset_code, limit, offset` all exist. OK. (`cause`, `since`, `source_code`, `building_code` unused.)
+- `/admin/audit`, `/admin/users`: all sent parameters exist.
+
+### Scope identifiers
+- `/auth/me` `effective.scopes`: `{ building_id, system_type_code }` (ids). Type `AuthMeScope`; normalized into `useMe().scopes` and not shown in any editor.
+- `/admin/roles`, `/admin/users/{id}/access`: `{ building_code, system_type_code }` (codes). Type `RawScope`; Scope editor uses `Scope { building: code, system: code }` and `fromScope` sends codes. Scope options use `building_code`.
+- Dashboard catalogue: `{ building_id, building_code, system_type }` (both, separate type `RawCatalogScope`).
+- Mixing found: none in code. Risk: comparing `useMe().scopes` (ids) with admin scopes (codes) would silently never match; documented on both types.
+
+### Audit vocabulary
+Sample has one `action` (`api.access_granted`) and one `target_type` (`api_endpoint`, target_id = request path); `detail` keys `method, reason, permission`. Our known actions (role.*, user.*, auth.*) are code-derived and kept; `api.access_granted` added. Both lists are open: unknown values render as plain text. `TARGET_TYPES` filter list gained `api_endpoint`. Note: the sample suggests every permitted API call is audited (265 entries from a few page loads): the log is noisy; ask the backend whether `action` filtering is expected.
+
+### Roles / users
+- Roles: `is_system: true` for all 6; `permission_codes` are strings from the 17-code catalogue; `scopes` use null for "all"; `description` non-null in the sample (type keeps nullable). Mock keeps invented custom roles (is_system false, empty scopes).
+- Users: `status` only `active`; `can_disable`/`can_delete` both false for the sole administrator (so the real backend blocks disabling/deleting the last admin or self). Mock already covers pending and disabled with the same keys.
+
+### Surprises / open questions for the backend
+1. `/sources/liveness` returned `total: 0` and `snapshot_stale: true` (evaluated 2026-11-20): is liveness populated at all? Please send a sample with items.
+2. `/api/v1/dashboard/layout/default` has no `source`; is that intended?
+3. `/admin/audit` logs every successful API call (`api.access_granted`); is there an action filter value to hide it, and what are the denial actions (`api.access_denied`?)
+4. `/auth/me` scopes use ids but admin endpoints use codes: could `/auth/me` also return `building_code`?
+5. `last_observed_at` in freshness: can it be null for sources that never reported?
+6. Pending/disabled user and `expires_at` samples; `cause` and gap `status` enums; `cause_history` item shape.

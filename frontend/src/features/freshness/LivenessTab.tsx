@@ -8,11 +8,11 @@ import { formatNumber } from '@/lib/format'
 
 /** Shell only: the per-item shape of /sources/liveness is unknown (docs/draft-shapes.md), so no columns are drawn. */
 export function LivenessTab({ p, global }: TabProps) {
-  const { systemType, building } = global.filters
-  const filters = useMemo(() => ({ systemType, building, limit: p.limit, offset: 0 }), [systemType, building, p.limit])
+  const { building } = global.filters
+  const filters = useMemo(() => ({ building, limit: p.limit, offset: 0 }), [building, p.limit])
   const q = useSourceLiveness(filters)
   const data = q.data
-  const clearAll = () => global.update({ systemType: undefined, building: undefined })
+  const clearAll = () => global.update({ building: undefined })
   return (
     <>
       <TabStatus
@@ -29,7 +29,7 @@ export function LivenessTab({ p, global }: TabProps) {
         total={0}
         shown={0}
         filtersActive={false}
-        scopeActive={global.count > 0}
+        scopeActive={!!building}
         columns={4}
         copy={{
           empty: ['liveness.empty.title', 'liveness.empty.body'],

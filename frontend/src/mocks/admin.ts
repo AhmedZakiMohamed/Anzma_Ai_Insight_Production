@@ -32,19 +32,19 @@ const fail = (status: number, code: string, message: string): never => { throw n
 const P = (permission_code: string, category: string, description: string, is_sensitive = false): RawPerm =>
   ({ permission_code, category, description, is_sensitive })
 const CATALOGUE: RawPerm[] = [
-  P('alerts.view', 'alerts', 'See alerts and their evidence'),
-  P('alerts.explain', 'alerts', 'Request an explanation for an alert'),
-  P('alerts.run_detection', 'alerts', 'Run detection on demand', true),
-  P('analytics.run', 'analytics', 'Run reports'),
-  P('audit.view', 'administration', 'Read the audit log', true),
-  P('roles.manage', 'administration', 'Create and change roles', true),
-  P('users.manage', 'administration', 'Invite, change and disable users', true),
-  P('chat.use', 'chat', 'Use the assistant'),
+  P('alerts.view', 'alerts', 'View alerts and their evidence'),
+  P('alerts.explain', 'alerts', 'Request AI explanations for alerts'),
+  P('alerts.run_detection', 'alerts', 'Trigger alert detection runs manually'),
+  P('analytics.run', 'analytics', 'Run analytics tools (for example doors after hours, offline frequency)'),
+  P('audit.view', 'administration', 'View the audit log', true),
+  P('roles.manage', 'administration', 'Create and edit roles, their permissions and scopes', true),
+  P('users.manage', 'administration', 'Create, activate and disable users and assign roles', true),
+  P('chat.use', 'chat', 'Use the AI chat assistant'),
   P('connectors.test', 'sources', 'Test a source connection'),
   P('sources.view', 'sources', 'See data sources and their status'),
   P('sources.manage', 'sources', 'Change data sources', true),
-  P('dashboard.view', 'dashboard', 'See the overview dashboard'),
-  P('dashboard.customize', 'dashboard', 'Change the dashboard layout'),
+  P('dashboard.view', 'dashboard', 'View the dashboard overview, trends and equipment health'),
+  P('dashboard.customize', 'dashboard', 'Customize own dashboard layout and filters'),
   P('equipment.view', 'equipment', 'See equipment health'),
   P('incidents.view', 'incidents', 'See incidents'),
   P('incidents.ack', 'incidents', 'Acknowledge incidents'),
@@ -124,7 +124,7 @@ function log(action: string, target_type: string, target_id: number | string, de
   const a = users.find((u) => u.user_id === actor)
   audit.unshift({
     audit_id: nextAuditId++, occurred_at: new Date(at).toISOString(), actor_user_id: a ? a.user_id : null, actor_email: a ? a.email : null,
-    action, target_type, target_id, detail, source_ip: '10.20.4.17',
+    action, target_type, target_id: String(target_id), detail, source_ip: '10.20.4.17',
   })
 }
 function seedAudit() {
@@ -150,6 +150,12 @@ function seedAudit() {
   log('role.updated', 'role', 5, { description: { from: null, to: 'Network on-call' } }, h(12))
   log('legacy.import_finished', 'system', 'import-7', { rows: 41, note: 'Action unknown to this screen on purpose.' }, h(8))
   log('user.access_updated', 'user', 3, { personal_scopes_added: [{ building_code: 'DATA-CENTER-ANNEX', system_type_code: null }] }, h(5))
+  // The real log is mostly this action (sample-verified shape): target is an endpoint path, detail has method, reason (null) and permission.
+  const access = (path: string, permission: string, mins: number) =>
+    log('api.access_granted', 'api_endpoint', path, { method: 'GET', reason: null, permission }, now - mins * MIN)
+  access('/admin/audit', 'audit.view', 3)
+  access('/admin/users/7/access', 'users.manage', 4)
+  access('/admin/roles', 'roles.manage', 4)
   audit.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
 }
 seedAudit()
@@ -157,7 +163,7 @@ function manyAudit(): RawAuditEntry[] {
   if (mode() !== 'many') return []
   return Array.from({ length: 300 }, (_, k) => ({
     audit_id: 5000 + k, occurred_at: iso((k + 1) * 11 * MIN + 7 * 86400_000), actor_user_id: 2, actor_email: 'dana.whitfield@example.test',
-    action: k % 3 ? 'user.updated' : 'role.updated', target_type: k % 3 ? 'user' : 'role', target_id: k % 3 ? 3 : 2, detail: { generated: k }, source_ip: '10.20.4.9',
+    action: k % 3 ? 'user.updated' : 'role.updated', target_type: k % 3 ? 'user' : 'role', target_id: k % 3 ? '3' : '2', detail: { generated: k }, source_ip: '10.20.4.9',
   }))
 }
 

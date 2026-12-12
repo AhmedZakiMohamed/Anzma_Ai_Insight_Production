@@ -543,7 +543,7 @@ export function normalizeLiveness(r: RawLiveness): LivenessPage {
 interface ScopeFilters { systemType?: SystemType; building?: string; limit: number; offset: number }
 export interface FreshnessFilters extends ScopeFilters { state?: FreshnessState; assetCode?: string }
 export interface DataGapFilters extends ScopeFilters { status: GapStatus; assetCode?: string }
-export type LivenessFilters = ScopeFilters
+export type LivenessFilters = Omit<ScopeFilters, 'systemType'>
 
 export const freshnessFiltersToQuery = (f: FreshnessFilters) => ({
   system_type: f.systemType,
@@ -561,8 +561,8 @@ export const dataGapFiltersToQuery = (f: DataGapFilters) => ({
   limit: f.limit,
   offset: f.offset,
 })
+/** /sources/liveness does not accept system_type (contract/openapi.json), so it is never sent. */
 export const livenessFiltersToQuery = (f: LivenessFilters) => ({
-  system_type: f.systemType,
   building: f.building,
   limit: f.limit,
   offset: f.offset,
@@ -782,7 +782,7 @@ const normalizeWidget = (w: RawLayoutWidget): LayoutWidget => ({
 export const normalizeLayout = (r: RawLayout): Layout => ({ version: r.version, theme: r.theme, widgets: r.widgets.map(normalizeWidget) })
 export const normalizeLayoutResult = (r: RawLayoutResponse): LayoutResult => ({
   layout: normalizeLayout(r.layout),
-  source: r.source === 'user' ? 'custom' : 'default',
+  source: r.source === 'user' ? 'custom' : 'default', // absent (GET /layout/default) = default
 })
 /** Back to the wire shape; empty config keys are omitted (the server rejects extra fields). */
 export const fromLayout = (l: Layout): RawLayout => ({

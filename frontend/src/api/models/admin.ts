@@ -1,11 +1,11 @@
-// DRAFT, not verified against the backend. Code-derived shapes from the backend owner (docs/draft-shapes.md, "Admin").
+// GET responses are sample-verified (contract/samples/real, Stage 2); writes are request schema from OpenAPI, response not verified.
 export interface RawPerm {
   permission_code: string
   category: string
   description: string
   is_sensitive: boolean
 }
-/** null on a dimension = ALL of it. An empty scopes list = NO data access. System codes are DB codes. */
+/** ADMIN scope (roles, user access): building CODES. null on a dimension = ALL of it. An empty list = NO data access. For /auth/me ids see AuthMeScope. */
 export interface RawScope {
   building_code: string | null
   system_type_code: string | null
@@ -24,10 +24,17 @@ export interface RawRolesList {
   count: number
   permission_catalogue: RawPerm[]
 }
+/** GET /admin/permissions: `items` is the flat list, `groups` the same permissions by category. Not called today (GET /admin/roles carries the catalogue). */
+export interface RawPermissionsList {
+  items: RawPerm[]
+  count: number
+  groups: { category: string; items: RawPerm[] }[]
+}
 export interface RawUser {
   user_id: number
   email: string
   display_name: string
+  /** Sample only shows "active"; pending/disabled are assumed from the code. */
   status: string
   expires_at: string | null
   created_at: string
@@ -98,8 +105,10 @@ export interface RawAuditEntry {
   actor_email: string | null
   action: string
   target_type: string
+  /** A string in the sample (an endpoint path or an id as text); older drafts had a number. */
   target_id: string | number
-  detail: Record<string, unknown>
+  /** Open object; keys vary by action (sample: method, reason, permission). null when the action has no detail. */
+  detail: Record<string, unknown> | null
   source_ip: string | null
 }
 export interface RawAuditList {

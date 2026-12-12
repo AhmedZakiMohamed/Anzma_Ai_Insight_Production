@@ -162,7 +162,7 @@ type Incident = {
 
 ### Freshness / Source Liveness / Data Gaps
 
-**GET /api/v1/freshness** — Query: `building?`, `building_code?`, `system_type?`, `source_code?`, `asset_code?`, `metric_code?`, `state?`, `limit?` (100), `offset?`
+**GET /api/v1/freshness** [sample-verified] — Query: `building?`, `building_code?`, `system_type?`, `source_code?`, `asset_code?`, `metric_code?`, `state?`, `limit?` (100), `offset?`
 ```ts
 { evaluated_at: string, evaluation_age_seconds: number, snapshot_stale: boolean,
   state_counts: Record<FreshnessState, number>,
@@ -177,13 +177,13 @@ type Incident = {
       expected_interval_seconds: number,
       opened_in_work_hours: boolean, cause: string } | null }[] }
 ```
-**GET /api/v1/sources/liveness** — Query: `building?`, `building_code?`, `source_code?` (`system_type` was removed from the backend), `state?`, `limit?` (100), `offset?`
+**GET /api/v1/sources/liveness** [envelope sample-verified; items NOT verified] — Query: `building?`, `building_code?`, `source_code?` (`system_type` was removed from the backend), `state?`, `limit?` (100), `offset?`
 ```ts
 { evaluated_at: string, evaluation_age_seconds: number, snapshot_stale: boolean,
   limit: number, offset: number, total: number, next_offset: number | null,
   items: unknown[] }   // sample returned empty items; per-item shape unknown
 ```
-**GET /api/v1/data-gaps** — Query: `status?` ("open"), `cause?`, `building?`, `building_code?`, `system_type?`, `source_code?`, `asset_code?`, `since?`, `limit?` (100), `offset?`
+**GET /api/v1/data-gaps** [sample-verified; `cause_history` inner shape unknown (always empty)] — Query: `status?` ("open"), `cause?`, `building?`, `building_code?`, `system_type?`, `source_code?`, `asset_code?`, `since?`, `limit?` (100), `offset?`
 ```ts
 { status: string, limit: number, offset: number, total: number, next_offset: number | null,
   items: { building_code: string, source_code: string | null,
@@ -198,7 +198,7 @@ type Incident = {
 
 ### Admin
 
-Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles), `audit.view` (audit). **No response is typed in OpenAPI (all `200: {}`)**: every response shape below is **[code-derived, not sample-verified]**, modelled in `src/api/models/admin.ts` (see also `docs/draft-shapes.md`). Request bodies are from OpenAPI where a schema is named.
+Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles), `audit.view` (audit). **No response is typed in OpenAPI (all `200: {}`)**. GET responses are **[sample-verified]** (Stage 2, redacted real samples); POST/PUT/PATCH/DELETE are **[request schema from OpenAPI, response not verified]**. Modelled in `src/api/models/admin.ts` (see also `docs/draft-shapes.md`). Request bodies are from OpenAPI where a schema is named.
 
 | Method | Path | Request | Request source |
 |--------|------|---------|----------------|
@@ -222,12 +222,13 @@ Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles)
 | GET | `/admin/scope-options` | — (buildings and systems the actor may grant) | path from OpenAPI |
 | GET | `/admin/audit` | `action?`, `actor_user_id?`, `target_type?`, `target_id?`, `occurred_after?`, `occurred_before?`, `limit?` (50), `offset?` | query only |
 
-Response shapes, all [code-derived, not sample-verified]: users list `{ items, total, limit, offset, next_offset }` with `can_disable` / `can_delete` flags per user; roles list `{ items, count, permission_catalogue }`; access `{ role_ids, personal, effective }`; delete `{ status: "deleted", user_id, removed }`; invitation `{ user_id, status, invite_url?, expires_at, email_status }` (`invite_url` is a secret: never read or logged; `503` = user created but email failed); audit `{ items, total, limit, offset, next_offset }`.
+Response shapes: GET [sample-verified, one active user only: pending/disabled values unverified]; writes [request schema from OpenAPI, response not verified]. Users list `{ items, total, limit, offset, next_offset }` with `can_disable` / `can_delete` flags per user; roles list `{ items, count, permission_catalogue }`; access `{ role_ids, personal, effective }`; delete `{ status: "deleted", user_id, removed }`; invitation `{ user_id, status, invite_url?, expires_at, email_status }` (`invite_url` is a secret: never read or logged; `503` = user created but email failed); audit `{ items, total, limit, offset, next_offset }` (entries: `audit_id, occurred_at, actor_user_id, actor_email, action, target_type, target_id (string), detail (open object), source_ip`); `/admin/permissions` `{ items, count, groups: { category, items }[] }` (not called: roles carries the catalogue); `/admin/scope-options` `{ buildings: { building_id, building_code, name }[], system_types: { code }[] }`.
+**Scope identifiers differ by endpoint**: `/auth/me` effective.scopes = `{ building_id (id), system_type_code }`; `/admin/roles` and `/admin/users/{id}/access` scopes = `{ building_code (code), system_type_code }`; dashboard widget scopes = `{ building_id, building_code, system_type }`.
 A scope with `null` building or system means ALL of it; an empty scope list means NO data access. System codes are DB codes.
 
 ### Dashboard builder (`/api/v1/dashboard/*`, permission `dashboard.customize` to write)
 
-Paths and the **PUT** body are [from OpenAPI]; responses are untyped there, so they are [code-derived, not sample-verified] (`src/api/models/dashboardBuilder.ts`).
+Paths and the **PUT** body are [from OpenAPI]; GET `widgets`, `layout` and `layout/default` are [sample-verified] (`layout/default` has no `source` key); PUT/POST responses are [request schema from OpenAPI, response not verified] (`src/api/models/dashboardBuilder.ts`).
 
 | Method | Path | Notes |
 |--------|------|-------|
@@ -247,6 +248,15 @@ Paths and the **PUT** body are [from OpenAPI]; responses are untyped there, so t
 ### Analytics
 
 **POST /api/v1/analytics/execute** — Body: `{ analysis: "doors.after_hours" | "devices.offline_frequency", start_date: string, end_date: string, building_code?: string, after_local?: string }`. Response: _unknown_.
+
+## 2b. Not covered by the samples
+
+- Admin users: a single active user. No `pending` or `disabled` user, so `status`, `expires_at` and `disabled_at` non-null values, and `can_disable`/`can_delete` = true are unverified.
+- `/sources/liveness`: `items` is empty, so the item shape is not verified.
+- Enum values not present: audit `action` (only `api.access_granted`) and `target_type` (only `api_endpoint`); gap `cause` (only `UNKNOWN`); freshness states `FRESH`/`STALE`/`UNKNOWN` (all 27 rows `MISSING`); data-gaps `status` (only `open`); layout `source` (only `role_default`, never `user`); `theme` (only `system`).
+- Empty lists: `cause_history` (always `[]`), personal permissions/scopes (empty), restricted roles with `scopes: []` (no data access).
+- Scopes: only unrestricted `{ null, null }` for the administrator in `/auth/me` and the access endpoint; role scopes with a building code are not shown.
+- Arrays are truncated to 5 items; totals are in `_meta`. Write endpoints were never called.
 
 ## 3. Enums & Status Values
 

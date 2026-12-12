@@ -22,7 +22,8 @@ export interface RawLayout {
 
 export interface RawLayoutResponse {
   layout: RawLayout
-  source: 'user' | 'role_default'
+  /** Absent on GET /layout/default. */
+  source?: 'user' | 'role_default'
 }
 
 export interface RawCatalogScope {

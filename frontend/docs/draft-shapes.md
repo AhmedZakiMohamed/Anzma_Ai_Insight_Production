@@ -30,7 +30,8 @@ Incident   // the updated list item
 - Permission names used in mock error text (`incidents.view`, `incidents.manage`) are guesses; only `incidents.view` was given.
 - The "actions disabled on 403" state is set after a status change returns 403 (there is no permission list from `/auth/me` yet).
 
-## GET /api/v1/sources/liveness  (Freshness screen, "Source liveness" tab): PENDING
+## GET /api/v1/sources/liveness  (Freshness screen, "Source liveness" tab): items NOT verified
+- Stage 2: `system_type` is no longer accepted by the backend and is not sent; the global System filter is disabled (with a tooltip) on this tab.
 - Only the envelope is known (`evaluated_at`, `evaluation_age_seconds`, `snapshot_stale`, `limit`, `offset`, `total`, `next_offset`); the sample has empty `items`, so the per-item shape is UNKNOWN.
 - The tab is a shell: filters (system, building), "as of", stale banner and the empty state "Per-source liveness is not available yet". No columns exist until a sample with items arrives (`RawLiveness.items` is `unknown[]`).
 - Mock (`src/mocks/freshness.ts`) serves the real empty sample.
@@ -46,7 +47,8 @@ Incident   // the updated list item
 ## Analytics
 No draft response shape exists for `POST /api/v1/analytics/execute`. Response is unknown; the screen renders nothing from it (mock: pending state; real: raw data via SafeValue).
 
-## Admin (code-derived, not sample-verified)
+## Admin (GETs sample-verified in Stage 2; writes: request schema from OpenAPI, response not verified)
+See `docs/contract-refresh.md` "Sample-verified drift". Mock fixtures for pending/disabled users, empty scopes and unknown actions are invented but use the real keys.
 Source: backend code read by the backend owner, not contract samples. `frontend-contract.md` is stale for admin and is NOT updated. Mocks: `src/mocks/admin.ts`; raw types: `src/api/models/admin.ts`; mapping: end of `src/api/normalize.ts`.
 Errors are `{ detail: { code, message } }`; 403 `AUTH_FORBIDDEN` when the permission is missing (permissions reload per request). Screens: `/admin/users` (users.manage), `/admin/roles` (roles.manage), `/admin/audit` (audit.view). `/auth/me` has no permissions yet, so nav shows all three and pages render ForbiddenState on 403.
 
@@ -86,7 +88,7 @@ Errors are `{ detail: { code, message } }`; 403 `AUTH_FORBIDDEN` when the permis
 - No by-id endpoint for roles or audit entries: the drawers read the entry from the loaded list (`?role=ID`, `?audit=ID`).
 
 
-## Dashboard builder (code-derived, not sample-verified)
+## Dashboard builder (GET widgets/layout/default sample-verified; PUT/POST response not verified)
 Source: backend code read by the backend owner. No sample exists; nothing here is in frontend-contract.md. Mock: `src/mocks/dashboardBuilder.ts`.
 Switches (`?mock=`): ok (default) | slow | error | empty | limited | forbidden | invalid | unavailable | unknown (extra: adds a widget_id this app does not know).
 

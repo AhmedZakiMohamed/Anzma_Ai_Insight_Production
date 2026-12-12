@@ -14,7 +14,7 @@ const ADMIN_SCOPES = [{ building_id: null, system_type_code: null }]
 
 const MOCK_USER: AuthMeUser = {
   kind: 'user', user_id: 1, email: 'operator@example.test', display_name: 'Mock Operator',
-  user: { user_id: 1, email: 'operator@example.test', display_name: 'Mock Operator', status: 'active' },
+  user: { user_id: 1, email: 'operator@example.test', display_name: 'Mock Operator' },
   roles: ['Administrator'],
   effective: { permissions: ALL_PERMISSIONS, scopes: ADMIN_SCOPES },
 }

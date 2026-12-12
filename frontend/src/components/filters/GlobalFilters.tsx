@@ -1,4 +1,4 @@
-import { useMatch } from 'react-router'
+import { useMatch, useSearchParams } from 'react-router'
 import { useDashboardFilters } from '@/api/hooks/useDashboard'
 import { SYSTEM_TYPES } from '@/api/normalize'
 import { formatHours } from '@/lib/format'
@@ -16,13 +16,16 @@ export function GlobalFilters() {
   const onFreshness = useMatch({ path: '/freshness', end: true })
   const onAnalytics = useMatch({ path: '/analytics', end: true })
   const onChat = useMatch({ path: '/chat', end: true })
+  const onLiveness = useSearchParams()[0].get('tab') === 'liveness'
   const { filters, update, count: rawCount } = useDashboardParams()
   const options = useDashboardFilters()
   if (!onOverview && !onEquipment && !onIncidents && !onFreshness && !onChat && !onAnalytics) return null
   // The incidents and freshness endpoints have no hours window: the control stays visible but disabled, and is not counted or cleared.
   const hoursApply = !onIncidents && !onFreshness && !onAnalytics
   // POST /chat takes building and hours but no system: that control stays visible, disabled, and is not counted or cleared.
-  const systemApplies = !onChat && !onAnalytics
+  // GET /sources/liveness has no system_type parameter either (Freshness > Source liveness tab).
+  const livenessTab = !!onFreshness && onLiveness
+  const systemApplies = !onChat && !onAnalytics && !livenessTab
   const count = rawCount - (!hoursApply && filters.hours !== DEFAULT_HOURS ? 1 : 0) - (!systemApplies && filters.systemType ? 1 : 0)
   const onClear = () =>
     update({ building: undefined, ...(hoursApply ? { hours: DEFAULT_HOURS } : {}), ...(systemApplies ? { systemType: undefined } : {}) })
@@ -60,7 +63,7 @@ export function GlobalFilters() {
       {systemApplies ? systemSelect : (
         <Tooltip>
           <TooltipTrigger asChild><span tabIndex={0} className="rounded-md focus-visible:outline-offset-2">{systemSelect}</span></TooltipTrigger>
-          <TooltipContent>{t(onAnalytics ? 'filter.system.reports.na' : 'filter.system.na')}</TooltipContent>
+          <TooltipContent>{t(livenessTab ? 'filter.system.liveness.na' : onAnalytics ? 'filter.system.reports.na' : 'filter.system.na')}</TooltipContent>
         </Tooltip>
       )}
       <FilterSelect
