@@ -589,3 +589,19 @@ def test_the_edge_validates_exclude_action_size_and_the_openapi_documents_it():
     assert param["in"] == "query" and param["required"] is False
     assert param["schema"]["anyOf"][0]["type"] == "array" and param["schema"]["anyOf"][0]["maxItems"] == 10
     assert param["schema"]["anyOf"][0]["items"]["minLength"] == 1 and param["schema"]["anyOf"][0]["items"]["maxLength"] == 100
+
+
+# ---- migration 024 guards the Administrator all-scope in the database; the API still refuses ANY scope edit on a system role ----
+def _system_role(name):
+    return {"role_id": 1, "name": name, "description": "d", "is_system": True, "created_at": None, "personal_user_id": None}
+
+
+@pytest.mark.parametrize("name", ["Administrator", "Operation"])
+def test_scope_changes_on_every_system_role_are_refused_as_before(name):
+    tx = Tx(rows=[_system_role(name)])
+    box, _ = admin_box(tx)
+    authz = rbac.Authorization(9, "m@example.test", frozenset({"roles.manage"}), (rbac.Scope(None, None),))
+    all_scope = [{"building_code": None, "system_type_code": None}]
+    assert refusal_of(lambda: box.admin_update_role(ADMIN, authz, 1, {"scopes": all_scope}, all_scope, None)) == (
+        409, "SYSTEM_ROLE_PROTECTED", "Only permissions can be changed on a system role.")
+    assert (tx.commits, tx.rollbacks) == (0, 0) and not any("role_scopes" in q for q in tx.sql)

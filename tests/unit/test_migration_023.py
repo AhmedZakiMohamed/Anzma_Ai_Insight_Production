@@ -19,7 +19,8 @@ TABLES_016 = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", F016)
 class Migration023(unittest.TestCase):
     def test_it_runs_last_and_the_runner_order_is_016_022_023(self):
         names = [p.name for p in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")) if int(p.name[:3]) >= 6]
-        self.assertEqual(names[-1], "023_drop_managed_identity_rbac.sql")
+        # 023 stays right after 022 (later migrations, e.g. 024, may follow it).
+        self.assertEqual(names.index("023_drop_managed_identity_rbac.sql"), names.index("022_connector_management.sql") + 1)
         self.assertLess(names.index("016_managed_identity_rbac.sql"), names.index("022_connector_management.sql"))
         self.assertLess(names.index("022_connector_management.sql"), names.index("023_drop_managed_identity_rbac.sql"))
         self.assertEqual([n[:3] for n in names].count("023"), 1)
