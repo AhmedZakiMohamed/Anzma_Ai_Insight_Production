@@ -7,7 +7,7 @@ Defined once in `src/styles/tokens.css` as CSS variables (light default, dark vi
 
 | Token | Light | Dark |
 |---|---|---|
-| bg / surface / surface-2 | #F3F5F7 / #FFFFFF / #EBEEF2 | #12171D / #1A2129 / #222B35 |
+| bg / surface / surface-2 | #F3F5F7 / #FFFFFF / #EBEEF2 | #12171D / #1A2129 / #3c444e |
 | border / border-strong | #D5DBE2 / #AEB8C4 | #2F3A46 / #4A5766 |
 | text / text-muted | #16202B / #55616F | #E6EBF0 / #9AA7B5 |
 | primary / primary-fg | #0B6E75 / #FFFFFF | #3FB6BD / #0B1A1C |
@@ -45,6 +45,7 @@ Casing is normalized once in `src/api/normalize.ts` (alerts are UPPERCASE, incid
 | Freshness `UNKNOWN` | offline | CircleHelp | dot + label |
 | Detection `THRESHOLD` / `ANOMALY` | neutral | Gauge / Activity | plain text + icon |
 
+- **Exception, Equipment table rows:** `OK` rows draw no severity rail (only critical, warning and unknown rows do), so the rail marks the exceptions. The green pill and its "OK" text label still carry the state. The `OK` rail on SystemHealthStrip cells is unchanged.
 - Status and severity must never be confused: severity uses the critical/warning/info family, status uses neutral/primary/ok.
 - `healthy_assets_pct.status_counts`: `no_data` and `unknown` use offline tokens.
 - Source liveness reuses freshness tokens until its per-item shape is sampled.
@@ -138,3 +139,12 @@ Each slice is usable on its own; run build and lint after each.
 6. Incidents with acknowledge and resolve.
 7. Chat.
 8. Dark mode QA and RTL audit. Admin is deferred past v1.
+
+## 11. Appearance overrides
+A per-device preference (Customize mode -> Appearance), stored in `localStorage` as `anzma.appearance.v1:<user_id>` (`:shared` until the user is known). Never sent to the backend; independent of layout Save/Cancel; `layout.theme` and the light/dark/system mode (`lib/theme.ts`, shared by ThemeToggle and the panel) are untouched. Reset removes the record and keeps the mode.
+- **Inputs:** accent (8 named presets or custom hex) and surface brightness (5 steps, +-0.025 OKLCH lightness each). Everything is derived in `src/lib/appearance/generate.ts` (the only file with hex besides `presets.ts`); the default emits no overrides.
+- **Overridable:** `--bg --surface --surface-2 --border --border-strong --text --text-muted --primary --primary-fg`. The focus ring is `var(--primary)`, so it follows the accent. Set as inline style on `<html>`; the pre-paint script in `index.html` applies the stored (pre-generated, whitelisted) values before first paint.
+- **Never overridden:** critical, warning, info, ok, stale, offline and their `-bg`, `--chart-*` (charts do not use the accent, so series cannot collapse into it), shadows, radii. Presets avoid red/orange/yellow/green; a custom hex near those hues shows a warning.
+- **Contrast rules (AA 4.5:1):** text and muted text on bg, surface, surface-2; the accent on all three (covers the focus ring and accent-colored text); primary-fg on the accent; every status foreground on the shifted surfaces. A failing choice is moved to the nearest passing value (text/accent lightness, or the brightness shift backs off toward default) and the panel says "Adjusted to keep text readable" (aria-live).
+- **Check:** `npm run check:appearance` (no framework) sweeps presets and random hexes over all levels and both modes, and fails if the generator's base values drift from `tokens.css`. Run it after changing tokens.
+- Primary also marks the Acknowledged status and the "Unsaved" badge, so an accent change recolors those (still with icon and text).

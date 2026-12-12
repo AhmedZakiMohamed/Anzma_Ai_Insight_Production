@@ -1,4 +1,6 @@
-import { CircleUser, LogOut } from 'lucide-react'
+import { useRef } from 'react'
+import { useNavigate } from 'react-router'
+import { CircleUser, LogOut, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -11,6 +13,8 @@ import { t } from '@/lib/i18n'
 export function UserMenu() {
   const { data: me } = useMe()
   const logout = useLogout()
+  const navigate = useNavigate()
+  const goingToAccount = useRef(false)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -19,12 +23,18 @@ export function UserMenu() {
           <span className="hidden max-w-40 truncate sm:inline">{me?.display_name}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent align="end" className="min-w-56"
+        // Focus returns to the trigger on close; when navigating to Account the page heading takes focus instead.
+        onCloseAutoFocus={(e) => { if (goingToAccount.current) { e.preventDefault(); goingToAccount.current = false } }}>
         <DropdownMenuLabel className="font-normal">
           <div className="font-medium">{me?.display_name}</div>
           <div className="text-xs text-muted" dir="ltr">{me?.email}</div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => { goingToAccount.current = true; navigate('/account') }}>
+          <UserRound aria-hidden />
+          {t('user.account')}
+        </DropdownMenuItem>
         <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
           <LogOut aria-hidden />
           {logout.isPending ? t('user.loggingOut') : t('user.logout')}

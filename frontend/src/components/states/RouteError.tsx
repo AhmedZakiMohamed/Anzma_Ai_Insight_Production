@@ -10,8 +10,8 @@ export function RouteError() {
   return (
     <div className="mx-auto max-w-xl space-y-3 p-6">
       <ErrorState error={error} onRetry={() => window.location.reload()} />
-      <Button variant="outline" size="sm" onClick={() => void navigate('/alerts', { replace: true })}>
-        {t('state.backToAlerts')}
+      <Button variant="outline" size="sm" onClick={() => void navigate('/', { replace: true })}>
+        {t('state.backHome')}
       </Button>
     </div>
   )

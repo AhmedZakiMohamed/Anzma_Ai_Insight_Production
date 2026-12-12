@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
+import { useModules } from '@/api/hooks/useModules'
+import { usePermissions } from '@/api/hooks/usePermissions'
 import { navGroups, type NavItem } from './nav'
 
 function RailLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
@@ -37,6 +39,11 @@ function RailLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
 }
 
 export function SideRail({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { isModuleEnabled } = useModules()
+  const { can } = usePermissions()
+  const groups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => isModuleEnabled(i.module) && (!i.requiredPermission || can(i.requiredPermission))) }))
+    .filter((g) => g.items.length > 0)
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
   return (
     <aside
@@ -49,7 +56,7 @@ export function SideRail({ collapsed, onToggle }: { collapsed: boolean; onToggle
         {!collapsed && <span className="truncate font-semibold">{t('app.name')}</span>}
       </div>
       <nav aria-label={t('nav.main')} className="flex-1 space-y-4 overflow-y-auto p-2">
-        {navGroups.map((g) => (
+        {groups.map((g) => (
           <div key={g.label} className="space-y-1">
             {!collapsed && <div className="px-3 pb-1 text-xs font-medium text-muted">{t(g.label)}</div>}
             {g.items.map((item) => (

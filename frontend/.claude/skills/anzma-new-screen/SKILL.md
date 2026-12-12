@@ -65,6 +65,11 @@ Every user-visible string goes through `t()` / `tf()` (`src/lib/i18n.ts`): add k
 2. Check: no hex outside `tokens.css`, no `ml-/mr-/pl-/pr-/left-/right-`, no raw string literals in JSX, no `fetch` outside `src/api/`, no raw-casing comparisons in components.
 3. Report in a few lines: files added, endpoints used, any shape you had to ask about. No long code walkthroughs.
 
+## 8b. Modules
+- Every new main screen declares its `module` in `nav.ts` (or states that it is always on) and is wrapped in `ModuleGuard` in `router.tsx`.
+- Dashboard widgets declare their module in `WIDGET_MODULE` (`src/lib/widgetModules.ts`); screens map to modules in `routeModule` there.
+- Cross-screen links must go through the modules hook (`ModuleLink` or `useModules().isModuleEnabled`), never a bare `<Link>`/`navigate` to another module's screen.
+
 ## 9. Mock-first mode
 Only when the user says the backend is not ready. It overrides section 1.4 ("ask for a sample") only for screens the user explicitly requested in mock-first mode.
 - Hooks keep the real signature. Inside: `if (import.meta.env.VITE_USE_MOCKS === "true")` return data from `src/mocks/<name>.ts` (simulate latency; honor `?mock=error`, `?mock=slow`, `?mock=empty`), otherwise call `request()`. Pages never import mocks directly.

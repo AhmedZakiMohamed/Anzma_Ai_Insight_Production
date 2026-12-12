@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { TriangleAlert } from 'lucide-react'
 import { useLogin } from '@/api/hooks/useLogin'
 import { useMe } from '@/api/hooks/useMe'
 import { isApiError } from '@/api/errors'
+import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,10 +22,13 @@ function loginErrorMessage(error: unknown) {
   return known !== t('login.error.generic') ? known : error.message || known
 }
 
+const NOTICES = { reset: 'login.notice.reset', accepted: 'login.notice.accepted' } as const
+
 export function LoginPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const next = safeNext(params.get('next'))
+  const noticeKey = NOTICES[params.get('notice') as keyof typeof NOTICES]
   const me = useMe()
   const login = useLogin()
   const [email, setEmail] = useState('')
@@ -38,12 +42,9 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-6">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-surface p-6">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold">{t('login.title')}</h1>
-          <p className="text-muted">{t('login.subtitle')}</p>
-        </div>
+    <AuthLayout title={t('login.title')} subtitle={t('login.subtitle')}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        {noticeKey && <p role="status" className="rounded-sm bg-surface-2 p-3">{t(noticeKey)}</p>}
         {login.isError && (
           <div role="alert" className="flex items-start gap-2 rounded-sm bg-critical-bg p-3 text-critical">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -56,7 +57,12 @@ export function LoginPage() {
             onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="password">{t('login.password')}</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="password">{t('login.password')}</Label>
+            <Link to="/forgot-password" className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-offset-2">
+              {t('login.forgot')}
+            </Link>
+          </div>
           <Input id="password" type="password" autoComplete="current-password" required dir="ltr" value={password}
             onChange={(e) => setPassword(e.target.value)} />
         </div>
@@ -64,6 +70,6 @@ export function LoginPage() {
           {login.isPending ? t('login.submitting') : t('login.submit')}
         </Button>
       </form>
-    </main>
+    </AuthLayout>
   )
 }

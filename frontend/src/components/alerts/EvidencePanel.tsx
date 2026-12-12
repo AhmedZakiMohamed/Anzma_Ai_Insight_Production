@@ -35,10 +35,14 @@ interface Props {
   evidence: AlertEvidence | null
   explanation: AlertEvidenceExplanation
   explanationSource: string | null
+  /** Text when there is no evidence (default is worded for a single alert). */
+  noneText?: string
+  /** Incidents have no stored explanation: hide that section. Default true. */
+  showExplanation?: boolean
 }
 
 /** Facts, thresholds and events exactly as stored, plus the stored explanation. */
-export function EvidencePanel({ evidence, explanation, explanationSource }: Props) {
+export function EvidencePanel({ evidence, explanation, explanationSource, noneText, showExplanation = true }: Props) {
   return (
     <div className="space-y-5">
       <h2 className="text-base font-semibold">{t('evidence.title')}</h2>
@@ -69,14 +73,14 @@ export function EvidencePanel({ evidence, explanation, explanationSource }: Prop
           </Section>
         </>
       ) : (
-        <p className="text-sm text-muted">{t('evidence.none')}</p>
+        <p className="text-sm text-muted">{noneText ?? t('evidence.none')}</p>
       )}
-      <Section title={t('evidence.explanation')}>
+      {showExplanation && <Section title={t('evidence.explanation')}>
         <ExplanationView explanation={explanation} />
         {explanation != null && explanationSource && (
           <p className="text-xs text-muted">{tf('evidence.explanation.source', { source: explanationSource })}</p>
         )}
-      </Section>
+      </Section>}
     </div>
   )
 }

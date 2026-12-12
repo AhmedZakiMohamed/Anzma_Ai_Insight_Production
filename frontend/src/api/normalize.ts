@@ -257,3 +257,621 @@ export function normalizeDashboardFilters(r: DashboardFiltersResponse): FilterOp
 export function dashboardFiltersToQuery(f: DashboardFilters) {
   return { hours: f.hours, system_type: f.systemType, building: f.building }
 }
+
+// ---- Equipment health: dashboard/equipment-health ----
+import type { EquipmentHealth as RawEquipmentHealth } from './models/dashboard_equipment-health'
+
+export interface EquipmentItem {
+  assetId: number
+  name: string
+  systemType: SystemType
+  building: string
+  floor: number
+  zone: string
+  status: HealthStatus
+  reason: string
+  events: number
+  faults: number
+  warnings: number
+  criticals: number
+  activeCriticals: number
+  lastSeen: string
+}
+
+export interface EquipmentHealthData {
+  asOf: string
+  hours: number
+  items: EquipmentItem[]
+}
+
+export function normalizeEquipmentHealth(r: RawEquipmentHealth): EquipmentHealthData {
+  return {
+    asOf: iso(r.window.to),
+    hours: r.window.hours,
+    items: r.items.map((i) => ({
+      assetId: i.asset_id,
+      name: i.name,
+      systemType: toSystem(i.system_type),
+      building: i.building,
+      floor: i.floor,
+      zone: i.zone,
+      status: normalizeHealth(i.status),
+      reason: i.reason,
+      events: i.events,
+      faults: i.faults,
+      warnings: i.warnings,
+      criticals: i.criticals,
+      activeCriticals: i.active_criticals,
+      lastSeen: iso(i.last_seen),
+    })),
+  }
+}
+
+// ---- Incidents: GET /incidents (real sample), detail/evidence/status (DRAFT, see docs/draft-shapes.md) ----
+import type { Incident as RawIncident } from './models/incidents'
+import type { RawIncidentDetail } from './models/incident_draft'
+
+/** Next valid transition for each status; `resolved` is final. */
+export type IncidentTransition = 'acknowledged' | 'resolved'
+
+export interface Incident {
+  id: number
+  title: string
+  severity: Severity
+  status: IncidentStatus
+  firstTs: string
+  lastTs: string
+  groupingRule: string
+  locationId: number
+  zone: string
+  building: string
+  alertIds: number[]
+  /** API order is already ranked; `rank` is kept but not displayed or used to re-sort. */
+  rank: number
+}
+
+export interface IncidentDetail extends Incident {
+  /** Alerts of this incident the backend returned details for; may be fewer than `alertIds`. */
+  alerts: Alert[]
+}
+
+/** The incidents endpoint takes only system and building (no hours, no paging). */
+export interface IncidentFilters {
+  systemType?: SystemType
+  building?: string
+}
+
+export function normalizeIncident(r: RawIncident): Incident {
+  return {
+    id: r.id,
+    title: r.title,
+    severity: normalizeSeverity(r.severity),
+    status: normalizeStatus(r.status),
+    firstTs: iso(r.first_ts),
+    lastTs: iso(r.last_ts),
+    groupingRule: r.grouping_rule,
+    locationId: r.location_id,
+    zone: r.zone,
+    building: r.building,
+    alertIds: r.alert_ids,
+    rank: r.rank,
+  }
+}
+
+export function normalizeIncidentDetail(r: RawIncidentDetail): IncidentDetail {
+  return { ...normalizeIncident(r), alerts: r.alerts.map(normalizeAlert) }
+}
+
+export function incidentFiltersToQuery(f: IncidentFilters) {
+  return { system_type: f.systemType, building: f.building }
+}
+
+// ---- Freshness, data gaps, source liveness (UPPERCASE freshness states -> lowercase domain values) ----
+import type { RawDataGap, RawDataGaps } from './models/data_gaps'
+import type { RawFreshness, RawFreshnessItem, RawOpenGap } from './models/freshness'
+import type { RawLiveness } from './models/liveness'
+
+export type FreshnessState = 'fresh' | 'stale' | 'missing' | 'unknown'
+export const FRESHNESS_STATES: FreshnessState[] = ['fresh', 'stale', 'missing', 'unknown']
+export type RecordKind = 'event' | 'telemetry'
+export type GapStatus = 'open'
+/** Only "open" appears in the contract; add values here when the backend documents them. */
+export const GAP_STATUSES: GapStatus[] = ['open']
+
+export function normalizeFreshnessState(raw: string): FreshnessState {
+  const v = raw.toLowerCase()
+  return v === 'fresh' || v === 'stale' || v === 'missing' ? v : 'unknown'
+}
+
+/** Cause arrives UPPERCASE (only UNKNOWN has been seen); the domain value is lowercase. */
+export const normalizeCause = (raw: string) => raw.toLowerCase()
+
+export interface OpenGapSummary {
+  gapStart: string
+  detectedAt: string
+  expectedIntervalSeconds: number
+  openedInWorkHours: boolean
+  cause: string
+}
+
+/** Series identity shared by freshness rows and gaps. `what` is the metric (telemetry) or event type (event). */
+export interface SeriesRef {
+  buildingCode: string
+  sourceCode: string | null
+  assetCode: string
+  recordKind: RecordKind
+  metricCode: string | null
+  eventType: string | null
+}
+
+const seriesRef = (r: RawFreshnessItem | RawDataGap): SeriesRef => ({
+  buildingCode: r.building_code,
+  sourceCode: r.source_code,
+  assetCode: r.asset_code,
+  recordKind: r.record_kind,
+  metricCode: r.metric_code,
+  eventType: r.event_type,
+})
+export const seriesWhat = (s: SeriesRef) => s.metricCode ?? s.eventType ?? ''
+const seriesKey = (s: SeriesRef) => [s.buildingCode, s.assetCode, s.recordKind, seriesWhat(s)].join('|')
+/** No id exists on gaps: a gap is identified by its series plus its start. Used in ?gap= and ?asset=. */
+export const gapKey = (s: SeriesRef, gapStart: string) => `${seriesKey(s)}|${gapStart}`
+
+export interface FreshnessItem extends SeriesRef {
+  key: string
+  state: FreshnessState
+  lastObservedAt: string
+  lastReceivedAt: string | null
+  ageSeconds: number
+  expectedIntervalSeconds: number
+  evaluatedAt: string
+  openGap: (OpenGapSummary & { key: string }) | null
+}
+
+export interface FreshnessPage {
+  asOf: string
+  evaluationAgeSeconds: number
+  snapshotStale: boolean
+  stateCounts: Record<FreshnessState, number>
+  limit: number
+  offset: number
+  total: number
+  items: FreshnessItem[]
+}
+
+const normalizeOpenGap = (g: RawOpenGap): OpenGapSummary => ({
+  gapStart: iso(g.gap_start),
+  detectedAt: iso(g.detected_at),
+  expectedIntervalSeconds: g.expected_interval_seconds,
+  openedInWorkHours: g.opened_in_work_hours,
+  cause: normalizeCause(g.cause),
+})
+
+export function normalizeFreshnessItem(r: RawFreshnessItem): FreshnessItem {
+  const s = seriesRef(r)
+  return {
+    ...s,
+    key: seriesKey(s),
+    state: normalizeFreshnessState(r.freshness),
+    lastObservedAt: iso(r.last_observed_at),
+    lastReceivedAt: r.last_received_at ? iso(r.last_received_at) : null,
+    ageSeconds: r.age_seconds,
+    expectedIntervalSeconds: r.expected_interval_seconds,
+    evaluatedAt: iso(r.evaluated_at),
+    openGap: r.open_gap ? { ...normalizeOpenGap(r.open_gap), key: gapKey(s, iso(r.open_gap.gap_start)) } : null,
+  }
+}
+
+export function normalizeFreshness(r: RawFreshness): FreshnessPage {
+  const counts = Object.fromEntries(FRESHNESS_STATES.map((s) => [s, 0])) as Record<FreshnessState, number>
+  for (const [k, v] of Object.entries(r.state_counts)) counts[normalizeFreshnessState(k)] += v
+  return {
+    asOf: iso(r.evaluated_at),
+    evaluationAgeSeconds: r.evaluation_age_seconds,
+    snapshotStale: r.snapshot_stale,
+    stateCounts: counts,
+    limit: r.limit,
+    offset: r.offset,
+    total: r.total,
+    items: r.items.map(normalizeFreshnessItem),
+  }
+}
+
+export interface DataGap extends SeriesRef {
+  key: string
+  gapStart: string
+  gapEnd: string | null
+  detectedAt: string
+  expectedIntervalSeconds: number
+  openedInWorkHours: boolean
+  cause: string
+  causeUpdatedAt: string
+  closedBy: string | null
+  closedAt: string | null
+  lastEvaluatedAt: string
+  causeHistory: unknown[]
+}
+
+export interface DataGapsPage {
+  status: string
+  limit: number
+  offset: number
+  total: number
+  /** No evaluation stamp or stale flag in this envelope: the newest `last_evaluated_at` on the page stands in. */
+  asOf: string | undefined
+  items: DataGap[]
+}
+
+export function normalizeDataGap(r: RawDataGap): DataGap {
+  const s = seriesRef(r)
+  return {
+    ...s,
+    key: gapKey(s, iso(r.gap_start)),
+    gapStart: iso(r.gap_start),
+    gapEnd: r.gap_end ? iso(r.gap_end) : null,
+    detectedAt: iso(r.detected_at),
+    expectedIntervalSeconds: r.expected_interval_seconds,
+    openedInWorkHours: r.opened_in_work_hours,
+    cause: normalizeCause(r.cause),
+    causeUpdatedAt: iso(r.cause_updated_at),
+    closedBy: r.closed_by,
+    closedAt: r.closed_at ? iso(r.closed_at) : null,
+    lastEvaluatedAt: iso(r.last_evaluated_at),
+    causeHistory: r.cause_history,
+  }
+}
+
+export function normalizeDataGaps(r: RawDataGaps): DataGapsPage {
+  const items = r.items.map(normalizeDataGap)
+  const asOf = items.map((i) => i.lastEvaluatedAt).sort().at(-1)
+  return { status: r.status, limit: r.limit, offset: r.offset, total: r.total, asOf, items }
+}
+
+export interface LivenessPage {
+  asOf: string
+  evaluationAgeSeconds: number
+  snapshotStale: boolean
+  total: number
+}
+
+/** Per-item shape is unknown, so only the envelope is mapped. */
+export function normalizeLiveness(r: RawLiveness): LivenessPage {
+  return { asOf: iso(r.evaluated_at), evaluationAgeSeconds: r.evaluation_age_seconds, snapshotStale: r.snapshot_stale, total: r.total }
+}
+
+/** `building` is sent as the building code, exactly as the dashboard and incidents hooks do. */
+interface ScopeFilters { systemType?: SystemType; building?: string; limit: number; offset: number }
+export interface FreshnessFilters extends ScopeFilters { state?: FreshnessState; assetCode?: string }
+export interface DataGapFilters extends ScopeFilters { status: GapStatus; assetCode?: string }
+export type LivenessFilters = ScopeFilters
+
+export const freshnessFiltersToQuery = (f: FreshnessFilters) => ({
+  system_type: f.systemType,
+  building: f.building,
+  state: f.state?.toUpperCase(),
+  asset_code: f.assetCode,
+  limit: f.limit,
+  offset: f.offset,
+})
+export const dataGapFiltersToQuery = (f: DataGapFilters) => ({
+  status: f.status,
+  system_type: f.systemType,
+  building: f.building,
+  asset_code: f.assetCode,
+  limit: f.limit,
+  offset: f.offset,
+})
+export const livenessFiltersToQuery = (f: LivenessFilters) => ({
+  system_type: f.systemType,
+  building: f.building,
+  limit: f.limit,
+  offset: f.offset,
+})
+
+// ---- Chat: GET /chat/questions, POST /chat ----
+import type { RawChatQuestions, RawChatReply, RawChatRequest } from './models/chat'
+
+export interface ChatQuestions { questions: string[]; extra: string[] }
+export const normalizeChatQuestions = (r: RawChatQuestions): ChatQuestions => ({ questions: r.questions, extra: r.extra })
+
+export interface ChatSource { ref: string; text: string }
+export interface ChatReply {
+  answer: string
+  language: string
+  source: string
+  groundingPassed: boolean
+  sources: ChatSource[]
+  dataSufficient: boolean
+  /** Unknown shape: render only through SafeValue. */
+  window: unknown
+  count: number | null
+  /** Unknown shape: never rendered, only sent back with the next message. */
+  sessionState: Record<string, unknown>
+}
+
+export function normalizeChatReply(r: RawChatReply): ChatReply {
+  return {
+    answer: r.answer,
+    language: r.language,
+    source: r.source,
+    groundingPassed: r.grounding.passed,
+    sources: r.sources,
+    dataSufficient: r.data_sufficient,
+    window: r.window,
+    count: r.count,
+    sessionState: r.session_state,
+  }
+}
+
+export interface ChatSend { message: string; building?: string; hours?: number; sessionState?: Record<string, unknown> }
+
+/** `history` and `use_llm` are not sent (history item shape unverified). No system_type: POST /chat does not support it. */
+export function chatSendToBody(s: ChatSend): RawChatRequest {
+  return { message: s.message, building_code: s.building, hours: s.hours, session_state: s.sessionState }
+}
+
+export interface AnalyticsRun {
+  analysis: import('./models/analytics').AnalysisType
+  startDate: string
+  endDate: string
+  building?: string
+}
+
+/** Only confirmed fields. No system_type or hours; `after_local` is left to the backend default (applicability unconfirmed). */
+export function analyticsToBody(r: AnalyticsRun): import('./models/analytics').RawAnalyticsRequest {
+  return { analysis: r.analysis, start_date: r.startDate, end_date: r.endDate, ...(r.building ? { building_code: r.building } : {}) }
+}
+
+// ---- Administration (DRAFT shapes, docs/draft-shapes.md "Admin") ----
+import type {
+  RawAccessBody, RawAuditEntry, RawInvitationResult, RawPerm, RawRole, RawScope, RawScopeOptions, RawUser, RawUserAccess,
+} from './models/admin'
+import { t } from '@/lib/i18n'
+
+export type UserStatus = 'pending' | 'active' | 'disabled'
+export const USER_STATUSES: UserStatus[] = ['pending', 'active', 'disabled']
+
+/** null = all of that dimension. `system` is a DB code (send as is; label with systemDbLabel). An empty list means NO data access. */
+export interface Scope { building: string | null; system: string | null }
+export interface Permission { code: string; category: string; description: string; sensitive: boolean }
+export interface Role {
+  id: number
+  name: string
+  description: string | null
+  isSystem: boolean
+  createdAt: string
+  permissionCodes: string[]
+  scopes: Scope[]
+}
+export interface RoleRef { id: number; name: string }
+export interface AdminUser {
+  id: number
+  email: string
+  displayName: string
+  status: UserStatus
+  expiresAt: string | null
+  createdAt: string
+  lastLoginAt: string | null
+  roles: RoleRef[]
+  canDisable: boolean
+  canDelete: boolean
+  disabledAt: string | null
+}
+export interface UserAccess {
+  roleIds: number[]
+  personal: { permissionCodes: string[]; scopes: Scope[] }
+  effective: { permissions: string[]; scopes: Scope[] }
+}
+export interface ScopeOptions {
+  buildings: { code: string; name: string }[]
+  systemCodes: string[]
+}
+export interface AuditEntry {
+  id: number
+  occurredAt: string
+  actorId: number | null
+  actorEmail: string | null
+  action: string
+  targetType: string
+  targetId: string
+  detail: unknown
+  sourceIp: string | null
+}
+export interface InvitationResult { userId: number; status: UserStatus; expiresAt: string | null; emailSent: boolean }
+
+export const toScope = (r: RawScope): Scope => ({ building: r.building_code, system: r.system_type_code })
+export const fromScope = (s: Scope): RawScope => ({ building_code: s.building, system_type_code: s.system })
+
+export const normalizePermission = (r: RawPerm): Permission => ({
+  code: r.permission_code, category: r.category, description: r.description, sensitive: r.is_sensitive,
+})
+export const normalizeRole = (r: RawRole): Role => ({
+  id: r.role_id, name: r.name, description: r.description, isSystem: r.is_system, createdAt: r.created_at,
+  permissionCodes: r.permission_codes, scopes: r.scopes.map(toScope),
+})
+export function normalizeUserStatus(raw: string): UserStatus {
+  const v = raw.toLowerCase()
+  return v === 'pending' || v === 'active' ? v : 'disabled'
+}
+export const normalizeAdminUser = (r: RawUser): AdminUser => ({
+  id: r.user_id, email: r.email, displayName: r.display_name, status: normalizeUserStatus(r.status),
+  expiresAt: r.expires_at, createdAt: r.created_at, lastLoginAt: r.last_login_at,
+  roles: r.roles.map((x) => ({ id: x.role_id, name: x.name })),
+  canDisable: r.can_disable, canDelete: r.can_delete, disabledAt: r.disabled_at,
+})
+export const normalizeUserAccess = (r: RawUserAccess): UserAccess => ({
+  roleIds: r.role_ids,
+  personal: { permissionCodes: r.personal.permission_codes, scopes: r.personal.scopes.map(toScope) },
+  effective: { permissions: r.effective.permissions, scopes: r.effective.scopes.map(toScope) },
+})
+export const accessToBody = (a: { roleIds: number[]; permissionCodes: string[]; scopes: Scope[] }): RawAccessBody => ({
+  role_ids: a.roleIds, personal: { permission_codes: a.permissionCodes, scopes: a.scopes.map(fromScope) },
+})
+export const normalizeScopeOptions = (r: RawScopeOptions): ScopeOptions => ({
+  buildings: r.buildings.map((b) => ({ code: b.building_code, name: b.name })),
+  systemCodes: r.system_types.map((s) => s.code),
+})
+export const normalizeAuditEntry = (r: RawAuditEntry): AuditEntry => ({
+  id: r.audit_id, occurredAt: r.occurred_at, actorId: r.actor_user_id, actorEmail: r.actor_email, action: r.action,
+  targetType: r.target_type, targetId: String(r.target_id), detail: r.detail, sourceIp: r.source_ip,
+})
+/** The invite link in the response is a secret and is deliberately not carried into the domain model. */
+export const normalizeInvitation = (r: RawInvitationResult): InvitationResult => ({
+  userId: r.user_id, status: normalizeUserStatus(r.status), expiresAt: r.expires_at, emailSent: r.email_status === 'sent',
+})
+
+/** System code from the admin endpoints (DB code) to a label. Unknown codes are shown as they are. */
+export function systemDbLabel(code: string): string {
+  const ui = systemFromDb(code)
+  return ui ? t(`system.${ui}`) : code
+}
+
+export interface UserFilters { q: string; status?: UserStatus; limit: number; offset: number }
+export function userFiltersToQuery(f: UserFilters) {
+  return { q: f.q || undefined, status: f.status, limit: f.limit, offset: f.offset }
+}
+
+/** Dates are YYYY-MM-DD in the URL (local days); the backend gets ISO instants with timezone. */
+export interface AuditFilters {
+  action?: string
+  actorId?: number
+  targetType?: string
+  targetId?: string
+  after?: string
+  before?: string
+  limit: number
+  offset: number
+}
+export const auditRangeInvalid = (f: Pick<AuditFilters, 'after' | 'before'>) => !!f.after && !!f.before && f.after > f.before
+export function auditFiltersToQuery(f: AuditFilters) {
+  return {
+    action: f.action,
+    actor_user_id: f.actorId,
+    target_type: f.targetType,
+    target_id: f.targetId,
+    occurred_after: f.after ? new Date(`${f.after}T00:00:00`).toISOString() : undefined,
+    occurred_before: f.before ? new Date(`${f.before}T23:59:59.999`).toISOString() : undefined,
+    limit: f.limit,
+    offset: f.offset,
+  }
+}
+
+// ---- Dashboard builder (DRAFT, code-derived): layout and widget catalogue ----
+import type { RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
+
+/** Config values are stored as the server sent them. `systemCode` is a DB code (NETWORKING), which the server canonicalizes. */
+export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number }
+export interface LayoutWidget { id: string; x: number; y: number; w: number; h: number; config: WidgetConfig }
+/** `theme` and `version` belong to the server and the ThemeToggle: carried through untouched. */
+export interface Layout { version: number; theme: string; widgets: LayoutWidget[] }
+export type LayoutSource = 'custom' | 'default'
+export interface LayoutResult { layout: Layout; source: LayoutSource }
+export interface CatalogScope { buildingId: number | null; buildingCode: string | null; systemCode: string | null }
+export interface CatalogWidget { id: string; title: string; requiredPermission: string; scopes: CatalogScope[] }
+
+export const HOURS_CHOICES = [6, 12, 24, 48, 168]
+
+const normalizeWidget = (w: RawLayoutWidget): LayoutWidget => ({
+  id: w.widget_id, x: w.x, y: w.y, w: w.w, h: w.h,
+  config: {
+    buildingCode: w.config?.building_code ?? undefined,
+    systemCode: w.config?.system_type ?? undefined,
+    hours: w.config?.hours ?? undefined,
+  },
+})
+export const normalizeLayout = (r: RawLayout): Layout => ({ version: r.version, theme: r.theme, widgets: r.widgets.map(normalizeWidget) })
+export const normalizeLayoutResult = (r: RawLayoutResponse): LayoutResult => ({
+  layout: normalizeLayout(r.layout),
+  source: r.source === 'user' ? 'custom' : 'default',
+})
+/** Back to the wire shape; empty config keys are omitted (the server rejects extra fields). */
+export const fromLayout = (l: Layout): RawLayout => ({
+  version: l.version,
+  theme: l.theme,
+  widgets: l.widgets.map((w) => ({
+    widget_id: w.id, x: w.x, y: w.y, w: w.w, h: w.h,
+    config: {
+      ...(w.config.buildingCode ? { building_code: w.config.buildingCode } : {}),
+      ...(w.config.systemCode ? { system_type: w.config.systemCode } : {}),
+      ...(w.config.hours ? { hours: w.config.hours } : {}),
+    },
+  })),
+})
+export const normalizeCatalog = (r: RawWidgetCatalog): CatalogWidget[] =>
+  r.widgets.map((w) => ({
+    id: w.widget_id, title: w.title, requiredPermission: w.required_permission,
+    scopes: w.scopes.map((s) => ({ buildingId: s.building_id, buildingCode: s.building_code, systemCode: s.system_type })),
+  }))
+
+/** A widget's own hours/building/system replace the global filters for that widget only. */
+export function widgetFilters(config: WidgetConfig, global: DashboardFilters): DashboardFilters {
+  return {
+    hours: config.hours ?? global.hours,
+    building: config.buildingCode ?? global.building,
+    systemType: (config.systemCode ? systemFromDb(config.systemCode) : undefined) ?? global.systemType,
+  }
+}
+export const hasOverrides = (c: WidgetConfig) => !!(c.hours || c.buildingCode || c.systemCode)
+
+// ---- Session: GET /auth/me ----
+import type { AuthMe as RawAuthMe, AuthMeScope } from './models/auth_me'
+
+export interface Me {
+  kind: string
+  /** null when auth is disabled (anonymous). */
+  user_id: number | null
+  email: string
+  display_name: string
+  roles: string[] | null
+  /** Permission codes from effective.permissions; [] when absent. "*" means everything. */
+  permissions: string[]
+  scopes: AuthMeScope[]
+  /** True when the backend runs without auth: every action is allowed client-side. */
+  authDisabled: boolean
+  /** DRAFT: null = every module enabled (field absent today). */
+  enabledModules: string[] | null
+  auth_provider?: string | null
+}
+
+export function normalizeMe(r: RawAuthMe): Me {
+  if ('auth_disabled' in r) {
+    return { kind: r.kind, user_id: null, email: '', display_name: '', roles: null, permissions: [], scopes: [], authDisabled: true, enabledModules: null }
+  }
+  return {
+    kind: r.kind,
+    user_id: r.user_id,
+    email: r.email,
+    display_name: r.display_name,
+    roles: Array.isArray(r.roles) ? r.roles : null,
+    permissions: Array.isArray(r.effective?.permissions) ? r.effective.permissions : [],
+    scopes: Array.isArray(r.effective?.scopes) ? r.effective.scopes : [],
+    authDisabled: false,
+    enabledModules: Array.isArray(r.enabledModules) ? r.enabledModules.filter((m) => typeof m === 'string') : null,
+    auth_provider: r.auth_provider,
+  }
+}
+
+// ---- Analytics result (DRAFT, UNVERIFIED, mock-only: docs/draft-shapes.md "Analytics result") ----
+import type { DraftColumnType, RawDraftAnalyticsResult } from './models/analytics'
+
+export interface AnalyticsResult {
+  columns: { key: string; header: string; type: DraftColumnType }[]
+  rows: Record<string, string | number | null>[]
+  asOf: string
+  resultId?: string
+  calculationVersion?: string
+  limitations: string[]
+  dataGaps: string[]
+}
+
+export function normalizeDraftAnalyticsResult(r: RawDraftAnalyticsResult): AnalyticsResult {
+  return {
+    columns: r.columns.map((c) => ({ key: c.key, header: c.label, type: c.type })),
+    rows: r.rows,
+    asOf: r.as_of,
+    resultId: r.result_id ?? undefined,
+    calculationVersion: r.calculation_version ?? undefined,
+    limitations: r.limitations ?? [],
+    dataGaps: r.data_gaps ?? [],
+  }
+}

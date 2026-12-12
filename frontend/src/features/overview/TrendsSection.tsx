@@ -1,12 +1,13 @@
 import { CircleCheck } from 'lucide-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { SYSTEM_TYPES, type SystemType, type Trends } from '@/api/normalize'
-import { BarList } from '@/components/data/BarList'
+import { BarList, BarListSkeleton } from '@/components/data/BarList'
 import { Panel } from '@/components/data/Panel'
-import { TrendChart } from '@/components/data/TrendChart'
+import { TrendChart, TrendChartSkeleton } from '@/components/data/TrendChart'
 import { formatDecimal } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
 import { panelState } from './panelState'
+import { useClearFiltersAction } from './useClearFiltersAction'
 
 const SYSTEM_COLOR: Record<SystemType, string> = {
   HVAC: 'var(--chart-1)',
@@ -20,27 +21,28 @@ const hasReading = (v: (number | null)[]) => v.some((x) => x !== null)
 export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
   const d = query.data
   const state = panelState(query)
-  const asOf = d?.asOf
+  const clearAction = useClearFiltersAction()
 
   const active = d ? SYSTEM_TYPES.filter((s) => d.eventsBySystem[s].some((n) => n > 0)) : []
   const quiet = d ? SYSTEM_TYPES.filter((s) => !active.includes(s) && d.eventsBySystem[s].length > 0).map((s) => t(`system.${s}`)) : []
   const latest = (v: (number | null)[]) => [...v].reverse().find((x) => x !== null)
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       <Panel
         title={t('overview.charts.events')}
-        asOf={asOf}
+        skeleton={<TrendChartSkeleton />}
         {...state}
-        empty={d && active.length === 0 ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.events') } : undefined}
+        empty={d && active.length === 0 ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.events'), action: clearAction } : undefined}
       >
         {d && (
           <>
             <TrendChart
               buckets={d.buckets}
               labelAt="peak"
+              height={240}
               maxFractionDigits={0}
-              summary={`${t('overview.charts.events')}: ${active.map((s) => t(`system.${s}`)).join(', ')}`}
+              summary={tf('overview.charts.events.summary', { title: t('overview.charts.events'), systems: active.map((s) => t(`system.${s}`)).join(', ') })}
               series={active.map((s) => ({ key: s, label: t(`system.${s}`), values: d.eventsBySystem[s], color: SYSTEM_COLOR[s] }))}
             />
             {quiet.length > 0 && <p className="mt-1 text-xs text-muted">{tf('overview.charts.eventsQuiet', { systems: quiet.join(', ') })}</p>}
@@ -48,18 +50,18 @@ export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
         )}
       </Panel>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
         <Panel
           title={t('overview.charts.temp')}
-          asOf={asOf}
+          skeleton={<TrendChartSkeleton />}
           {...state}
-          empty={d && !hasReading(d.hvacAvgTemp) ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.temp') } : undefined}
+          empty={d && !hasReading(d.hvacAvgTemp) ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.temp'), action: clearAction } : undefined}
         >
           {d && (
             <TrendChart
               buckets={d.buckets}
-              unit="°C"
-              summary={`${t('overview.charts.temp')}, latest ${formatDecimal(latest(d.hvacAvgTemp) ?? 0, 1)} °C`}
+              unit={t('unit.celsius')}
+              summary={tf('overview.charts.latest.summary', { title: t('overview.charts.temp'), value: `${formatDecimal(latest(d.hvacAvgTemp) ?? 0, 1)} ${t('unit.celsius')}` })}
               series={[{ key: 'temp', label: t('overview.series.temp'), values: d.hvacAvgTemp, color: 'var(--chart-1)' }]}
             />
           )}
@@ -67,18 +69,18 @@ export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
 
         <Panel
           title={t('overview.charts.bandwidth')}
-          asOf={asOf}
+          skeleton={<TrendChartSkeleton />}
           {...state}
-          empty={d && !hasReading(d.bandwidthPeak) ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.bandwidth') } : undefined}
+          empty={d && !hasReading(d.bandwidthPeak) ? { title: t('overview.charts.empty.title'), body: t('overview.charts.empty.bandwidth'), action: clearAction } : undefined}
         >
           {d && (
             <TrendChart
               buckets={d.buckets}
               unit={d.bandwidthUnit}
-              summary={`${t('overview.charts.bandwidth')}, average and peak`}
+              summary={tf('overview.charts.bandwidth.summary', { title: t('overview.charts.bandwidth') })}
               series={[
                 { key: 'peak', label: t('overview.series.peak'), values: d.bandwidthPeak, color: 'var(--chart-2)' },
-                { key: 'avg', label: t('overview.series.avg'), values: d.bandwidthAvg, color: 'var(--chart-3)' },
+                { key: 'avg', label: t('overview.series.avg'), values: d.bandwidthAvg, color: 'var(--chart-2)', dash: '4 3' },
               ]}
             />
           )}
@@ -86,7 +88,7 @@ export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
 
         <Panel
           title={t('overview.charts.access')}
-          asOf={asOf}
+          skeleton={<TrendChartSkeleton />}
           {...state}
           empty={d && d.accessDenied.every((n) => n === 0)
             ? { title: t('overview.charts.access.none.title'), body: t('overview.charts.access.none.body'), icon: CircleCheck }
@@ -106,14 +108,16 @@ export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
   )
 }
 
-export function TopAssetsPanel({ query }: { query: UseQueryResult<Trends> }) {
+export function TopAssetsPanel({ query, className }: { query: UseQueryResult<Trends>; className?: string }) {
   const d = query.data
+  const clearAction = useClearFiltersAction()
   return (
     <Panel
       title={t('overview.topAssets.title')}
-      asOf={d?.asOf}
+      className={className}
+      skeleton={<BarListSkeleton />}
       {...panelState(query)}
-      empty={d && d.topAssets.length === 0 ? { title: t('overview.topAssets.empty.title'), body: t('overview.topAssets.empty.body') } : undefined}
+      empty={d && d.topAssets.length === 0 ? { title: t('overview.topAssets.empty.title'), body: t('overview.topAssets.empty.body'), action: clearAction } : undefined}
     >
       {d && (
         <BarList

@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
 export type BarTone = 'critical' | 'warning' | 'info' | 'ok' | 'primary'
@@ -18,13 +19,30 @@ export interface BarRow {
   summary: string
 }
 
+const ROW = 'grid min-h-9 grid-cols-[minmax(0,10rem)_1fr_minmax(0,8rem)] items-center gap-3 py-1.5'
+
+/** Blank rows with the BarList column layout. */
+export function BarListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="divide-y divide-border">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={ROW}>
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-2 w-full" />
+          <Skeleton className="ms-auto h-3 w-16" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Horizontal bars on a shared scale; rows are expected in display order. */
 export function BarList({ rows, label }: { rows: BarRow[]; label: string }) {
   const max = Math.max(1, ...rows.map((r) => r.segments.reduce((n, s) => n + s.value, 0)))
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {rows.map((r) => (
-        <li key={r.key} className="grid min-h-9 grid-cols-[minmax(0,10rem)_1fr_minmax(0,8rem)] items-center gap-3 py-1.5">
+        <li key={r.key} className={ROW}>
           <div className="min-w-0">
             <p className="truncate text-sm">{r.label}</p>
             {r.hint && <p className="truncate text-xs text-muted">{r.hint}</p>}

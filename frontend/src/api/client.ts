@@ -40,8 +40,8 @@ export async function request<T>(path: string, opts: Options = {}): Promise<T> {
   }
   if (!res.ok) {
     const err = await parseApiError(res)
-    // Wrong credentials on login is a form error, not an expired session.
-    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/me') redirectToLogin()
+    // Wrong credentials on login (or a wrong current password on change-password) is a form error, not an expired session.
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/me' && path !== '/auth/change-password') redirectToLogin()
     throw err
   }
   if (res.status === 204) return undefined as T

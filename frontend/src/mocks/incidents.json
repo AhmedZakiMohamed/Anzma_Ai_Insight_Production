@@ -1,0 +1,55 @@
+{
+  "incidents": [
+    {
+      "id": 18,
+      "title": "Camera_offline_for_long_time - manual test at Lobby (+2 related alerts)",
+      "severity": "critical",
+      "status": "open",
+      "first_ts": "2026-11-11T12:40:02+00:00",
+      "last_ts": "2026-11-11T12:50:00+00:00",
+      "grouping_rule": "same_asset_or_system_within_15_min",
+      "location_id": 1,
+      "zone": "Lobby",
+      "building": "Main Tower",
+      "alert_ids": [
+        18225,
+        18236,
+        18247
+      ],
+      "rank": 1
+    },
+    {
+      "id": 7,
+      "title": "Smoke detected - Smoke Detector Server Room at Server Room",
+      "severity": "critical",
+      "status": "resolved",
+      "first_ts": "2026-11-16T09:45:00+00:00",
+      "last_ts": "2026-11-16T09:57:00+00:00",
+      "grouping_rule": "same_asset_or_system_within_15_min",
+      "location_id": 2,
+      "zone": "Server Room",
+      "building": "Main Tower",
+      "alert_ids": [
+        9
+      ],
+      "rank": 2
+    },
+    {
+      "id": 6,
+      "title": "HVAC temperature above threshold - CRAC Unit 1 at Cold Aisle A (+1 related alert)",
+      "severity": "critical",
+      "status": "resolved",
+      "first_ts": "2026-11-16T00:45:00+00:00",
+      "last_ts": "2026-11-16T02:15:00+00:00",
+      "grouping_rule": "same_asset_or_system_within_15_min",
+      "location_id": 5,
+      "zone": "Cold Aisle A",
+      "building": "Data Center Annex",
+      "alert_ids": [
+        8,
+        7
+      ],
+      "rank": 3
+    }
+  ]
+}

@@ -11,12 +11,13 @@ interface Props<V extends string> {
   onChange: (v: V | undefined) => void
   /** Adds the "Any" option (default). Turn off for filters that always have a value. */
   allowAny?: boolean
+  disabled?: boolean
 }
 
 /** Single-choice filter with an "Any" option. */
-export function FilterSelect<V extends string>({ label, value, options, onChange, allowAny = true }: Props<V>) {
+export function FilterSelect<V extends string>({ label, value, options, onChange, allowAny = true, disabled }: Props<V>) {
   return (
-    <Select value={value ?? ANY} onValueChange={(v) => onChange(v === ANY ? undefined : (v as V))}>
+    <Select disabled={disabled} value={value ?? ANY} onValueChange={(v) => onChange(v === ANY ? undefined : (v as V))}>
       <SelectTrigger
         size="sm"
         aria-label={label}

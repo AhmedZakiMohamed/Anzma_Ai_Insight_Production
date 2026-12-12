@@ -97,3 +97,23 @@
   to { background-color: transparent; }
 }
 .row-new { animation: row-new 2.5s ease-out; }
+
+/* PDF export: the print view is a body-level `.print-root`; everything else is hidden when printing. */
+.print-root { display: none; }
+@media print {
+  @page { margin: 15mm; }
+  body > *:not(.print-root) { display: none !important; }
+  html, body { height: auto !important; overflow: visible !important; background: white !important; color: black !important; }
+  .print-root { display: block; color: black; background: white; font-size: 10pt; line-height: 1.35; }
+  .print-root h1 { font-size: 16pt; font-weight: 600; margin-block-end: 8pt; }
+  .print-root dl { margin-block-end: 12pt; }
+  .print-root dl > div { display: flex; gap: 8pt; break-inside: avoid; }
+  .print-root dt { flex: 0 0 38mm; font-weight: 600; }
+  .print-root dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .print-root table { width: 100%; border-collapse: collapse; }
+  .print-root thead { display: table-header-group; }
+  .print-root tr { break-inside: avoid; page-break-inside: avoid; }
+  .print-root th, .print-root td { border: 1px solid gray; padding: 2pt 5pt; text-align: start; vertical-align: top; }
+  .print-root th { font-weight: 600; }
+  .print-root .num { text-align: end; }
+}

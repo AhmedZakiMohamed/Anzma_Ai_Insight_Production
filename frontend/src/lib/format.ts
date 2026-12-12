@@ -52,3 +52,19 @@ export function formatHours(n: number): string {
   if (n >= 72 && n % 24 === 0) return tf('hours.days', { n: n / 24 })
   return tf('hours.other', { n })
 }
+
+/** Compact duration such as "3h 10m": the two largest non-zero units (days, hours, minutes), seconds only below a minute. */
+export function formatDuration(totalSeconds: number): string {
+  const secs = Math.max(0, Math.round(totalSeconds))
+  const unit = (n: number, u: 'day' | 'hour' | 'minute' | 'second') =>
+    new Intl.NumberFormat(locale.lang, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n)
+  const d = Math.floor(secs / 86_400)
+  const h = Math.floor((secs % 86_400) / 3_600)
+  const m = Math.floor((secs % 3_600) / 60)
+  const parts: string[] = []
+  if (d) parts.push(unit(d, 'day'))
+  if (h) parts.push(unit(h, 'hour'))
+  if (m && d === 0) parts.push(unit(m, 'minute'))
+  if (parts.length === 0) parts.push(m ? unit(m, 'minute') : unit(secs, 'second'))
+  return parts.join(' ')
+}

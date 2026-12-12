@@ -1,0 +1,31 @@
+import type { ReactNode } from 'react'
+import { AsOfStamp } from '@/components/ui/AsOfStamp'
+import { MockBadge } from '@/components/ui/MockBadge'
+
+/** Shared screen header: title, mock marker, data-window subtitle and the single "as of" stamp. */
+export function PageHeader({ title, titleAddon, subtitle, asOf, subtitleHidden, actions }: {
+  title: string
+  /** Small markers next to the title (e.g. the layout source). */
+  titleAddon?: ReactNode
+  subtitle?: string
+  asOf?: string
+  /** Hide the subtitle from screen readers when a live region already announces it. */
+  subtitleHidden?: boolean
+  /** Primary screen actions (e.g. Invite user), shown at the end. */
+  actions?: ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <MockBadge />
+          {titleAddon}
+        </div>
+        {subtitle && <p className="text-sm text-muted" aria-hidden={subtitleHidden || undefined}>{subtitle}</p>}
+      </div>
+      {asOf && <AsOfStamp iso={asOf} />}
+      {actions}
+    </div>
+  )
+}

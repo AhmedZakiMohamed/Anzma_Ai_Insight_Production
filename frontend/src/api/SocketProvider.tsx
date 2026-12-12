@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { mergeAlertIntoCache } from './alertCache'
+import { useModules } from './hooks/useModules'
 import { LiveAlertsContext } from './hooks/useLiveAlerts'
 import { normalizeAlert, type Alert } from './normalize'
 import { openAlertSocket, type ConnectionState } from './socket'
@@ -15,12 +16,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0)
   const [highlighted, setHighlighted] = useState<ReadonlySet<number>>(new Set())
   const qc = useQueryClient()
+  const { isModuleEnabled } = useModules()
+  const alertsOn = isModuleEnabled('alerts')
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   const listeners = useRef(new Set<(a: Alert) => void>())
 
-  useEffect(
-    () =>
-      openAlertSocket({
+  useEffect(() => {
+    // Alerts module off: no socket and no backfill.
+    if (!alertsOn) return
+    return openAlertSocket({
         onState: setState,
         onAlert: (raw) => {
           const a = normalizeAlert(raw)
@@ -41,9 +45,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
           )
           listeners.current.forEach((fn) => fn(a))
         },
-      }),
-    [attempt, qc],
-  )
+      })
+  }, [attempt, qc, alertsOn])
 
   useEffect(() => {
     const t = timers.current

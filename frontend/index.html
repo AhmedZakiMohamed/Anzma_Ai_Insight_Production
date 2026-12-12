@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Reset and invite links carry a secret in the URL fragment: never send a referrer. -->
+    <meta name="referrer" content="no-referrer" />
     <title>Anzma Insight</title>
-      <script>try{var t=localStorage.getItem("anzma_theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}</script>
+      <script>try{var d=document.documentElement,t=localStorage.getItem("anzma_theme"),k=t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");var u=localStorage.getItem("anzma.appearance.v1:user"),r=JSON.parse(localStorage.getItem("anzma.appearance.v1:"+(u||"shared"))||"null"),c=r&&r.v===1&&r.css&&r.css[k?"dark":"light"];if(c)for(var n in c)if(/^--(bg|surface|surface-2|border|border-strong|text|text-muted|primary|primary-fg)$/.test(n)&&/^#[0-9a-f]{6}$/.test(c[n]))d.style.setProperty(n,c[n])}catch(e){}</script>
   </head>
   <body>
     <div id="root"></div>

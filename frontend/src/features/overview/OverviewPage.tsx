@@ -1,96 +1,60 @@
-import type { MessageKey } from '@/lib/i18n'
+import { useLayout, useWidgetCatalog } from '@/api/hooks/useDashboardBuilder'
+import { CustomizeButton } from '@/components/dashboard/CustomizeButton'
+import { DashboardGridSkeleton } from '@/components/dashboard/DashboardGridSkeleton'
 import { useDashboardParams } from '@/components/filters/useDashboardParams'
-import { useOverview, useTrends } from '@/api/hooks/useDashboard'
-import type { IncidentBar } from '@/api/normalize'
-import { BarList, type BarTone } from '@/components/data/BarList'
-import { Panel } from '@/components/data/Panel'
-import { SystemHealthStrip } from '@/components/data/SystemHealthStrip'
+import { EmptyState } from '@/components/states'
 import { Button } from '@/components/ui/button'
-import { AsOfStamp } from '@/components/ui/AsOfStamp'
-import { formatHours } from '@/lib/format'
-import { t, tf } from '@/lib/i18n'
-import { KpiGrid } from './KpiGrid'
-import { panelState } from './panelState'
-import { TopAssetsPanel, TrendCharts } from './TrendsSection'
+import { t } from '@/lib/i18n'
+import { CustomizeMode } from './CustomizeMode'
+import { ActiveScope } from './ActiveScope'
+import { DashboardGrid } from './DashboardGrid'
+import { OverviewHeader } from './OverviewHeader'
+import { StaticOverview } from './StaticOverview'
+import { useCustomizeParam } from './useCustomizeParam'
 
-const PARTS: { key: 'critical' | 'warning' | 'info' | 'resolved'; tone: BarTone }[] = [
-  { key: 'critical', tone: 'critical' },
-  { key: 'warning', tone: 'warning' },
-  { key: 'info', tone: 'info' },
-  { key: 'resolved', tone: 'ok' },
-]
-const total = (b: IncidentBar) => b.critical + b.warning + b.info + b.resolved
+function EmptyLayout({ onCustomize }: { onCustomize: () => void }) {
+  const catalog = useWidgetCatalog()
+  const none = catalog.data?.length === 0
+  return (
+    <div className="rounded-lg border border-border bg-surface">
+      <EmptyState
+        title={none ? t('builder.noneAvailable.title') : t('builder.empty.title')}
+        body={none ? t('builder.noneAvailable.body') : t('builder.empty.body')}
+        action={none ? undefined : <CustomizeButton onClick={onCustomize} />}
+      />
+    </div>
+  )
+}
 
 export function OverviewPage() {
-  const { filters, clear, count } = useDashboardParams()
-  const overview = useOverview(filters)
-  const trends = useTrends(filters)
-  const o = overview.data
-  const state = panelState(overview)
+  const { filters } = useDashboardParams()
+  const layout = useLayout()
+  const [customize, setCustomize] = useCustomizeParam()
+  const data = layout.data
+  // Never a broken page: if the layout cannot be loaded (error, forbidden, endpoint missing) the fixed overview takes over.
+  const fallback = layout.isError && !data
 
-  const bars = o
-    ? [...o.incidentBars].sort((a, b) => b.critical - a.critical || b.warning - a.warning || total(b) - total(a))
-    : []
-  const clearAction = count > 0 ? <Button variant="outline" size="sm" onClick={clear}>{t('filter.clear')}</Button> : undefined
+  if (customize && data) {
+    return <CustomizeMode layout={data.layout} source={data.source} global={filters} onExit={() => setCustomize(false)} />
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold">{t('page.overview.title')}</h1>
-          <p className="text-sm text-muted">
-            {tf('overview.subtitle', { window: formatHours(o?.hours ?? filters.hours) })}
-          </p>
+    <div className="space-y-4">
+      <OverviewHeader
+        source={data?.source}
+        actions={<CustomizeButton onClick={() => setCustomize(true)} disabledReason={data ? undefined : t('builder.customize.unavailable')} />}
+      />
+      <ActiveScope />
+      {fallback && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
+          <span>{t('builder.fallback')}</span>
+          <Button variant="outline" size="sm" onClick={() => void layout.refetch()}>{t('state.retry')}</Button>
         </div>
-        {o && <AsOfStamp iso={o.asOf} />}
-      </div>
-
-      <Panel
-        title={t('overview.health.title')}
-        asOf={o?.asOf}
-        flush
-        skeletonHeight="h-32"
-        {...state}
-        empty={o && o.systems.length === 0
-          ? { title: t('overview.health.empty.title'), body: t('overview.health.empty.body') }
-          : undefined}
-      >
-        {o && <SystemHealthStrip systems={o.systems} />}
-      </Panel>
-      {o && o.systems.length === 0 && clearAction}
-
-      <Panel title={t('overview.keyFigures')} asOf={o?.asOf} bare skeletonHeight="h-40" {...state}>
-        {o && <KpiGrid kpis={o.kpis} />}
-      </Panel>
-
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Panel
-          title={t('overview.incidents.title')}
-          asOf={o?.asOf}
-          className="xl:col-span-2"
-          {...state}
-          empty={o && bars.length === 0
-            ? { title: t('overview.incidents.empty.title'), body: t('overview.incidents.empty.body') }
-            : undefined}
-        >
-          <BarList
-            label={t('overview.incidents.title')}
-            rows={bars.map((b) => {
-              const parts = PARTS.filter((p) => b[p.key] > 0)
-              return {
-                key: b.assetId,
-                label: b.assetName,
-                hint: t(`system.${b.systemType}`),
-                segments: parts.map((p) => ({ value: b[p.key], tone: p.tone })),
-                summary: parts.map((p) => tf(`incident.count.${p.key}` as MessageKey, { n: b[p.key] })).join(', '),
-              }
-            })}
-          />
-        </Panel>
-        <TopAssetsPanel query={trends} />
-      </div>
-
-      <TrendCharts query={trends} />
+      )}
+      {layout.isPending ? <DashboardGridSkeleton />
+        : !data ? <StaticOverview />
+        : data.layout.widgets.length === 0 ? <EmptyLayout onCustomize={() => setCustomize(true)} />
+        : <DashboardGrid layout={data.layout} global={filters} />}
     </div>
   )
 }

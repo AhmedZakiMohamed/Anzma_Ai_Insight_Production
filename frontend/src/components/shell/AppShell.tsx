@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Outlet } from 'react-router'
+import { useMe } from '@/api/hooks/useMe'
+import { useModules } from '@/api/hooks/useModules'
 import { SocketProvider } from '@/api/SocketProvider'
 import { LiveAlertAnnouncer } from '@/components/alerts/LiveAlertAnnouncer'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppearanceSync } from '@/lib/appearance/store'
 import { t } from '@/lib/i18n'
 import { SideRail } from './SideRail'
 import { TopBar } from './TopBar'
@@ -10,6 +13,8 @@ import { TopBar } from './TopBar'
 const KEY = 'anzma_rail_collapsed'
 
 export function AppShell() {
+  const { isModuleEnabled } = useModules()
+  useAppearanceSync(useMe().data?.user_id)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(KEY) === '1')
   const toggle = () =>
     setCollapsed((c) => {
@@ -19,7 +24,7 @@ export function AppShell() {
   return (
     <SocketProvider>
     <TooltipProvider delayDuration={200}>
-      <LiveAlertAnnouncer />
+      {isModuleEnabled('alerts') && <LiveAlertAnnouncer />}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"

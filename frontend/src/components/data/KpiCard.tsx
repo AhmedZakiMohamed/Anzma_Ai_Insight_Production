@@ -26,7 +26,7 @@ export function KpiCard({ label, value, unit, sub, definition, size = 'compact',
           {definition && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <button type="button" aria-label={`${t('kpi.definition')}: ${label}`} className="rounded-sm text-muted hover:text-text">
+                <button type="button" aria-label={`${t('kpi.definition')}: ${label}`} className="-my-1 -ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted hover:text-text">
                   <Info className="size-3.5" aria-hidden />
                 </button>
               </TooltipTrigger>
@@ -44,7 +44,7 @@ export function KpiCard({ label, value, unit, sub, definition, size = 'compact',
             </>
           )}
         </dd>
-        {(sub || value === null) && <dd className="mt-1 truncate text-xs text-muted">{sub ?? t('kpi.na.hint')}</dd>}
+        {(sub || value === null) && <dd className="mt-1 line-clamp-2 text-xs text-muted" title={sub ?? t('kpi.na.hint')}>{sub ?? t('kpi.na.hint')}</dd>}
       </dl>
     </div>
   )

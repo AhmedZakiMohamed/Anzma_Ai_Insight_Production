@@ -13,13 +13,34 @@
 | System type (UI) | `HVAC \| NETWORK \| ACCESS \| CCTV \| FIRE_ALARM` |
 | System type (DB) | `HVAC \| NETWORKING \| ACCESS_CONTROL \| CCTV \| FIRE_ALARM` |
 
+Shape labels used below: **[sample-verified]** (a real sample exists: only `/auth/me`), **[from OpenAPI]** (a typed request/response schema exists in `contract/openapi.json`) and **[code-derived, not sample-verified]** (from the backend code or our own models; no schema, no sample). Unlabeled older sections predate this scheme and are sample- or code-derived as originally written. Drift details: `docs/contract-refresh.md`.
+
 ## 2. Endpoints
 
 ### Auth
 
-**POST /auth/login** — Body: `{ email: string, password: string }`. Sets cookie. Response: _unknown_.
-**GET /auth/me** — `{ kind: "user", user_id: number, email: string, display_name: string }`
+**POST /auth/login** — Body `{ email, password }` [from OpenAPI: `LoginRequest`]. Sets cookie. Response: _unknown_.
+**GET /auth/me** [sample-verified]
+```ts
+{ kind: "user", user_id: number, email: string, display_name: string,
+  user: Record<string, unknown>,          // raw user record, keys not modelled
+  roles: string[],                        // e.g. ["Administrator"]
+  effective: {
+    permissions: string[],                // 17 codes for an Administrator; "*" (if ever sent) means everything
+    scopes: { building_id: number | null, system_type_code: string | null }[] } }  // null = all of it
+```
+When auth is disabled the response is only `{ kind: "anonymous", auth_disabled: true }`: the frontend then treats every action as allowed (`usePermissions().can()` is true).
+Permission codes (Administrator): `alerts.explain alerts.run_detection alerts.view analytics.run audit.view chat.use connectors.test dashboard.customize dashboard.view equipment.view incidents.ack incidents.resolve incidents.view roles.manage sources.manage sources.view users.manage`. The UI hides nav items and disables write actions from these; the server stays the authority (403 -> ForbiddenState).
 **POST /auth/logout** — Clears session. No body.
+**POST /auth/session** [from OpenAPI, no schema] — exchanges an already-authenticated user session for its cookie. Not used by the frontend.
+
+### Public account endpoints
+No session needed. Pages: `/forgot-password`, `/reset-password`, `/accept-invite` (outside the auth guard and the shell). Error shape as in section 1. Success bodies are _unknown_; the frontend does not read them and redirects to `/login` with a notice.
+
+**POST /auth/forgot-password** [path from OpenAPI, no body schema; rest code-derived] — Body: `{ email: string }`. Always `202` with a generic message, also for unknown accounts (never reveals whether an account exists). Errors: `429 AUTH_RATE_LIMITED` (`Retry-After`), `503 ACCOUNT_EMAIL_NOT_CONFIGURED` or `ACCOUNT_EMAIL_DELIVERY_FAILED`.
+**POST /auth/reset-password** and **POST /auth/accept-invite** — Body: `{ token: string, password: string }`. Errors: `ACCOUNT_TOKEN_INVALID` (invalid, expired or already used: one message for all three), `422 AUTH_PASSWORD_POLICY` (message from the server; min 12, max 256 characters), `429 AUTH_RATE_LIMITED`.
+- The emailed link is `FRONTEND_URL + path + "#token=<raw>"`: the secret is in the URL fragment. The frontend reads it once into memory, removes it with `history.replaceState`, and never stores or logs it.
+- No endpoint pre-validates a token: an invalid token is only discovered on submit.
 
 ### Dashboard
 
@@ -137,7 +158,7 @@ type Incident = {
   data_sufficient: boolean, window: unknown | null,
   count: number | null, session_state: Record<string, unknown> }
 ```
-**POST /ask** — Body: `{ question: string, use_llm: boolean }`. Response: _unknown_ (OpenAPI: generic object).
+`/ask` was removed from the backend (contract refresh); the frontend never used it.
 
 ### Freshness / Source Liveness / Data Gaps
 
@@ -156,7 +177,7 @@ type Incident = {
       expected_interval_seconds: number,
       opened_in_work_hours: boolean, cause: string } | null }[] }
 ```
-**GET /api/v1/sources/liveness** — Query: `building?`, `building_code?`, `system_type?`, `source_code?`, `state?`, `limit?` (100), `offset?`
+**GET /api/v1/sources/liveness** — Query: `building?`, `building_code?`, `source_code?` (`system_type` was removed from the backend), `state?`, `limit?` (100), `offset?`
 ```ts
 { evaluated_at: string, evaluation_age_seconds: number, snapshot_stale: boolean,
   limit: number, offset: number, total: number, next_offset: number | null,
@@ -175,26 +196,53 @@ type Incident = {
     last_evaluated_at: string, cause_history: unknown[] }[] }
 ```
 
-### Admin (brief)
+### Admin
 
-| Method | Path | Body / Query |
-|--------|------|--------------|
-| GET | `/admin/users` | `q?`, `status?`, `limit?` (1–200), `offset?` |
-| GET | `/admin/users/{user_id}` | — |
-| PATCH | `/admin/users/{user_id}` | `{ email?, display_name?, status?, expires_at?, role_ids?: number[] }` |
-| DELETE | `/admin/users/{user_id}` | — |
-| POST | `/admin/users/invitations` | `{ email, display_name, roles: string[], expires_at? }` |
-| POST | `/admin/users/{id}/invitation/resend` | — |
-| DELETE | `/admin/users/{id}/invitation` | — |
-| POST | `/admin/users/{id}/password-reset` | — |
-| GET | `/admin/permissions` | — |
-| GET | `/admin/roles` | — |
-| POST | `/admin/roles` | `{ name, description? }` |
-| PATCH | `/admin/roles/{role_id}` | `{ name?, description?, permission_codes?: string[], scopes?: object[] }` |
-| DELETE | `/admin/roles/{role_id}` | — |
-| GET | `/admin/audit` | `action?`, `actor_user_id?`, `target_type?`, `target_id?`, `occurred_after?`, `occurred_before?`, `limit?` (50), `offset?` |
+Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles), `audit.view` (audit). **No response is typed in OpenAPI (all `200: {}`)**: every response shape below is **[code-derived, not sample-verified]**, modelled in `src/api/models/admin.ts` (see also `docs/draft-shapes.md`). Request bodies are from OpenAPI where a schema is named.
 
-All admin response shapes: _unknown_.
+| Method | Path | Request | Request source |
+|--------|------|---------|----------------|
+| GET | `/admin/users` | `q?`, `status?`, `limit?` (1–200), `offset?` | query only |
+| GET | `/admin/users/{user_id}` | — | — |
+| PATCH | `/admin/users/{user_id}` | `{ email?, display_name?, status?, expires_at?, role_ids?: number[] }` | from OpenAPI (`UserUpdate`) |
+| DELETE | `/admin/users/{user_id}` | optional body `{ confirm_email }`; the frontend always sends it | from OpenAPI (`DeleteUserConfirmation`, field untyped) |
+| POST | `/admin/users/{id}/disable` | no body, idempotent | path from OpenAPI |
+| POST | `/admin/users/{id}/enable` | no body, idempotent | path from OpenAPI |
+| GET | `/admin/users/{id}/access` | — | path from OpenAPI |
+| PUT | `/admin/users/{id}/access` | `{ role_ids: number[], personal: { permission_codes: string[], scopes: { building_code?, system_type_code? }[] } }` (replaces the whole set) | from OpenAPI (`UserAccessUpdate`) |
+| POST | `/admin/users/invitations` | `{ email, display_name, roles: string[] (role NAMES), expires_at? }` | from OpenAPI (`InviteRequest`) |
+| POST | `/admin/users/{id}/invitation/resend` | — | path from OpenAPI |
+| DELETE | `/admin/users/{id}/invitation` | — | path from OpenAPI |
+| POST | `/admin/users/{id}/password-reset` | — | path from OpenAPI |
+| GET | `/admin/permissions` | — | — |
+| GET | `/admin/roles` | — | — |
+| POST | `/admin/roles` | `{ name (1–100), description? (<=500) }` | from OpenAPI (`RoleCreate`) |
+| PATCH | `/admin/roles/{role_id}` | `{ name?, description?, permission_codes?: string[], scopes?: { building_code?, system_type_code? }[] }` | from OpenAPI (`RoleUpdate`) |
+| DELETE | `/admin/roles/{role_id}` | — | — |
+| GET | `/admin/scope-options` | — (buildings and systems the actor may grant) | path from OpenAPI |
+| GET | `/admin/audit` | `action?`, `actor_user_id?`, `target_type?`, `target_id?`, `occurred_after?`, `occurred_before?`, `limit?` (50), `offset?` | query only |
+
+Response shapes, all [code-derived, not sample-verified]: users list `{ items, total, limit, offset, next_offset }` with `can_disable` / `can_delete` flags per user; roles list `{ items, count, permission_catalogue }`; access `{ role_ids, personal, effective }`; delete `{ status: "deleted", user_id, removed }`; invitation `{ user_id, status, invite_url?, expires_at, email_status }` (`invite_url` is a secret: never read or logged; `503` = user created but email failed); audit `{ items, total, limit, offset, next_offset }`.
+A scope with `null` building or system means ALL of it; an empty scope list means NO data access. System codes are DB codes.
+
+### Dashboard builder (`/api/v1/dashboard/*`, permission `dashboard.customize` to write)
+
+Paths and the **PUT** body are [from OpenAPI]; responses are untyped there, so they are [code-derived, not sample-verified] (`src/api/models/dashboardBuilder.ts`).
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/api/v1/dashboard/widgets` | catalogue of widgets this user may use: `{ widgets: { widget_id, title, required_permission, scopes[] }[] }` |
+| GET | `/api/v1/dashboard/layout` | `{ layout, source: "user" \| "role_default" }`; may be shorter than saved (widgets the user lost access to are dropped) |
+| PUT | `/api/v1/dashboard/layout` | body `DashboardLayout` [from OpenAPI]: `{ version: 1, theme: "system"\|"light"\|"dark", widgets: WidgetSpec[] (max 50) }`, no extra fields allowed |
+| POST | `/api/v1/dashboard/layout/restore-default` | deletes the custom layout |
+| GET | `/api/v1/dashboard/layout/default` | role default layout (no screen yet) |
+| PUT | `/api/v1/dashboard/layout/default/{role_id}` | body `DashboardLayout` (no screen yet) |
+
+`WidgetSpec` [from OpenAPI]: `{ widget_id: string (1–64), x: int 0–11, y: int 0–1000, w: int 1–12, h: int 1–20, config?: object }`. `config` keys (`building_code`, `system_type`, `hours`) are code-derived.
+
+### Connectors
+
+**POST /api/v1/connectors/test-connection** — permission `connectors.test`. [path from OpenAPI; no request or response schema.] The `/api/v1/connectors/*` management routes are not exposed by the backend yet.
 
 ### Analytics
 
@@ -239,8 +287,8 @@ No sample and no OpenAPI response schema for:
 - `GET /incidents/{incident_id}` — detail response (sample was an error; success shape unknown)
 - `GET /incidents/{incident_id}/evidence` — response shape (sample was an error; success shape unknown)
 - `POST /incidents/{incident_id}/status` — response after transition
-- `POST /ask` — response shape (OpenAPI: generic `object`)
 - `GET /api/v1/sources/liveness` — per-item shape (envelope documented; sample had empty items)
 - `POST /api/v1/analytics/execute` — response shape
 - `explanation` inner shapes need a sample; POST /alerts/{id}/explain probably returns the same object.
-- All `/admin/*` responses — users, roles, permissions, audit log
+- All `/admin/*` and `/api/v1/dashboard/*` responses — users, roles, permissions, scope options, access, audit log, layout, widget catalogue (OpenAPI types the request bodies only)
+- `POST /api/v1/connectors/test-connection`, `POST /auth/forgot-password|reset-password|accept-invite` — no request or response schema

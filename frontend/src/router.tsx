@@ -1,10 +1,22 @@
 import { createBrowserRouter } from 'react-router'
 import { RouteError } from '@/components/states'
 import { AppShell } from '@/components/shell/AppShell'
+import { AuditPage } from '@/features/admin/AuditPage'
+import { RolesPage } from '@/features/admin/RolesPage'
+import { UsersPage } from '@/features/admin/UsersPage'
+import { AccountPage } from '@/features/account/AccountPage'
+import { AnalyticsPage } from '@/features/analytics/AnalyticsPage'
 import { AlertsPage } from '@/features/alerts/AlertsPage'
 import { AuthGuard } from '@/features/auth/AuthGuard'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage'
+import { ChatPage } from '@/features/chat/ChatPage'
+import { FreshnessPage } from '@/features/freshness/FreshnessPage'
+import { EquipmentPage } from '@/features/equipment/EquipmentPage'
+import { IncidentsPage } from '@/features/incidents/IncidentsPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
+import { ModuleGuard } from '@/features/shared/ModuleGuard'
 import { PlaceholderPage } from '@/features/shared/PlaceholderPage'
 
 export const router = createBrowserRouter([
@@ -12,6 +24,10 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
   { path: '/login', element: <LoginPage /> },
+  // Public account pages: outside the auth guard and the shell.
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/reset-password', element: <SetPasswordPage purpose="reset" /> },
+  { path: '/accept-invite', element: <SetPasswordPage purpose="accept" /> },
   {
     element: <AuthGuard />,
     children: [
@@ -19,11 +35,16 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <OverviewPage /> },
-          { path: 'alerts', element: <AlertsPage /> },
-          { path: 'incidents', element: <PlaceholderPage title="page.incidents.title" empty="page.incidents.empty" /> },
-          { path: 'equipment', element: <PlaceholderPage title="page.equipment.title" empty="page.equipment.empty" /> },
-          { path: 'freshness', element: <PlaceholderPage title="page.freshness.title" empty="page.freshness.empty" /> },
-          { path: 'chat', element: <PlaceholderPage title="page.chat.title" empty="page.chat.empty" /> },
+          { path: 'alerts', element: <ModuleGuard module="alerts"><AlertsPage /></ModuleGuard> },
+          { path: 'incidents', element: <ModuleGuard module="incidents"><IncidentsPage /></ModuleGuard> },
+          { path: 'equipment', element: <ModuleGuard module="equipment"><EquipmentPage /></ModuleGuard> },
+          { path: 'freshness', element: <ModuleGuard module="freshness"><FreshnessPage /></ModuleGuard> },
+          { path: 'analytics', element: <ModuleGuard module="analytics"><AnalyticsPage /></ModuleGuard> },
+          { path: 'chat', element: <ModuleGuard module="chat"><ChatPage /></ModuleGuard> },
+          { path: 'account', element: <AccountPage /> },
+          { path: 'admin/users', element: <UsersPage /> },
+          { path: 'admin/roles', element: <RolesPage /> },
+          { path: 'admin/audit', element: <AuditPage /> },
           { path: '*', element: <PlaceholderPage title="page.notfound.title" empty="page.notfound.empty" /> },
         ],
       },
