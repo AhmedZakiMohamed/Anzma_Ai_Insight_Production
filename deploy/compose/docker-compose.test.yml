@@ -15,6 +15,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/compose/Dockerfile
+      args:
+        INSTALL_PG_CLIENT: "1"   # psql/pg_dump/pg_restore for scripts/verify_schema.sql, backup_db.sh, restore_verify.sh
     restart: "no"
     depends_on:
       db:

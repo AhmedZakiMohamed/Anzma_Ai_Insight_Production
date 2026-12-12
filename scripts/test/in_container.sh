@@ -29,7 +29,8 @@ c = psycopg.connect(host="db", port=5432, dbname="postgres", user=os.environ["PG
                     password=os.environ["PGPASSWORD"], autocommit=True)
 for name in ["anzma_e2_it", "anzma_e3_it", "anzma_e4a_it", "anzma_e4b_it", "anzma_e5_it", "anzma_g3_template",
              "anzma_account_tokens_test", "anzma_admin_api_test", "anzma_personal_access_test",
-             "anzma_dashboard_builder_test", "anzma_g1_it", "anzma_char_it"]:
+             "anzma_dashboard_builder_test", "anzma_g1_it", "anzma_char_it",
+             "anzma_verify_it", "anzma_backup_it", "anzma_restore_src_it", "anzma_users_it", "anzma_g3_parity_it", "anzma_e2e_s1_it"]:
     c.execute(f'CREATE DATABASE "{name}" TEMPLATE "anzma"')
     print("created", name)
 PY
@@ -100,6 +101,88 @@ start G1_core_api g1
 
 # Characterisation tests (step 4 routes/, step 5 chat/): own database anzma_char_it, auth ON (pre-check above), tests seed their own users.
 start H_characterisation env PGDATABASE=anzma_char_it ANZMA_CHARACTERISATION_TESTS=1 "${PT[@]}" tests/characterisation
+
+# Operator scripts and scenarios, each against its own disposable copy of the migrated database (never "anzma" itself).
+# A group fails (rc 1) when a check fails OR a needed tool is missing; nothing here can pass by skipping.
+need() { for t in "$@"; do command -v "$t" >/dev/null 2>&1 || { echo "missing in the test image: $t"; return 1; }; done; }
+# dbq SQL [PARAM...] : print the first column of the first row (psycopg v3, %s placeholders)
+dbq() { python -c 'import os,sys,psycopg; c=psycopg.connect(host=os.environ["PGHOST"],port=os.environ["PGPORT"],dbname=os.environ["PGDATABASE"],user=os.environ["PGUSER"],password=os.environ["PGPASSWORD"]); print(c.execute(sys.argv[1], sys.argv[2:]).fetchone()[0])' "$@"; }
+
+# scripts/verify_schema.sql: tab-separated output (check names contain "|"), last column is the status; checks 27, 29 and OVERALL must be present.
+verify_schema() {
+  need psql || return 1
+  export PGDATABASE=anzma_verify_it
+  psql -X -A -t -F $'\t' -v ON_ERROR_STOP=1 -f scripts/verify_schema.sql > "$GRP/verify_schema.out" || { echo "psql failed"; return 1; }
+  cat "$GRP/verify_schema.out"
+  awk -F '\t' '$NF != "OK" { print "FAILED CHECK: " $0; bad = 1 }
+               $1 == 27 || $1 == 29 || $1 == 99 { seen[$1] = 1 }
+               END { if (!(seen[27] && seen[29] && seen[99])) { print "check 27, 29 or OVERALL row missing"; bad = 1 } exit bad }' \
+    "$GRP/verify_schema.out"
+}
+start I_verify_schema verify_schema
+
+# scripts/backup_db.sh in host mode against its own database; sidecars, checksum and pg_restore --list must all hold.
+backup_db() {
+  need pg_dump pg_restore psql sha256sum python3 || return 1
+  B=$(mktemp -d) || return 1
+  env ANZMA_BACKUP_MODE=host ANZMA_BACKUP_DIR="$B" PGDATABASE=anzma_backup_it bash scripts/backup_db.sh || return 1
+  f=$(ls "$B"/anzma_????????_??????.dump 2>/dev/null | head -n 1)
+  [ -s "$f" ] && [ -s "$f.sha256" ] && [ -s "$f.rowcounts.txt" ] || { echo "backup or a sidecar is missing/empty in $B"; return 1; }
+  (cd "$B" && sha256sum -c "$(basename "$f").sha256") || return 1
+  pg_restore --list "$f" > /dev/null || { echo "pg_restore --list rejected the archive"; return 1; }
+  [ "$(wc -l < "$f.rowcounts.txt")" -eq 13 ] || { echo "expected 13 row-count lines"; cat "$f.rowcounts.txt"; return 1; }
+}
+start J_backup_db backup_db
+
+# scripts/restore_verify.sh in host mode: back up its own database, restore into the script's own scratch database
+# (anzma_restore_check_<timestamp>, created and dropped by the script), schema + ledger + row counts must all match.
+restore_verify() {
+  need pg_dump pg_restore psql sha256sum python3 || return 1
+  B=$(mktemp -d) || return 1
+  export PGDATABASE=anzma_restore_src_it ANZMA_BACKUP_MODE=host ANZMA_BACKUP_DIR="$B"
+  bash scripts/backup_db.sh || return 1
+  f=$(ls "$B"/anzma_????????_??????.dump 2>/dev/null | head -n 1)
+  [ -s "$f" ] || { echo "no backup made"; return 1; }
+  bash scripts/restore_verify.sh --backup "$f"
+}
+start O_restore_verify restore_verify
+
+# scripts/manage_users.py: disable/enable (reset-password needs a terminal, not run). First admin comes from create_first_admin.py.
+manage_users() {
+  need python || return 1
+  export PGDATABASE=anzma_users_it ANZMA_ADMIN_PASSWORD="Pw-$(python -c 'import secrets; print(secrets.token_hex(16))')"
+  A=mu-admin@example.test; U=mu-operator@example.test
+  python scripts/create_first_admin.py --email "$A" --display-name "MU admin" --yes || return 1
+  python scripts/manage_users.py disable-user --email "$A" --yes; rc=$?
+  [ "$rc" = 2 ] || { echo "last-administrator guard: expected exit 2, got $rc"; return 1; }
+  python - "$U" <<'PY' || return 1
+import os, secrets, sys, psycopg
+from app.boxes.identity.api import hash_password
+c = psycopg.connect(host=os.environ["PGHOST"], port=os.environ["PGPORT"], dbname=os.environ["PGDATABASE"],
+                    user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
+c.execute("INSERT INTO users (email, display_name, password_hash, auth_provider, status) VALUES (%s,'MU operator',%s,'local','active')",
+          (sys.argv[1], hash_password("Pw-" + secrets.token_hex(16))))
+c.commit()
+PY
+  python scripts/manage_users.py disable-user --email "$U" --yes || return 1
+  [ "$(dbq 'SELECT status FROM users WHERE email=%s' "$U")" = disabled ] || { echo "user not disabled"; return 1; }
+  python scripts/manage_users.py enable-user --email "$U" --yes || return 1
+  [ "$(dbq 'SELECT status FROM users WHERE email=%s' "$U")" = active ] || { echo "user not re-enabled"; return 1; }
+  [ "$(dbq 'SELECT status FROM users WHERE email=%s' "$A")" = active ] || { echo "admin changed by a refused disable"; return 1; }
+  [ "$(dbq "SELECT count(*) FROM audit_log WHERE action IN ('user.disabled','user.enabled') AND detail->>'email'=%s" "$U")" = 2 ] \
+    || { echo "expected 2 audit rows"; return 1; }
+}
+start K_manage_users manage_users
+
+# scripts/state_parity_report.py: seeded rows plus the 7 synthetic scenarios (savepoint + rollback); needs a database named anzma_g3_*.
+# Exit 0 = no mismatches. (anzma_g3_template is not used: the A_g3 group clones from it.)
+start L_state_parity env PGDATABASE=anzma_g3_parity_it python scripts/state_parity_report.py --db anzma_g3_parity_it --scenarios
+
+# scripts/task5_parity_compare.py --static-only (path register, no database); evidence goes to a temp dir (/app is read-only).
+start M_task5_static python scripts/task5_parity_compare.py --static-only --out "$GRP/task5_evidence"
+
+# tests/scenarios/e2e_s1.py on its own database, deterministic fallback path (no --llm, so no Ollama); exit 0 = every check passed.
+start N_scenario_e2e_s1 env PGDATABASE=anzma_e2e_s1_it python tests/scenarios/e2e_s1.py --db anzma_e2e_s1_it
 
 wait
 FAILED=0

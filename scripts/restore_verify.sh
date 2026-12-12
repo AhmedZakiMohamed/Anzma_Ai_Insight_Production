@@ -234,8 +234,9 @@ else
         -f "$REPO_ROOT/scripts/verify_schema.sql" > "$TEMP_DIR/schema.out" 2>>"$TEMP_DIR/errors.log" \
         || fail 'scripts/verify_schema.sql could not complete against the scratch database.' 1
 fi
-if ! awk -F '|' '$5 != "OK" { print $2; failed=1 } END { exit !(failed == 0) }' "$TEMP_DIR/schema.out"; then
-    FAILED_CHECKS=$(awk -F '|' '$5 != "OK" { print $2 }' "$TEMP_DIR/schema.out" | paste -sd ', ' -)
+# status is the LAST field: check 27's name and expected/actual values contain '|'
+if ! awk -F '|' '$NF != "OK" { print $2; failed=1 } END { exit !(failed == 0) }' "$TEMP_DIR/schema.out"; then
+    FAILED_CHECKS=$(awk -F '|' '$NF != "OK" { print $2 }' "$TEMP_DIR/schema.out" | paste -sd ', ' -)
     printf 'Schema verification failed: %s\n' "${FAILED_CHECKS:-OVERALL result missing or not OK}" >&2
     MISMATCHES=$((MISMATCHES + 1))
     fail 'Schema verification did not report all checks OK.' 1
