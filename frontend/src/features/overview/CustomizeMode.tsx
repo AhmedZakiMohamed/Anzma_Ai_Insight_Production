@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
 import { useDashboardFilters } from '@/api/hooks/useDashboard'
 import { useModules } from '@/api/hooks/useModules'
+import { usePermissions } from '@/api/hooks/usePermissions'
 import { useRestoreDefaultLayout, useSaveLayout, useWidgetCatalog } from '@/api/hooks/useDashboardBuilder'
 import { dashboardErrorMessage } from '@/api/dashboardErrors'
 import { isForbidden } from '@/api/errors'
@@ -53,6 +54,7 @@ export function CustomizeMode({ layout, source, global, onExit }: { layout: Layo
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [denied, setDenied] = useState(false)
   const focusTarget = useRef<{ id: string; action: string } | null>(null)
+  const noPermission = usePermissions().denyReason('dashboard.customize')
   const busy = save.isPending || restore.isPending
 
   // `widgets` is the whole draft, including widgets of disabled modules: they are not drawn or editable here, but they
@@ -135,8 +137,8 @@ export function CustomizeMode({ layout, source, global, onExit }: { layout: Layo
   const doRestore = () => restore.mutate(undefined, { onSuccess: () => { setConfirmRestore(false); onExit() }, onError })
   const cancel = () => (dirty ? setConfirmCancel(true) : onExit())
 
-  const saveReason = denied ? t('builder.denied') : !dirty ? t('builder.save.nothing') : undefined
-  const restoreReason = denied ? t('builder.denied') : source === 'default' && !dirty ? t('builder.restore.already') : undefined
+  const saveReason = noPermission ?? (denied ? t('builder.denied') : !dirty ? t('builder.save.nothing') : undefined)
+  const restoreReason = noPermission ?? (denied ? t('builder.denied') : source === 'default' && !dirty ? t('builder.restore.already') : undefined)
 
   const actions = (
     <div className="flex flex-wrap items-center gap-2">

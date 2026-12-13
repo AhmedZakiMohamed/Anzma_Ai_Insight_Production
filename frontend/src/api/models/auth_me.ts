@@ -1,6 +1,8 @@
-/** Scope pair from /auth/me effective.scopes: building ID (not code; the admin endpoints use codes). null on a dimension = all of it (unrestricted administrator). */
+/** Scope pair from /auth/me effective.scopes: building ID plus display-only building code (admin endpoints use codes). null on a dimension = all of it (unrestricted administrator). */
 export interface AuthMeScope {
   building_id: number | null
+  /** Display only; null = all buildings. */
+  building_code: string | null
   system_type_code: string | null
 }
 

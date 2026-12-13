@@ -1,4 +1,4 @@
-import type { UserStatus } from '@/api/normalize'
+import { isUserStatus, type UserStatus } from '@/api/normalize'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { USER_STATUS_ICON } from './userStatusIcon'
@@ -10,7 +10,9 @@ const PILL: Record<UserStatus, string> = {
   disabled: 'border-transparent bg-offline-bg text-offline',
 }
 
-export function UserStatusPill({ status }: { status: UserStatus }) {
+export function UserStatusPill({ status }: { status: string }) {
+  // An unknown status string is shown as plain text, never mapped to a known state.
+  if (!isUserStatus(status)) return <span className="text-xs text-muted">{status || t('common.dash')}</span>
   const Icon = USER_STATUS_ICON[status]
   const pill = PILL[status]
   return (

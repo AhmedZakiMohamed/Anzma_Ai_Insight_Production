@@ -11,7 +11,7 @@ export interface RawChatRequest {
   building_code?: string
   hours?: number
   /** Opaque: sent back exactly as the previous reply returned it. */
-  session_state?: unknown
+  session_state?: Record<string, unknown> | null
 }
 
 export interface RawChatReply {

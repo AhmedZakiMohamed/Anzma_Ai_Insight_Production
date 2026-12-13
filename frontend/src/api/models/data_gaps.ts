@@ -1,6 +1,12 @@
 // Raw shape of GET /api/v1/data-gaps (from contract/samples/data_gaps.json).
 import type { RawRecordKind } from './freshness'
 
+export interface RawCauseChange {
+  old_cause: string | null
+  new_cause: string
+  changed_at: string
+}
+
 export interface RawDataGap {
   building_code: string
   source_code: string | null
@@ -18,8 +24,8 @@ export interface RawDataGap {
   closed_by: string | null
   closed_at: string | null
   last_evaluated_at: string
-  /** Inner shape unknown (always empty in the sample). */
-  cause_history: unknown[]
+  /** Empty in every sample; item shape from OpenAPI. */
+  cause_history: RawCauseChange[]
 }
 
 export interface RawDataGaps {

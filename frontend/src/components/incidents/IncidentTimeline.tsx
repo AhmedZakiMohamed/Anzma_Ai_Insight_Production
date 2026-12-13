@@ -1,18 +1,13 @@
-import type { Alert, IncidentDetail } from '@/api/normalize'
-import { SeverityBadge } from '@/components/ui/SeverityBadge'
+import type { IncidentDetail } from '@/api/normalize'
 import { RelativeTime } from '@/components/ui/RelativeTime'
 import { t } from '@/lib/i18n'
 
-type Entry = { key: string; ts: string; rank: number; label: string; alert?: Alert }
-
-/** First seen, each alert with details, last seen: all in time order (ties keep start first, end last). */
+/** First seen and last seen. The server returns alerts only as ids, so there are no per-alert entries. */
 export function IncidentTimeline({ incident }: { incident: IncidentDetail }) {
-  const entries: Entry[] = [
-    { key: 'start', ts: incident.firstTs, rank: 0, label: t('incident.timeline.start') },
-    ...incident.alerts.map((a) => ({ key: `a${a.id}`, ts: a.firstTs, rank: 1, label: a.title, alert: a })),
-    { key: 'end', ts: incident.lastTs, rank: 2, label: t('incident.timeline.end') },
-  ].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || a.rank - b.rank)
-
+  const entries = [
+    { key: 'start', ts: incident.firstTs, label: t('incident.timeline.start') },
+    { key: 'end', ts: incident.lastTs, label: t('incident.timeline.end') },
+  ]
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-semibold">{t('incident.timeline.title')}</h3>
@@ -20,11 +15,8 @@ export function IncidentTimeline({ incident }: { incident: IncidentDetail }) {
         {entries.map((e) => (
           <li key={e.key} className="relative">
             <span aria-hidden className="absolute -start-[1.3125rem] top-1.5 size-2 rounded-full bg-primary" />
-            <div className="flex flex-wrap items-center gap-x-2">
-              {e.alert && <SeverityBadge severity={e.alert.severity} />}
-              <span className={e.alert ? undefined : 'text-muted'}>{e.label}</span>
-            </div>
-            <RelativeTime iso={e.ts} />
+            <span className="text-muted">{e.label}</span>
+            <div><RelativeTime iso={e.ts} /></div>
           </li>
         ))}
       </ol>

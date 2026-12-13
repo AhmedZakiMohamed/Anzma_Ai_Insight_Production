@@ -3,19 +3,19 @@
 Mock-first only. These are NOT part of `frontend-contract.md`. Each one is replaced by a real model when a sample arrives.
 Types: `src/api/models/incident_draft.ts`. Mock: `src/mocks/incidents.ts`. Mapping: `normalizeIncidentDetail` in `src/api/normalize.ts`.
 
-## GET /incidents/{id}  (Incidents drawer)
+## GET /incidents/{id}  (Incidents drawer)  [shape from backend code, not a captured sample]
 ```ts
-Incident & { alerts: Alert[] }   // list item (real shape) + the real Alert objects whose ids are in alert_ids
+Incident & { recommended_actions: { id: string, priority: number, text: string, alert_ids: number[] }[] }
 ```
-- `alerts` is the only invented field. It may hold fewer items than `alert_ids` (the screen lists every id and enriches the ones it has).
-- Mock fills it from `alerts.json` (ids 9 and 8 only; ids 18225, 18236, 18247 and 7 have no sample, so they show as "Alert {id}").
+- Source: `get_incident` in `app/boxes/alerts/impl/incident_engine.py`. There is NO `alerts` array (an earlier draft invented one, and reading it crashed the drawer with "The request failed"): the alerts are only `alert_ids`, listed as "Alert {id}" links to `/alerts?alert=ID`. The timeline shows first and last seen only. `recommended_actions` is typed but not shown.
 
-## GET /incidents/{id}/evidence  (Evidence section, reuses the Alerts EvidencePanel)
+## GET /incidents/{id}/evidence  (Evidence section)  [shape from backend code]
 ```ts
-AlertEvidence | null   // same shape as `evidence` in GET /alerts/{id}
+{ incident_id, alerts: { alert_id, rule_id, evidence_count, facts, events: (AlertEvent & { verified, problem })[] }[],
+  total, verified, unverified: { alert_id, ref, problem }[] }
 ```
-- Mock returns the evidence of `alert_detail.json` (alert 10) only when that alert is in the incident; no sampled incident contains it, so the mock returns `null` and the panel shows its empty text.
-- No explanation is assumed, so the incident drawer hides that section.
+- Source: `incident_evidence` in `app/boxes/analytics/impl/evidence/evidence.py`. Not the single-alert `AlertEvidence` shape; no thresholds. Each alert renders through `EvidencePanel` (heading, no thresholds); unverified rows are listed.
+- Mock returns alert 10's evidence only when that alert is in the incident, else `alerts: []`.
 
 ## POST /incidents/{id}/status  body `{ status: "acknowledged" | "resolved" }`
 ```ts
@@ -45,7 +45,7 @@ Incident   // the updated list item
 - A gap has no id: its key in `?gap=` is `building|asset|record_kind|metric-or-event|gap_start`.
 
 ## Analytics
-No draft response shape exists for `POST /api/v1/analytics/execute`. Response is unknown; the screen renders nothing from it (mock: pending state; real: raw data via SafeValue).
+The response is sample-verified (see `contract-refresh.md` "Analytics sample-verified drift"), no longer a draft. Open: doors.after_hours row values (sample had no rows), `complete`/`completeness` values other than null/UNKNOWN, other `status`/`quality` values, and the 4xx error codes.
 
 ## Admin (GETs sample-verified in Stage 2; writes: request schema from OpenAPI, response not verified)
 See `docs/contract-refresh.md` "Sample-verified drift". Mock fixtures for pending/disabled users, empty scopes and unknown actions are invented but use the real keys.
@@ -144,14 +144,8 @@ Body `{ current_password, new_password }`. Success body unknown (nothing reads i
 ## Account mocks
 `/account?mock=success` (default) | `wrong` | `policy` | `ratelimit` | `slow` | `managed` (reload after changing). Applies to change-password and, for `ratelimit`/`slow`, forgot-password.
 
-## Analytics result and client-side export (Reports): DRAFT, UNVERIFIED, MOCK-ONLY
-There is still NO verified `POST /api/v1/analytics/execute` response sample. This shape is invented so Export can be built and tested; it is NOT the backend response and is not in `frontend-contract.md`. Replace it (models, `normalizeDraftAnalyticsResult`, `src/mocks/analytics.ts`, export builder) when a real sample arrives.
-- Draft body (`RawDraftAnalyticsResult`, `src/api/models/analytics.ts`): `{ columns: [{ key, label, type: "string"|"number"|"datetime" }], rows: [{ [key]: string|number|null }], as_of (ISO UTC), result_id?, calculation_version?, limitations?: string[], data_gaps?: string[] }`. Normalized to `AnalyticsResult` in `normalize.ts`.
-- Only mock mode produces it. Against the real backend the response stays `raw: unknown`, no table is drawn and Export is disabled ("no result").
-- Mock switches (reload): `?mock=many` (12,000 rows, above `MAX_EXPORT_ROWS`), plus the existing `error | slow | forbidden`.
-
-**Export is INTERIM, client-side and NOT audited.** `src/lib/export/` builds one neutral `{ title, meta, columns, rows }` from the displayed result and writes Excel (`write-excel-file`, lazy-loaded), JSON, and PDF (browser print dialog over a print-only view). Nothing is recorded server-side.
-- Backend should provide an audited export (an endpoint or an audit event for every export) and a server-side PDF if branded PDFs are required.
-- Rows are capped at `MAX_EXPORT_ROWS` (10,000) with a confirm dialog; the file's meta states how many rows were omitted.
-- Permission: a `reports.export` permission is assumed. TODO: pass `canExport` to `ExportMenu` once `/auth/me` exposes permissions (`undefined` = unknown = enabled). The backend must enforce it.
-- Excel timestamps are written as UTC text with "(UTC)" in the header; all text cells are explicit string cells, never formulas.
+## Analytics export (Reports): client-side CSV, INTERIM
+The result shape is verified (see above). Export is a client-side CSV (`src/lib/export/csv.ts`), enabled only when `normalizeAnalyticsResult(...).verified` (known tool, its known columns with their types, `total_rows` number, `truncated` boolean). It is NOT audited server-side; the backend should provide an audited export. A `reports.export` permission is assumed (TODO: disable when `/auth/me` exposes permissions and it is missing).
+- UTF-8 with BOM, CRLF, header = column labels (`analytics.col.<key>` else the key), evidence_refs as `source_code:source_event_id` joined by `;`, string cells starting with `= + - @` (or tab/CR) prefixed with `'`. File `<tool>_<start>_<end>.csv`. Exports exactly the rows returned (a truncated result exports only those rows).
+- The earlier xlsx/json/pdf `ExportMenu` is no longer used by Reports (its files remain under `src/components/export` and `src/lib/export`).
+- Mock switches (module `analytics`): `?mock=data|empty|truncated|limits|unknown|invalid|error|slow|forbidden`.

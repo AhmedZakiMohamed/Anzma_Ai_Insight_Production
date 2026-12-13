@@ -35,7 +35,31 @@ function Evidence({ id }: { id: number }) {
     return isForbidden(q.error)
       ? <ForbiddenState message={q.error.message} />
       : <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-  return <EvidencePanel evidence={q.data} explanation={null} explanationSource={null} showExplanation={false} noneText={t('incident.evidence.none')} />
+  const ev = q.data
+  const withRows = ev.alerts.filter((a) => a.events.length > 0 || Object.keys(a.facts).length > 0)
+  return (
+    <div className="space-y-5">
+      <h2 className="text-base font-semibold">{t('evidence.title')}</h2>
+      {withRows.length === 0 && <p className="text-sm text-muted">{t('incident.evidence.none')}</p>}
+      {withRows.length > 0 && <p className="text-sm text-muted">{tf('incident.evidence.summary', { verified: ev.verified, total: ev.total })}</p>}
+      {ev.unverified.length > 0 && (
+        <ul className="space-y-1 text-sm text-critical">
+          {ev.unverified.map((u) => <li key={`${u.alert_id}-${u.ref}`}>{t('incident.evidence.unverified')}: {tf('incident.alerts.noDetail', { id: u.alert_id })} · {u.ref} · {u.problem}</li>)}
+        </ul>
+      )}
+      {withRows.map((a) => (
+        <EvidencePanel
+          key={a.alert_id}
+          heading={tf('incident.evidence.alert', { id: a.alert_id, rule: a.rule_id })}
+          showThresholds={false}
+          showExplanation={false}
+          evidence={{ facts: a.facts, events: a.events, thresholds: {}, event_count: a.evidence_count }}
+          explanation={null}
+          explanationSource={null}
+        />
+      ))}
+    </div>
+  )
 }
 
 function Body({ incident, onAnnounce }: { incident: IncidentDetail; onAnnounce: (text: string) => void }) {

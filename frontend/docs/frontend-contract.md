@@ -13,21 +13,32 @@
 | System type (UI) | `HVAC \| NETWORK \| ACCESS \| CCTV \| FIRE_ALARM` |
 | System type (DB) | `HVAC \| NETWORKING \| ACCESS_CONTROL \| CCTV \| FIRE_ALARM` |
 
-Shape labels used below: **[sample-verified]** (a real sample exists: only `/auth/me`), **[from OpenAPI]** (a typed request/response schema exists in `contract/openapi.json`) and **[code-derived, not sample-verified]** (from the backend code or our own models; no schema, no sample). Unlabeled older sections predate this scheme and are sample- or code-derived as originally written. Drift details: `docs/contract-refresh.md`.
+Shape labels used below: **[sample-verified]** (a real sample exists: only `/auth/me`), **[from OpenAPI (typed)]** (a typed request/response schema exists in `contract/openapi.json`; for the admin, dashboard-builder and `/auth/me` groups our `Raw*` models are compile-checked against it in `src/api/contractChecks.ts`) and **[code-derived, not sample-verified]** (from the backend code or our own models; no schema, no sample). Unlabeled older sections predate this scheme and are sample- or code-derived as originally written. Drift details: `docs/contract-refresh.md`.
+
+**Shape status after contract refresh 2** (response typed in OpenAPI; `src/api/contractChecks.ts` compares our model in both directions; a deviation is a `@ts-expect-error` listed in `docs/contract-refresh.md` "Known incompatibilities"):
+
+| Routes | Status |
+|---|---|
+| `/auth/me`, all `/admin/*`, `/api/v1/dashboard/{widgets,layout,layout/default}` (GET), `POST /auth/login` body, `POST /chat` body | from OpenAPI (typed), passes both checks (admin responses also sample-verified where a sample exists) |
+| `/incidents`, `/incidents/{id}`, `/incidents/{id}/evidence`, `POST /incidents/{id}/status`, `/alerts`, `/alerts/{id}`, `/dashboard/{filters,overview,trends,equipment-health}`, `/api/v1/freshness`, `/api/v1/sources/liveness` (envelope), `/api/v1/data-gaps`, `/chat/questions`, `POST /chat` response, `POST /api/v1/analytics/execute` | from OpenAPI (typed) for the response, but our model deviates (Date/enum/nullability, see known incompatibilities); trust the generated type over the model where they differ. Samples remain the evidence where they exist (freshness, data-gaps, alerts, dashboard, chat, analytics) |
+| liveness `items[]` (`connector_status`), analytics `rows[].canonical_values` and `evidence_refs`, chat `session_state` / `result`, alert and incident `evidence` / `events` / `facts` payloads | unverifiable (open type) |
+| `/dashboard/summary`, `/alerts/run`, `/alerts/{id}/explain`, `/incidents/{id}` actions, `/auth/{session,logout,accept-invite,reset-password,forgot-password}`, `/health`, `/ready` | from OpenAPI (typed), no frontend model yet, not checked |
+| `GET /api/v1/alerts/stream`, `/alerts/stream/latest`, `PUT layout/default/{role_id}`, `POST /alerts`, `/events`, `/api/v1/ingest/*`, `/connectors/test-connection` | untyped (200 without JSON schema): code- or sample-derived |
+
 
 ## 2. Endpoints
 
 ### Auth
 
 **POST /auth/login** — Body `{ email, password }` [from OpenAPI: `LoginRequest`]. Sets cookie. Response: _unknown_.
-**GET /auth/me** [sample-verified]
+**GET /auth/me** [from OpenAPI (typed: `CurrentUserResponse`); sample-verified for the pre-`building_code` shape]
 ```ts
 { kind: "user", user_id: number, email: string, display_name: string,
   user: Record<string, unknown>,          // raw user record, keys not modelled
   roles: string[],                        // e.g. ["Administrator"]
   effective: {
     permissions: string[],                // 17 codes for an Administrator; "*" (if ever sent) means everything
-    scopes: { building_id: number | null, system_type_code: string | null }[] } }  // null = all of it
+    scopes: { building_id: number | null, building_code: string | null, system_type_code: string | null }[] } }  // null = all of it; building_code is display only
 ```
 When auth is disabled the response is only `{ kind: "anonymous", auth_disabled: true }`: the frontend then treats every action as allowed (`usePermissions().can()` is true).
 Permission codes (Administrator): `alerts.explain alerts.run_detection alerts.view analytics.run audit.view chat.use connectors.test dashboard.customize dashboard.view equipment.view incidents.ack incidents.resolve incidents.view roles.manage sources.manage sources.view users.manage`. The UI hides nav items and disables write actions from these; the server stays the authority (403 -> ForbiddenState).
@@ -135,8 +146,8 @@ type Alert = {
 ### Incidents
 
 **GET /incidents** — Query: `building?`, `system_type?` — `{ incidents: Incident[] }`
-**GET /incidents/{incident_id}** — Response: _unknown_.
-**GET /incidents/{incident_id}/evidence** — Response: _unknown_.
+**GET /incidents/{incident_id}** — Response: list item + `recommended_actions` (no `alerts`) [from backend code, no success sample].
+**GET /incidents/{incident_id}/evidence** — Response: `{ incident_id, alerts[{alert_id, rule_id, evidence_count, facts, events}], total, verified, unverified[] }` [from backend code, no success sample].
 **POST /incidents/{incident_id}/status** — Body: `{ status: IncidentStatus }`. Transitions: open→acknowledged→resolved (final). Response: _unknown_.
 
 ```ts
@@ -198,7 +209,7 @@ type Incident = {
 
 ### Admin
 
-Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles), `audit.view` (audit). **No response is typed in OpenAPI (all `200: {}`)**. GET responses are **[sample-verified]** (Stage 2, redacted real samples); POST/PUT/PATCH/DELETE are **[request schema from OpenAPI, response not verified]**. Modelled in `src/api/models/admin.ts` (see also `docs/draft-shapes.md`). Request bodies are from OpenAPI where a schema is named.
+Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles), `audit.view` (audit). **Responses are typed in OpenAPI** (`Admin*Response` schemas) **[from OpenAPI (typed)]**, except `PUT /api/v1/dashboard/layout/default/{role_id}` (still `200: {}`). GET responses are also **[sample-verified]** (Stage 2, redacted real samples; kept where a sample exists). Writes: request and response schemas from OpenAPI; no real response samples. Modelled in `src/api/models/admin.ts` (see also `docs/draft-shapes.md`). Request bodies are from OpenAPI where a schema is named.
 
 | Method | Path | Request | Request source |
 |--------|------|---------|----------------|
@@ -222,18 +233,18 @@ Permissions: `users.manage` (users, invitations, access), `roles.manage` (roles)
 | GET | `/admin/scope-options` | — (buildings and systems the actor may grant) | path from OpenAPI |
 | GET | `/admin/audit` | `action?`, `actor_user_id?`, `target_type?`, `target_id?`, `occurred_after?`, `occurred_before?`, `limit?` (50), `offset?` | query only |
 
-Response shapes: GET [sample-verified, one active user only: pending/disabled values unverified]; writes [request schema from OpenAPI, response not verified]. Users list `{ items, total, limit, offset, next_offset }` with `can_disable` / `can_delete` flags per user; roles list `{ items, count, permission_catalogue }`; access `{ role_ids, personal, effective }`; delete `{ status: "deleted", user_id, removed }`; invitation `{ user_id, status, invite_url?, expires_at, email_status }` (`invite_url` is a secret: never read or logged; `503` = user created but email failed); audit `{ items, total, limit, offset, next_offset }` (entries: `audit_id, occurred_at, actor_user_id, actor_email, action, target_type, target_id (string), detail (open object), source_ip`); `/admin/permissions` `{ items, count, groups: { category, items }[] }` (not called: roles carries the catalogue); `/admin/scope-options` `{ buildings: { building_id, building_code, name }[], system_types: { code }[] }`.
+Response shapes: all [from OpenAPI (typed)]; GET also [sample-verified, one active user only: pending/disabled values unverified]; write responses have no real sample. Nullable per schema: `display_name`, `created_at` (users, roles), permission `description`, audit `target_type` / `target_id`, scope-option `building_code` / `name`. Users list `{ items, total, limit, offset, next_offset }` with `can_disable` / `can_delete` flags per user; roles list `{ items, count, permission_catalogue }`; access `{ role_ids, personal, effective }`; delete `{ status: "deleted", user_id, removed }`; invitation `{ user_id, status, invite_url?, expires_at, email_status }` (`invite_url` is a secret: never read or logged; `503` = user created but email failed); audit `{ items, total, limit, offset, next_offset }` (entries: `audit_id, occurred_at, actor_user_id, actor_email, action, target_type, target_id (string), detail (open object), source_ip`); `/admin/permissions` `{ items, count, groups: { category, items }[] }` (not called: roles carries the catalogue); `/admin/scope-options` `{ buildings: { building_id, building_code, name }[], system_types: { code }[] }`.
 **Scope identifiers differ by endpoint**: `/auth/me` effective.scopes = `{ building_id (id), system_type_code }`; `/admin/roles` and `/admin/users/{id}/access` scopes = `{ building_code (code), system_type_code }`; dashboard widget scopes = `{ building_id, building_code, system_type }`.
 A scope with `null` building or system means ALL of it; an empty scope list means NO data access. System codes are DB codes.
 
 ### Dashboard builder (`/api/v1/dashboard/*`, permission `dashboard.customize` to write)
 
-Paths and the **PUT** body are [from OpenAPI]; GET `widgets`, `layout` and `layout/default` are [sample-verified] (`layout/default` has no `source` key); PUT/POST responses are [request schema from OpenAPI, response not verified] (`src/api/models/dashboardBuilder.ts`).
+Paths, the **PUT** body and all responses are [from OpenAPI (typed)] (`DashboardLayoutResponse`, `DashboardDefaultLayoutResponse`, `DashboardWidgetsResponse`; `PUT layout/default/{role_id}` response untyped); GET `widgets`, `layout` and `layout/default` are also [sample-verified] (`layout/default` has no `source` key) (`src/api/models/dashboardBuilder.ts`).
 
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/api/v1/dashboard/widgets` | catalogue of widgets this user may use: `{ widgets: { widget_id, title, required_permission, scopes[] }[] }` |
-| GET | `/api/v1/dashboard/layout` | `{ layout, source: "user" \| "role_default" }`; may be shorter than saved (widgets the user lost access to are dropped) |
+| GET | `/api/v1/dashboard/layout` | `{ layout, source }` (`source`: only `"role_default"` seen; the saved-layout value is expected `"user"`, unverified); may be shorter than saved (widgets the user lost access to are dropped) |
 | PUT | `/api/v1/dashboard/layout` | body `DashboardLayout` [from OpenAPI]: `{ version: 1, theme: "system"\|"light"\|"dark", widgets: WidgetSpec[] (max 50) }`, no extra fields allowed |
 | POST | `/api/v1/dashboard/layout/restore-default` | deletes the custom layout |
 | GET | `/api/v1/dashboard/layout/default` | role default layout (no screen yet) |
@@ -300,5 +311,5 @@ No sample and no OpenAPI response schema for:
 - `GET /api/v1/sources/liveness` — per-item shape (envelope documented; sample had empty items)
 - `POST /api/v1/analytics/execute` — response shape
 - `explanation` inner shapes need a sample; POST /alerts/{id}/explain probably returns the same object.
-- All `/admin/*` and `/api/v1/dashboard/*` responses — users, roles, permissions, scope options, access, audit log, layout, widget catalogue (OpenAPI types the request bodies only)
+- `PUT /api/v1/dashboard/layout/default/{role_id}` response (untyped in OpenAPI). All other `/admin/*` and `/api/v1/dashboard/*` responses are now typed; real samples exist only for the GETs.
 - `POST /api/v1/connectors/test-connection`, `POST /auth/forgot-password|reset-password|accept-invite` — no request or response schema

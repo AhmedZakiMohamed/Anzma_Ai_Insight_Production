@@ -1,6 +1,5 @@
-// POST /api/v1/analytics/execute. Request is confirmed (contract + OpenAPI AnalyticsRequest).
-// The response shape is UNKNOWN: no sample exists, so it is typed `unknown` and never assumed.
-// `after_local` (HH:MM:SS, backend default 20:00:00) is not sent: which analysis it applies to is unconfirmed.
+// POST /api/v1/analytics/execute. Request: OpenAPI AnalyticsRequest. Response: sample-verified envelope (RawAnalyticsResult, below).
+// `after_local` (HH:MM:SS, backend default 20:00:00) applies to doors.after_hours only; it is sent for that analysis alone.
 export const ANALYSIS_TYPES = ['doors.after_hours', 'devices.offline_frequency'] as const
 export type AnalysisType = (typeof ANALYSIS_TYPES)[number]
 
@@ -14,16 +13,44 @@ export interface RawAnalyticsRequest {
   after_local?: string
 }
 
-// ---- DRAFT, UNVERIFIED, MOCK-ONLY (docs/draft-shapes.md "Analytics result") ----
-// Not the backend response. Produced only by src/mocks/analytics.ts; replace with the real shape once a sample exists.
-export type DraftColumnType = 'string' | 'number' | 'datetime'
-export interface RawDraftAnalyticsResult {
-  columns: { key: string; label: string; type: DraftColumnType }[]
-  rows: Record<string, string | number | null>[]
-  /** ISO 8601 UTC */
-  as_of: string
-  result_id?: string | null
-  calculation_version?: string | null
-  limitations?: string[] | null
-  data_gaps?: string[] | null
+export interface RawAnalyticsColumn { key: string; type: string }
+
+/**
+ * Response envelope, verified against the real samples (docs/contract-refresh.md "Analytics sample-verified drift").
+ * Everything is optional-tolerant: unknown extra keys exist (canonical_*, limitation_codes, limitation_details, data_as_of,
+ * source_ids) and are ignored. `complete` was null in every sample; `completeness` and `status` are strings.
+ */
+export interface RawAnalyticsResult {
+  result_id: string
+  tool: string
+  parameters: {
+    start_date: string
+    end_date: string
+    building_code: string | null
+    /** doors.after_hours only, HH:MM:SS */
+    after_local?: string
+    /** devices.offline_frequency only, DB system codes */
+    systems?: string[]
+  }
+  /** ISO 8601 with fractional seconds */
+  generated_at: string
+  trace_id: string
+  query_version: string
+  /** Samples: PARTIAL */
+  status?: string
+  /** Samples: SOURCE_RECORDS */
+  quality?: string
+  /** Samples: null. Never read as "everything was checked". */
+  complete?: boolean | null
+  /** Samples: UNKNOWN */
+  completeness?: string
+  truncated: boolean
+  columns: RawAnalyticsColumn[]
+  rows: Record<string, unknown>[]
+  total_rows: number
+  limitations: string[]
+  [extra: string]: unknown
 }
+
+/** evidence_refs items (devices.offline_frequency sample); extra keys exist and are ignored. */
+export interface RawEvidenceRef { event_id?: string | number; source_event_id?: string | number; source_code?: string }

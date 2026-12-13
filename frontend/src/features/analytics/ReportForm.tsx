@@ -86,6 +86,23 @@ export function ReportForm({ draft, buildingName, pending, onChange, onRun }: Pr
         </div>
       </div>
 
+      {draft.analysis === 'doors.after_hours' && (
+        <div className="space-y-1.5">
+          <Label htmlFor="rep-after">{t('analytics.form.after')}</Label>
+          <Input
+            id="rep-after"
+            type="time"
+            dir="ltr"
+            value={draft.after}
+            aria-invalid={!!errors.after}
+            aria-describedby={errors.after ? 'rep-after-err rep-after-hint' : 'rep-after-hint'}
+            onChange={(e) => onChange({ after: e.target.value })}
+          />
+          <p id="rep-after-hint" className="text-xs text-muted">{t('analytics.form.after.hint')}</p>
+          <FieldError id="rep-after-err" msg={errors.after} />
+        </div>
+      )}
+
       <div className="space-y-0.5">
         <p className="text-sm font-medium">{t('analytics.form.building')}</p>
         <p className="text-sm">{buildingName ?? t('analytics.form.building.all')}</p>

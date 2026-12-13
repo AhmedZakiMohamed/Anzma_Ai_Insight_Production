@@ -10,7 +10,7 @@ const ALL_PERMISSIONS = [
   'dashboard.view', 'equipment.view', 'incidents.ack', 'incidents.resolve', 'incidents.view', 'roles.manage', 'sources.manage', 'sources.view', 'users.manage',
 ]
 const RESTRICTED_OUT = ['roles.manage', 'dashboard.customize', 'users.manage']
-const ADMIN_SCOPES = [{ building_id: null, system_type_code: null }]
+const ADMIN_SCOPES = [{ building_id: null, building_code: null, system_type_code: null }]
 
 const MOCK_USER: AuthMeUser = {
   kind: 'user', user_id: 1, email: 'operator@example.test', display_name: 'Mock Operator',

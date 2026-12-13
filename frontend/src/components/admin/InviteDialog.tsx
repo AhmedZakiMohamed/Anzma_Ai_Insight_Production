@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useId, useState } from 'react'
+import { isEmailNotSent } from '@/api/adminErrors'
 import { useInvite } from '@/api/hooks/useAdminUsers'
 import { useRoles } from '@/api/hooks/useRoles'
 import { Button } from '@/components/ui/button'
@@ -32,7 +33,7 @@ function Form({ onDone, onEmailFailed, onCancel }: { onDone: () => void; onEmail
     m.mutate(
       { email: addr, displayName: name.trim(), roleNames: picked, expiresAt: fromLocalInput(expires) ?? undefined },
       // 503: the pending user and token exist, only the email failed. The page explains and points at Resend.
-      { onSuccess: onDone, onError: (err) => { if (err.status === 503) { onEmailFailed(addr); onDone() } } },
+      { onSuccess: onDone, onError: (err) => { if (isEmailNotSent(err)) { onEmailFailed(addr); onDone() } } },
     )
   }
   return (

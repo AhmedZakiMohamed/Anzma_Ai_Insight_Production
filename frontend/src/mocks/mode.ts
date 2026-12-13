@@ -4,9 +4,9 @@
 // A module that is not migrated yet follows the global VITE_USE_MOCKS. Production builds never serve mocks.
 import { USE_MOCKS } from '@/mocks'
 
-export type MockModule = 'audit' | 'roles' | 'users' | 'dashboardBuilder'
+export type MockModule = 'audit' | 'roles' | 'users' | 'dashboardBuilder' | 'analytics'
 /** Move a module here when it goes real. */
-const MIGRATED: readonly MockModule[] = ['audit', 'roles']
+const MIGRATED: readonly MockModule[] = ['audit', 'roles', 'users', 'dashboardBuilder', 'analytics']
 
 const KEY = 'anzma_mock_variant'
 

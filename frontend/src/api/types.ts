@@ -959,6 +959,330 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdminAccountLinkResponse
+         * @description POST /admin/users/{id}/invitation/resend and /password-reset.
+         */
+        AdminAccountLinkResponse: {
+            /** User Id */
+            user_id: number;
+            /** Status */
+            status: string;
+            /** Url */
+            url: string;
+            /** Expires At */
+            expires_at: string;
+            /** Email Status */
+            email_status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminAuditEvent */
+        AdminAuditEvent: {
+            /** Audit Id */
+            audit_id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Actor User Id */
+            actor_user_id: number | null;
+            /** Actor Email */
+            actor_email: string | null;
+            /** Action */
+            action: string;
+            /** Target Type */
+            target_type: string | null;
+            /** Target Id */
+            target_id: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            } | null;
+            /** Source Ip */
+            source_ip: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminAuditListResponse */
+        AdminAuditListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminAuditEvent"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminInvitationCreatedResponse */
+        AdminInvitationCreatedResponse: {
+            /** User Id */
+            user_id: number;
+            /** Status */
+            status: string;
+            /** Invite Url */
+            invite_url: string;
+            /** Expires At */
+            expires_at: string;
+            /** Email Status */
+            email_status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminInvitationRevokedResponse */
+        AdminInvitationRevokedResponse: {
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminPermission */
+        AdminPermission: {
+            /** Permission Code */
+            permission_code: string;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string | null;
+            /** Is Sensitive */
+            is_sensitive: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminPermissionGroup */
+        AdminPermissionGroup: {
+            /** Category */
+            category: string;
+            /** Items */
+            items: components["schemas"]["AdminPermission"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminPermissionListResponse */
+        AdminPermissionListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminPermission"][];
+            /** Count */
+            count: number;
+            /** Groups */
+            groups: components["schemas"]["AdminPermissionGroup"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AdminRoleCreatedResponse
+         * @description POST /admin/roles answers without ``created_at`` (as it always did).
+         */
+        AdminRoleCreatedResponse: {
+            /** Role Id */
+            role_id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Is System */
+            is_system: boolean;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Scopes */
+            scopes: components["schemas"]["AdminRoleScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminRoleDeletedResponse */
+        AdminRoleDeletedResponse: {
+            /** Status */
+            status: string;
+            /** Role Id */
+            role_id: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminRoleListResponse */
+        AdminRoleListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminRoleResponse"][];
+            /** Count */
+            count: number;
+            /** Permission Catalogue */
+            permission_catalogue: components["schemas"]["AdminPermission"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminRoleResponse */
+        AdminRoleResponse: {
+            /** Role Id */
+            role_id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Is System */
+            is_system: boolean;
+            /** Created At */
+            created_at: string | null;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Scopes */
+            scopes: components["schemas"]["AdminRoleScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminRoleScope */
+        AdminRoleScope: {
+            /** Building Code */
+            building_code: string | null;
+            /** System Type Code */
+            system_type_code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminScopeBuilding */
+        AdminScopeBuilding: {
+            /** Building Id */
+            building_id: number;
+            /** Building Code */
+            building_code: string | null;
+            /** Name */
+            name: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminScopeOptionsResponse */
+        AdminScopeOptionsResponse: {
+            /** Buildings */
+            buildings: components["schemas"]["AdminScopeBuilding"][];
+            /** System Types */
+            system_types: components["schemas"]["AdminScopeSystemType"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminScopeSystemType */
+        AdminScopeSystemType: {
+            /** Code */
+            code: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserAccessResponse */
+        AdminUserAccessResponse: {
+            /** Role Ids */
+            role_ids: number[];
+            personal: components["schemas"]["AdminUserPersonalAccess"];
+            effective: components["schemas"]["AdminUserEffectiveAccess"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserDeletedResponse */
+        AdminUserDeletedResponse: {
+            /** Status */
+            status: string;
+            /** User Id */
+            user_id: number;
+            removed: components["schemas"]["AdminUserRemovedCounts"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserEffectiveAccess */
+        AdminUserEffectiveAccess: {
+            /** Permissions */
+            permissions: string[];
+            /** Scopes */
+            scopes: components["schemas"]["AdminRoleScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserListResponse */
+        AdminUserListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminUserResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserPersonalAccess */
+        AdminUserPersonalAccess: {
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Scopes */
+            scopes: components["schemas"]["AdminRoleScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserPersonalAccessRemoved */
+        AdminUserPersonalAccessRemoved: {
+            /** Roles */
+            roles: number;
+            /** Permissions */
+            permissions: number;
+            /** Scopes */
+            scopes: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserRemovedCounts */
+        AdminUserRemovedCounts: {
+            /** Sessions */
+            sessions: number;
+            /** Tokens */
+            tokens: number;
+            /** Layouts */
+            layouts: number;
+            /** Role Assignments */
+            role_assignments: number;
+            personal_access: components["schemas"]["AdminUserPersonalAccessRemoved"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserResponse */
+        AdminUserResponse: {
+            /** User Id */
+            user_id: number;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Status */
+            status: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Roles */
+            roles: components["schemas"]["AdminUserRoleRef"][];
+            /** Can Disable */
+            can_disable: boolean;
+            /** Can Delete */
+            can_delete: boolean;
+            /** Disabled At */
+            disabled_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AdminUserRoleRef */
+        AdminUserRoleRef: {
+            /** Role Id */
+            role_id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** AlertCreate */
         AlertCreate: {
             /** Rule Id */
@@ -982,6 +1306,388 @@ export interface components {
             facts?: {
                 [key: string]: unknown;
             };
+        };
+        /** AlertDetailResponse */
+        AlertDetailResponse: {
+            /** Id */
+            id: number;
+            /** Rule Id */
+            rule_id: string;
+            /** Detection Method */
+            detection_method: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * First Ts
+             * Format: date-time
+             */
+            first_ts: string;
+            /**
+             * Last Ts
+             * Format: date-time
+             */
+            last_ts: string;
+            /**
+             * Detected Ts
+             * Format: date-time
+             */
+            detected_ts: string;
+            /** Incident Id */
+            incident_id: number | null;
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Zone */
+            zone: string;
+            /** System Type */
+            system_type: string;
+            /**
+             * Evidence
+             * @description The evidence stored with the alert: thresholds, facts, event_count, events[], source.
+             */
+            evidence: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Explanation
+             * @description The last stored explanation (the POST /alerts/{id}/explain body), or null.
+             */
+            explanation: {
+                [key: string]: unknown;
+            } | null;
+            /** Explanation Source */
+            explanation_source: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AlertDetectResponse
+         * @description POST /alerts/run: what the rule run found. ``as_of`` / ``window`` are null while the database holds no telemetry or events.
+         */
+        AlertDetectResponse: {
+            /** As Of */
+            as_of: string | null;
+            window: components["schemas"]["AlertDetectWindowResponse"] | null;
+            /** Detected */
+            detected: number;
+            /** New Alerts */
+            new_alerts: number;
+            /** Incidents Created */
+            incidents_created: number;
+            /** Alerts Attached */
+            alerts_attached: number;
+            /** Limitations */
+            limitations: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertDetectWindowResponse */
+        AlertDetectWindowResponse: {
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertExplainProblemResponse */
+        AlertExplainProblemResponse: {
+            /** Alert Id */
+            alert_id: number;
+            /** Ref */
+            ref: string;
+            /** Problem */
+            problem: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertExplainReferencesResponse */
+        AlertExplainReferencesResponse: {
+            /** Assets */
+            assets: number[];
+            /** Incidents */
+            incidents: number[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AlertExplainResponse
+         * @description Grounding-checked explanation of one stored alert. The shape is the same whether the explanation is grounded, refused (an evidence
+         *     row no longer verifies) or empty (no stored evidence): the outcome is in ``validation.status`` and ``data_sufficiency``.
+         */
+        AlertExplainResponse: {
+            /** Answer */
+            answer: string;
+            /** Language */
+            language: string;
+            /** Tool Used */
+            tool_used: string;
+            /** Model Used */
+            model_used: string | null;
+            /** Ai Source */
+            ai_source: string;
+            /** Data Sufficiency */
+            data_sufficiency: string;
+            /** Window */
+            window: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Evidence
+             * @description The verified evidence rows (same keys as the incident evidence events).
+             */
+            evidence: {
+                [key: string]: unknown;
+            }[];
+            references: components["schemas"]["AlertExplainReferencesResponse"];
+            validation: components["schemas"]["AlertExplainValidationResponse"];
+            /** Limitations */
+            limitations: string[];
+            /**
+             * Recommendations
+             * @description Playbook recommendations: recommendation_id, action_id, priority, text, status, approver, approval_reference, basis[], playbook, rule_id, alert_id, evidence_refs[], derived_by ('PLAYBOOK').
+             */
+            recommendations: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Probable Causes
+             * @description Playbook causes the facts support: id, text, supported_by[].
+             */
+            probable_causes: {
+                [key: string]: unknown;
+            }[];
+            evidence_verification: components["schemas"]["AlertExplainVerificationResponse"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertExplainValidationResponse */
+        AlertExplainValidationResponse: {
+            /** Status */
+            status: string;
+            /** Scope */
+            scope: string;
+            /** Checks Run */
+            checks_run: string[];
+            /** Errors */
+            errors: string[];
+            /** Attempts */
+            attempts: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertExplainVerificationResponse */
+        AlertExplainVerificationResponse: {
+            /** Checked */
+            checked: number;
+            /** Verified */
+            verified: number;
+            /** Unverified */
+            unverified: number;
+            /** Problems */
+            problems: components["schemas"]["AlertExplainProblemResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AlertListResponse */
+        AlertListResponse: {
+            /** Count */
+            count: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["AlertViewResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AlertViewResponse
+         * @description A stored alert as the page and the live feed show it (upper-case severity / status / detection method).
+         */
+        AlertViewResponse: {
+            /** Id */
+            id: number;
+            /** Rule Id */
+            rule_id: string;
+            /** Detection Method */
+            detection_method: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * First Ts
+             * Format: date-time
+             */
+            first_ts: string;
+            /**
+             * Last Ts
+             * Format: date-time
+             */
+            last_ts: string;
+            /**
+             * Detected Ts
+             * Format: date-time
+             */
+            detected_ts: string;
+            /** Incident Id */
+            incident_id: number | null;
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Zone */
+            zone: string;
+            /** System Type */
+            system_type: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AnalyticsColumnResponse */
+        AnalyticsColumnResponse: {
+            /** Key */
+            key: string;
+            /**
+             * Type
+             * @description string | integer | datetime | array
+             */
+            type: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AnalyticsEvidenceRefResponse
+         * @description Pointer to one stored fact behind a row.
+         */
+        AnalyticsEvidenceRefResponse: {
+            /** Kind */
+            kind: string;
+            /** Id */
+            id: string;
+            /** Format: date-time */
+            observed_at?: string;
+            event_type?: string;
+            metric_code?: string;
+            value?: number;
+            unit?: string;
+            quality?: string;
+            /** @description Rows of the legacy result: the Core event id. */
+            event_id?: number | string;
+            source_event_id?: string | null;
+            source_code?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AnalyticsExecuteResponse
+         * @description The result envelope of POST /api/v1/analytics/execute (also the ``result`` of a chat answer). ``complete`` is true only when
+         *     ``status`` is COMPLETE and null otherwise (null means unknown, never false); ``canonical_complete`` is the strict boolean.
+         */
+        AnalyticsExecuteResponse: {
+            /** Result Id */
+            result_id: string;
+            /** Tool */
+            tool: string;
+            parameters: components["schemas"]["AnalyticsParametersResponse"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Data As Of */
+            data_as_of: string | null;
+            /** Source Ids */
+            source_ids: string[];
+            /** Canonical Source Ids */
+            canonical_source_ids: string[];
+            /** Trace Id */
+            trace_id: string;
+            /** Query Version */
+            query_version: string;
+            /** Canonical Query Version */
+            canonical_query_version: string;
+            /** Canonical Result Ids */
+            canonical_result_ids: string[];
+            /**
+             * Status
+             * @description COMPLETE | PARTIAL | UNSUPPORTED | CANNOT_COMPUTE
+             */
+            status: string;
+            /** Complete */
+            complete: boolean | null;
+            /** Canonical Complete */
+            canonical_complete: boolean;
+            /**
+             * Completeness
+             * @description COMPLETE | UNKNOWN
+             */
+            completeness: string;
+            /** Quality */
+            quality: string | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Columns */
+            columns: components["schemas"]["AnalyticsColumnResponse"][];
+            /** Canonical Columns */
+            canonical_columns: string[];
+            /** Rows */
+            rows: components["schemas"]["AnalyticsRowResponse"][];
+            /** Total Rows */
+            total_rows: number;
+            /** Limitations */
+            limitations: string[];
+            /** Limitation Codes */
+            limitation_codes: string[];
+            /** Limitation Details */
+            limitation_details: components["schemas"]["AnalyticsLimitationDetailResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AnalyticsLimitationDetailResponse */
+        AnalyticsLimitationDetailResponse: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** AnalyticsParametersResponse */
+        AnalyticsParametersResponse: {
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date: string;
+            /** Building Code */
+            building_code: string | null;
+            /** @description doors.after_hours only: the local clock time, HH:MM. */
+            after_local?: string;
+            /** @description devices.offline_frequency only, when systems were given. */
+            systems?: string[];
+        } & {
+            [key: string]: unknown;
         };
         /** AnalyticsRequest */
         AnalyticsRequest: {
@@ -1010,6 +1716,146 @@ export interface components {
             after_local: string;
         };
         /**
+         * AnalyticsRowResponse
+         * @description One result row. The columns depend on the analysis: ``columns`` of the result names them. Known keys:
+         *     doors.after_hours (one row per physical opening): building, door, location, observed_at_utc, observed_at_local (no offset), timezone;
+         *     devices.offline_frequency (one row per device with a new outage): device, offline_incidents. ``canonical_values`` is the full
+         *     canonical per-asset record the row was derived from (free-form, by analysis).
+         */
+        AnalyticsRowResponse: {
+            /** Building Code */
+            building_code: string | null;
+            /** Asset Code */
+            asset_code: string | null;
+            /** Evidence Refs */
+            evidence_refs: components["schemas"]["AnalyticsEvidenceRefResponse"][];
+            /** Canonical Values */
+            canonical_values: {
+                [key: string]: unknown;
+            };
+            building?: string | null;
+            door?: string | null;
+            location?: string | null;
+            observed_at_utc?: string | null;
+            observed_at_local?: string | null;
+            timezone?: string | null;
+            device?: string | null;
+            offline_incidents?: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AuthForgotPasswordResponse
+         * @description Always the same answer, whether or not an account exists.
+         */
+        AuthForgotPasswordResponse: {
+            /**
+             * Status
+             * @description accepted
+             */
+            status: string;
+            /** Message */
+            message: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AuthLoginResponse
+         * @description POST /auth/login. The session token is only in the Set-Cookie header (HttpOnly), never in the body.
+         */
+        AuthLoginResponse: {
+            /**
+             * Status
+             * @description authenticated
+             */
+            status: string;
+            user: components["schemas"]["AuthLoginUserResponse"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AuthLoginUserResponse */
+        AuthLoginUserResponse: {
+            /** User Id */
+            user_id: number;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AuthStatusResponse
+         * @description POST /auth/session (authenticated), /auth/logout (logged_out), /auth/accept-invite and /auth/reset-password (completed).
+         */
+        AuthStatusResponse: {
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChatAnswerResponse
+         * @description One chat answer. The seven fields below are in every answer; the keys a path adds are optional (not fields, so a body carries only its
+         *     own): count, severity, open_only, metric, value, ts, asset_name, threshold, alert_id, session_state (the context the widget sends back
+         *     in the next request), and, on the analytics path, result (the POST /api/v1/analytics/execute envelope, rows capped at 200 in chat),
+         *     limitations, data_as_of and tool_routing (MODEL_TOOL | DETERMINISTIC_FALLBACK).
+         */
+        ChatAnswerResponse: {
+            /** Answer */
+            answer: string;
+            /**
+             * Language
+             * @description en | ar
+             */
+            language: string;
+            /**
+             * Source
+             * @description DATABASE | FALLBACK | RULES | DETERMINISTIC_ANALYTICS
+             */
+            source: string;
+            grounding: components["schemas"]["ChatGroundingResponse"];
+            /** Sources */
+            sources: components["schemas"]["ChatSourceResponse"][];
+            /** Data Sufficient */
+            data_sufficient: boolean;
+            window: components["schemas"]["ChatWindowResponse"] | null;
+            count?: number;
+            severity?: string | null;
+            open_only?: boolean;
+            metric?: string;
+            value?: number;
+            ts?: string;
+            asset_name?: string;
+            threshold?: number;
+            alert_id?: number;
+            /** @description last_assets (list of names), last_alert_id (int or null) or last_incident_id (int). */
+            session_state?: {
+                [key: string]: unknown;
+            };
+            /** @description Same shape as the POST /api/v1/analytics/execute body. */
+            result?: {
+                [key: string]: unknown;
+            };
+            limitations?: string[];
+            data_as_of?: string | null;
+            tool_routing?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ChatGroundingResponse */
+        ChatGroundingResponse: {
+            /** Passed */
+            passed: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChatIn
          * @description The POST /chat request body (moved unchanged from the router; FastAPI validates it at the edge).
          */
@@ -1031,6 +1877,99 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** ChatQuestionsResponse */
+        ChatQuestionsResponse: {
+            /** Questions */
+            questions: string[];
+            /** Extra */
+            extra: unknown[];
+            /** Intents */
+            intents: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** ChatSourceResponse */
+        ChatSourceResponse: {
+            /** Ref */
+            ref: string;
+            /** Text */
+            text: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ChatWindowResponse */
+        ChatWindowResponse: {
+            /** Hours */
+            hours: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CurrentAnonymousResponse
+         * @description Only when ANZMA_AUTH_DISABLED turns the middleware off.
+         */
+        CurrentAnonymousResponse: {
+            /** Kind */
+            kind: string;
+            /** Auth Disabled */
+            auth_disabled: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CurrentUserEffectiveAccess */
+        CurrentUserEffectiveAccess: {
+            /** Permissions */
+            permissions: string[];
+            /** Scopes */
+            scopes: components["schemas"]["CurrentUserScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** CurrentUserIdentity */
+        CurrentUserIdentity: {
+            /** User Id */
+            user_id: number | null;
+            /** Email */
+            email: string | null;
+            /** Display Name */
+            display_name: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CurrentUserResponse */
+        CurrentUserResponse: {
+            /** Kind */
+            kind: string;
+            /** User Id */
+            user_id: number | null;
+            /** Email */
+            email: string | null;
+            /** Display Name */
+            display_name: string | null;
+            user: components["schemas"]["CurrentUserIdentity"];
+            /** Roles */
+            roles: string[];
+            effective: components["schemas"]["CurrentUserEffectiveAccess"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** CurrentUserScope */
+        CurrentUserScope: {
+            /** Building Id */
+            building_id: number | null;
+            /** Building Code */
+            building_code: string | null;
+            /** System Type Code */
+            system_type_code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardDefaultLayoutResponse */
+        DashboardDefaultLayoutResponse: {
+            layout: components["schemas"]["DashboardLayoutDocument"];
+        } & {
+            [key: string]: unknown;
+        };
         /** DashboardLayout */
         DashboardLayout: {
             /**
@@ -1047,6 +1986,461 @@ export interface components {
             theme: "system" | "light" | "dark";
             /** Widgets */
             widgets: components["schemas"]["WidgetSpec"][];
+        };
+        /** DashboardLayoutDocument */
+        DashboardLayoutDocument: {
+            /** Version */
+            version: number;
+            /** Theme */
+            theme: string;
+            /** Widgets */
+            widgets: components["schemas"]["DashboardLayoutWidgetPlacement"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DashboardLayoutResponse
+         * @description GET /layout, PUT /layout, POST /layout/restore-default. ``source`` is "user" or "role_default".
+         */
+        DashboardLayoutResponse: {
+            layout: components["schemas"]["DashboardLayoutDocument"];
+            /** Source */
+            source: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardLayoutWidgetPlacement */
+        DashboardLayoutWidgetPlacement: {
+            /** Widget Id */
+            widget_id: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewBuildingOptionResponse */
+        DashboardViewBuildingOptionResponse: {
+            /** Building Id */
+            building_id: number;
+            /** Building Code */
+            building_code: string;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewEquipmentHealthResponse */
+        DashboardViewEquipmentHealthResponse: {
+            window: components["schemas"]["DashboardViewWindowResponse"];
+            /** Items */
+            items: components["schemas"]["DashboardViewEquipmentItemResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewEquipmentItemResponse */
+        DashboardViewEquipmentItemResponse: {
+            /** Asset Id */
+            asset_id: number;
+            /** Name */
+            name: string;
+            /** System Type */
+            system_type: string;
+            /** Building */
+            building: string;
+            /** Floor */
+            floor: number;
+            /** Zone */
+            zone: string;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason: string | null;
+            /** Events */
+            events: number;
+            /** Faults */
+            faults: number;
+            /** Warnings */
+            warnings: number;
+            /** Criticals */
+            criticals: number;
+            /** Active Criticals */
+            active_criticals: number;
+            /** Last Seen */
+            last_seen: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewFiltersResponse */
+        DashboardViewFiltersResponse: {
+            /** Systems */
+            systems: components["schemas"]["DashboardViewSystemOptionResponse"][];
+            /** Buildings */
+            buildings: components["schemas"]["DashboardViewBuildingOptionResponse"][];
+            /**
+             * Data Start
+             * @description null for a scoped caller.
+             */
+            data_start: string | null;
+            /**
+             * Data End Exclusive
+             * @description null for a scoped caller.
+             */
+            data_end_exclusive: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewHealthyKpiResponse */
+        DashboardViewHealthyKpiResponse: {
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string;
+            status_counts: components["schemas"]["DashboardViewStatusCountsResponse"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewHeartbeatKpiResponse */
+        DashboardViewHeartbeatKpiResponse: {
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string;
+            /** Received */
+            received: number;
+            /** Expected */
+            expected: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewIncidentBarResponse */
+        DashboardViewIncidentBarResponse: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** System Type */
+            system_type: string;
+            /** Resolved */
+            resolved: number;
+            /** Warning */
+            warning: number;
+            /** Critical */
+            critical: number;
+            /** Info */
+            info: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewKpiCardResponse */
+        DashboardViewKpiCardResponse: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string | null;
+            /** Definition */
+            definition: string;
+            /** Sub */
+            sub: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewKpiResponse */
+        DashboardViewKpiResponse: {
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewOverviewResponse */
+        DashboardViewOverviewResponse: {
+            window: components["schemas"]["DashboardViewOverviewWindowResponse"];
+            /** Systems */
+            systems: components["schemas"]["DashboardViewSystemTileResponse"][];
+            /** Kpis */
+            kpis: components["schemas"]["DashboardViewKpiCardResponse"][];
+            /** Incident Bars */
+            incident_bars: components["schemas"]["DashboardViewIncidentBarResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewOverviewWindowResponse */
+        DashboardViewOverviewWindowResponse: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Hours */
+            hours: number;
+            /** As Of */
+            as_of: string;
+            /** Reference */
+            reference: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewStatusCountsResponse */
+        DashboardViewStatusCountsResponse: {
+            /** Normal */
+            normal: number;
+            /** Warning */
+            warning: number;
+            /** Critical */
+            critical: number;
+            /** No Data */
+            no_data: number;
+            /** Unknown */
+            unknown: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewSummaryFiltersResponse */
+        DashboardViewSummaryFiltersResponse: {
+            /** System Type */
+            system_type: string | null;
+            /** Building Id */
+            building_id: number | null;
+            /** Start Time */
+            start_time: string | null;
+            /** End Time Exclusive */
+            end_time_exclusive: string | null;
+            /** Data Start */
+            data_start: string | null;
+            /** Data End Exclusive */
+            data_end_exclusive: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewSummaryKpisResponse */
+        DashboardViewSummaryKpisResponse: {
+            monitored_assets: components["schemas"]["DashboardViewKpiResponse"];
+            healthy_assets_pct: components["schemas"]["DashboardViewHealthyKpiResponse"];
+            alerts_raised: components["schemas"]["DashboardViewKpiResponse"];
+            critical_alerts: components["schemas"]["DashboardViewKpiResponse"];
+            alert_rate_per_hour: components["schemas"]["DashboardViewKpiResponse"];
+            avg_zone_temp: components["schemas"]["DashboardViewKpiResponse"];
+            avg_packet_loss: components["schemas"]["DashboardViewKpiResponse"];
+            heartbeat_compliance: components["schemas"]["DashboardViewHeartbeatKpiResponse"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewSummaryResponse */
+        DashboardViewSummaryResponse: {
+            filters: components["schemas"]["DashboardViewSummaryFiltersResponse"];
+            kpis: components["schemas"]["DashboardViewSummaryKpisResponse"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewSystemOptionResponse */
+        DashboardViewSystemOptionResponse: {
+            /** Code */
+            code: string;
+            /**
+             * Assets
+             * @description null for a scoped caller: a global count could reveal assets outside their scope.
+             */
+            assets: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewSystemTileResponse */
+        DashboardViewSystemTileResponse: {
+            /** Type */
+            type: string;
+            /** Status */
+            status: string;
+            /** Assets */
+            assets: number;
+            /** Ok */
+            ok: number;
+            /** Warning */
+            warning: number;
+            /** Critical */
+            critical: number;
+            /** No Data */
+            no_data: number;
+            /** Unknown */
+            unknown: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewTopAssetsResponse */
+        DashboardViewTopAssetsResponse: {
+            /** Labels */
+            labels: string[];
+            /** Values */
+            values: number[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewTrendsResponse */
+        DashboardViewTrendsResponse: {
+            window: components["schemas"]["DashboardViewWindowResponse"];
+            /** Bucket Minutes */
+            bucket_minutes: number;
+            /** Buckets */
+            buckets: string[];
+            /**
+             * Events By System
+             * @description Event counts per bucket, keyed by the page's system name (HVAC, NETWORK...).
+             */
+            events_by_system: {
+                [key: string]: number[];
+            };
+            /** Hvac Avg Temp */
+            hvac_avg_temp: (number | null)[];
+            /** Bandwidth Avg */
+            bandwidth_avg: (number | null)[];
+            /** Bandwidth Peak */
+            bandwidth_peak: (number | null)[];
+            /** Bandwidth Unit */
+            bandwidth_unit: string;
+            /**
+             * Access Granted
+             * @description null while no access_granted event type is stored; the page hides the chart.
+             */
+            access_granted: (number | null)[] | null;
+            /**
+             * Access Denied
+             * @description null when the caller's scope has no access-control system.
+             */
+            access_denied: number[] | null;
+            top_assets: components["schemas"]["DashboardViewTopAssetsResponse"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardViewWindowResponse */
+        DashboardViewWindowResponse: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Hours */
+            hours: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardWidgetCatalogueItem */
+        DashboardWidgetCatalogueItem: {
+            /** Widget Id */
+            widget_id: string;
+            /** Title */
+            title: string;
+            /** Required Permission */
+            required_permission: string;
+            /** Scopes */
+            scopes: components["schemas"]["DashboardWidgetScope"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardWidgetScope */
+        DashboardWidgetScope: {
+            /** Building Id */
+            building_id: number | null;
+            /** Building Code */
+            building_code: string | null;
+            /** System Type */
+            system_type: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardWidgetsResponse */
+        DashboardWidgetsResponse: {
+            /** Widgets */
+            widgets: components["schemas"]["DashboardWidgetCatalogueItem"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DataGapCauseChangeResponse */
+        DataGapCauseChangeResponse: {
+            /** Old Cause */
+            old_cause: string | null;
+            /** New Cause */
+            new_cause: string;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DataGapItemResponse */
+        DataGapItemResponse: {
+            /** Building Code */
+            building_code: string;
+            /** Source Code */
+            source_code: string | null;
+            /** Asset Code */
+            asset_code: string;
+            /** Record Kind */
+            record_kind: string;
+            /** Metric Code */
+            metric_code: string | null;
+            /** Event Type */
+            event_type: string | null;
+            /**
+             * Gap Start
+             * Format: date-time
+             */
+            gap_start: string;
+            /** Gap End */
+            gap_end: string | null;
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            /** Expected Interval Seconds */
+            expected_interval_seconds: number | null;
+            /** Opened In Work Hours */
+            opened_in_work_hours: boolean | null;
+            /** Cause */
+            cause: string;
+            /** Cause Updated At */
+            cause_updated_at: string | null;
+            /** Closed By */
+            closed_by: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Last Evaluated At */
+            last_evaluated_at: string | null;
+            /** Cause History */
+            cause_history: components["schemas"]["DataGapCauseChangeResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DataGapsResponse */
+        DataGapsResponse: {
+            /** Status */
+            status: string;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Items */
+            items: components["schemas"]["DataGapItemResponse"][];
+        } & {
+            [key: string]: unknown;
         };
         /** DeleteUserConfirmation */
         DeleteUserConfirmation: {
@@ -1074,15 +2468,266 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** FreshnessItemResponse */
+        FreshnessItemResponse: {
+            /** Building Code */
+            building_code: string | null;
+            /** Source Code */
+            source_code: string | null;
+            /** Asset Code */
+            asset_code: string;
+            /** Record Kind */
+            record_kind: string;
+            /** Metric Code */
+            metric_code: string | null;
+            /** Event Type */
+            event_type: string | null;
+            /** Freshness */
+            freshness: string;
+            /** Last Observed At */
+            last_observed_at: string | null;
+            /** Last Received At */
+            last_received_at: string | null;
+            /** Age Seconds */
+            age_seconds: number | null;
+            /** Expected Interval Seconds */
+            expected_interval_seconds: number | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            open_gap: components["schemas"]["FreshnessOpenGapResponse"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** FreshnessOpenGapResponse */
+        FreshnessOpenGapResponse: {
+            /**
+             * Gap Start
+             * Format: date-time
+             */
+            gap_start: string;
+            /** Detected At */
+            detected_at: string | null;
+            /** Expected Interval Seconds */
+            expected_interval_seconds: number | null;
+            /** Opened In Work Hours */
+            opened_in_work_hours: boolean | null;
+            /** Cause */
+            cause: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** FreshnessResponse */
+        FreshnessResponse: {
+            /** Evaluated At */
+            evaluated_at: string | null;
+            /** Evaluation Age Seconds */
+            evaluation_age_seconds: number | null;
+            /** Snapshot Stale */
+            snapshot_stale: boolean;
+            state_counts: components["schemas"]["FreshnessStateCountsResponse"];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Items */
+            items: components["schemas"]["FreshnessItemResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** FreshnessStateCountsResponse */
+        FreshnessStateCountsResponse: {
+            /** Fresh */
+            FRESH: number;
+            /** Missing */
+            MISSING: number;
+            /** Stale */
+            STALE: number;
+            /** Unknown */
+            UNKNOWN: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthResponse */
+        HealthResponse: {
+            /**
+             * Status
+             * @description ok
+             */
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * IncidentDetailResponse
+         * @description GET /incidents/{id} and POST /incidents/{id}/status (the incident after the move).
+         */
+        IncidentDetailResponse: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /**
+             * First Ts
+             * Format: date-time
+             */
+            first_ts: string;
+            /**
+             * Last Ts
+             * Format: date-time
+             */
+            last_ts: string;
+            /** Grouping Rule */
+            grouping_rule: string;
+            /** Location Id */
+            location_id: number;
+            /** Zone */
+            zone: string;
+            /** Building */
+            building: string;
+            /** Alert Ids */
+            alert_ids: number[];
+            /** Rank */
+            rank: number;
+            /** Recommended Actions */
+            recommended_actions: components["schemas"]["IncidentRecommendedActionResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** IncidentEvidenceAlertResponse */
+        IncidentEvidenceAlertResponse: {
+            /** Alert Id */
+            alert_id: number;
+            /** Rule Id */
+            rule_id: string;
+            /** Evidence Count */
+            evidence_count: number;
+            /**
+             * Events
+             * @description Stored evidence rows re-read from the fact tables, each with verified (bool) and problem (text or null). Keys of a row: source ('event' | 'telemetry'), record_id, event_id or telemetry_id, ts (ISO text), event_type, value (number or null), unit, details (object), ref ('E1'...). Hand-made alerts store none.
+             */
+            events: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Facts
+             * @description Measured facts kept on the alert (free-form, by rule).
+             */
+            facts: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** IncidentEvidenceProblemResponse */
+        IncidentEvidenceProblemResponse: {
+            /** Alert Id */
+            alert_id: number;
+            /** Ref */
+            ref: string;
+            /** Problem */
+            problem: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** IncidentEvidenceResponse */
+        IncidentEvidenceResponse: {
+            /** Incident Id */
+            incident_id: number;
+            /** Alerts */
+            alerts: components["schemas"]["IncidentEvidenceAlertResponse"][];
+            /** Total */
+            total: number;
+            /** Verified */
+            verified: number;
+            /** Unverified */
+            unverified: components["schemas"]["IncidentEvidenceProblemResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** IncidentListResponse */
+        IncidentListResponse: {
+            /** Incidents */
+            incidents: components["schemas"]["IncidentSummaryResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * IncidentRecommendedActionResponse
+         * @description A playbook action merged over the alerts of one incident (never produced by the model).
+         */
+        IncidentRecommendedActionResponse: {
+            /** Id */
+            id: string;
+            /** Priority */
+            priority: number;
+            /** Text */
+            text: string;
+            /** Alert Ids */
+            alert_ids: number[];
+        } & {
+            [key: string]: unknown;
+        };
         /** IncidentStatusIn */
         IncidentStatusIn: {
             /** Status */
             status: string;
+        };
+        /**
+         * IncidentSummaryResponse
+         * @description One ranked incident. ``severity`` is info | warning | critical and ``status`` is open | acknowledged | resolved (stored lower case).
+         */
+        IncidentSummaryResponse: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /**
+             * First Ts
+             * Format: date-time
+             */
+            first_ts: string;
+            /**
+             * Last Ts
+             * Format: date-time
+             */
+            last_ts: string;
+            /** Grouping Rule */
+            grouping_rule: string;
+            /** Location Id */
+            location_id: number;
+            /** Zone */
+            zone: string;
+            /** Building */
+            building: string;
+            /**
+             * Alert Ids
+             * @description Alert ids in first_ts order. The list route can return [null] for an incident without alerts (an aggregate over a LEFT JOIN); the detail routes drop the null.
+             */
+            alert_ids: (number | null)[];
+            /** Rank */
+            rank: number;
+        } & {
+            [key: string]: unknown;
         };
         /** IngestionBatch */
         IngestionBatch: {
@@ -1137,6 +2782,79 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
+        /** LivenessItemResponse */
+        LivenessItemResponse: {
+            /** Building Code */
+            building_code: string;
+            /** Source Code */
+            source_code: string;
+            /** State */
+            state: string;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Reason Message */
+            reason_message: string | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /** Last Received At */
+            last_received_at: string | null;
+            /** Age Seconds */
+            age_seconds: number | null;
+            /** Expected Interval Seconds */
+            expected_interval_seconds: number | null;
+            /** Active Series Count */
+            active_series_count: number;
+            /** Stale Series Count */
+            stale_series_count: number;
+            /** Missing Series Count */
+            missing_series_count: number;
+            /** Mass Stale */
+            mass_stale: boolean;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Last Error At */
+            last_error_at: string | null;
+            /**
+             * Last Error
+             * @description Cut to 500 characters; last_error_truncated says so.
+             */
+            last_error: string | null;
+            /** Last Error Truncated */
+            last_error_truncated: boolean;
+            /**
+             * Connector Status
+             * @description Diagnostics the connector reported (any JSON value, normally an object). null when there is none, or when it was unreadable or over 8 KiB: then connector_status_omitted is true.
+             */
+            connector_status: unknown;
+            /** Connector Status Omitted */
+            connector_status_omitted: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** LivenessResponse */
+        LivenessResponse: {
+            /** Evaluated At */
+            evaluated_at: string | null;
+            /** Evaluation Age Seconds */
+            evaluation_age_seconds: number | null;
+            /** Snapshot Stale */
+            snapshot_stale: boolean;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Items */
+            items: components["schemas"]["LivenessItemResponse"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1156,6 +2874,21 @@ export interface components {
             permission_codes: string[];
             /** Scopes */
             scopes: components["schemas"]["RoleScopeInput"][];
+        };
+        /** ReadyResponse */
+        ReadyResponse: {
+            /**
+             * Status
+             * @description ready | not_ready
+             */
+            status: string;
+            /**
+             * Database
+             * @description up | down
+             */
+            database: string;
+        } & {
+            [key: string]: unknown;
         };
         /** RoleCreate */
         RoleCreate: {
@@ -1251,7 +2984,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
         };
@@ -1271,7 +3004,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
         };
@@ -1286,12 +3019,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthForgotPasswordResponse"];
                 };
             };
         };
@@ -1315,7 +3048,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminInvitationCreatedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1346,7 +3079,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminAccountLinkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1377,7 +3110,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminInvitationRevokedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1408,7 +3141,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminAccountLinkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1441,7 +3174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthLoginResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1470,7 +3203,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CurrentUserResponse"] | components["schemas"]["CurrentAnonymousResponse"];
                 };
             };
         };
@@ -1492,7 +3225,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1521,7 +3254,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
         };
@@ -1541,7 +3274,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminPermissionListResponse"];
                 };
             };
         };
@@ -1561,7 +3294,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminRoleListResponse"];
                 };
             };
         };
@@ -1585,7 +3318,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminRoleCreatedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1616,7 +3349,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminRoleDeletedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1651,7 +3384,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminRoleResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1680,7 +3413,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminScopeOptionsResponse"];
                 };
             };
         };
@@ -1702,7 +3435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserAccessResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1737,7 +3470,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserAccessResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1771,7 +3504,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1802,7 +3535,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1837,7 +3570,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserDeletedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1872,7 +3605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1903,7 +3636,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1934,7 +3667,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1973,7 +3706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminAuditListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2002,7 +3735,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
         };
@@ -2022,7 +3755,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReadyResponse"];
+                };
+            };
+            /** @description The database does not answer: status not_ready, database down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
         };
@@ -2045,7 +3787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IncidentListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2076,7 +3818,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2107,7 +3849,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IncidentEvidenceResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2142,7 +3884,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2175,7 +3917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AlertExplainResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2206,7 +3948,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AlertDetectResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2242,7 +3984,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AlertListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2304,7 +4046,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardViewFiltersResponse"];
                 };
             };
         };
@@ -2329,7 +4071,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardViewSummaryResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2362,7 +4104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardViewOverviewResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2395,7 +4137,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardViewTrendsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2428,7 +4170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardViewEquipmentHealthResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2459,7 +4201,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AlertDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2518,7 +4260,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FreshnessResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2554,7 +4296,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["LivenessResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2594,7 +4336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DataGapsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2623,7 +4365,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardWidgetsResponse"];
                 };
             };
         };
@@ -2643,7 +4385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardDefaultLayoutResponse"];
                 };
             };
         };
@@ -2663,7 +4405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardLayoutResponse"];
                 };
             };
         };
@@ -2687,7 +4429,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardLayoutResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2716,7 +4458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DashboardLayoutResponse"];
                 };
             };
         };
@@ -2827,7 +4569,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AnalyticsExecuteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2856,7 +4598,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatQuestionsResponse"];
                 };
             };
         };
@@ -2880,7 +4622,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatAnswerResponse"];
                 };
             };
             /** @description Validation Error */

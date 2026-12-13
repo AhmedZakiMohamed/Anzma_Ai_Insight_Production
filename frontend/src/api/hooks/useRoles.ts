@@ -32,7 +32,8 @@ export function useScopeOptions() {
   })
 }
 
-function useAdminMutation<V, R>(fn: (v: V) => Promise<R>, done: (v: V, r: R) => string) {
+/** `failed` may return a custom message for an error (or null for the standard admin copy); `refresh` also refetches admin data after such an error. */
+function useAdminMutation<V, R>(fn: (v: V) => Promise<R>, done: (v: V, r: R) => string, failed?: (e: ApiError) => { message: string; refresh?: boolean; warn?: boolean } | null) {
   const qc = useQueryClient()
   return useMutation<R, ApiError, V>({
     mutationFn: fn,
@@ -40,7 +41,12 @@ function useAdminMutation<V, R>(fn: (v: V) => Promise<R>, done: (v: V, r: R) => 
       toast.success(done(v, r))
       await qc.invalidateQueries({ queryKey: keys.admin.all })
     },
-    onError: (e) => toast.error(adminErrorMessage(e)),
+    onError: async (e) => {
+      const custom = failed?.(e)
+      if (!custom) return void toast.error(adminErrorMessage(e))
+      toast[custom.warn ? 'warning' : 'error'](custom.message)
+      if (custom.refresh) await qc.invalidateQueries({ queryKey: keys.admin.all })
+    },
   })
 }
 export { useAdminMutation }

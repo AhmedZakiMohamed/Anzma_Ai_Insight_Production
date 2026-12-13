@@ -1,8 +1,10 @@
-// DRAFT, not verified against the backend. Code-derived (docs/draft-shapes.md, "Dashboard builder"), no sample exists.
+// GET shapes (widgets, layout, layout/default) are sample-verified. PUT/POST responses and the `source` value of a saved layout are NOT verified.
 export interface RawWidgetConfig {
   building_code?: string | null
   system_type?: string | null
   hours?: number | null
+  /** The server accepts any config key; unknown ones are carried through untouched. */
+  [key: string]: unknown
 }
 
 export interface RawLayoutWidget {
@@ -23,7 +25,7 @@ export interface RawLayout {
 export interface RawLayoutResponse {
   layout: RawLayout
   /** Absent on GET /layout/default. */
-  source?: 'user' | 'role_default'
+  source?: string
 }
 
 export interface RawCatalogScope {

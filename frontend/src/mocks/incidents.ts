@@ -2,8 +2,8 @@
 // Mock incidents (VITE_USE_MOCKS=true). Fixtures are copies of real samples: incidents.json (list), alerts.json and
 // alert_detail.json (already in this folder). Nothing here invents field values.
 //   GET /incidents             real sample shape
-//   GET /incidents/{id}        DRAFT: list item + `alerts` (the sampled alerts whose ids are in alert_ids)
-//   GET /incidents/{id}/evidence DRAFT: evidence of alert_detail.json if that alert belongs to the incident, else null
+//   GET /incidents/{id}        shape from backend code: list item + recommended_actions (no `alerts` array)
+//   GET /incidents/{id}/evidence shape from backend code: per-alert evidence; alert_detail.json's evidence if that alert belongs to the incident, else no alerts
 //   POST /incidents/{id}/status  DRAFT: returns the updated list item
 // URL switch (reload after changing it): ?mock=error | slow | empty | forbidden | many | conflict | readonly
 //   many      only DUPLICATES the real rows (new id, title suffix) to test long lists
@@ -87,13 +87,20 @@ function find(id: number): Incident {
 export async function mockIncidentDetail(id: number): Promise<RawIncidentDetail> {
   await gate()
   const row = find(id)
-  return { ...row, alerts: sampledAlerts.filter((a) => row.alert_ids.includes(a.id)) }
+  return { ...row, recommended_actions: [] }
 }
 
 export async function mockIncidentEvidence(id: number): Promise<RawIncidentEvidence> {
   await gate()
   const row = find(id)
-  return row.alert_ids.includes(sampledAlertDetail.id) ? sampledAlertDetail.evidence : null
+  const a = sampledAlertDetail
+  if (!row.alert_ids.includes(a.id) || !a.evidence) return { incident_id: id, alerts: [], total: 0, verified: 0, unverified: [] }
+  const events = a.evidence.events.map((e) => ({ ...e, verified: true, problem: null }))
+  return {
+    incident_id: id,
+    alerts: [{ alert_id: a.id, rule_id: a.rule_id, evidence_count: a.evidence.event_count, events, facts: a.evidence.facts }],
+    total: events.length, verified: events.length, unverified: [],
+  }
 }
 
 const NEXT: Record<IncidentStatus, IncidentStatus | undefined> = { open: 'acknowledged', acknowledged: 'resolved', resolved: undefined }

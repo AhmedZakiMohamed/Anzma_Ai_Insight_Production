@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { useSaveAccess, useUserAccess } from '@/api/hooks/useAdminUsers'
 import { useRoles, useScopeOptions } from '@/api/hooks/useRoles'
 import { isForbidden } from '@/api/errors'
+import { useMe } from '@/api/hooks/useMe'
 import type { AdminUser, Permission, Role, ScopeOptions, UserAccess } from '@/api/normalize'
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '@/components/states'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,9 @@ function Editor({ user, access, roles, catalogue, options, optionsError, onDirty
   const dirty = !sameNumbers(roleIds, access.roleIds) || !sameSet(perms, access.personal.permissionCodes) || !sameScopes(scopes, access.personal.scopes)
   useEffect(() => onDirty(dirty), [dirty, onDirty])
   const draftKey = JSON.stringify([[...roleIds].sort(), [...perms].sort(), scopes])
-  const denied = usePermissions().denyReason('users.manage')
+  // The server refuses to change your own access (CANNOT_MODIFY_SELF): block before sending.
+  const meId = useMe().data?.user_id
+  const denied = usePermissions().denyReason('users.manage') ?? (user.id === meId ? t('users.reason.self') : undefined)
   const blocked = !!denied || refused === draftKey
   const byCode = new Map(catalogue.map((p) => [p.code, p]))
 

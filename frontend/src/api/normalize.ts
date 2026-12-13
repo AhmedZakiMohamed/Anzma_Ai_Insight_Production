@@ -307,7 +307,7 @@ export function normalizeEquipmentHealth(r: RawEquipmentHealth): EquipmentHealth
   }
 }
 
-// ---- Incidents: GET /incidents (real sample), detail/evidence/status (DRAFT, see docs/draft-shapes.md) ----
+// ---- Incidents: GET /incidents (real sample), detail/evidence/status (shapes from backend code, see docs/draft-shapes.md) ----
 import type { Incident as RawIncident } from './models/incidents'
 import type { RawIncidentDetail } from './models/incident_draft'
 
@@ -330,10 +330,8 @@ export interface Incident {
   rank: number
 }
 
-export interface IncidentDetail extends Incident {
-  /** Alerts of this incident the backend returned details for; may be fewer than `alertIds`. */
-  alerts: Alert[]
-}
+/** The server returns the alerts of an incident only as ids (`alertIds`); their details are at /alerts?alert=ID. */
+export type IncidentDetail = Incident
 
 /** The incidents endpoint takes only system and building (no hours, no paging). */
 export interface IncidentFilters {
@@ -359,7 +357,7 @@ export function normalizeIncident(r: RawIncident): Incident {
 }
 
 export function normalizeIncidentDetail(r: RawIncidentDetail): IncidentDetail {
-  return { ...normalizeIncident(r), alerts: r.alerts.map(normalizeAlert) }
+  return normalizeIncident(r)
 }
 
 export function incidentFiltersToQuery(f: IncidentFilters) {
@@ -615,11 +613,14 @@ export interface AnalyticsRun {
   startDate: string
   endDate: string
   building?: string
+  /** HH:MM or HH:MM:SS; sent for doors.after_hours only */
+  after?: string
 }
 
-/** Only confirmed fields. No system_type or hours; `after_local` is left to the backend default (applicability unconfirmed). */
+/** No system_type or hours. `after_local` goes only with doors.after_hours (the other analysis ignores it). */
 export function analyticsToBody(r: AnalyticsRun): import('./models/analytics').RawAnalyticsRequest {
-  return { analysis: r.analysis, start_date: r.startDate, end_date: r.endDate, ...(r.building ? { building_code: r.building } : {}) }
+  const after = r.analysis === 'doors.after_hours' && r.after ? { after_local: r.after.length === 5 ? `${r.after}:00` : r.after } : {}
+  return { analysis: r.analysis, start_date: r.startDate, end_date: r.endDate, ...(r.building ? { building_code: r.building } : {}), ...after }
 }
 
 // ---- Administration (DRAFT shapes, docs/draft-shapes.md "Admin") ----
@@ -648,7 +649,8 @@ export interface AdminUser {
   id: number
   email: string
   displayName: string
-  status: UserStatus
+  /** Known values are UserStatus; anything else the server sends is kept as plain text (see isUserStatus). */
+  status: string
   expiresAt: string | null
   createdAt: string
   lastLoginAt: string | null
@@ -677,7 +679,7 @@ export interface AuditEntry {
   detail: unknown
   sourceIp: string | null
 }
-export interface InvitationResult { userId: number; status: UserStatus; expiresAt: string | null; emailSent: boolean }
+export interface InvitationResult { userId: number; status: string; expiresAt: string | null; emailSent: boolean }
 
 export const toScope = (r: RawScope): Scope => ({ building: r.building_code, system: r.system_type_code })
 export const fromScope = (s: Scope): RawScope => ({ building_code: s.building, system_type_code: s.system })
@@ -689,15 +691,15 @@ export const normalizeRole = (r: RawRole): Role => ({
   id: r.role_id, name: r.name, description: r.description, isSystem: r.is_system, createdAt: r.created_at,
   permissionCodes: r.permission_codes, scopes: r.scopes.map(toScope),
 })
-export function normalizeUserStatus(raw: string): UserStatus {
-  const v = raw.toLowerCase()
-  return v === 'pending' || v === 'active' ? v : 'disabled'
-}
+/** Lower-cased and trimmed; an unknown or missing status is NOT mapped to a known one. */
+export const normalizeUserStatus = (raw: string | null | undefined): string => (raw ?? '').trim().toLowerCase()
+export const isUserStatus = (s: string): s is UserStatus => (USER_STATUSES as string[]).includes(s)
+/** Tolerant of nulls the samples did not cover (no roles, never logged in, no expiry, empty name). */
 export const normalizeAdminUser = (r: RawUser): AdminUser => ({
-  id: r.user_id, email: r.email, displayName: r.display_name, status: normalizeUserStatus(r.status),
-  expiresAt: r.expires_at, createdAt: r.created_at, lastLoginAt: r.last_login_at,
-  roles: r.roles.map((x) => ({ id: x.role_id, name: x.name })),
-  canDisable: r.can_disable, canDelete: r.can_delete, disabledAt: r.disabled_at,
+  id: r.user_id, email: r.email ?? '', displayName: r.display_name?.trim() || r.email || `#${r.user_id}`, status: normalizeUserStatus(r.status),
+  expiresAt: r.expires_at ?? null, createdAt: r.created_at, lastLoginAt: r.last_login_at ?? null,
+  roles: (r.roles ?? []).map((x) => ({ id: x.role_id, name: x.name })),
+  canDisable: r.can_disable === true, canDelete: r.can_delete === true, disabledAt: r.disabled_at ?? null,
 })
 export const normalizeUserAccess = (r: RawUserAccess): UserAccess => ({
   roleIds: r.role_ids,
@@ -717,7 +719,7 @@ export const normalizeAuditEntry = (r: RawAuditEntry): AuditEntry => ({
 })
 /** The invite link in the response is a secret and is deliberately not carried into the domain model. */
 export const normalizeInvitation = (r: RawInvitationResult): InvitationResult => ({
-  userId: r.user_id, status: normalizeUserStatus(r.status), expiresAt: r.expires_at, emailSent: r.email_status === 'sent',
+  userId: r.user_id, status: normalizeUserStatus(r.status), expiresAt: r.expires_at ?? null, emailSent: r.email_status === 'sent',
 })
 
 /** System code from the admin endpoints (DB code) to a label. Unknown codes are shown as they are. */
@@ -762,11 +764,11 @@ export function auditFiltersToQuery(f: AuditFilters) {
   }
 }
 
-// ---- Dashboard builder (DRAFT, code-derived): layout and widget catalogue ----
+// ---- Dashboard builder: layout and widget catalogue (GETs sample-verified, writes not) ----
 import type { RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
 
 /** Config values are stored as the server sent them. `systemCode` is a DB code (NETWORKING), which the server canonicalizes. */
-export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number }
+export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number; /** Config keys this app does not know; sent back unchanged. */ extra?: Record<string, unknown> }
 export interface LayoutWidget { id: string; x: number; y: number; w: number; h: number; config: WidgetConfig }
 /** `theme` and `version` belong to the server and the ThemeToggle: carried through untouched. */
 export interface Layout { version: number; theme: string; widgets: LayoutWidget[] }
@@ -777,18 +779,23 @@ export interface CatalogWidget { id: string; title: string; requiredPermission: 
 
 export const HOURS_CHOICES = [6, 12, 24, 48, 168]
 
-const normalizeWidget = (w: RawLayoutWidget): LayoutWidget => ({
-  id: w.widget_id, x: w.x, y: w.y, w: w.w, h: w.h,
-  config: {
-    buildingCode: w.config?.building_code ?? undefined,
-    systemCode: w.config?.system_type ?? undefined,
-    hours: w.config?.hours ?? undefined,
-  },
-})
+const normalizeWidget = (w: RawLayoutWidget): LayoutWidget => {
+  const { building_code, system_type, hours, ...rest } = w.config ?? {}
+  return {
+    id: w.widget_id, x: w.x, y: w.y, w: w.w, h: w.h,
+    config: {
+      buildingCode: (building_code as string | null | undefined) ?? undefined,
+      systemCode: (system_type as string | null | undefined) ?? undefined,
+      hours: (hours as number | null | undefined) ?? undefined,
+      ...(Object.keys(rest).length ? { extra: rest } : {}),
+    },
+  }
+}
 export const normalizeLayout = (r: RawLayout): Layout => ({ version: r.version, theme: r.theme, widgets: r.widgets.map(normalizeWidget) })
 export const normalizeLayoutResult = (r: RawLayoutResponse): LayoutResult => ({
   layout: normalizeLayout(r.layout),
-  source: r.source === 'user' ? 'custom' : 'default', // absent (GET /layout/default) = default
+  // Only 'role_default' is sample-verified; the saved-layout value ('user') is not. Anything else that is present means a saved layout.
+  source: r.source && r.source !== 'role_default' ? 'custom' : 'default', // absent (GET /layout/default) = default
 })
 /** Back to the wire shape; empty config keys are omitted (the server rejects extra fields). */
 export const fromLayout = (l: Layout): RawLayout => ({
@@ -797,6 +804,7 @@ export const fromLayout = (l: Layout): RawLayout => ({
   widgets: l.widgets.map((w) => ({
     widget_id: w.id, x: w.x, y: w.y, w: w.w, h: w.h,
     config: {
+      ...w.config.extra,
       ...(w.config.buildingCode ? { building_code: w.config.buildingCode } : {}),
       ...(w.config.systemCode ? { system_type: w.config.systemCode } : {}),
       ...(w.config.hours ? { hours: w.config.hours } : {}),
@@ -857,27 +865,100 @@ export function normalizeMe(r: RawAuthMe): Me {
   }
 }
 
-// ---- Analytics result (DRAFT, UNVERIFIED, mock-only: docs/draft-shapes.md "Analytics result") ----
-import type { DraftColumnType, RawDraftAnalyticsResult } from './models/analytics'
+// ---- Analytics result (sample-verified envelope: docs/contract-refresh.md "Analytics sample-verified drift") ----
+import { ANALYSIS_TYPES, type AnalysisType, type RawAnalyticsResult } from './models/analytics'
+
+export type AnalyticsColumnType = 'string' | 'integer' | 'datetime' | 'array' | 'other'
+export interface AnalyticsColumn { key: string; type: AnalyticsColumnType }
+export interface EvidenceRef { sourceCode: string; sourceEventId: string }
 
 export interface AnalyticsResult {
-  columns: { key: string; header: string; type: DraftColumnType }[]
-  rows: Record<string, string | number | null>[]
-  asOf: string
-  resultId?: string
-  calculationVersion?: string
+  resultId: string
+  traceId: string
+  queryVersion: string
+  tool: string
+  /** The known analysis for `tool`, or null for a tool this build does not know (it still renders from `columns`). */
+  analysis: AnalysisType | null
+  start: string
+  end: string
+  /** null = all buildings */
+  building: string | null
+  systems: string[]
+  generatedAt: string
+  status: string | null
+  quality: string | null
+  /** True only when the service said so (`complete === true`). Null/absent/UNKNOWN = not confirmed. */
+  completeConfirmed: boolean
+  truncated: boolean
+  totalRows: number
+  columns: AnalyticsColumn[]
+  rows: Record<string, unknown>[]
   limitations: string[]
-  dataGaps: string[]
+  /** Matches the verified shape for a known tool: the only case where Export is enabled. */
+  verified: boolean
 }
 
-export function normalizeDraftAnalyticsResult(r: RawDraftAnalyticsResult): AnalyticsResult {
+/** Columns the samples showed per tool (doors: columns only, its rows were empty in the sample). */
+const VERIFIED_COLUMNS: Record<AnalysisType, Record<string, AnalyticsColumnType>> = {
+  'doors.after_hours': { building_code: 'string', door: 'string', location: 'string', observed_at_local: 'datetime', timezone: 'string', evidence_refs: 'array' },
+  'devices.offline_frequency': { building_code: 'string', device: 'string', offline_incidents: 'integer', evidence_refs: 'array' },
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const COLUMN_TYPES: readonly string[] = ['string', 'integer', 'datetime', 'array']
+
+export function evidenceRefs(v: unknown): EvidenceRef[] {
+  if (!Array.isArray(v)) return []
+  return v.filter(isObj).map((r) => ({
+    sourceCode: r.source_code == null ? '' : String(r.source_code),
+    sourceEventId: r.source_event_id == null ? '' : String(r.source_event_id),
+  }))
+}
+
+/** null = the response is not an analytics envelope at all (the screen then falls back to raw data, export off). Extra fields never throw. */
+export function normalizeAnalyticsResult(raw: unknown): AnalyticsResult | null {
+  if (!isObj(raw)) return null
+  const r = raw as Partial<RawAnalyticsResult> & Record<string, unknown>
+  if (typeof r.tool !== 'string' || !Array.isArray(r.columns) || !Array.isArray(r.rows) || !isObj(r.parameters)) return null
+  const columns: AnalyticsColumn[] = []
+  for (const c of r.columns) {
+    if (!isObj(c) || typeof c.key !== 'string') return null
+    const type = typeof c.type === 'string' && COLUMN_TYPES.includes(c.type) ? (c.type as AnalyticsColumnType) : 'other'
+    columns.push({ key: c.key, type })
+  }
+  const rows = r.rows.filter(isObj)
+  const p = r.parameters
+  const analysis = ANALYSIS_TYPES.find((a) => a === r.tool) ?? null
+  const totalRows = typeof r.total_rows === 'number' ? r.total_rows : rows.length
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const known = analysis ? VERIFIED_COLUMNS[analysis] : null
+  const verified =
+    !!known &&
+    rows.length === r.rows.length &&
+    typeof r.total_rows === 'number' &&
+    typeof r.truncated === 'boolean' &&
+    typeof p.start_date === 'string' &&
+    typeof p.end_date === 'string' &&
+    Object.entries(known).every(([k, ty]) => columns.some((c) => c.key === k && c.type === ty))
   return {
-    columns: r.columns.map((c) => ({ key: c.key, header: c.label, type: c.type })),
-    rows: r.rows,
-    asOf: r.as_of,
-    resultId: r.result_id ?? undefined,
-    calculationVersion: r.calculation_version ?? undefined,
-    limitations: r.limitations ?? [],
-    dataGaps: r.data_gaps ?? [],
+    resultId: str(r.result_id),
+    traceId: str(r.trace_id),
+    queryVersion: str(r.query_version),
+    tool: r.tool,
+    analysis,
+    start: str(p.start_date),
+    end: str(p.end_date),
+    building: typeof p.building_code === 'string' ? p.building_code : null,
+    systems: Array.isArray(p.systems) ? p.systems.filter((s): s is string => typeof s === 'string') : [],
+    generatedAt: str(r.generated_at),
+    status: typeof r.status === 'string' ? r.status : null,
+    quality: typeof r.quality === 'string' ? r.quality : null,
+    completeConfirmed: r.complete === true,
+    truncated: r.truncated === true,
+    totalRows,
+    columns,
+    rows,
+    limitations: Array.isArray(r.limitations) ? r.limitations.filter((s): s is string => typeof s === 'string') : [],
+    verified,
   }
 }

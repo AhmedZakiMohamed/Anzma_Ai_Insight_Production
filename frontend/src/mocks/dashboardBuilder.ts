@@ -11,9 +11,10 @@ import type { RawCatalogWidget, RawLayout, RawLayoutResponse, RawLayoutWidget, R
 import { preferredSize } from '@/features/overview/widgetSizes'
 import { scopeAllows } from '@/components/dashboard/scopeRule'
 import filtersJson from './dashboard_filters.json'
+import { mockVariant } from './mode'
 
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-const mode = () => new URLSearchParams(window.location.search).get('mock')
+const mode = () => mockVariant()
 const fail = (status: number, message: string): never => { throw new ApiError(status, `HTTP_${status}`, message) }
 
 async function gate(write = false) {

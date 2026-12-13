@@ -63,6 +63,7 @@ export function UsersPage() {
     <div className="space-y-4">
       <PageHeader
         title={t('page.users.title')}
+        mockModule="users"
         actions={<DisabledReason reason={denied}><Button disabled={!!denied} onClick={() => setInviting(true)}><UserPlus aria-hidden />{t('admin.action.invite')}</Button></DisabledReason>}
       />
 

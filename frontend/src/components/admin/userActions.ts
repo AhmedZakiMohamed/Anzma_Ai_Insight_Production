@@ -24,7 +24,10 @@ const LABEL = {
 /** Actions per status, enabled by the server flags can_disable / can_delete. Disabled ones carry the reason; `denied` (missing users.manage) wins. */
 export function userActions(u: AdminUser, meId: number | undefined, denied?: string): UserActionDef[] {
   const self = u.id === meId
-  const make = (kind: UserActionKind, reason?: string, danger?: boolean): UserActionDef => ({ kind, label: t(LABEL[kind]), icon: ICON[kind], reason: denied ?? reason, danger })
+  // The server answers CANNOT_MODIFY_SELF to every action on your own account: say so before sending anything.
+  const make = (kind: UserActionKind, reason?: string, danger?: boolean): UserActionDef => ({
+    kind, label: t(LABEL[kind]), icon: ICON[kind], reason: denied ?? (self ? t('users.reason.self') : reason), danger,
+  })
   const disableReason = u.canDisable ? undefined
     : self ? t('users.reason.self')
     : u.roles.some((r) => r.name === 'Administrator') ? t('users.reason.lastAdmin')
@@ -35,5 +38,7 @@ export function userActions(u: AdminUser, meId: number | undefined, denied?: str
     : t('users.reason.server')
   if (u.status === 'active') return [make('editAccess'), make('reset'), make('disable', disableReason, true), make('delete', deleteReason, true)]
   if (u.status === 'pending') return [make('resend'), make('revoke'), make('delete', deleteReason, true)]
-  return [make('enable'), make('delete', deleteReason, true)]
+  // Disabled, or a status this UI does not know: only enable (disabled) and delete are offered, both gated by the server flags.
+  if (u.status === 'disabled') return [make('enable'), make('delete', deleteReason, true)]
+  return [make('delete', deleteReason, true)]
 }

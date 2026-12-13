@@ -3,9 +3,8 @@ import { toast } from 'sonner'
 import { USE_MOCKS } from '@/mocks'
 import { mockIncidentDetail, mockIncidentEvidence, mockIncidents, mockSetIncidentStatus } from '@/mocks/incidents'
 import { t } from '@/lib/i18n'
-import type { AlertEvidence } from '../models/alert_detail'
 import type { Incident as RawIncident, IncidentsList } from '../models/incidents'
-import type { RawIncidentDetail } from '../models/incident_draft'
+import type { RawIncidentDetail, RawIncidentEvidence } from '../models/incident_draft'
 import { request } from '../client'
 import type { ApiError } from '../errors'
 import { keys } from '../keys'
@@ -28,7 +27,7 @@ export function useIncidents(filters: IncidentFilters) {
   })
 }
 
-/** GET /incidents/{id}. DRAFT shape (docs/draft-shapes.md). */
+/** GET /incidents/{id}: the list item plus recommended actions; alerts are only ids. Shape from backend code (docs/draft-shapes.md). */
 export function useIncident(id: number | undefined) {
   return useQuery({
     queryKey: keys.incidents.detail(id ?? -1),
@@ -38,12 +37,12 @@ export function useIncident(id: number | undefined) {
   })
 }
 
-/** GET /incidents/{id}/evidence. DRAFT shape: same as an alert's `evidence`. */
+/** GET /incidents/{id}/evidence: per-alert evidence with every row re-verified (not the single-alert shape). Shape from backend code. */
 export function useIncidentEvidence(id: number | undefined) {
   return useQuery({
     queryKey: keys.incidents.evidence(id ?? -1),
-    queryFn: async (): Promise<AlertEvidence | null> =>
-      USE_MOCKS ? await mockIncidentEvidence(id!) : await request<AlertEvidence | null>(`/incidents/${id}/evidence`),
+    queryFn: async (): Promise<RawIncidentEvidence> =>
+      USE_MOCKS ? await mockIncidentEvidence(id!) : await request<RawIncidentEvidence>(`/incidents/${id}/evidence`),
     enabled: id !== undefined,
   })
 }
