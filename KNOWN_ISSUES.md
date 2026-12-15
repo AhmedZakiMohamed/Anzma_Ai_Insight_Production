@@ -75,7 +75,8 @@ These issues describe known limitations; they are not authorization to expand ar
   and locks the score again until it is re-approved.
 - **Coverage attestations have no automatic writer.** `AttestedCoverageProvider` only reads attestations; nothing in Core or
   the connectors writes "retrieval complete" yet (ADR-0001 open question g). Until a connector sync can attest, results stay
-  `PARTIAL` unless a named person adds an entry to the file named by `ANZMA_COVERAGE_ATTESTATIONS_FILE`.
+  `PARTIAL` unless a named person adds an entry to the file named by `ANZMA_COVERAGE_ATTESTATIONS_FILE`. The file is read once, when the
+  Container is built: a malformed or unreadable file stops startup, and a change to the file needs a restart.
 - **Building authorization is deployment-level.** The app still has one shared bearer token and no per-user ACL (KI-005), so
   `AuthContext.authorized_buildings` must be filled by trusted server code (e.g. the buildings the deployment serves). A
   per-user ACL plugs in through `BuildingAuthorizer` without changing `run_tool`.

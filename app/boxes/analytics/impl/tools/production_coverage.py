@@ -187,6 +187,10 @@ def coverage_provider_from_environment(environ: Mapping[str, str] | None = None,
     """The production provider. ``ANZMA_COVERAGE_ATTESTATIONS_FILE`` unset -> empty store -> nothing is confirmed
     (every result stays PARTIAL). Set but unreadable or malformed -> ``CoverageConfigError`` (a typo must not
     silently downgrade or, worse, upgrade completeness)."""
-    path = config_box().coverage_attestations_file(environ)
+    return coverage_provider_from_file(config_box().coverage_attestations_file(environ), clock=clock)
+
+
+def coverage_provider_from_file(path: str, *, clock: Callable[[], datetime] | None = None) -> AttestedCoverageProvider:
+    """Same provider from an already-read setting (the Container's ``settings.analytics``); "" -> empty store."""
     store = load_attestations(path) if path else StaticCoverageStore()
     return AttestedCoverageProvider(store, clock=clock)

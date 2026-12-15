@@ -54,7 +54,7 @@ class Container:
                                                                       InMemoryTokenBucket(settings.rate_limit.ingest))
         # Analytics box: the operational connections (what AnalyticsUseCase(day2_connect) was handed) and Identity's building lookup
         # (a plain callable: Analytics may not import Identity, G-170); the tools read-only cursor comes from the DB box at call time
-        self.analytics = analytics if analytics is not None else analytics_box(self.operational_db, self.identity.building_id)
+        self.analytics = analytics if analytics is not None else analytics_box(self.operational_db, self.identity.building_id, settings.analytics)
         # Alerts box: operational connections, the Model and Analytics boxes (pipeline explanations, incident evidence) and the
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,

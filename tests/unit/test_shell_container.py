@@ -1,5 +1,6 @@
 """The shell (app/shell): the Container builds with the fakes, aggregates box health, hands routers box APIs, and /health
 and /ready keep their old bodies. No database is contacted (tests/unit/conftest.py blocks real connects)."""
+import json
 import sys
 from pathlib import Path
 
@@ -124,3 +125,45 @@ def test_cors_origins_come_from_the_container_settings(monkeypatch):
     cors = next(m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware")
     assert list(cors.kwargs["allow_origins"]) == ["https://ui.example"]
     assert app.state.live.sio.eio.cors_allowed_origins == ["https://ui.example"]
+
+# ---- G-71: the Analytics box reads its coverage attestations once, at build, from settings.analytics
+def _settings_with_coverage(path):
+    from dataclasses import replace
+    from app.boxes.config.api import AnalyticsSettings
+    return replace(load_settings({}), analytics=AnalyticsSettings(str(path)))
+
+
+def _attestation_file(tmp_path, document):
+    path = tmp_path / "coverage.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def test_analytics_loads_the_attestation_file_once_at_container_build_and_ignores_later_env(tmp_path, monkeypatch):
+    from app.boxes.analytics.impl.tools import production_coverage as pc
+    path = _attestation_file(tmp_path, {"attestations": []})
+    calls = []
+    real = pc.load_attestations
+    monkeypatch.setattr(pc, "load_attestations", lambda p: calls.append(p) or real(p))
+    c = shell.build_container(_settings_with_coverage(path), overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel()})
+    assert len(calls) == 1                                           # at build ...
+    c.analytics.tool_names(); c.analytics.tool_names()
+    monkeypatch.setenv("ANZMA_COVERAGE_ATTESTATIONS_FILE", str(tmp_path / "other.json"))
+    c.analytics.tool_names()
+    assert len(calls) == 1                                           # ... and never again, whatever the environment says
+    assert c.analytics.tool_names() == ["devices.offline_frequency", "doors.after_hours", "maintenance.candidates"]
+
+
+@pytest.mark.parametrize("make", [lambda tmp: tmp / "missing.json", lambda tmp: _attestation_file(tmp, {"attestations": 1})])
+def test_a_bad_attestation_file_fails_the_container_build_with_a_fixed_message(tmp_path, make):
+    from app.boxes.analytics.impl.tools.production_coverage import CoverageConfigError
+    path = make(tmp_path)
+    with pytest.raises(CoverageConfigError) as err:
+        shell.build_container(_settings_with_coverage(path), overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel()})
+    assert str(path) not in str(err.value) and tmp_path.name not in str(err.value)
+
+
+def test_analytics_box_built_without_settings_keeps_the_default_registry():
+    from app.boxes.analytics.api import analytics_box
+    from app.boxes.analytics.impl.tools.registry import DEFAULT_REGISTRY
+    assert analytics_box(FakeDb()).registry is DEFAULT_REGISTRY and len(DEFAULT_REGISTRY) == 0

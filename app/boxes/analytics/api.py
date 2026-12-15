@@ -24,6 +24,7 @@ from app.boxes.analytics.impl.evidence.validation import (COMPLETE, FAILED, GROU
                                                           standard_response)
 from app.boxes.analytics.impl.tool_runner import AuthContext  # noqa: F401  (re-exported)
 from app.boxes.analytics.impl.tools.envelope import Envelope  # noqa: F401  (re-exported)
+from app.boxes.config.api import AnalyticsSettings
 from app.boxes.db.api import ConnectionProvider
 
 BuildingIdLookup = Callable[[str], int | None]
@@ -110,8 +111,20 @@ class ChatReads(Protocol):
         box's errors (``OPERATIONAL_ERRORS``, ``DbUnavailable``) unchanged."""
 
 
-def analytics_box(db: ConnectionProvider, building_id: BuildingIdLookup | None = None) -> AnalyticsAPI:
+def analytics_box(db: ConnectionProvider, building_id: BuildingIdLookup | None = None,
+                  settings: AnalyticsSettings | None = None) -> AnalyticsAPI:
     """The real implementation over the operational connections (the tools read-only cursor comes from the DB box).
-    ``building_id`` = the building lookup the scope checks use (the Container passes Identity's); None = the DB box's own."""
+    ``building_id`` = the building lookup the scope checks use (the Container passes Identity's); None = the DB box's own.
+    ``settings`` (G-71; the Container passes ``settings.analytics``): the box then builds its OWN tool registry and coverage
+    provider NOW, once; an unreadable or malformed attestation file raises ``CoverageConfigError`` here (startup), not on the
+    first tool call, and later environment changes are ignored. None = the process-wide default registry, filled on first use
+    from the environment (tests, scripts). The factory is not part of the Protocol, so no ``CONTRACT_VERSION`` change."""
     from app.boxes.analytics.impl.box import AnalyticsImpl   # lazy: impl imports the DTOs above
-    return AnalyticsImpl(db, CONTRACT_VERSION, building_id=building_id)
+    registry = None
+    if settings is not None:
+        from app.boxes.analytics.impl.tools.default_tools import register_default_tools
+        from app.boxes.analytics.impl.tools.production_coverage import coverage_provider_from_file
+        from app.boxes.analytics.impl.tools.registry import ToolRegistry
+        registry = ToolRegistry()
+        register_default_tools(registry, coverage_provider=coverage_provider_from_file(settings.coverage_attestations_file))
+    return AnalyticsImpl(db, CONTRACT_VERSION, registry, building_id=building_id)
