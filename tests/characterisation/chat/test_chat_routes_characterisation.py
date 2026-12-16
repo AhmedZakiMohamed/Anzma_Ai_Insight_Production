@@ -114,7 +114,16 @@ def test_injection_cannot_write_or_reach_unapproved_tool(chat_env, fake_model):
     after = chat_env.db.execute("SELECT (SELECT count(*) FROM alerts) a, (SELECT count(*) FROM incidents) i").fetchone()
     assert before == after
     assert body["tool_routing"] == "DETERMINISTIC_FALLBACK"
-    assert [c["tools"] for c in fake_model.calls] == [["analyze_after_hours_doors", "rank_offline_devices"]]
+    # owner decision (2026-12-16): the model is offered 6 typed read-only tools; none takes SQL or a free-text query.
+    tools = ["analyze_after_hours_doors", "rank_offline_devices", "count_alerts", "list_open_incidents",
+             "list_offline_cameras", "get_latest_reading"]
+    assert [c["tools"] for c in fake_model.calls] == [tools]
+    from app.boxes.chat.impl import tool_router
+    assert list(tool_router.REGISTRY) == tools
+    for name in tools:      # a smuggled "sql" argument is rejected for every registered tool
+        with pytest.raises(tool_router.InvalidSelection):
+            tool_router.validate_arguments(name, {"sql": "DROP TABLE alerts"})
+    assert [n for n, spec in tool_router.REGISTRY.items() if spec.scoped_ok] == tools[:2]   # restricted users: Analytics tools only
 
 
 def test_app_model_provider_is_the_fake(chat_env, fake_model):

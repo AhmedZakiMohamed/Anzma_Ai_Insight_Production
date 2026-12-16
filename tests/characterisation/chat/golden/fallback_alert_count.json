@@ -1,12 +1,13 @@
 {
   "body": {
-    "answer": "There are 0 warning alert records in the database (all time). This count can differ from the dashboard's alert tiles.",
+    "answer": "There are 0 warning alert records in the database (all time). This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {
       "passed": true
     },
     "language": "en",
+    "metric": "alert_records",
     "open_only": false,
     "session_state": {
       "last_assets": []
@@ -16,7 +17,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "Alert records (warning, all time) — 0 matches; can differ from the dashboard's alert tiles"
+        "text": "Alert records (warning, all time) — 0 matches; not the dashboard's event-based alert tiles"
       }
     ],
     "window": null

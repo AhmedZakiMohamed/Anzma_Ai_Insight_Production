@@ -1,12 +1,15 @@
 {
   "body": {
-    "answer": "The building filter is not supported for this question; ask without choosing a building.",
+    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
     "data_sufficient": false,
     "grounding": {
       "passed": false
     },
     "language": "en",
-    "source": "DETERMINISTIC_ANALYTICS",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "RULES",
     "sources": [],
     "window": null
   },

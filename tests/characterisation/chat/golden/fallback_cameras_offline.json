@@ -1,8 +1,8 @@
 {
   "body": {
-    "answer": "There is 1 offline camera as of 2026-11-03 07:00:00+00:00 (latest camera status event): Control Room Camera.",
+    "answer": "There is 1 offline camera as of 2026-11-03 07:00:00+00:00 (latest camera status event): Control Room Camera. 1 camera(s) have no status event, so their state is unknown: Lobby Camera.",
     "count": 1,
-    "data_sufficient": true,
+    "data_sufficient": false,
     "grounding": {
       "passed": true
     },
@@ -16,7 +16,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "Camera status events up to 2026-11-03 07:00:00+00:00 — 1 offline camera"
+        "text": "Camera status events up to 2026-11-03 07:00:00+00:00 — 1 offline camera; 1 with unknown state"
       }
     ],
     "window": null

@@ -24,6 +24,7 @@
         ],
         "scopes": [
           {
+            "building_code": null,
             "building_id": null,
             "system_type_code": null
           }
@@ -75,6 +76,7 @@
         ],
         "scopes": [
           {
+            "building_code": "DATA-CENTER-ANNEX",
             "building_id": 2,
             "system_type_code": "HVAC"
           }

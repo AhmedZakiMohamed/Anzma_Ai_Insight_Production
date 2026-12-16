@@ -1,17 +1,28 @@
 {
   "body": {
-    "answer": "That is outside what I can answer from the connected data. I can answer questions about after-hours door openings, offline devices, alerts, open incidents, offline cameras, and temperature or humidity readings. For example: \"Which doors opened after hours? Please give a start and end date.\"",
-    "data_sufficient": false,
+    "answer": "There are 2 critical events (window of 24 h ending at the newest stored record, 2026-11-03 12:00:01+00:00). This is the dashboard's \"Critical events\" value for the same window and scope.",
+    "count": 2,
+    "data_sufficient": true,
     "grounding": {
-      "passed": false
+      "passed": true
     },
     "language": "en",
+    "metric": "critical_alerts",
+    "open_only": false,
     "session_state": {
       "last_assets": []
     },
-    "source": "RULES",
-    "sources": [],
-    "window": null
+    "severity": "critical",
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Dashboard \"Critical events\" tile (critical-severity alert events, 2026-11-02 12:00:00+00:00 to 2026-11-03 12:00:01+00:00) — 2"
+      }
+    ],
+    "window": {
+      "hours": 24
+    }
   },
   "model_calls": 0,
   "status": 200

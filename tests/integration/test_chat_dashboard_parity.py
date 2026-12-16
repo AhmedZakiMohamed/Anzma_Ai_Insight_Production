@@ -33,12 +33,16 @@ from app.boxes.db.impl import dashboard_core                            # noqa: 
 from app.boxes.db.impl.provider import PgDatabase                       # noqa: E402
 
 HOURS = (24, 48, 168)
-B1, B2 = "B1", "B2"                                  # seed buildings 1 (most assets) and 2 (CRAC, Control Room, Annex)
 
 
 def _dsn():
     return dict(host=os.environ["PGHOST"], port=int(os.environ["PGPORT"]), dbname=os.environ["PGDATABASE"],
                 user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"])
+
+
+# seed buildings 1 (most assets) and 2 (CRAC, Control Room, Annex); their codes differ per database, so read them (guarded above)
+with psycopg.connect(**_dsn()) as _c:
+    B1, B2 = (_c.execute("SELECT building_code FROM buildings WHERE building_id = %s", (i,)).fetchone()[0] for i in (1, 2))
 
 
 class ParityBase(unittest.TestCase):

@@ -1,13 +1,23 @@
 {
   "body": {
-    "answer": "The building filter is not supported for this question; ask without choosing a building.",
-    "data_sufficient": false,
+    "answer": "No alert records match that request.",
+    "count": 0,
+    "data_sufficient": true,
     "grounding": {
-      "passed": false
+      "passed": true
     },
     "language": "en",
-    "source": "DETERMINISTIC_ANALYTICS",
-    "sources": [],
+    "metric": "alert_records",
+    "session_state": {
+      "last_assets": []
+    },
+    "source": "DATABASE",
+    "sources": [
+      {
+        "ref": "Q1",
+        "text": "Alert records — 0 match"
+      }
+    ],
     "window": null
   },
   "model_calls": 0,

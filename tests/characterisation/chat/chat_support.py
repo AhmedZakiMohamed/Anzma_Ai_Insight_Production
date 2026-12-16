@@ -23,7 +23,7 @@ PRE_013 = ["003_incidents", "004_chat_views", "005_alert_uniqueness", "006_inges
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
            "010_data_gap_lifecycle", "011_source_liveness", "012_asset_state_shadow"]
 EXPLAIN_PROMPT = "You are an assistant for a building operations team"
-ROUTER_PROMPT = "Select exactly one supplied operational analytics tool"
+ROUTER_PROMPT = "You route one operational question about a building"   # start of chat_tool_router.v2.txt
 
 
 class FakeModelProvider:

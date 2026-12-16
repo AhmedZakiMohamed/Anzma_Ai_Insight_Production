@@ -103,6 +103,11 @@ CASES = [
     Case("GET /auth/me", "admin", "admin", "GET", "/auth/me", 200, {}),
     Case("GET /auth/me", "restricted", "restricted", "GET", "/auth/me", 200, {}),
     Case("POST /auth/session", "admin-exchange", "admin", "POST", "/auth/session", 200, {}),
+    # the seeded admin has no local password (SSO-style account), so the only refusals reachable without changing state are these
+    Case("POST /auth/change-password", "no-local-password", "admin", "POST", "/auth/change-password", 403,
+         {"json": {"current_password": "x", "new_password": "Another-password-123"}}),
+    Case("POST /auth/change-password", "invalid-json", "admin", "POST", "/auth/change-password", 400,
+         {"content": "not json", "headers": {"content-type": "application/json"}}),
     Case("POST /auth/logout", "public", None, "POST", "/auth/logout", 200, {}),
     Case("POST /auth/accept-invite", "invalid-token", None, "POST", "/auth/accept-invite", 400,
          {"json": {"token": "not-a-token", "password": "Another-password-123"}}),
