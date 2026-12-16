@@ -154,6 +154,7 @@ def test_nothing_sensitive_is_printed_but_the_file_holds_the_real_ids(monkeypatc
 
 
 # ----------------------------------------------------------------------------- permissions and atomicity
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_file_is_0600_even_over_a_loose_existing_file_and_leaves_no_temp(monkeypatch, capsys, tmp_path):
     target = tmp_path / "d" / "diag.json"
     target.parent.mkdir()

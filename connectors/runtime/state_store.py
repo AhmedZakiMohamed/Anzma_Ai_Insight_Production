@@ -7,7 +7,6 @@ file is a clean start with a prominent warning; the bad file is kept aside as ``
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -15,6 +14,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .config import INSTANCE_ID
+
+try:
+    import fcntl
+except ImportError:      # Windows: the module still loads (store logic, tests), but acquire() fails closed
+    fcntl = None
 
 FORMAT = "anzma-runtime-state/1"
 MAX_STATE_BYTES = 1_048_576
@@ -25,6 +29,10 @@ _CATEGORY = re.compile(r"[A-Z][A-Z_]{0,39}")
 
 class StateDirectoryBusy(RuntimeError):
     """Another runtime holds this state directory: only one runtime per site may run."""
+
+
+class LockUnavailable(StateDirectoryBusy):
+    """This platform has no POSIX file locking: the runtime is supported on Linux only and never runs without its single-writer lock."""
 
 
 def _validate(document: Any) -> dict[str, dict[str, Any]]:
@@ -57,6 +65,8 @@ class StateStore:
         self._lock_fd: int | None = None
 
     def acquire(self) -> None:
+        if fcntl is None:
+            raise LockUnavailable("the runtime needs POSIX file locking and is supported on Linux only; refusing to start without the single-writer lock")
         os.makedirs(self.directory, mode=0o700, exist_ok=True)
         fd = os.open(os.path.join(self.directory, "runtime.lock"), os.O_RDWR | os.O_CREAT, 0o600)
         try:

@@ -163,6 +163,7 @@ def test_request_delay_is_applied_between_requests():
 
 
 # ------------------------------------------------------------------ redaction, permissions, separation
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_nothing_sensitive_is_printed_and_the_result_file_is_0600(monkeypatch, capsys, tmp_path):
     diag_file(tmp_path)
     client = FakeClient(lambda ids, n: EwsResult((EwsItem("00/Srv/kid"),), (IdError("00/ElsewhereZ", "TIMEOUT", "timeout"),), None))

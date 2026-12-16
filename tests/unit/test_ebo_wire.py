@@ -60,6 +60,7 @@ def test_invalid_requests_are_refused_before_building():
 
 
 def test_the_client_uses_the_wire_builder_and_maps_a_bad_request_to_schema_mismatch(monkeypatch):
+    pytest.importorskip("requests")   # the real transport is imported before the gate is reached
     seen = {}
 
     class Svc:
@@ -79,6 +80,7 @@ def test_the_client_uses_the_wire_builder_and_maps_a_bad_request_to_schema_misma
 
 @pytest.mark.skipif(not LOCAL_WSDL.exists(), reason="local lab WSDL not present")
 def test_every_request_serialises_against_the_saved_wsdl_offline():
+    pytest.importorskip("zeep")
     from zeep import Client, Settings
     from zeep.exceptions import TransportError
     from zeep.transports import Transport

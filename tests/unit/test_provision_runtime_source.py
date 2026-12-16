@@ -10,6 +10,7 @@ from scripts.provision_runtime_source import ProvisionError, write_secret_file
 KEY = "azk_aaaaaaaaaaaa_" + "k" * 40
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_the_key_file_is_owner_read_only_and_the_runtime_store_can_read_it(tmp_path):
     path = write_secret_file(str(tmp_path), "site-a-core-key", KEY)
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o400

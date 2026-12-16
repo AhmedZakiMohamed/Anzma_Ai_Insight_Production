@@ -600,6 +600,7 @@ def _env(monkeypatch, **extra):
         monkeypatch.setenv(k, v)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_cli_discover_prints_only_counts_and_writes_a_private_file(monkeypatch, capsys, tmp_path):
     _env(monkeypatch)
     monkeypatch.setattr(cli, "EboEwsConnector", lambda config: EboEwsConnector(config, FakeEws(), sleep=lambda s: None))

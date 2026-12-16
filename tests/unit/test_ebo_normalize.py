@@ -1,6 +1,7 @@
 """Normalisation, batch building and retrieval evidence. Synthetic readings in the connector's own model; no EBO contact."""
 from __future__ import annotations
 
+import os
 import json
 import math
 import re
@@ -143,6 +144,7 @@ def test_no_inventory_fields_leak_as_facts():
 
 
 # ----------------------------------------------------------------------------- evidence vs attestation
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_clean_complete_retrieval_yields_evidence_but_no_attestation(tmp_path):
     ev = RetrievalEvidence("GetValues", "lab_restored_backup", "EBO-SYNTH-LAB", "2026-12-05T10:03:00Z", pages_retrieved=3,
                            all_pages_retrieved=True, records_read=10, records_mapped=10)

@@ -10,6 +10,7 @@ import urllib.request
 from connectors.runtime import ConnectorRegistry
 from connectors.runtime.instance_files import FORMAT
 from connectors.runtime.secret_files import FileSecretStore
+from connectors.runtime import state_store
 from connectors.runtime.service import RuntimeService
 
 TOKEN = "t" * 40
@@ -49,6 +50,9 @@ def make_dirs(tmp_path):
 
 
 def make_service(dirs, registry, *, sink=None, port=0, **kw):
+    if state_store.fcntl is None:        # the runtime refuses to start without its POSIX single-writer lock (Linux only)
+        import pytest
+        pytest.skip("POSIX file locking (Linux only)")
     kw.setdefault("poll_seconds", 0.05)
     kw.setdefault("save_seconds", 0.05)
     return RuntimeService(dirs["config"], dirs["state"], registry, FileSecretStore(dirs["secrets"]), sink, operator_token=TOKEN,

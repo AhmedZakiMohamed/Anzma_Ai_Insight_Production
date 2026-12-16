@@ -2,6 +2,7 @@
 Fake clients only: no network, no EBO, no Core."""
 from __future__ import annotations
 
+import os
 import json
 
 import pytest
@@ -41,6 +42,7 @@ def live(monkeypatch, tmp_path, client, *extra, out="probe_new.json"):
     return code, seen
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_live_probe_needs_the_saved_wsdl_and_never_builds_a_client_without_it(monkeypatch, capsys, tmp_path):
     code, seen = live(monkeypatch, tmp_path, TracedClient([]))
     assert code == 2 and "--wsdl-file" in capsys.readouterr().err and seen == {} and not (tmp_path / "probe_new.json").exists()
@@ -57,6 +59,7 @@ def test_the_saved_wsdl_is_passed_to_the_client(monkeypatch, tmp_path):
     assert code == 0 and seen == {"wsdl_file": tmp_path / "w.wsdl"}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_an_existing_output_file_is_never_overwritten(monkeypatch, capsys, tmp_path):
     (tmp_path / "w.wsdl").write_text("x")
     old = tmp_path / "probe_old.json"

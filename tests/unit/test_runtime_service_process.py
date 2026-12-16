@@ -76,6 +76,7 @@ def operator(port, path, method="GET", body=None):
     return call(S, method, path, body=body)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_the_service_process_delivers_telemetry_serves_the_operator_surface_and_stops_cleanly_on_sigterm(world):
     dirs, env, port = world
     proc = Proc(env)
@@ -100,6 +101,7 @@ def test_the_service_process_delivers_telemetry_serves_the_operator_surface_and_
     store.release()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_second_process_on_the_same_state_directory_is_refused_while_the_first_keeps_running(world):
     dirs, env, port = world
     first = Proc(env)
@@ -113,6 +115,7 @@ def test_a_second_process_on_the_same_state_directory_is_refused_while_the_first
         assert first.stop()[0] == 0
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_restart_keeps_the_saved_state_and_resumes_delivery(world):
     dirs, env, port = world
     first = Proc(env)

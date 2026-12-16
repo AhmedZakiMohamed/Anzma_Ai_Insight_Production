@@ -22,6 +22,8 @@ import re
 import ssl
 import sys
 import threading
+import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -31,11 +33,14 @@ log = logging.getLogger("anzma.connectors.runtime")
 audit_log = logging.getLogger("anzma.connectors.audit")
 MAX_BODY_BYTES = 1024
 HANDSHAKE_SECONDS = 10
+MAX_FAILURES = 5          # wrong tokens allowed per client address per window; then 429 until the window passes
+FAILURE_WINDOW_SECONDS = 60
+MAX_TRACKED_CLIENTS = 1024
 ACTIONS = ("start", "stop", "reset", "test-connection")
 ACTOR = "operator"
 _INSTANCE_PATH = re.compile(r"/v1/instances/([^/]+)(?:/([a-z-]+))?")
 _SAFE_CALLER = re.compile(r"[^0-9A-Za-z.:_-]")
-_OUTCOME = {200: "ok", 401: "denied", 404: "not_found", 405: "rejected", 409: "conflict", 411: "rejected", 413: "rejected",
+_OUTCOME = {200: "ok", 401: "denied", 429: "rate_limited", 404: "not_found", 405: "rejected", 409: "conflict", 411: "rejected", 413: "rejected",
             500: "error", 502: "failed"}
 
 
@@ -46,6 +51,40 @@ def is_loopback(host: str) -> bool:
         return ipaddress.ip_address(host.split("%")[0]).is_loopback
     except ValueError:
         return False        # any other name is not known to be loopback
+
+
+class FailureLimiter:
+    """In-memory, per client address: too many wrong tokens in a window are answered 429 (even with the right token) until it passes."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._failures: dict[str, deque] = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, address: str, now: float) -> deque:
+        times = self._failures.get(address)
+        while times and now - times[0] >= FAILURE_WINDOW_SECONDS:
+            times.popleft()
+        if not times:
+            self._failures.pop(address, None)
+        return times or deque()
+
+    def retry_after(self, address: str) -> int:
+        """Seconds to wait, or 0 when the address may try."""
+        with self._lock:
+            now = self._clock()
+            times = self._recent(address, now)
+            return max(1, int(FAILURE_WINDOW_SECONDS - (now - times[0]) + 1)) if len(times) >= MAX_FAILURES else 0
+
+    def record_failure(self, address: str) -> None:
+        with self._lock:
+            now = self._clock()
+            if address not in self._failures and len(self._failures) >= MAX_TRACKED_CLIENTS:
+                for old in [a for a in self._failures if not self._recent(a, now)]:   # drop expired entries first
+                    self._failures.pop(old, None)
+                if len(self._failures) >= MAX_TRACKED_CLIENTS:
+                    self._failures.pop(next(iter(self._failures)))                   # then the oldest client: memory stays bounded
+            self._failures.setdefault(address, deque()).append(now)
 
 
 def build_tls_context(cert_file: str, key_file: str, client_ca_file: str = "") -> ssl.SSLContext:
@@ -112,14 +151,16 @@ class _Server(ThreadingHTTPServer):
         log.warning("operator connection error (%s)", type(sys.exc_info()[1]).__name__)
 
 
-def make_handler(service, token: str):
+def make_handler(service, token: str, limiter: FailureLimiter | None = None):
     expected = token.encode("utf-8")
+    limiter = limiter or FailureLimiter()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "AnzmaConnectorRuntime/1.0"
         timeout = 10
         _route = "unknown"
         _status = 0
+        _retry_after = 0
 
         def log_message(self, fmt, *args):   # the library's own request line is not used: see _json (route label and status only)
             return
@@ -131,6 +172,8 @@ def make_handler(service, token: str):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if status == 429:
+                self.send_header("Retry-After", str(self._retry_after))
             self.end_headers()
             self.wfile.write(body)
             log.info("operator %s %s -> %d", self.command, self._route, status)      # a route LABEL, never the raw path
@@ -145,12 +188,22 @@ def make_handler(service, token: str):
                            _OUTCOME.get(self._status, "error"), self._status, caller)
 
         def _authorised(self) -> bool:
+            address = str(self.client_address[0])
+            self._retry_after = limiter.retry_after(address)
+            if self._retry_after:                      # locked out: the credential is not even compared
+                return False
             header = self.headers.get("Authorization", "")
             supplied = header[7:].encode("utf-8", "replace") if header.startswith("Bearer ") else b""
-            return hmac.compare_digest(supplied, expected)
+            if hmac.compare_digest(supplied, expected):
+                return True
+            limiter.record_failure(address)
+            return False
 
         def _deny(self) -> None:
-            self._error(401, "OPERATOR_AUTH_INVALID", "Service credential missing or invalid.")
+            if self._retry_after:
+                self._error(429, "OPERATOR_AUTH_RATE_LIMITED", "Too many failed attempts; try again later.")
+            else:
+                self._error(401, "OPERATOR_AUTH_INVALID", "Service credential missing or invalid.")
             self._audit("operator.auth_failure", self._route.split(":")[0])
 
         def _drain(self) -> bool:
@@ -207,7 +260,7 @@ def make_handler(service, token: str):
                     log.error("operator action failed unexpectedly (%s)", type(exc).__name__)
                     self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the action.")
             finally:
-                if self._status != 401:        # a rejected credential was audited as an authentication failure
+                if self._status not in (401, 429):        # a rejected or rate-limited credential was audited as an authentication failure
                     self._audit("operator.action", action, instance)
 
         def _other(self):     # no write verbs exist on this surface: authenticated callers get 405, everyone else 401

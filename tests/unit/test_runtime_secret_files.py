@@ -18,6 +18,7 @@ def store(tmp_path):
     return FileSecretStore(str(d)), d, tmp_path
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_resolves_a_plain_reference_and_strips_one_trailing_newline_only(store):
     s, d, _ = store
     assert s.resolve("db-pass") == "s3cret value"
@@ -41,6 +42,7 @@ def test_non_string_references_are_refused(store):
         store[0].resolve(None)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_symlink_that_leaves_the_directory_is_refused_but_one_inside_it_works(store):
     s, d, tmp = store
     os.symlink(tmp / "outside", d / "escape")
@@ -77,6 +79,7 @@ def test_rotation_the_next_resolve_reads_the_new_value(store):
     assert s.resolve("db-pass") == "rotated"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_group_or_world_readable_files_are_allowed_but_warned_about_once(store, caplog):
     s, d, _ = store
     write_secret(str(d), "loose", "v", mode=0o644)

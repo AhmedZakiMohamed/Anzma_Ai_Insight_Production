@@ -39,6 +39,8 @@ from tests.unit.test_ebo_ews import FakeEws
 from tests.unit.test_mqtt_runtime_flow import mapping_doc as mq_mapping, point as mq_point, payload as mq_payload
 from tests.unit.test_runtime_integration_offline import LOOKBACK, FakeCore, serve
 
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX file locking and modes (Linux only)")
+
 MQTT_PW = "CANARY-MQTT-PASSWORD-a1b2c3d4"
 REST_TOKEN = "CANARY-REST-TOKEN-d4e5f6a7"
 EBO_PW = "CANARY-EBO-PASSWORD-g7h8i9j0"

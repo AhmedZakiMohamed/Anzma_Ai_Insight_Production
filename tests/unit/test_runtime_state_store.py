@@ -5,13 +5,15 @@ import stat
 
 import pytest
 
-from connectors.runtime.state_store import FORMAT, StateDirectoryBusy, StateStore
+from connectors.runtime import state_store
+from connectors.runtime.state_store import FORMAT, LockUnavailable, StateDirectoryBusy, StateStore
 
 D = "a" * 64
 ENTRY = {"config_digest": D, "circuit_open": True, "consecutive_failures": 3, "last_success_at": "2026-12-14T12:00:00+00:00",
          "last_error_category": "AUTHENTICATION"}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_round_trip_and_file_permissions(tmp_path):
     s = StateStore(str(tmp_path / "st"))
     s.acquire()
@@ -22,10 +24,19 @@ def test_round_trip_and_file_permissions(tmp_path):
     s.release()
 
 
+def test_without_posix_locking_acquire_fails_closed_and_leaves_no_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(state_store, "fcntl", None)       # as on Windows: the runtime must never run without its single-writer lock
+    s = StateStore(str(tmp_path))
+    with pytest.raises(LockUnavailable, match="Linux only") as caught:
+        s.acquire()
+    assert isinstance(caught.value, StateDirectoryBusy) and s._lock_fd is None   # the service's existing startup handler covers it
+
+
 def test_a_missing_file_is_a_normal_first_start(tmp_path):
     assert StateStore(str(tmp_path)).load() == ({}, None)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_writes_are_atomic_no_temp_file_is_left_and_the_old_state_survives_a_failed_write(tmp_path, monkeypatch):
     s = StateStore(str(tmp_path))
     s.save({"inst-1": ENTRY})
@@ -37,6 +48,7 @@ def test_writes_are_atomic_no_temp_file_is_left_and_the_old_state_survives_a_fai
     assert sorted(os.listdir(tmp_path)) == ["state.json"] and s.load()[0]["inst-1"]["consecutive_failures"] == 3
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_second_runtime_on_the_same_directory_is_refused_until_the_first_releases(tmp_path):
     a, b = StateStore(str(tmp_path)), StateStore(str(tmp_path))
     a.acquire()
@@ -80,6 +92,7 @@ def test_an_oversized_state_file_is_treated_as_corrupt(tmp_path):
     assert StateStore(str(tmp_path)).load()[1].startswith("STATE FILE CORRUPT")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_the_saved_document_holds_only_the_approved_fields(tmp_path):
     s = StateStore(str(tmp_path))
     s.save({"inst-1": ENTRY})

@@ -2,6 +2,7 @@
 SYNTHETIC inventory and fakes only: no EBO, no Core, no network."""
 from __future__ import annotations
 
+import os
 import json
 import stat
 from datetime import datetime, timezone
@@ -110,6 +111,7 @@ def test_execute_needs_out_origin_and_the_saved_wsdl(env, capsys):
     assert "--wsdl-file" in capsys.readouterr().err
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_execute_sends_one_request_through_a_get_values_only_client(env, monkeypatch, capsys):
     tmp, inv = env
     wsdl = tmp / "w.wsdl"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import stat
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -87,8 +88,14 @@ def test_a_bad_recovery_file_is_refused(env, tmp_path):
     junk = env / "junk.json"
     junk.write_text("{nope")
     link = env / "link.json"
-    link.symlink_to(good)
-    for p in (junk, link, env / "absent.json"):
+    bad = [junk, env / "absent.json"]
+    try:
+        link.symlink_to(good)
+        bad.append(link)
+    except OSError:  # Windows without the symlink privilege: the junk and absent cases still run
+        if sys.platform != "win32":
+            raise   # on Linux a failing symlink is a real problem, never skip it silently
+    for p in bad:
         with pytest.raises(hr.RecoveryError):
             hr.load_recovered_history_id(p)
 
@@ -141,7 +148,7 @@ def test_execute_sends_one_history_request_through_a_history_only_client(env, mo
     assert seen == {"extra_operations": frozenset({"GetHistory"}), "wsdl_file": wsdl}
     (req,) = sent["requests"]
     assert req.operation == "GetHistory" and req.ids == (HIST,)
-    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE(out.stat().st_mode) == 0o600  # POSIX file modes
     assert HIST not in capsys.readouterr().out
 
 

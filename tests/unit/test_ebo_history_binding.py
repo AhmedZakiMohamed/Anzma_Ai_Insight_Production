@@ -2,6 +2,7 @@
 SYNTHETIC ids, files and replies only: no EBO, no Core, no network. State tokens and rules are arbitrary test data."""
 from __future__ import annotations
 
+import os
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -156,6 +157,7 @@ def test_binding_origin_or_source_must_equal_the_declared_run_and_the_mapping(tm
 
 
 # ------------------------------------------------------------------------------------------------ 12-14 missing / invalid evidence
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_missing_symlinked_oversized_or_unreadable_recovery_files_are_refused(tmp_path):
     _, sha = write_recovery(tmp_path)
     with pytest.raises(hr.RecoveryError):

@@ -1,6 +1,7 @@
 """scripts/ebo_identity_check.py: counts-only comparison of WorkStation names with EWS error-id names. Synthetic data."""
 from __future__ import annotations
 
+import os
 import importlib.util
 import json
 import stat
@@ -93,6 +94,7 @@ def test_bad_inputs_are_clean_errors(tmp_path, capsys):
     assert "input error" in err and str(tmp_path) not in err
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_output_files_are_0600_atomic_and_never_the_inputs(tmp_path, capsys):
     (tmp_path / "names.txt").write_text("\n".join(NAMES[:3]) + "\nZulu\n")
     d = diag(tmp_path)

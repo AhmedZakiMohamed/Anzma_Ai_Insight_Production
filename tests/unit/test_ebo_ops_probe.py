@@ -2,6 +2,7 @@
 Fake clients only: nothing here contacts EBO, and no SOAP shape of the three operations is assumed or asserted."""
 from __future__ import annotations
 
+import os
 import json
 import stat
 from datetime import datetime, timedelta, timezone
@@ -92,6 +93,7 @@ def test_the_gate_names_exactly_the_three_verified_operations():
 
 
 def test_enabled_operations_are_refused_before_any_wsdl_or_network_when_the_gate_is_closed(monkeypatch):
+    pytest.importorskip("requests")   # the real transport is imported before the gate is reached
     monkeypatch.setattr("connectors.ebo_ews.client.VERIFIED_PHASE2_SHAPES", frozenset())   # closing the gate again
     c = client(extra_operations=rq.PHASE2_READ_OPERATIONS)
     monkeypatch.setattr(ZeepEwsClient, "_zeep_service", lambda self: pytest.fail("the WSDL must not be loaded for an unverified shape"))
@@ -101,6 +103,7 @@ def test_enabled_operations_are_refused_before_any_wsdl_or_network_when_the_gate
 
 
 def test_the_gate_error_is_a_schema_mismatch_with_a_fixed_text(monkeypatch):
+    pytest.importorskip("requests")   # the real transport is imported before the gate is reached
     monkeypatch.setattr("connectors.ebo_ews.client.VERIFIED_PHASE2_SHAPES", frozenset())
     c = client(extra_operations=rq.PHASE2_READ_OPERATIONS)
     with pytest.raises(EwsSchemaMismatch) as info:
@@ -194,6 +197,7 @@ def test_candidates_show_types_not_ids():
     assert "float, unit" in text and "boolean, no unit" in text and "Synth" not in text
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_results_are_written_only_under_local_out_with_0600(tmp_path):
     base = tmp_path / "local_out"
     rows, _ = run(Fake())

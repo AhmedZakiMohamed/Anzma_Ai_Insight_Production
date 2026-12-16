@@ -6,15 +6,46 @@ importing this module needs neither and performs no network call.
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
+import warnings
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from typing import Any, Callable, Mapping, Protocol, Sequence, runtime_checkable
 
 from connectors.sdk.errors import ErrorCategory
 
 from .config import EboConfig
 from .ops_request import PHASE2_READ_OPERATIONS, OpsRequest
+
+log = logging.getLogger(__name__)
+
+
+@contextmanager
+def _ignore_unverified_https():
+    with warnings.catch_warnings():   # restores the filters on exit; NOT thread-safe: it briefly swaps the process-wide filter list, so two threads may restore each other's filters (only warning noise)
+        warnings.filterwarnings("ignore", message="Unverified HTTPS request")
+        yield
+
+
+def same_origin(url: str, base_url: str) -> bool:
+    """True only for an http(s) URL on the same scheme, host and port as ``base_url``: the WSDL and its imports may not leave the EBO host."""
+    try:
+        a, b = urlsplit(str(url)), urlsplit(base_url)
+        port = {"http": 80, "https": 443}
+        return (a.scheme in port and a.scheme == b.scheme and a.hostname is not None and a.hostname == b.hostname
+                and (a.port or port[a.scheme]) == (b.port or port[b.scheme]))
+    except ValueError:
+        return False
+
+
+def refuse_redirect(response: Any, *args: Any, **kwargs: Any) -> None:
+    """Session response hook: a 3xx from the EBO host is never followed (the login would travel with it); only the status is reported."""
+    status = getattr(response, "status_code", 0)
+    if isinstance(status, int) and 300 <= status < 400:
+        raise HttpStatusError(status)
 
 EWS_VERSION = "1.2"  # fixed in the XSD
 
@@ -272,6 +303,7 @@ class ZeepEwsClient:
         self._invoker = invoker  # tests inject a fake; None = real zeep, built lazily on first send
         self._zeep: Any = None
         self._tripped = False
+        self._tls_logged = False
         self._clock = clock
         self._trace: list[dict[str, Any]] = []   # HTTP exchanges since the last ``take_trace``: timing and outcome only
 
@@ -332,7 +364,8 @@ class ZeepEwsClient:
         if self._tripped:
             raise AuthenticationFailed("authentication previously failed; reconfigure before retrying")
         try:
-            return (self._invoker or self._invoke_zeep)(operation, payload)
+            with self._tls_quiet():
+                return (self._invoker or self._invoke_zeep)(operation, payload)
         except HttpStatusError as exc:
             if exc.status in (401, 403):
                 self._tripped = True  # never retry: repeated bad logins lock EBO accounts
@@ -344,6 +377,15 @@ class ZeepEwsClient:
             raise EwsTimeout("request timed out") from None
         except Exception as exc:  # never let vendor or library text (may echo URLs) escape
             raise EwsTransportError(f"request failed ({type(exc).__name__})") from None
+
+    def _tls_quiet(self):
+        """EBO_VERIFY_TLS=false is an explicit operator choice: silence urllib3's per-request warning for THIS client's calls only, and say so once."""
+        if self._config.verify_tls:
+            return nullcontext()
+        if not self._tls_logged:
+            self._tls_logged = True
+            log.warning("EBO TLS verification is off for this instance (EBO_VERIFY_TLS=false); the server identity is not checked")
+        return _ignore_unverified_https()
 
     def _zeep_service(self) -> Any:
         """Load the WSDL once (a GET, not a SOAP operation) and bind the service to the configured endpoint."""
@@ -358,15 +400,20 @@ class ZeepEwsClient:
             session = requests.Session()
             session.auth = HTTPDigestAuth(cfg.user, cfg.password)  # SHA-256 digest is negotiated from the challenge
             session.verify = cfg.verify_tls
-            if not cfg.verify_tls:  # an explicit operator choice (EBO_VERIFY_TLS=false): do not repeat the warning per request
-                import urllib3
-                urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
             session.trust_env = False  # no environment proxies: credentials go to the configured host only
+            session.max_redirects = 0
+            session.hooks["response"].append(refuse_redirect)  # runs before requests would follow a redirect, so the digest login never leaves the host
             adapter = _tracing_adapter(self._trace, self._clock)   # timing/outcome of every HTTP exchange, never content
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             if self._wsdl_file is None:
-                transport = Transport(session=session, timeout=cfg.timeout, operation_timeout=cfg.timeout)
+                class SameHostTransport(Transport):
+                    """The session holds the EBO login: the WSDL and every import it names must be on the configured EBO host."""
+                    def load(self, url):
+                        if not same_origin(url, cfg.base_url):
+                            raise TransportError("the WSDL or an import points outside the configured EBO host; refused")
+                        return super().load(url)
+                transport = SameHostTransport(session=session, timeout=cfg.timeout, operation_timeout=cfg.timeout)
                 wsdl_source = cfg.wsdl_url
             else:
                 class SavedWsdlTransport(Transport):

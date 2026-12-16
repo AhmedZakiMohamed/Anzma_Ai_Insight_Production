@@ -3,8 +3,10 @@ No network: the adapter's parent `send` is replaced by fakes; nothing is ever co
 from __future__ import annotations
 
 import pytest
-import requests
-from requests.adapters import HTTPAdapter
+
+# EBO tests need zeep and requests (connectors/ebo_ews/requirements.txt); skipped when they are not installed
+requests = pytest.importorskip("requests")
+from requests.adapters import HTTPAdapter  # noqa: E402
 
 from connectors.ebo_ews import client as cl
 from connectors.ebo_ews import ops_probe as op

@@ -1,8 +1,10 @@
 """Request ledger inside --diagnose-out (offline; fake client only)."""
 from __future__ import annotations
 
+import os
 import json
 import stat
+import pytest
 
 from connectors.ebo_ews import diagnostics as diag
 from connectors.ebo_ews.client import EwsResult, IdError
@@ -67,6 +69,7 @@ def test_ledger_stores_counts_of_the_response_never_item_ids_or_server_informati
     assert "Plant/AHU1/Temp" not in raw  # point/child ids are not stored
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_nothing_is_printed_the_file_is_0600_and_the_snapshot_is_unchanged(monkeypatch, capsys, tmp_path):
     (tmp_path / "a").mkdir(); (tmp_path / "b").mkdir()
     code, text = run(monkeypatch, capsys, tmp_path / "a", LiveShapedEws(live_shaped_tree()))

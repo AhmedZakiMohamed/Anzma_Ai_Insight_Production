@@ -12,6 +12,7 @@ such a run complete; and delivers BACKFILL batches through the shared sink. What
 (the lab's were all 0 with State 0, from disconnected devices), anything about a physical device, or any real Core ingestion. Core's handling of
 overlapping windows (duplicate rows) and of a different value at the same time (CONFLICT) is read from code only, never run against PostgreSQL.
 """
+import os
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -164,6 +165,7 @@ def test_a_bad_binding_or_mapping_fails_at_start_before_any_ebo_request(tmp_path
     assert ews.operations == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_a_recovery_file_that_is_a_symlink_is_refused(tmp_path):
     settings, _ = history_settings(tmp_path)
     link = tmp_path / "link.json"

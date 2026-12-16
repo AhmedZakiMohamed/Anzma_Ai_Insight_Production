@@ -197,6 +197,7 @@ def run_cli(monkeypatch, capsys, out, fake):
     return code, shown.out + shown.err
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_measured_shape_is_preserved_incomplete_and_blocking(monkeypatch, capsys, tmp_path):
     out = tmp_path / "d" / "inventory.json"
     code, text = run_cli(monkeypatch, capsys, out, LiveShapedEws(live_shaped_tree()))
@@ -260,6 +261,7 @@ def test_cli_rejects_invalid_inventory_without_writing_or_printing_ids(monkeypat
     assert code == 4 and not out.exists() and "longer than 128" in text and "LLLL" not in text
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_write_replaces_a_loose_existing_file_with_0600_and_leaves_no_temp(tmp_path):
     out = tmp_path / "inventory.json"
     out.write_text("old")

@@ -1,6 +1,7 @@
 """ORDINAL@POSITION probe selection from the request ledger. Fake client only."""
 from __future__ import annotations
 
+import os
 import json
 import stat
 
@@ -107,6 +108,7 @@ def test_dry_run_with_ledger_selectors_sends_nothing_and_prints_no_ids(monkeypat
     assert not any(s in text for s in SENS + ("Member",))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_live_flow_sends_one_container_request_per_member_and_keeps_every_safety_rule(monkeypatch, capsys, tmp_path):
     diag(tmp_path)
     client = FakeClient(lambda ids, n: EwsResult((EwsItem("00/x"),), (), "more"))

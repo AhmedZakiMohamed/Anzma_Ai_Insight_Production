@@ -6,7 +6,10 @@ import socket
 from pathlib import Path
 
 import pytest
-import requests
+
+# EBO tests need zeep and requests (connectors/ebo_ews/requirements.txt); skipped when they are not installed
+requests = pytest.importorskip("requests")
+pytest.importorskip("zeep")
 
 from connectors.ebo_ews import __main__ as cli
 from connectors.ebo_ews import ops_probe

@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from connectors.runtime import SyncOutcome
+from connectors.runtime import SyncOutcome, operator_api
 from connectors.sdk import ErrorCategory
 from tests.fixtures.runtime_stubs import failure, stub_registration
 from tests.fixtures.service_support import (TOKEN, VENDOR_SECRET, call, instance_doc, make_dirs, make_service, registry_of, wait_for,
@@ -22,7 +22,8 @@ def svc(tmp_path):
     service.shutdown()
 
 
-def test_livez_is_the_only_unauthenticated_path_and_carries_no_data(svc):
+def test_livez_is_the_only_unauthenticated_path_and_carries_no_data(svc, monkeypatch):
+    monkeypatch.setattr(operator_api, "MAX_FAILURES", 1000)       # this test sends 20 wrong credentials on purpose; the limiter has its own tests
     assert call(svc, "GET", "/livez", token=None)[:2] == (200, {"status": "ok"})
     for method, path in (("GET", "/v1/instances"), ("GET", "/v1/instances/site-a"), ("POST", "/v1/instances/site-a/stop"), ("GET", "/anything")):
         for token in (None, "wrong-token-" + "x" * 30, TOKEN[:-1], TOKEN + "x", ""):

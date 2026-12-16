@@ -15,6 +15,8 @@ adapter instance ──batch──▶ HttpCoreSink ──HTTP POST (per-source k
 
 ## 1. What you need
 
+**Platform: Linux only.** The runtime needs POSIX file locking for its single-writer state lock (`runtime.lock`) and POSIX file modes for secrets and state. On Windows the modules import (so unit tests can load) but starting a runtime fails closed with a clear error; it never runs without the lock. Run it in the Linux container image.
+
 | Item | Where it comes from |
 |---|---|
 | Core API + PostgreSQL, migrations applied | `deploy/compose/docker-compose.yml` (`db`, `migrate`, `api`) |
@@ -101,6 +103,12 @@ docker compose exec connector-runtime python -c "import json,urllib.request;t=op
 
 The status shows each instance's state, failure count and last error **category** (never the vendor's message or a secret). Operator actions
 (`start`, `stop`, `reset`, `test-connection`) are `POST /v1/instances/<id>/<action>` with the same token.
+
+**Wrong-token limit.** After 5 wrong tokens within 60 s from one client address, the operator API answers `429` with code `OPERATOR_AUTH_RATE_LIMITED` and a
+`Retry-After` header (seconds) until the window passes, even for the right token. The counter is in memory, per container (a restart clears it).
+Accepted trade-off: inside the container every local process shares `127.0.0.1`, so a local process can lock the operator out for 60 s, and behind a proxy
+all callers look like one address. If client-certificate verification (operator mTLS) is on, the Dockerfile `HEALTHCHECK` has no client certificate and the
+container will report unhealthy: use another health mechanism in that mode.
 
 ## 6. How delivery behaves
 

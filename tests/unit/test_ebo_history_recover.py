@@ -11,7 +11,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import requests
 
 from connectors.ebo_ews import __main__ as cli
 from connectors.ebo_ews import history_recover as hr
@@ -164,7 +163,7 @@ def test_the_result_file_is_new_atomic_private_and_holds_only_the_recovered_iden
     plan = hr.plan_from_ledger(diag(env), 12)
     out = env / "local_out" / "history_item_recovery.json"
     hr.write_recovery(plan, hr.run_recovery(Fake(reply()), plan), out, origin="lab_restored_backup")
-    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE(out.stat().st_mode) == 0o600   # POSIX modes do not exist on Windows
     assert [p.name for p in (env / "local_out").iterdir()] == [out.name]            # no temp file left behind
     doc = json.loads(out.read_text())
     assert doc["sensitive"] is True and doc["evidence_origin"] == "lab_restored_backup" and doc["source_ledger_ordinal"] == 12
@@ -226,10 +225,11 @@ def test_execute_path_uses_the_saved_wsdl_prints_counts_only_and_never_calls_his
                      "--wsdl-file", str(wsdl), "--out", str(out)]) == 0
     printed = capsys.readouterr().out
     assert seen == {"wsdl_file": wsdl} and "history_items_found=1" in printed and not any(s in printed for s in SECRETS)
-    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE(out.stat().st_mode) == 0o600   # POSIX modes do not exist on Windows
 
 
 def test_no_network_during_planning_extraction_and_the_fake_run(env, monkeypatch):
+    requests = pytest.importorskip("requests")   # only this test patches requests; the module itself needs no HTTP library
     def boom(*a, **k):
         raise AssertionError("network access attempted")
     for name in ("create_connection", "getaddrinfo", "gethostbyname"):

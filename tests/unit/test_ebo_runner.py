@@ -2,6 +2,7 @@
 State tokens and rules are arbitrary test data, not EBO's vocabulary."""
 from __future__ import annotations
 
+import os
 import json
 import socket
 import stat
@@ -77,6 +78,7 @@ def test_get_values_dry_run_writes_nothing_and_prints_counts_only(env, capsys):
     assert not list((env / "local_out").iterdir())
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_get_values_write_produces_four_private_files_with_matching_hashes(env, capsys):
     resp, mp = files(env, values_response())
     out_dir = env / "local_out" / "run1"
@@ -173,6 +175,7 @@ def test_retrieved_at_must_be_explicit_and_zoned(env):
     assert cli.main(base + ["--retrieved-at", "yesterday"]) == 2
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes, symlinks or locking (Linux only)")
 def test_missing_invalid_oversized_and_symlinked_response_files(env, capsys):
     _, mp = files(env, values_response())
     assert cli.main(argv("GetValues", env / "absent.json", mp)) == 2

@@ -1,4 +1,6 @@
 # Third-party requirements of the EBO EWS connector ONLY. Core (requirements.txt) and the SDK need none of these.
-# zeep is imported lazily by ZeepEwsClient, so unit tests run without it.
+# zeep is imported lazily by ZeepEwsClient, so most unit tests run without it.
+# The EBO tests that need the real transport (tests/unit/test_ebo_saved_wsdl.py, test_ebo_history_recover.py, test_ebo_transport_trace.py and a few more)
+# need BOTH zeep and requests: `pip install -r connectors/ebo_ews/requirements.txt`. Without them those tests are skipped, not failed. They are not in Core's requirements.
 zeep>=4.2   # wiring verified with 5.0.0
 requests>=2.31   # HTTPDigestAuth with SHA-256 (verified with 2.34.2)
