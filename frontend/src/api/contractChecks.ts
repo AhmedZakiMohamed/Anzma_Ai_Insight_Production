@@ -19,6 +19,7 @@ import type { RawFreshness } from './models/freshness'
 import type { RawLiveness } from './models/liveness'
 import type { RawDataGaps } from './models/data_gaps'
 import type { RawChatQuestions, RawChatReply, RawChatRequest } from './models/chat'
+import type { RawDetectResult, RawExplainResult } from './models/alert_writes'
 import type { RawAnalyticsRequest, RawAnalyticsResult } from './models/analytics'
 
 type S = components['schemas']
@@ -51,6 +52,13 @@ type OursFitSchema<Ours, Schema> = Ok<Ours, Schema>
 /** Fails to compile unless the schema fits our model. */
 type SchemaFitsOurs<Schema, Ours> = Ok<Schema, Ours>
 type Assert<T extends true> = T
+
+// ---- /auth/change-password
+// The path is in contract/openapi.json; its 200 answer is AuthStatusResponse ({ status }). The request body is NOT described by the
+// schema (the server reads the JSON by hand), so useAccount.ts owns ChangePasswordInput. If the path or its answer changes, this fails.
+export type _ChangePasswordPath = Assert<'/auth/change-password' extends keyof paths ? true : false>
+export type _ChangePasswordOk = Assert<
+  paths['/auth/change-password']['post']['responses'][200]['content']['application/json'] extends S['AuthStatusResponse'] ? true : false>
 
 // ---- /auth/me
 // Known one-direction exceptions (listed in docs/contract-refresh.md): AuthMeUser is deliberately looser than the schema
@@ -102,20 +110,15 @@ export type _BPatch = Assert<OursFitSchema<RawUserPatch, Body<'/admin/users/{use
 export type _BLogin = Assert<OursFitSchema<{ email: string; password: string }, Body<'/auth/login', 'post'>>>
 
 // ---- incidents
-// @ts-expect-error type: quicktype model types first_ts/last_ts as Date and severity/status/building as string-literal enums; wire is string
 export type _Inc1 = Assert<OursFitSchema<IncidentsList, Resp<'/incidents', 'get'>>>
-// @ts-expect-error enum narrowing + Date: ours narrower than the schema (string)
 export type _Inc2 = Assert<SchemaFitsOurs<Resp<'/incidents', 'get'>, IncidentsList>>
-// @ts-expect-error type: inherits Incident (Date timestamps, enum literals)
+// @ts-expect-error nullability: ours keeps the list type for alert_ids ((number | null)[]); the detail route drops the null
 export type _IncD1 = Assert<OursFitSchema<RawIncidentDetail, Resp<'/incidents/{incident_id}', 'get'>>>
-// @ts-expect-error enum narrowing + Date, inherited from Incident
 export type _IncD2 = Assert<SchemaFitsOurs<Resp<'/incidents/{incident_id}', 'get'>, RawIncidentDetail>>
 export type _IncE1 = Assert<OursFitSchema<RawIncidentEvidence, Resp<'/incidents/{incident_id}/evidence', 'get'>>>
-// @ts-expect-error missing field: schema events/facts are open objects, ours require the AlertEvent keys
 export type _IncE2 = Assert<SchemaFitsOurs<Resp<'/incidents/{incident_id}/evidence', 'get'>, RawIncidentEvidence>>
-// @ts-expect-error type: Incident (Date, enums) and no recommended_actions; the endpoint returns IncidentDetailResponse
+// @ts-expect-error nullability: same alert_ids note as _IncD1
 export type _IncS1 = Assert<OursFitSchema<RawIncidentStatusResponse, Resp<'/incidents/{incident_id}/status', 'post'>>>
-// @ts-expect-error missing field: recommended_actions + enum narrowing
 export type _IncS2 = Assert<SchemaFitsOurs<Resp<'/incidents/{incident_id}/status', 'post'>, RawIncidentStatusResponse>>
 export type _BIncS = Assert<OursFitSchema<{ status: string }, Body<'/incidents/{incident_id}/status', 'post'>>>
 
@@ -130,7 +133,6 @@ export type _AlD2 = Assert<SchemaFitsOurs<Resp<'/alerts/{alert_id}', 'get'>, Raw
 
 // ---- dashboard legacy view routes
 export type _DF1 = Assert<OursFitSchema<DashboardFiltersResponse, Resp<'/dashboard/filters', 'get'>>>
-// @ts-expect-error nullability: schema systems[].assets is nullable
 export type _DF2 = Assert<SchemaFitsOurs<Resp<'/dashboard/filters', 'get'>, DashboardFiltersResponse>>
 // @ts-expect-error type: window from/to/as_of typed Date, wire is string
 export type _DO1 = Assert<OursFitSchema<DashboardOverview, Resp<'/dashboard/overview', 'get'>>>
@@ -149,11 +151,9 @@ export type _DE2 = Assert<SchemaFitsOurs<Resp<'/dashboard/equipment-health', 'ge
 export type _Fr1 = Assert<OursFitSchema<RawFreshness, Resp<'/api/v1/freshness', 'get'>>>
 // @ts-expect-error enum narrowing (freshness, record_kind) + nullability (building_code, last_observed_at, age_seconds, intervals); fix would ripple into normalize.ts
 export type _Fr2 = Assert<SchemaFitsOurs<Resp<'/api/v1/freshness', 'get'>, RawFreshness>>
-// Liveness: our items are unknown[] (open), so only the envelope is compared.
-type LivenessEnv = 'evaluated_at' | 'evaluation_age_seconds' | 'snapshot_stale' | 'limit' | 'offset' | 'total' | 'next_offset'
-export type _Lv1 = Assert<OursFitSchema<Pick<RawLiveness, LivenessEnv>, Pick<Resp<'/api/v1/sources/liveness', 'get'>, LivenessEnv>>>
-// @ts-expect-error nullability: evaluated_at/evaluation_age_seconds are nullable in the schema; fix would ripple
-export type _Lv2 = Assert<SchemaFitsOurs<Pick<Resp<'/api/v1/sources/liveness', 'get'>, LivenessEnv>, Pick<RawLiveness, LivenessEnv>>>
+// Liveness: the sample has no items, so RawLivenessItem comes from the schema and is checked both ways (envelope and items).
+export type _Lv1 = Assert<OursFitSchema<RawLiveness, Resp<'/api/v1/sources/liveness', 'get'>>>
+export type _Lv2 = Assert<SchemaFitsOurs<Resp<'/api/v1/sources/liveness', 'get'>, RawLiveness>>
 export type _Dg1 = Assert<OursFitSchema<RawDataGaps, Resp<'/api/v1/data-gaps', 'get'>>>
 // @ts-expect-error enum narrowing (record_kind) + nullability (intervals, cause_updated_at, last_evaluated_at); fix would ripple
 export type _Dg2 = Assert<SchemaFitsOurs<Resp<'/api/v1/data-gaps', 'get'>, RawDataGaps>>
@@ -162,16 +162,20 @@ export type _Dg2 = Assert<SchemaFitsOurs<Resp<'/api/v1/data-gaps', 'get'>, RawDa
 export type _Cq1 = Assert<OursFitSchema<RawChatQuestions, Resp<'/chat/questions', 'get'>>>
 // @ts-expect-error type: schema extra is an open array (any[]); ours string[]
 export type _Cq2 = Assert<SchemaFitsOurs<Resp<'/chat/questions', 'get'>, RawChatQuestions>>
-// @ts-expect-error type: window is unknown in ours, schema has {hours} | null
+// @ts-expect-error nullability: ours allows count: null (the normalizer folds undefined/null to null); the schema has count?: integer
 export type _Cr1 = Assert<OursFitSchema<RawChatReply, Resp<'/chat', 'post'>>>
-// @ts-expect-error optionality: schema count is optional and window/session_state are typed differently
 export type _Cr2 = Assert<SchemaFitsOurs<Resp<'/chat', 'post'>, RawChatReply>>
 export type _BChat = Assert<OursFitSchema<RawChatRequest, Body<'/chat', 'post'>>>
 
 // ---- analytics
 // @ts-expect-error type: rows are Record<string, unknown> in ours; schema rows are typed with required keys
 export type _An1 = Assert<OursFitSchema<RawAnalyticsResult, Resp<'/api/v1/analytics/execute', 'post'>>>
-// @ts-expect-error missing field: schema has required keys we do not model (canonical_*, source_ids, limitation_codes ...)
 export type _An2 = Assert<SchemaFitsOurs<Resp<'/api/v1/analytics/execute', 'post'>, RawAnalyticsResult>>
 // @ts-expect-error optionality: generator marks after_local required (it has a server default 20:00:00); ours optional is correct
 export type _BAn = Assert<OursFitSchema<RawAnalyticsRequest, Body<'/api/v1/analytics/execute', 'post'>>>
+
+// Alerts write actions (POST /alerts/run, POST /alerts/{alert_id}/explain)
+export type _Run1 = Assert<OursFitSchema<RawDetectResult, Resp<'/alerts/run', 'post'>>>
+export type _Run2 = Assert<SchemaFitsOurs<Resp<'/alerts/run', 'post'>, RawDetectResult>>
+export type _Exp1 = Assert<OursFitSchema<RawExplainResult, Resp<'/alerts/{alert_id}/explain', 'post'>>>
+export type _Exp2 = Assert<SchemaFitsOurs<Resp<'/alerts/{alert_id}/explain', 'post'>, RawExplainResult>>

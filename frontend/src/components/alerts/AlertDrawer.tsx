@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useAlert } from '@/api/hooks/useAlert'
 import { isForbidden } from '@/api/errors'
-import type { AlertDetail } from '@/api/normalize'
+import { systemLabel, type AlertDetail } from '@/api/normalize'
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '@/components/states'
 import { DetectionLabel } from '@/components/ui/DetectionLabel'
 import { RelativeTime } from '@/components/ui/RelativeTime'
@@ -10,8 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { t } from '@/lib/i18n'
+import type { RawExplainResult } from '@/api/models/alert_writes'
 import { EvidencePanel } from './EvidencePanel'
+import { ExplainControl } from './ExplainControl'
 
+const na = t('common.na')
 const FIELDS = 'grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -24,16 +27,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Body({ alert }: { alert: AlertDetail }) {
+  // A fresh explanation replaces the stored one on screen; the parent re-keys Body per alert, so it never leaks to another.
+  const [fresh, setFresh] = useState<RawExplainResult | null>(null)
   return (
     <div className="space-y-5 px-4 pb-6">
-      <p className="max-w-prose text-sm">{alert.summary}</p>
+      {alert.summary && <p className="max-w-prose text-sm">{alert.summary}</p>}
       <div>
         {/* Same fixed label column in both groups so the values line up. */}
         <dl className={FIELDS}>
-          <Field label={t('alert.field.rule')}>{alert.ruleId}</Field>
-          <Field label={t('alert.field.asset')}>{alert.assetName}</Field>
-          <Field label={t('alert.field.zone')}>{alert.zone}</Field>
-          <Field label={t('alert.field.system')}>{t(`system.${alert.systemType}`)}</Field>
+          <Field label={t('alert.field.rule')}>{alert.ruleId || na}</Field>
+          <Field label={t('alert.field.asset')}>{alert.assetName || na}</Field>
+          <Field label={t('alert.field.zone')}>{alert.zone || na}</Field>
+          <Field label={t('alert.field.system')}>{systemLabel(alert.systemType)}</Field>
           <Field label={t('alert.field.detection')}><DetectionLabel method={alert.detectionMethod} /></Field>
           <Field label={t('alert.field.incident')}>{alert.incidentId ?? t('alert.field.none')}</Field>
         </dl>
@@ -46,8 +51,9 @@ function Body({ alert }: { alert: AlertDetail }) {
       <hr className="border-border" />
       <EvidencePanel
         evidence={alert.evidence}
-        explanation={alert.explanation}
-        explanationSource={alert.explanationSource}
+        explanation={fresh ? ({ ...fresh } as Record<string, unknown>) : alert.explanation}
+        explanationSource={fresh ? fresh.ai_source : alert.explanationSource}
+        explanationAction={<ExplainControl key={alert.id} alertId={alert.id} hasResult={!!fresh || alert.explanation != null} onResult={setFresh} />}
       />
     </div>
   )
@@ -77,9 +83,9 @@ export function AlertDrawer({ id, onClose, onCloseFocus }: {
                   <SeverityBadge severity={a.severity} />
                   <StatusPill status={a.status} />
                 </>
-              ) : (
+              ) : q.isPending ? (
                 <Skeleton className="h-5 w-40" aria-hidden />
-              )}
+              ) : null}
             </div>
           </SheetDescription>
         </SheetHeader>
@@ -93,7 +99,7 @@ export function AlertDrawer({ id, onClose, onCloseFocus }: {
             )}
           </div>
         )}
-        {a && <Body alert={a} />}
+        {a && <Body key={a.id} alert={a} />}
       </SheetContent>
     </Sheet>
   )

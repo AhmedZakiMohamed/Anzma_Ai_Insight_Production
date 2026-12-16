@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import { DataTable, type Column } from '@/components/data/DataTable'
 import { EmptyState, ErrorState, ForbiddenState, TableSkeleton } from '@/components/states'
 import { isForbidden } from '@/api/errors'
-import type { Severity } from '@/api/normalize'
+import type { AlertSeverity } from '@/api/normalize'
 import { formatNumber } from '@/lib/format'
 import { tf } from '@/lib/i18n'
 
@@ -14,7 +14,7 @@ interface Props<T> {
   /** Rows the source holds in total; when larger than `rows` a "Showing n of m" line appears. */
   total: number
   rowKey: (row: T) => number | string
-  rowSeverity?: (row: T) => Severity
+  rowSeverity?: (row: T) => AlertSeverity
   rowRail?: (row: T) => string | undefined
   onRowOpen: (row: T) => void
   pending: boolean

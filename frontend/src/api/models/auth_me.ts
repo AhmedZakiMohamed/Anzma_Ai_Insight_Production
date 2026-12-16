@@ -11,7 +11,8 @@ export interface AuthMeUser {
   kind: string
   user_id: number
   email: string
-  display_name: string
+  /** Nullable in the schema: tolerate null. */
+  display_name: string | null
   /** Raw user record; its keys are not modelled. */
   user?: Record<string, unknown>
   /** Role names, e.g. ["Administrator"]. */

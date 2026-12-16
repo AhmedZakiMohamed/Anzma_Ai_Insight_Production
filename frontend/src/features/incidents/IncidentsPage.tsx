@@ -59,7 +59,7 @@ export function IncidentsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('page.incidents.title')} />
+      <PageHeader title={t('page.incidents.title')} mockModule="incidents" />
 
       <FilterBar
         active={active}

@@ -27,7 +27,7 @@ export interface RawAnalyticsResult {
     start_date: string
     end_date: string
     building_code: string | null
-    /** doors.after_hours only, HH:MM:SS */
+    /** doors.after_hours only. Echoed as sent: the Phase 2 sample shows "20:00" (HH:MM), so do not assume HH:MM:SS. */
     after_local?: string
     /** devices.offline_frequency only, DB system codes */
     systems?: string[]
@@ -38,8 +38,8 @@ export interface RawAnalyticsResult {
   query_version: string
   /** Samples: PARTIAL */
   status?: string
-  /** Samples: SOURCE_RECORDS */
-  quality?: string
+  /** Samples: SOURCE_RECORDS. OpenAPI: string | null. */
+  quality?: string | null
   /** Samples: null. Never read as "everything was checked". */
   complete?: boolean | null
   /** Samples: UNKNOWN */

@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeverityRail } from '@/components/ui/SeverityRail'
-import type { Severity } from '@/api/normalize'
+import type { AlertSeverity } from '@/api/normalize'
 
 export interface Column<T> {
   key: string
@@ -43,7 +43,7 @@ interface Props<T> {
   columns: Column<T>[]
   rows: T[]
   rowKey: (row: T) => number | string
-  rowSeverity?: (row: T) => Severity
+  rowSeverity?: (row: T) => AlertSeverity
   /** Token class for the rail (e.g. `bg-warning`) when the row encodes health rather than severity. Wins over rowSeverity; undefined draws no rail. */
   rowRail?: (row: T) => string | undefined
   onRowOpen: (row: T) => void

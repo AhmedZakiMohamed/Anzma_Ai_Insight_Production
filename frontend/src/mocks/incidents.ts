@@ -1,12 +1,12 @@
-// DRAFT, not verified against the backend (detail, evidence and status-change parts).
-// Mock incidents (VITE_USE_MOCKS=true). Fixtures are copies of real samples: incidents.json (list), alerts.json and
+// Mock incidents (dev only, module `incidents`). The status-change response is DRAFT: the real one was never sampled. Fixtures are copies of real samples: incidents.json (list), alerts.json and
 // alert_detail.json (already in this folder). Nothing here invents field values.
 //   GET /incidents             real sample shape
 //   GET /incidents/{id}        shape from backend code: list item + recommended_actions (no `alerts` array)
 //   GET /incidents/{id}/evidence shape from backend code: per-alert evidence; alert_detail.json's evidence if that alert belongs to the incident, else no alerts
-//   POST /incidents/{id}/status  DRAFT: returns the updated list item
-// URL switch (reload after changing it): ?mock=error | slow | empty | forbidden | many | conflict | readonly
+//   POST /incidents/{id}/status  DRAFT (never sampled): returns the updated list item
+// URL switch (remembered for the session, `?mock=` clears it): ?mock=error | slow | empty | forbidden | many | nulls | conflict | readonly
 //   many      only DUPLICATES the real rows (new id, title suffix) to test long lists
+//   nulls     nulls optional text, dates and alert ids on every third row; unknown status/severity/rule on the next (tolerance test)
 //   conflict  every status change fails with 409; readonly: every status change fails with 403 (actions disabled)
 // Status changes are kept per browser session (sessionStorage), so refresh and Back show the new status.
 import { ApiError } from '@/api/errors'
@@ -14,6 +14,7 @@ import type { RawAlert, RawAlertDetail } from '@/api/models/alert_detail'
 import type { Incident, IncidentsList } from '@/api/models/incidents'
 import type { RawIncidentDetail, RawIncidentEvidence, RawIncidentStatusResponse } from '@/api/models/incident_draft'
 import type { IncidentFilters, IncidentStatus } from '@/api/normalize'
+import { mockVariant } from './mode'
 import alertDetailJson from './alert_detail.json'
 import alertsJson from './alerts.json'
 import filtersJson from './dashboard_filters.json'
@@ -22,7 +23,7 @@ import incidentsJson from './incidents.json'
 const COPIES = 10
 const STORE_KEY = 'anzma.mock.incidentStatus'
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-const mode = () => new URLSearchParams(window.location.search).get('mock')
+const mode = () => mockVariant()
 
 async function gate() {
   const m = mode()
@@ -59,7 +60,20 @@ function allRows(): Incident[] {
           baseRows.map((r) => (k === 0 ? r : { ...r, id: r.id + k * 1000, title: `${r.title} (copy ${k})`, rank: r.rank + k * baseRows.length })),
         ).flat()
       : baseRows
-  return rows.map((r) => ({ ...r, status: store[String(r.id)] ?? r.status }) as Incident)
+  const withStatus = rows.map((r) => ({ ...r, status: store[String(r.id)] ?? r.status }) as Incident)
+  return mode() === 'nulls' ? nullify(withStatus) : withStatus
+}
+
+const wire = (x: unknown) => x as Incident
+/** Same keys, nulls where the schema allows or the server could send them, unknown vocabulary on the next row. */
+function nullify(rows: Incident[]): Incident[] {
+  return rows.map((r, k) =>
+    k % 3 === 0
+      ? wire({ ...r, zone: null, first_ts: null, alert_ids: [null] })
+      : k % 3 === 1
+        ? wire({ ...r, severity: 'NOTICE', status: 'SNOOZED', grouping_rule: 'some_new_rule' })
+        : r,
+  )
 }
 
 /** Mock-only system filter: incidents carry no system, so it is derived from the sampled alerts they contain. */

@@ -43,10 +43,12 @@ interface Props {
   heading?: string | null
   /** Hide the Thresholds section (incident evidence carries none). Default true. */
   showThresholds?: boolean
+  /** Rendered at the top of the Explanation section (e.g. the Explain button). */
+  explanationAction?: ReactNode
 }
 
 /** Facts, thresholds and events exactly as stored, plus the stored explanation. */
-export function EvidencePanel({ evidence, explanation, explanationSource, noneText, showExplanation = true, heading, showThresholds = true }: Props) {
+export function EvidencePanel({ evidence, explanation, explanationSource, noneText, showExplanation = true, heading, showThresholds = true, explanationAction }: Props) {
   return (
     <div className="space-y-5">
       {heading !== null && <h2 className="text-base font-semibold">{heading ?? t('evidence.title')}</h2>}
@@ -61,12 +63,12 @@ export function EvidencePanel({ evidence, explanation, explanationSource, noneTe
               {evidence.events.map((e, i) => (
                 <li key={`${e.source}-${e.record_id ?? e.event_id}-${i}`} className="space-y-1 py-2 text-sm first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{e.ref} · {e.event_type}</span>
-                    <RelativeTime iso={e.ts} />
+                    <span className="font-medium">{[e.ref, e.event_type].filter(Boolean).join(' · ') || t('common.na')}</span>
+                    <RelativeTime iso={e.ts || null} />
                   </div>
                   <Pairs
                     data={{
-                      [t('evidence.event.source')]: e.source,
+                      [t('evidence.event.source')]: e.source || t('common.na'),
                       [t('evidence.event.value')]: e.unit && (e.value === null || typeof e.value !== 'object') ? `${String(e.value ?? '–')} ${e.unit}` : e.value,
                       [t('evidence.event.details')]: e.details,
                     }}
@@ -80,6 +82,7 @@ export function EvidencePanel({ evidence, explanation, explanationSource, noneTe
         <p className="text-sm text-muted">{noneText ?? t('evidence.none')}</p>
       )}
       {showExplanation && <Section title={t('evidence.explanation')}>
+        {explanationAction}
         <ExplanationView explanation={explanation} />
         {explanation != null && explanationSource && (
           <p className="text-xs text-muted">{tf('evidence.explanation.source', { source: explanationSource })}</p>

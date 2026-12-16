@@ -3,9 +3,9 @@ import type { FreshnessItem } from '@/api/normalize'
 import type { Column } from '@/components/data/DataTable'
 import { FreshnessDot } from '@/components/ui/FreshnessDot'
 import { RelativeTime } from '@/components/ui/RelativeTime'
-import { formatDuration } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
 import { AssetCell, SourceCell, WhatCell } from './SeriesCells'
+import { durationText } from './seriesText'
 
 /** Columns of the freshness table. The asset button is the keyboard entry point; the open-gap badge jumps to the gap. */
 export function freshnessColumns(onOpenGap: (i: FreshnessItem) => void): Column<FreshnessItem>[] {
@@ -19,7 +19,7 @@ export function freshnessColumns(onOpenGap: (i: FreshnessItem) => void): Column<
       key: 'age',
       header: t('freshness.col.age'),
       hideBelow: 'md',
-      cell: (i) => tf('freshness.age', { age: formatDuration(i.ageSeconds), expected: formatDuration(i.expectedIntervalSeconds) }),
+      cell: (i) => tf('freshness.age', { age: durationText(i.ageSeconds), expected: durationText(i.expectedIntervalSeconds) }),
     },
     {
       key: 'gap',

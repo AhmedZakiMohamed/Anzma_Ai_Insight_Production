@@ -1,9 +1,9 @@
-import type { Severity } from '@/api/normalize'
+import type { AlertSeverity } from '@/api/normalize'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { severityStyle } from './severityStyle'
 
-export function SeverityBadge({ severity, className }: { severity: Severity; className?: string }) {
+export function SeverityBadge({ severity, className }: { severity: AlertSeverity; className?: string }) {
   const { icon: Icon, badge } = severityStyle[severity]
   return (
     <span

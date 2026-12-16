@@ -22,9 +22,18 @@ export interface RawChatReply {
   grounding: { passed: boolean }
   sources: { ref: string; text: string }[]
   data_sufficient: boolean
-  /** Inner shape unknown. */
-  window: unknown | null
-  count: number | null
-  /** Inner shape unknown: preserved as returned. */
-  session_state: Record<string, unknown>
+  /** OpenAPI: { hours } | null. Null in the Phase 2 sample. */
+  window: { hours: number } | null
+  /** OPTIONAL: absent from the Phase 2 sample (OpenAPI count?: integer). */
+  count?: number | null
+  /** OPTIONAL: absent from the Phase 2 sample. Inner shape unknown: preserved as returned. */
+  session_state?: Record<string, unknown> | null
+  /** OPTIONAL, analytics path only: limitations of the deterministic result, in the language of the service. */
+  limitations?: string[]
+  /** OPTIONAL, analytics path only. Null = the service has no reliable data timestamp. */
+  data_as_of?: string | null
+  /** OPTIONAL: MODEL_TOOL | DETERMINISTIC_FALLBACK (informational, not an enum). */
+  tool_routing?: string
+  /** OPTIONAL, analytics path only: the POST /api/v1/analytics/execute envelope. Only status/completeness/total_rows are read. */
+  result?: Record<string, unknown>
 }

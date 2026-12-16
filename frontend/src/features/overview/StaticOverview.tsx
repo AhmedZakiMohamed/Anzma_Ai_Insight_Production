@@ -1,8 +1,8 @@
 import { useOverview, useTrends } from '@/api/hooks/useDashboard'
 import { useDashboardParams } from '@/components/filters/useDashboardParams'
-import { ErrorState } from '@/components/states'
 import { HealthPanel, IncidentsPanel, KeyFiguresPanel } from './OverviewPanels'
 import { hardFailed } from './panelState'
+import { QueryError } from './QueryError'
 import { TopAssetsPanel, TrendCharts } from './TrendsSection'
 
 /** The fixed Overview layout. Fallback whenever the saved layout cannot be loaded. */
@@ -15,7 +15,7 @@ export function StaticOverview() {
 
   return (
     <div className="space-y-4">
-      {overviewFailed && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />}
+      {overviewFailed && <QueryError error={overview.error} onRetry={() => void overview.refetch()} />}
       {!overviewFailed && (
         <>
           <HealthPanel query={overview} />
@@ -31,7 +31,7 @@ export function StaticOverview() {
       </div>
 
       {trendsFailed ? (
-        <ErrorState error={trends.error} onRetry={() => void trends.refetch()} />
+        <QueryError error={trends.error} onRetry={() => void trends.refetch()} />
       ) : (
         <TrendCharts query={trends} />
       )}

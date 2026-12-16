@@ -2,14 +2,14 @@ import type { DataGap } from '@/api/normalize'
 import { EmptyState, LoadingSkeleton } from '@/components/states'
 import { SafeValue } from '@/components/ui/SafeValue'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { formatDateTime, formatDuration } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { Field, FIELDS } from './DrawerFields'
 import { Dash, WhatCell, WorkHours } from './SeriesCells'
-import { causeLabel, gapDurationText } from './seriesText'
+import { causeLabel, durationText, gapDurationText } from './seriesText'
 
 const Time = ({ iso }: { iso: string | null }) =>
-  iso ? <time dateTime={iso} dir="ltr">{formatDateTime(iso)}</time> : <Dash />
+  iso && !Number.isNaN(Date.parse(iso)) ? <time dateTime={iso} dir="ltr">{formatDateTime(iso)}</time> : <Dash />
 
 function Body({ gap }: { gap: DataGap }) {
   return (
@@ -22,7 +22,7 @@ function Body({ gap }: { gap: DataGap }) {
         <Field label={t('gaps.field.end')}>{gap.gapEnd ? <Time iso={gap.gapEnd} /> : t('gaps.ongoing')}</Field>
         <Field label={t('gaps.field.duration')}>{gapDurationText(gap)}</Field>
         <Field label={t('gaps.field.detected')}><Time iso={gap.detectedAt} /></Field>
-        <Field label={t('gaps.field.expected')}>{formatDuration(gap.expectedIntervalSeconds)}</Field>
+        <Field label={t('gaps.field.expected')}>{durationText(gap.expectedIntervalSeconds)}</Field>
         <Field label={t('gaps.field.workHours')}><WorkHours inWorkHours={gap.openedInWorkHours} /></Field>
         <Field label={t('gaps.field.cause')}>{causeLabel(gap.cause)}</Field>
         <Field label={t('gaps.field.causeUpdated')}><Time iso={gap.causeUpdatedAt} /></Field>

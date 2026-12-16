@@ -16,6 +16,11 @@ export function formatNumber(n: number): string {
   return new Intl.NumberFormat(locale.lang).format(n)
 }
 
+/** Count that may be missing: null is "N/A", never 0. */
+export function formatNumberOrNa(n: number | null): string {
+  return n === null ? t('common.na') : formatNumber(n)
+}
+
 export function formatRelative(iso: string, now = Date.now()): string {
   const rtf = new Intl.RelativeTimeFormat(locale.lang, { numeric: 'auto' })
   const diff = Math.round((new Date(iso).getTime() - now) / 1000)

@@ -1,5 +1,8 @@
-import { useRef } from 'react'
-import { WifiOff } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Play, WifiOff } from 'lucide-react'
+import { usePermissions } from '@/api/hooks/usePermissions'
+import { DisabledReason } from '@/components/admin/DisabledReason'
+import { RunDetectionDialog } from '@/components/alerts/RunDetectionDialog'
 import { useLiveAlerts } from '@/api/hooks/useLiveAlerts'
 import { useAlerts } from '@/api/hooks/useAlerts'
 import { isForbidden } from '@/api/errors'
@@ -13,6 +16,7 @@ import { FilterSelect } from '@/components/filters/FilterSelect'
 import { StateMessage } from '@/components/states/StateMessage'
 import { EmptyState, ErrorState, ForbiddenState, TableSkeleton } from '@/components/states'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { Switch } from '@/components/ui/switch'
 import { formatNumber } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
@@ -27,6 +31,8 @@ export function AlertsPage() {
   const fresh = useNewAlerts(filters, page?.items ?? [])
   const filterCount = [filters.severity, filters.status, filters.systemType].filter(Boolean).length
   const lastOpened = useRef<number | undefined>(undefined)
+  const [running, setRunning] = useState(false)
+  const runDenied = usePermissions().denyReason('alerts.run_detection')
 
   // Announce the result count only once the query has settled, not on every refetch.
   const countText = page
@@ -41,7 +47,16 @@ export function AlertsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{t('page.alerts.title')}</h1>
+      <PageHeader
+        title={t('page.alerts.title')}
+        mockModule="alerts"
+        actions={
+          <DisabledReason reason={runDenied}>
+            <Button disabled={!!runDenied} onClick={() => setRunning(true)}><Play aria-hidden />{t('alerts.run.button')}</Button>
+          </DisabledReason>
+        }
+      />
+      <RunDetectionDialog open={running} onOpenChange={setRunning} />
       <FilterBar
         active={active}
         count={filterCount}

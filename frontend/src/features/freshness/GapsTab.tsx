@@ -94,6 +94,7 @@ export function GapsTab({ p, global }: TabProps) {
               limit={p.limit}
               shown={data.items.length}
               total={data.total}
+              nextOffset={data.nextOffset}
               pageSizes={PAGE_SIZES}
               onChange={p.update}
             />

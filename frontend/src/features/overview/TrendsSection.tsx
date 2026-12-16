@@ -90,16 +90,18 @@ export function TrendCharts({ query }: { query: UseQueryResult<Trends> }) {
           title={t('overview.charts.access')}
           skeleton={<TrendChartSkeleton />}
           {...state}
-          empty={d && d.accessDenied.every((n) => n === 0)
-            ? { title: t('overview.charts.access.none.title'), body: t('overview.charts.access.none.body'), icon: CircleCheck }
-            : undefined}
+          empty={d && d.accessDenied === null
+            ? { title: t('overview.charts.access.na.title'), body: t('overview.charts.access.na.body') }
+            : d && d.accessDenied && d.accessDenied.every((n) => n === 0)
+              ? { title: t('overview.charts.access.none.title'), body: t('overview.charts.access.none.body'), icon: CircleCheck }
+              : undefined}
         >
           {d && (
             <TrendChart
               buckets={d.buckets}
               maxFractionDigits={0}
               summary={t('overview.charts.access')}
-              series={[{ key: 'denied', label: t('overview.series.denied'), values: d.accessDenied, color: 'var(--chart-3)' }]}
+              series={[{ key: 'denied', label: t('overview.series.denied'), values: d.accessDenied ?? [], color: 'var(--chart-3)' }]}
             />
           )}
         </Panel>
@@ -122,8 +124,8 @@ export function TopAssetsPanel({ query, className }: { query: UseQueryResult<Tre
       {d && (
         <BarList
           label={t('overview.topAssets.title')}
-          rows={d.topAssets.map((a) => ({
-            key: a.label,
+          rows={d.topAssets.map((a, i) => ({
+            key: `${i}-${a.label}`,
             label: a.label,
             segments: [{ value: a.value, tone: 'primary' }],
             summary: tf(a.value === 1 ? 'overview.events.one' : 'overview.events.other', { n: a.value }),

@@ -13,7 +13,7 @@ const NOTICE = { reset: 'reset', accept: 'accepted' } as const
 
 /** /reset-password and /accept-invite: same form, different copy and endpoint. */
 export function SetPasswordPage({ purpose }: { purpose: Purpose }) {
-  const token = useFragmentToken()
+  const [token, clearToken] = useFragmentToken()
   const navigate = useNavigate()
   const reset = useResetPassword()
   const accept = useAcceptInvite()
@@ -30,9 +30,9 @@ export function SetPasswordPage({ purpose }: { purpose: Purpose }) {
     </AuthLayout>
   )
 
-  if (!token) return unusable(t('account.link.incomplete.title'), t(`account.link.incomplete.${purpose}`))
   if (isApiError(m.error) && m.error.code === 'ACCOUNT_TOKEN_INVALID')
     return unusable(t('account.token.invalid.title'), t(`account.token.invalid.${purpose}`))
+  if (!token) return unusable(t('account.link.incomplete.title'), t(`account.link.incomplete.${purpose}`))
 
   return (
     <AuthLayout title={t(`account.${purpose}.title`)} subtitle={t(`account.${purpose}.subtitle`)}>
@@ -41,8 +41,13 @@ export function SetPasswordPage({ purpose }: { purpose: Purpose }) {
         pending={m.isPending}
         submit={(password, { onError }) =>
           m.mutate({ token, password }, {
-            onSuccess: () => navigate(`/login?notice=${NOTICE[purpose]}`, { replace: true }),
-            onError,
+            // The token is dropped as soon as the attempt is final (used, or rejected as invalid). It stays only after
+            // an error the user can fix and retry with the same link (password policy, rate limit, network, server).
+            onSuccess: () => { clearToken(); navigate(`/login?notice=${NOTICE[purpose]}`, { replace: true }) },
+            onError: (err) => {
+              if (isApiError(err) && err.code === 'ACCOUNT_TOKEN_INVALID') clearToken()
+              onError(err)
+            },
           })
         }
       />

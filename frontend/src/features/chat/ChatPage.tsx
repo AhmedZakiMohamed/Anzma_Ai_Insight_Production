@@ -11,6 +11,7 @@ export function ChatPage() {
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-96 flex-col gap-4">
       <PageHeader
         title={t('page.chat.title')}
+        mockModule="chat"
         subtitle={tf('chat.subtitle', {
           building: building ?? t('chat.scope.allBuildings'),
           window: tf('chat.scope.window', { hours: formatHours(filters.hours) }),

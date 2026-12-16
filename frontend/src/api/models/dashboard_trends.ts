@@ -3,12 +3,12 @@ export interface DashboardTrends {
     bucket_minutes:   number;
     buckets:          Date[];
     events_by_system: EventsBySystem;
-    hvac_avg_temp:    number[];
-    bandwidth_avg:    number[];
-    bandwidth_peak:   number[];
+    hvac_avg_temp:    (number | null)[];
+    bandwidth_avg:    (number | null)[];
+    bandwidth_peak:   (number | null)[];
     bandwidth_unit:   string;
-    access_granted:   null[];
-    access_denied:    number[];
+    access_granted:   (number | null)[] | null;
+    access_denied:    number[] | null;
     top_assets:       TopAssets;
 }
 

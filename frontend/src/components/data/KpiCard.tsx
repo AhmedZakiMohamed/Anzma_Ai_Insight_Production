@@ -14,9 +14,11 @@ interface Props {
   definition?: string
   size?: 'lead' | 'compact'
   rail?: Severity
+  /** Why the value is N/A (shown when value is null). */
+  naHint?: string
 }
 
-export function KpiCard({ label, value, unit, sub, definition, size = 'compact', rail }: Props) {
+export function KpiCard({ label, value, unit, sub, definition, size = 'compact', rail, naHint }: Props) {
   return (
     <div className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-surface py-3 ps-4 pe-3">
       {rail && <SeverityRail severity={rail} />}
@@ -36,7 +38,7 @@ export function KpiCard({ label, value, unit, sub, definition, size = 'compact',
         </dt>
         <dd className="mt-1 flex items-baseline gap-1.5">
           {value === null ? (
-            <span className="text-lg text-muted" title={t('kpi.na.hint')}>{t('kpi.na')}</span>
+            <span className="text-lg text-muted" title={naHint ?? t('kpi.na.hint')}>{t('kpi.na')}</span>
           ) : (
             <>
               <span className={cn('font-semibold tabular-nums leading-none', size === 'lead' ? 'text-3xl' : 'text-xl')}>{value}</span>
@@ -44,7 +46,7 @@ export function KpiCard({ label, value, unit, sub, definition, size = 'compact',
             </>
           )}
         </dd>
-        {(sub || value === null) && <dd className="mt-1 line-clamp-2 text-xs text-muted" title={sub ?? t('kpi.na.hint')}>{sub ?? t('kpi.na.hint')}</dd>}
+        {(sub || value === null) && <dd className="mt-1 line-clamp-2 text-xs text-muted" title={sub ?? naHint ?? t('kpi.na.hint')}>{sub ?? naHint ?? t('kpi.na.hint')}</dd>}
       </dl>
     </div>
   )

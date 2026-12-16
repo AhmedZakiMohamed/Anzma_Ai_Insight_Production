@@ -15,7 +15,7 @@ export function FreshnessPage() {
   const View = TAB_VIEWS[p.tab]
   return (
     <div className="space-y-4">
-      <PageHeader title={t('page.freshness.title')} subtitle={t('freshness.subtitle')} />
+      <PageHeader title={t('page.freshness.title')} subtitle={t('freshness.subtitle')} mockModule="freshness" />
       <TabList
         label={t('freshness.tabs.label')}
         tabs={TABS.map((v) => ({ value: v, label: t(`freshness.tab.${v}`) }))}

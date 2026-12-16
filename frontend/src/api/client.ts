@@ -15,11 +15,15 @@ function buildUrl(path: string, query?: Options['query']) {
   return s ? `${path}?${s}` : path
 }
 
+// Endpoints where a 401 is an answer for the form, not an expired session (no redirect, no cache wipe).
+const NO_REDIRECT_401 = new Set(['/auth/login', '/auth/logout', '/auth/me', '/auth/forgot-password', '/auth/reset-password', '/auth/accept-invite'])
+
 function redirectToLogin() {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth.all[0] })
   queryClient.setQueryData(keys.auth.me, null)
   const { pathname, search } = window.location
-  if (pathname.startsWith('/login')) return
+  // Already on a public auth page: stay (no loop).
+  if (/^\/(login|forgot-password|reset-password|accept-invite)(\/|$)/.test(pathname)) return
   window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}`)
 }
 
@@ -38,13 +42,15 @@ export async function request<T>(path: string, opts: Options = {}): Promise<T> {
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-  } catch {
+  } catch (e) {
+    // A caller-initiated abort (AbortController) is not a network failure: let it through untouched so callers can tell them apart.
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server.')
   }
   if (!res.ok) {
     const err = await parseApiError(res)
-    // Wrong credentials on login (or a wrong current password on change-password) is a form error, not an expired session.
-    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/me' && path !== '/auth/change-password') redirectToLogin()
+    // Wrong credentials on login is a form error, not an expired session. (A wrong current password on change-password is a 403, so a 401 there is an expired session and redirects.)
+    if (res.status === 401 && !NO_REDIRECT_401.has(path)) redirectToLogin()
     throw err
   }
   if (res.status === 204) return undefined as T

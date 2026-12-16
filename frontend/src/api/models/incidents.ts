@@ -1,3 +1,5 @@
+// GET /incidents. Keys and types from the real sample (p2_incidents) and the OpenAPI schema. Text and enum fields are plain
+// strings on purpose: the sample only holds status open/resolved and one grouping rule, and the server can send others.
 export interface IncidentsList {
     incidents: Incident[];
 }
@@ -5,22 +7,15 @@ export interface IncidentsList {
 export interface Incident {
     id:            number;
     title:         string;
-    severity:      Severity;
-    status:        Status;
-    first_ts:      Date;
-    last_ts:       Date;
-    grouping_rule: GroupingRule;
+    severity:      string;
+    status:        string;
+    first_ts:      string;
+    last_ts:       string;
+    grouping_rule: string;
     location_id:   number;
     zone:          string;
-    building:      Building;
-    alert_ids:     number[];
+    building:      string;
+    /** OpenAPI: items may be null (an incident without alerts on the list route). */
+    alert_ids:     (number | null)[];
     rank:          number;
 }
-
-export type Building = "Main Tower" | "Data Center Annex";
-
-export type GroupingRule = "same_asset_or_system_within_15_min";
-
-export type Severity = "critical" | "warning";
-
-export type Status = "open" | "resolved";

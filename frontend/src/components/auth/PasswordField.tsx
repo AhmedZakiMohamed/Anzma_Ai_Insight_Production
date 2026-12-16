@@ -1,13 +1,15 @@
 import { Eye, EyeOff } from 'lucide-react'
-import { useState, type Ref } from 'react'
+import { useState, type ReactNode, type Ref } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { t } from '@/lib/i18n'
 
 /** New-password input with a show/hide toggle. The error renders under the field and is announced (role="alert"). */
-export function PasswordField({ id, label, value, onChange, error, hint, inputRef, autoComplete = 'new-password' }: {
+export function PasswordField({ id, label, labelEnd, value, onChange, error, hint, inputRef, autoComplete = 'new-password' }: {
   id: string
   label: string
+  /** Optional control at the end of the label row (e.g. a "Forgot password?" link). */
+  labelEnd?: ReactNode
   value: string
   onChange: (v: string) => void
   error?: string
@@ -19,13 +21,18 @@ export function PasswordField({ id, label, value, onChange, error, hint, inputRe
   const note = error ? `${id}-error` : hint ? `${id}-hint` : undefined
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        {labelEnd}
+      </div>
       <div className="relative">
         <Input
           id={id}
           ref={inputRef}
           type={shown ? 'text' : 'password'}
           autoComplete={autoComplete}
+          autoCapitalize="none"
+          spellCheck={false}
           required
           dir="ltr"
           value={value}

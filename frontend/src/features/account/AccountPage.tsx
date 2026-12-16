@@ -27,7 +27,7 @@ export function AccountPage() {
       <div>
         <div className="flex items-center gap-2">
           <h1 id="page-title" tabIndex={-1} className="text-xl font-semibold focus-visible:outline-offset-2">{t('account.page.title')}</h1>
-          <MockBadge />
+          <MockBadge module="auth" />
         </div>
         <p className="text-sm text-muted">{t('account.page.subtitle')}</p>
       </div>
@@ -40,20 +40,22 @@ export function AccountPage() {
           <section aria-labelledby="profile-h" className="space-y-3 rounded-lg border border-border bg-surface p-6">
             <h2 id="profile-h" className="text-base font-semibold">{t('account.profile.title')}</h2>
             <dl className="grid gap-3 sm:grid-cols-2">
-              <Field label={t('account.profile.name')} value={user.display_name} />
-              <Field label={t('account.profile.email')} value={user.email} ltr />
-              {user.roles && user.roles.length > 0 && <Field label={t('account.profile.roles')} value={user.roles.join(', ')} />}
+              <Field label={t('account.profile.name')} value={user.display_name || t('common.dash')} />
+              <Field label={t('account.profile.email')} value={user.email || t('common.dash')} ltr />
+              <Field label={t('account.profile.roles')} value={user.roles && user.roles.length > 0 ? user.roles.join(', ') : t('common.dash')} />
             </dl>
           </section>
           <section aria-labelledby="security-h" className="space-y-4 rounded-lg border border-border bg-surface p-6">
             <h2 id="security-h" className="text-base font-semibold">{t('account.security.title')}</h2>
-            {managed ? (
+            {user.authDisabled ? (
+              <p>{t('account.authDisabled')}</p>
+            ) : managed ? (
               <p>{t('account.managed')}</p>
             ) : (
               <>
                 <h3 className="text-sm font-medium">{t('account.change.title')}</h3>
                 <ChangePasswordForm />
-                <ResetLinkRow email={user.email} />
+                {user.email && <ResetLinkRow email={user.email} />}
               </>
             )}
           </section>

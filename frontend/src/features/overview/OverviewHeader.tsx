@@ -3,7 +3,7 @@ import { useOverview } from '@/api/hooks/useDashboard'
 import type { LayoutSource } from '@/api/normalize'
 import { SourceBadge } from '@/components/dashboard/SourceBadge'
 import { useDashboardParams } from '@/components/filters/useDashboardParams'
-import { USE_MOCKS } from '@/mocks'
+import { isMock } from '@/mocks/mode'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { formatHours } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
@@ -15,7 +15,8 @@ export function OverviewHeader({ source, extra, actions }: { source?: LayoutSour
   return (
     <PageHeader
       title={t('page.overview.title')}
-      mockModule={USE_MOCKS ? undefined : 'dashboardBuilder'}
+      // The badge follows whichever Overview module really serves mock data (the layout or the figures).
+      mockModule={isMock('overview') ? 'overview' : 'dashboardBuilder'}
       titleAddon={<>{source && <SourceBadge source={source} />}{extra}</>}
       subtitle={tf('overview.subtitle', { window: formatHours(overview.data?.hours ?? filters.hours) })}
       asOf={overview.data?.asOf}

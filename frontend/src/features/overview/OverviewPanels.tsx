@@ -73,7 +73,7 @@ export function IncidentsPanel({ query, className }: Props) {
           return {
             key: b.assetId,
             label: b.assetName,
-            hint: t(`system.${b.systemType}`),
+            hint: b.systemType ? t(`system.${b.systemType}`) : undefined,
             segments: parts.map((p) => ({ value: b[p.key], tone: p.tone })),
             summary: parts.map((p) => tf(`incident.count.${p.key}` as MessageKey, { n: b[p.key] })).join(', '),
           }

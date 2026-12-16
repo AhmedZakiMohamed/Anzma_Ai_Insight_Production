@@ -10,13 +10,15 @@ interface Props {
   shown: number
   total: number
   pageSizes: readonly number[]
+  /** The service's next_offset (null = last page). Omit to derive it from the total. */
+  nextOffset?: number | null
   onChange: (next: { offset?: number; limit?: number }) => void
 }
 
-export function TablePagination({ offset, limit, shown, total, pageSizes, onChange }: Props) {
+export function TablePagination({ offset, limit, shown, total, pageSizes, nextOffset, onChange }: Props) {
   const from = shown === 0 ? 0 : offset + 1
   const to = offset + shown
-  const hasNext = to < total
+  const hasNext = nextOffset === undefined ? to < total : nextOffset !== null
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2 text-sm text-muted">
       <div className="flex items-center gap-2">
@@ -44,7 +46,7 @@ export function TablePagination({ offset, limit, shown, total, pageSizes, onChan
         </Button>
         <Button
           variant="outline" size="icon" className="size-8" aria-label={t('table.next')}
-          disabled={!hasNext} onClick={() => onChange({ offset: offset + limit })}
+          disabled={!hasNext} onClick={() => onChange({ offset: nextOffset ?? offset + limit })}
         >
           <ChevronRight className="rtl:rotate-180" aria-hidden />
         </Button>

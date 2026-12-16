@@ -5,14 +5,14 @@ import { Button } from '@/components/ui/button'
 import { FreshnessDot } from '@/components/ui/FreshnessDot'
 import { RelativeTime } from '@/components/ui/RelativeTime'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { formatDateTime, formatDuration } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { Dash, WhatCell, WorkHours } from './SeriesCells'
-import { causeLabel } from './seriesText'
+import { causeLabel, durationText } from './seriesText'
 import { Field, FIELDS } from './DrawerFields'
 
 const Time = ({ iso }: { iso: string | null }) =>
-  iso ? <time dateTime={iso} dir="ltr">{formatDateTime(iso)}</time> : <Dash />
+  iso && !Number.isNaN(Date.parse(iso)) ? <time dateTime={iso} dir="ltr">{formatDateTime(iso)}</time> : <Dash />
 
 function Body({ item, onViewGap }: { item: FreshnessItem; onViewGap: (i: FreshnessItem) => void }) {
   const gap = item.openGap
@@ -24,8 +24,8 @@ function Body({ item, onViewGap }: { item: FreshnessItem; onViewGap: (i: Freshne
         <Field label={t('freshness.field.what')}><WhatCell series={item} /></Field>
         <Field label={t('freshness.field.lastObserved')}><RelativeTime iso={item.lastObservedAt} /> <span className="text-muted">(<Time iso={item.lastObservedAt} />)</span></Field>
         <Field label={t('freshness.field.lastReceived')}><Time iso={item.lastReceivedAt} /></Field>
-        <Field label={t('freshness.field.age')}>{formatDuration(item.ageSeconds)}</Field>
-        <Field label={t('freshness.field.expected')}>{formatDuration(item.expectedIntervalSeconds)}</Field>
+        <Field label={t('freshness.field.age')}>{durationText(item.ageSeconds)}</Field>
+        <Field label={t('freshness.field.expected')}>{durationText(item.expectedIntervalSeconds)}</Field>
         <Field label={t('freshness.field.evaluated')}><Time iso={item.evaluatedAt} /></Field>
       </dl>
       <hr className="border-border" />
@@ -36,7 +36,7 @@ function Body({ item, onViewGap }: { item: FreshnessItem; onViewGap: (i: Freshne
             <dl className={FIELDS}>
               <Field label={t('gaps.field.start')}><Time iso={gap.gapStart} /></Field>
               <Field label={t('gaps.field.detected')}><Time iso={gap.detectedAt} /></Field>
-              <Field label={t('gaps.field.expected')}>{formatDuration(gap.expectedIntervalSeconds)}</Field>
+              <Field label={t('gaps.field.expected')}>{durationText(gap.expectedIntervalSeconds)}</Field>
               <Field label={t('gaps.field.workHours')}><WorkHours inWorkHours={gap.openedInWorkHours} /></Field>
               <Field label={t('gaps.field.cause')}>{causeLabel(gap.cause)}</Field>
             </dl>

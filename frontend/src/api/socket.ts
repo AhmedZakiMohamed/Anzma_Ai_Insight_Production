@@ -2,7 +2,7 @@ import { io } from 'socket.io-client'
 import type { RawAlert } from './models/alert_detail'
 import { fetchAlertsAfter, fetchLatestAlertId } from './alertStream'
 import { isApiError } from './errors'
-import { USE_MOCKS } from '@/mocks'
+import { isMock } from '@/mocks/mode'
 import { openMockAlertSocket } from '@/mocks/alerts'
 
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'forbidden' | 'unavailable'
@@ -30,7 +30,7 @@ export function closeAlertSocket() {
  */
 export function openAlertSocket({ onState, onAlert }: Handlers): () => void {
   closeAlertSocket()
-  if (USE_MOCKS) {
+  if (isMock('alerts')) {
     const stopMock = openMockAlertSocket({ onState, onAlert })
     const closeMock = () => {
       stopMock()

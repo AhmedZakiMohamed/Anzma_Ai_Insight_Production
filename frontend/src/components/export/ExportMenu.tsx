@@ -16,7 +16,7 @@ import { formatNumber } from '@/lib/format'
 import { t, tf, type MessageKey } from '@/lib/i18n'
 import { PrintReport } from './PrintReport'
 
-/** TODO(permissions): once /auth/me exposes permissions, pass `canExport={can('reports.export')}`. `undefined` = unknown, so the menu stays enabled. */
+/** TODO(permissions): /auth/me now exposes permissions (see usePermissions) but no caller passes `canExport` yet. `undefined` = unknown, so the menu stays enabled. */
 export const REPORTS_EXPORT_PERMISSION = 'reports.export'
 
 const ITEMS: { format: ExportFormat; label: MessageKey }[] = [

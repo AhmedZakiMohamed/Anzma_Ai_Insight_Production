@@ -4,7 +4,8 @@ import { EmptyState, LoadingSkeleton } from '@/components/states'
 import { HealthPill } from '@/components/ui/HealthPill'
 import { RelativeTime } from '@/components/ui/RelativeTime'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { formatNumber } from '@/lib/format'
+import { formatNumberOrNa } from '@/lib/format'
+import { systemLabel } from './equipmentColumns'
 import { t } from '@/lib/i18n'
 
 const FIELDS = 'grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-sm tabular-nums'
@@ -21,21 +22,21 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Body({ item }: { item: EquipmentItem }) {
   return (
     <div className="space-y-5 px-4 pb-6">
-      <p className="max-w-prose text-sm">{item.reason}</p>
+      {item.reason && <p className="max-w-prose text-sm">{item.reason}</p>}
       <dl className={FIELDS}>
-        <Field label={t('equipment.field.system')}>{t(`system.${item.systemType}`)}</Field>
-        <Field label={t('equipment.field.building')}>{item.building}</Field>
-        <Field label={t('equipment.field.floor')}>{formatNumber(item.floor)}</Field>
-        <Field label={t('equipment.field.zone')}>{item.zone}</Field>
+        <Field label={t('equipment.field.system')}>{systemLabel(item)}</Field>
+        <Field label={t('equipment.field.building')}>{item.building || t('common.dash')}</Field>
+        <Field label={t('equipment.field.floor')}>{formatNumberOrNa(item.floor)}</Field>
+        <Field label={t('equipment.field.zone')}>{item.zone || t('common.dash')}</Field>
       </dl>
       <hr className="border-border" />
       <dl className={FIELDS}>
-        <Field label={t('equipment.field.activeCriticals')}>{formatNumber(item.activeCriticals)}</Field>
-        <Field label={t('equipment.field.criticals')}>{formatNumber(item.criticals)}</Field>
-        <Field label={t('equipment.field.warnings')}>{formatNumber(item.warnings)}</Field>
-        <Field label={t('equipment.field.faults')}>{formatNumber(item.faults)}</Field>
-        <Field label={t('equipment.field.events')}>{formatNumber(item.events)}</Field>
-        <Field label={t('equipment.field.lastSeen')}><RelativeTime iso={item.lastSeen} /></Field>
+        <Field label={t('equipment.field.activeCriticals')}>{formatNumberOrNa(item.activeCriticals)}</Field>
+        <Field label={t('equipment.field.criticals')}>{formatNumberOrNa(item.criticals)}</Field>
+        <Field label={t('equipment.field.warnings')}>{formatNumberOrNa(item.warnings)}</Field>
+        <Field label={t('equipment.field.faults')}>{formatNumberOrNa(item.faults)}</Field>
+        <Field label={t('equipment.field.events')}>{formatNumberOrNa(item.events)}</Field>
+        <Field label={t('equipment.field.lastSeen')}>{item.lastSeen ? <RelativeTime iso={item.lastSeen} /> : t('equipment.lastSeen.never')}</Field>
       </dl>
     </div>
   )
@@ -57,10 +58,10 @@ export function EquipmentDrawer({ id, item, loading, onClose, onCloseFocus }: {
         onCloseAutoFocus={(e) => { if (onCloseFocus?.()) e.preventDefault() }}
       >
         <SheetHeader>
-          <SheetTitle className="text-xl">{item ? item.name : t('equipment.table.label')}</SheetTitle>
+          <SheetTitle className="text-xl">{item ? item.name || t('common.dash') : t('equipment.table.label')}</SheetTitle>
           <SheetDescription asChild>
             <div className="flex flex-wrap items-center gap-2">
-              {item ? <HealthPill status={item.status} /> : t('equipment.drawer.description')}
+              {item ? <HealthPill status={item.status} label={item.statusText} /> : t('equipment.drawer.description')}
             </div>
           </SheetDescription>
         </SheetHeader>

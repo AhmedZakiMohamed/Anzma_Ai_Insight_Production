@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { request } from '../client'
 import { keys } from '../keys'
-import { USE_MOCKS } from '@/mocks'
+import { isMock } from '@/mocks/mode'
 import { mockLogin } from '@/mocks/auth'
 
 export interface LoginInput {
@@ -12,9 +12,9 @@ export interface LoginInput {
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
-    // Response body is not sampled yet; the session lives in the cookie.
+    // The body is not read: the session lives in the HttpOnly cookie. No retry: a failed login is never repeated automatically.
     mutationFn: (input: LoginInput) =>
-      USE_MOCKS ? mockLogin() : request<unknown>('/auth/login', { method: 'POST', body: input }),
+      isMock('auth') ? mockLogin() : request<unknown>('/auth/login', { method: 'POST', body: input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.auth.me }),
   })
 }

@@ -212,28 +212,31 @@ Source: fresh export (backend response-model batches 1 and 2), now `contract/ope
 | GET /alerts, /alerts/{id} | first_ts, last_ts, detected_ts | type (Date) | listed |
 | same | severity, status, detection_method, zone, system_type | enum narrowing | listed |
 | GET /alerts/{id} | evidence.events/thresholds/facts/event_count | missing field (evidence is an open object) | listed |
-| GET /dashboard/filters | systems[].assets | nullability (schema nullable) | listed (data_start / data_end_exclusive nullability fixed) |
+| GET /dashboard/filters | systems[].assets | nullability (schema nullable) | fixed (Stage 2 Phase 2: `number \| null`; check `_DF2` now passes) |
 | GET /dashboard/overview | window.from/to/as_of | type (Date) | listed |
 | GET /dashboard/trends | window, buckets | type (Date) | listed |
-| same | events_by_system | missing field (open object, ours fixed system keys); access_granted `null[]`; nullable series values | listed |
-| GET /dashboard/equipment-health | window, last_seen | type (Date) + nullability (reason, last_seen) | listed |
-| same | building, status, reason | enum narrowing | listed |
+| same | events_by_system | missing field (open object, ours fixed system keys) | listed (normalizer already defaults a missing system to `[]`) |
+| same | access_granted, access_denied, hvac_avg_temp, bandwidth_* | nullability (schema: nullable arrays and nullable values) | fixed (Stage 2 Phase 2; `access_denied` null becomes `[]` in the normalizer) |
+| GET /dashboard/equipment-health | window | type (Date) | listed |
+| same | last_seen, reason | nullability (schema nullable) | fixed (Stage 2 Phase 2; null `last_seen` shows "Never", null `reason` becomes `''`) |
+| same | building, status | enum narrowing | listed |
 | GET /api/v1/freshness | building_code, last_observed_at, age_seconds, expected_interval_seconds, evaluated_at, evaluation_age_seconds, open_gap.* | nullability | listed (ripples into normalize.ts) |
 | same | freshness, record_kind | enum narrowing | listed |
-| GET /api/v1/sources/liveness | evaluated_at, evaluation_age_seconds | nullability | listed |
+| GET /api/v1/sources/liveness | envelope + items[] | nullability, untyped items | fixed (Stage 2 Phase 2; `RawLivenessItem` from the schema; `_Lv1`/`_Lv2` now check the whole response both ways) |
 | GET /api/v1/data-gaps | expected_interval_seconds, opened_in_work_hours, cause_updated_at, last_evaluated_at | nullability | listed |
 | same | record_kind | enum narrowing | listed |
 | same | cause_history[] | type (unknown[] vs typed) | fixed (`RawCauseChange`) |
 | GET /chat/questions | extra | type (schema `any[]`, ours `string[]`) | listed |
-| POST /chat (response) | window | type (ours unknown) | listed |
-| same | count, session_state, others | optionality / missing fields (schema optional extras) | listed |
+| POST /chat (response) | window | type (ours unknown) | fixed (`{ hours } \| null`) |
+| same | count, session_state | optionality (absent from the real reply) | fixed (optional in the model; normalizer folds to `null` / `undefined`). `_Cr2` now passes; `_Cr1` still fails only because ours allows `count: null` |
 | POST /chat (request) | session_state | type (unknown vs object or null) | fixed |
-| POST /api/v1/analytics/execute (response) | rows[], source_ids, canonical_*, limitation_codes/details, data_as_of | type / missing field (ours partial by design) | listed |
+| POST /api/v1/analytics/execute (response) | rows[] | type (ours `Record<string, unknown>[]`, schema typed rows) | listed (`_An1`) |
+| same | quality | nullability (schema `string \| null`) | fixed (`_An2` now passes: unmodelled schema keys are tolerated by the index signature) |
 | POST /api/v1/analytics/execute (request) | after_local | optionality (generator marks defaulted field required; server default 20:00:00) | listed (ours is right) |
 | /auth/me, POST /admin/users/invitations (response), DELETE user | see earlier section | one-direction exceptions | listed earlier |
 
 ### Unverifiable (generated type is open)
-- Liveness `items[].connector_status` (any) and our `items: unknown[]` (only the envelope is compared).
+- Liveness `items[].connector_status` (any JSON). Items are now typed from the schema, but no real item has ever been captured.
 - Analytics `rows[].canonical_values`, `limitation_details[].details`.
 - Chat `session_state`, `result`; `window` of alert explain.
 - Alert `evidence`, `explanation`; incident evidence `events[]` and `facts`.
@@ -242,3 +245,50 @@ Source: fresh export (backend response-model batches 1 and 2), now `contract/ope
 
 ### Not checked (no frontend model yet)
 `GET /dashboard/summary`, `POST /alerts/run`, `POST /alerts/{id}/explain`, `/auth/{session,logout,accept-invite,reset-password}`, `/auth/login` response, `/health`, `/ready`.
+
+## Stage 2: Phase 2 sample drift review
+Inputs: `contract/openapi.json`, `contract/samples/real/p2_*.json` (redacted, arrays cut to 5 items, strings to 200 chars), plus `analytics_doors.json`, `analytics_offline.json`, `analytics_empty.json` and `sources_liveness.json`. No backend call, no dev server. Shapes only are recorded here.
+
+Classes: **Drift** = confirmed frontend drift, **OpenAPI** = OpenAPI/backend contract issue, **Unverified** = the sample lacks the data, **OK** = no issue.
+
+### Sample to route to code
+| Sample | Route | OpenAPI response | Frontend |
+|---|---|---|---|
+| p2_incidents | GET /incidents | IncidentListResponse | `models/incidents.ts`, `normalizeIncident`, `useIncidents` |
+| p2_incident | GET /incidents/{id} | IncidentDetailResponse | `models/incident_draft.ts`, `normalizeIncidentDetail` |
+| p2_incident_evidence | GET /incidents/{id}/evidence | IncidentEvidenceResponse | `RawIncidentEvidence` |
+| p2_alerts, p2_alert | GET /alerts, /alerts/{id} | AlertListResponse, AlertDetailResponse | `models/alerts.ts`, `alert_detail.ts`, `normalizeAlert*` |
+| p2_dashboard_filters / overview / trends / equipment_health | GET /dashboard/* | DashboardView*Response | `models/dashboard_*.ts`, `normalizeDashboardFilters/Overview/Trends/EquipmentHealth` |
+| (none) | GET /dashboard/summary | DashboardViewSummaryResponse | no model, hook or screen uses it |
+| p2_chat_questions, p2_chat | GET /chat/questions, POST /chat | ChatQuestionsResponse, ChatAnswerResponse | `models/chat.ts`, `normalizeChat*`, `ChatMessage` |
+| p2_analytics_execute, analytics_empty, analytics_offline, analytics_doors | POST /api/v1/analytics/execute | AnalyticsExecuteResponse | `models/analytics.ts`, `normalizeAnalyticsResult` |
+| sources_liveness | GET /api/v1/sources/liveness | LivenessResponse | `models/liveness.ts`, `normalizeLiveness`, `LivenessTab` |
+
+### Findings
+| # | Finding | Class | Action |
+|---|---|---|---|
+| 1 | POST /chat: the real reply has **no `count` and no `session_state`** (both optional in OpenAPI). Our model required them; `ChatMessage` tested `count !== null`, so `undefined` passed and rendered "Count: NaN". | Drift (user-visible bug) | Fixed: optional in `RawChatReply`, normalizer returns `count: null` and `sessionState: undefined`, `window: ?? null` |
+| 2 | Chat `window` is `null` in the sample, `{hours}` or null in the schema; ours was `unknown`. | Drift (type only) | Fixed |
+| 3 | Chat reply also carries `result` (a full analytics envelope), `limitations`, `data_as_of`, `tool_routing`, `source: DETERMINISTIC_ANALYTICS`. | OK (ignored, tolerated). Not shown in the UI. | none |
+| 4 | Equipment health: `last_seen` and `reason` are nullable in the schema; `iso(null)` would show 1970 ("56 years ago"). Samples have strings. | Drift (latent) | Fixed: `lastSeen: string \| null` ("Never"), `reason ''`, null-safe sort |
+| 5 | Trends: `access_denied`, `access_granted` are nullable arrays, series values nullable (sample: `access_granted` all null, `events_by_system` holds only the filtered system). | Drift (latent) | Fixed: model types, `access_denied ?? []`; missing systems already default to `[]` |
+| 6 | Dashboard filters `systems[].assets` and overview `kpis[].unit` are nullable in the schema. | Drift (type) | Fixed (`unit ?? ''`) |
+| 7 | Alerts: `title` is `string \| null` in the schema. The sample has strings. Alert detail `evidence` has a `source` key ("manual") we did not model. | Drift (latent / missing field) | Fixed: title falls back to `rule_id`; `AlertEvidence.source?` added |
+| 8 | Incidents list: schema types `alert_ids` items as `integer \| null`; the detail route says `integer`. Samples hold integers only. | OpenAPI (looser than the data) | Normalizer drops nulls defensively; model type unchanged |
+| 9 | Liveness: sample is `items: []`, so per the task the item shape comes from the schema (17 fields + `connector_status`, `connector_status_omitted`). `evaluated_at` and `evaluation_age_seconds` are nullable: `iso(null)` produced 1970. | Drift (model had `items: unknown[]` and non-null envelope) | Fixed: `RawLivenessItem`, `LivenessItem`, nullable envelope, `_Lv1`/`_Lv2` full both-way checks |
+| 10 | Liveness tab still draws no rows and shows "not available yet" even when `total > 0`. The data is now typed and normalized, only the table is missing. | Frontend gap (feature, not drift) | Not changed: needs a table design and copy |
+| 11 | Analytics `quality` is `string \| null` in the schema. | Drift (type) | Fixed (`_An2` now passes) |
+| 12 | `p2_analytics_execute` / `p2_chat` doors `columns` lack `evidence_refs`: the capture script cut `columns` to 5 of 6 (`truncated_arrays`). `analytics_doors.json` has all 6. | OK (capture artifact). A p2 doors result would show `verified: false` only if the real API omitted the column. | none |
+| 13 | Analytics `parameters.after_local` is echoed as `"20:00"` (HH:MM), not HH:MM:SS as our comment said. The normalizer does not read it. | Drift (comment only) | Fixed |
+| 14 | Empty analytics results (`rows: []`, `total_rows: 0`, `status PARTIAL`, `complete null`, limitations present, `data_as_of null`) parse and render through the existing path. | OK | none |
+| 15 | Incidents: sample timestamps use `+00:00`, alerts use `Z`, `detected_ts` has microseconds. `normalizeIncident` converts with `iso()`; alerts keep the string. Both parse in `Date`. | OK | none |
+| 16 | Alerts `count` (29) with `limit` 5 is the total, not the page size; `AlertsPage` uses it as `total`. Incidents has no paging fields. | OK | none |
+| 17 | Overview: sample `systems` lists all five systems even though the request filtered `system_type=HVAC`, while KPIs are filtered (`monitored_assets` 2). `asOf` uses `window.to`; `window.as_of` equals it in the sample. | Unverified (backend may intentionally show all tiles; which of `to` / `as_of` is "as of" is not documented) | none |
+| 18 | Raw models still type timestamps as `Date` and several fields as string-literal unions (incidents, alerts, equipment `building`/`status`, alerts `zone`/`system_type`). The wire is strings; code only calls `iso()` / `new Date()` and the checks are listed above. | Drift (type only, no runtime effect) | Listed, not changed (would ripple into mocks and UI) |
+| 19 | Equipment `floor` is a required integer in the schema; a backend characterisation test once hit a null floor. Samples have integers. | Unverified | none |
+| 20 | Incident evidence: `events: []`, `evidence_count: 0`, `total: 0`, `unverified: []`. Event item shape (`verified`, `problem`) and the `facts` keys are not in any sample (schema: open objects). Same for alert `evidence.events`, `thresholds` and `explanation` (null). | Unverified | none |
+| 21 | Incident detail: `recommended_actions: []` only; item shape comes from the schema (`id`, `priority`, `text`, `alert_ids`). | Unverified (item), OK (envelope) | none |
+| 22 | `GET /dashboard/summary` sample is missing from `p2_*` and no frontend code uses the route. | Unverified | none |
+| 23 | Liveness item semantics (`state` values, `reason_code` set, what `mass_stale` means) are free strings in the schema. | Unverified | none: `state` kept as sent |
+
+Files changed: `src/api/models/{chat,alert_detail,liveness,analytics,dashboard_filters,dashboard_overview,dashboard_trends,dashboard_equipment-health}.ts`, `src/api/normalize.ts`, `src/api/contractChecks.ts`, `src/features/equipment/equipmentView.ts`, `src/components/equipment/{EquipmentDrawer,equipmentColumns}.tsx`, `src/features/freshness/LivenessTab.tsx`, `src/lib/i18n.ts` (`equipment.lastSeen.never`).

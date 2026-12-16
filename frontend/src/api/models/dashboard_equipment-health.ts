@@ -11,13 +11,15 @@ export interface Item {
     floor:            number;
     zone:             string;
     status:           Status;
-    reason:           Reason;
+    /** OpenAPI: string | null. */
+    reason:           string | null;
     events:           number;
     faults:           number;
     warnings:         number;
     criticals:        number;
     active_criticals: number;
-    last_seen:        Date;
+    /** OpenAPI: date-time | null (a never-seen asset). Wire is an ISO string. */
+    last_seen:        string | null;
 }
 
 export type Building = "Main Tower" | "Data Center Annex";

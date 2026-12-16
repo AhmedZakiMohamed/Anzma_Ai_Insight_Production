@@ -89,6 +89,7 @@ No session needed. Pages: `/forgot-password`, `/reset-password`, `/accept-invite
   incident_bars: { asset_id: number, asset_name: string, system_type: SystemTypeUI,
     resolved: number, warning: number, critical: number, info: number }[] }
 ```
+KPI cards worth knowing: `critical_alerts` is labelled **"Critical events"** (key unchanged): critical device events in `event_records` inside the window. `open_critical_alerts` is **"Open critical alerts"**: rows of the `alerts` table, severity critical, status open or acknowledged, for the selected building/system and the caller's scope, with no time window. The two are different numbers by design; the frontend only displays `label`, `value` and `definition` from the server. `/dashboard/summary` is unchanged and has no `open_critical_alerts`.
 **GET /dashboard/trends** — Query: `hours?`, `system_type?`, `building?`
 ```ts
 { window: { from: string, to: string, hours: number },

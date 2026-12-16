@@ -14,8 +14,8 @@ export function PageHeader({ title, titleAddon, subtitle, asOf, subtitleHidden, 
   subtitleHidden?: boolean
   /** Primary screen actions (e.g. Invite user), shown at the end. */
   actions?: ReactNode
-  /** Module whose mock switch decides the "Mock data" badge (default: the global VITE_USE_MOCKS). */
-  mockModule?: MockModule
+  /** Module whose mock switch decides the "Mock data" badge. */
+  mockModule: MockModule
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">

@@ -1,24 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { isApiError } from '@/api/errors'
 import { Button } from '@/components/ui/button'
-import { t, tf } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import { PasswordField } from './PasswordField'
+import { checkNewPassword, serverPasswordErrors, type PasswordErrors } from './passwordErrors'
 
 export type Purpose = 'reset' | 'accept'
-const MIN_LENGTH = 12
-
-interface Errors { password?: string; confirm?: string; form?: string }
-
-/** Maps a failed request to a field or form error. The server's policy message is shown as is; no token ever appears here. */
-function serverErrors(error: unknown): Errors {
-  if (!isApiError(error)) return { form: t('account.error.generic') }
-  if (error.status === 0) return { form: t('account.error.network') }
-  if (error.code === 'AUTH_PASSWORD_POLICY') return { password: error.message }
-  if (error.code === 'AUTH_RATE_LIMITED')
-    return { form: error.retryAfter ? tf('account.error.rateLimited', { n: error.retryAfter }) : t('account.error.rateLimited.unknown') }
-  return { form: t('account.error.generic') }
-}
 
 /** New password + confirmation, shared by reset-password and accept-invite. Client checks are a convenience: the server decides. */
 export function SetPasswordForm({ purpose, pending, submit }: {
@@ -29,7 +16,7 @@ export function SetPasswordForm({ purpose, pending, submit }: {
 }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [errors, setErrors] = useState<Errors>({})
+  const [errors, setErrors] = useState<PasswordErrors>({})
   const passwordRef = useRef<HTMLInputElement>(null)
   const confirmRef = useRef<HTMLInputElement>(null)
   const formErrorRef = useRef<HTMLDivElement>(null)
@@ -43,12 +30,13 @@ export function SetPasswordForm({ purpose, pending, submit }: {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    const next: Errors = {}
-    if (password.length < MIN_LENGTH) next.password = t('account.password.tooShort')
-    else if (confirm !== password) next.confirm = t('account.password.mismatch')
+    const next = checkNewPassword(password, confirm)
     setErrors(next)
     if (next.password || next.confirm) return
-    submit(password, { onError: (err) => setErrors(serverErrors(err)) })
+    // The fields are cleared after every attempt: a password is never kept in the form once it has been sent.
+    submit(password, { onError: (err) => setErrors(serverPasswordErrors(err, t('account.error.generic'))) })
+    setPassword('')
+    setConfirm('')
   }
 
   return (

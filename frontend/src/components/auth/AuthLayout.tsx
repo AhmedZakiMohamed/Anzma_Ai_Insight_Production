@@ -10,7 +10,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-muted">{t('app.name')}</p>
-            <MockBadge />
+            <MockBadge module="auth" />
           </div>
           <h1 className="text-xl font-semibold">{title}</h1>
           {subtitle && <p className="text-muted">{subtitle}</p>}

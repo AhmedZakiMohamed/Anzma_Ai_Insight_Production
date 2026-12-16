@@ -1,6 +1,8 @@
-// Mock session for VITE_USE_MOCKS=true. Shape is the real GET /auth/me (sample-verified): `?mock=restricted` drops roles.manage, dashboard.customize and users.manage.
+// Mock session (dev only, exists only under `?mock=<variant>` or VITE_MOCK_MODULES=auth). Shape is the real GET /auth/me (sample-verified): `?mock=restricted` drops roles.manage, dashboard.customize and users.manage.
 // Sign out and sign in still work: a sessionStorage flag decides whether the mock session exists.
 import type { AuthMeUser } from '@/api/models/auth_me'
+import { ApiError } from '@/api/errors'
+import { mockVariant } from './mode'
 
 const SIGNED_OUT = 'anzma_mock_signed_out'
 const latency = () => new Promise<void>((r) => setTimeout(r, 150))
@@ -43,14 +45,18 @@ export async function mockMe(): Promise<AuthMeUser | null> {
   await latency()
   if (sessionStorage.getItem(SIGNED_OUT)) return null
   const modules = getMockModules()
-  const variant = new URLSearchParams(window.location.search).get('mock')
+  const variant = mockVariant()
   const base = variant === 'restricted' ? RESTRICTED_USER : MOCK_USER
   const user = variant === 'managed' ? { ...base, auth_provider: 'oidc' } : base
   return modules ? { ...user, enabledModules: modules } : user
 }
 
+// ?mock=wrong -> 401 AUTH_INVALID_CREDENTIALS, ?mock=ratelimit -> 429 with Retry-After 20; any other variant signs in.
 export async function mockLogin(): Promise<void> {
   await latency()
+  const variant = mockVariant()
+  if (variant === 'wrong') throw new ApiError(401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials.')
+  if (variant === 'ratelimit') throw new ApiError(429, 'AUTH_RATE_LIMITED', 'Too many attempts.', 20)
   sessionStorage.removeItem(SIGNED_OUT)
 }
 

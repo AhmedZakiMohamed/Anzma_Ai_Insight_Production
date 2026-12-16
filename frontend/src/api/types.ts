@@ -160,6 +160,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Change the signed-in user's own password and sign out their other sessions. No permission beyond being signed in
+         *     (the middleware resolved the session; a service credential never reaches here). The passwords are only read from the body.
+         */
+        post: operations["change_password_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/session": {
         parameters: {
             query?: never;
@@ -1791,7 +1812,7 @@ export interface components {
         };
         /**
          * AuthStatusResponse
-         * @description POST /auth/session (authenticated), /auth/logout (logged_out), /auth/accept-invite and /auth/reset-password (completed).
+         * @description POST /auth/session (authenticated), /auth/logout (logged_out), /auth/accept-invite and /auth/reset-password (completed), /auth/change-password (changed).
          */
         AuthStatusResponse: {
             /** Status */
@@ -3204,6 +3225,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUserResponse"] | components["schemas"]["CurrentAnonymousResponse"];
+                };
+            };
+        };
+    };
+    change_password_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
         };

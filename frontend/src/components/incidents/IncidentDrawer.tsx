@@ -36,24 +36,24 @@ function Evidence({ id }: { id: number }) {
       ? <ForbiddenState message={q.error.message} />
       : <ErrorState error={q.error} onRetry={() => void q.refetch()} />
   const ev = q.data
-  const withRows = ev.alerts.filter((a) => a.events.length > 0 || Object.keys(a.facts).length > 0)
+  const withRows = ev.alerts.filter((a) => a.evidence.events.length > 0 || Object.keys(a.evidence.facts).length > 0)
   return (
     <div className="space-y-5">
       <h2 className="text-base font-semibold">{t('evidence.title')}</h2>
       {withRows.length === 0 && <p className="text-sm text-muted">{t('incident.evidence.none')}</p>}
-      {withRows.length > 0 && <p className="text-sm text-muted">{tf('incident.evidence.summary', { verified: ev.verified, total: ev.total })}</p>}
+      {withRows.length > 0 && <p className="text-sm text-muted">{tf('incident.evidence.summary', { verified: formatNumber(ev.verified), total: formatNumber(ev.total) })}</p>}
       {ev.unverified.length > 0 && (
         <ul className="space-y-1 text-sm text-critical">
-          {ev.unverified.map((u) => <li key={`${u.alert_id}-${u.ref}`}>{t('incident.evidence.unverified')}: {tf('incident.alerts.noDetail', { id: u.alert_id })} · {u.ref} · {u.problem}</li>)}
+          {ev.unverified.map((u, i) => <li key={`${u.alertId}-${u.ref}-${i}`}>{t('incident.evidence.unverified')}: {u.alertId === null ? t('common.na') : tf('incident.alerts.noDetail', { id: u.alertId })} · {u.ref || t('common.na')} · {u.problem || t('common.na')}</li>)}
         </ul>
       )}
-      {withRows.map((a) => (
+      {withRows.map((a, i) => (
         <EvidencePanel
-          key={a.alert_id}
-          heading={tf('incident.evidence.alert', { id: a.alert_id, rule: a.rule_id })}
+          key={`${a.alertId}-${i}`}
+          heading={tf('incident.evidence.alert', { id: a.alertId, rule: a.ruleId || t('common.na') })}
           showThresholds={false}
           showExplanation={false}
-          evidence={{ facts: a.facts, events: a.events, thresholds: {}, event_count: a.evidence_count }}
+          evidence={a.evidence}
           explanation={null}
           explanationSource={null}
         />
@@ -64,10 +64,13 @@ function Evidence({ id }: { id: number }) {
 
 function Body({ incident, onAnnounce }: { incident: IncidentDetail; onAnnounce: (text: string) => void }) {
   const m = useIncidentStatus()
-  const change = (to: IncidentTransition, done: () => void) =>
+  const change = (to: IncidentTransition, done: () => void, failed: () => void) =>
     m.mutate(
       { id: incident.id, status: to, title: incident.title },
-      { onSuccess: () => { done(); onAnnounce(tf('incident.result', { title: incident.title, done: t(`incident.done.${to}`) })) } },
+      {
+        onSuccess: () => { done(); onAnnounce(tf('incident.result', { title: incident.title, done: t(`incident.done.${to}`) })) },
+        onError: () => { failed(); onAnnounce(t('incident.error.announce')) },
+      },
     )
   return (
     <div className="space-y-5 px-4 pb-6">

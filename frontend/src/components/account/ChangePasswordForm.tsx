@@ -4,22 +4,24 @@ import { useChangePassword } from '@/api/hooks/useAccount'
 import { isApiError } from '@/api/errors'
 import { PasswordField } from '@/components/auth/PasswordField'
 import { Button } from '@/components/ui/button'
+import { checkNewPassword, serverPasswordErrors, type PasswordErrors } from '@/components/auth/passwordErrors'
 import { t, tf } from '@/lib/i18n'
 import { useCountdown } from '@/lib/useCountdown'
 
-const MIN_LENGTH = 12
-
-interface Errors { current?: string; password?: string; confirm?: string; form?: string }
-
-/** Maps a failed request to a field or form error. The server's policy message is shown as is. */
-function serverErrors(error: unknown): Errors {
-  if (!isApiError(error)) return { form: t('account.change.error.generic') }
-  if (error.status === 0) return { form: t('account.error.network') }
-  if (error.code === 'AUTH_INVALID_CREDENTIALS') return { current: t('account.change.wrong') }
-  if (error.code === 'AUTH_PASSWORD_POLICY') return { password: error.message }
-  if (error.code === 'AUTH_RATE_LIMITED')
-    return { form: error.retryAfter ? tf('account.error.rateLimited', { n: error.retryAfter }) : t('account.error.rateLimited.unknown') }
-  return { form: t('account.change.error.generic') }
+/**
+ * Failed change -> field or form error. 403 AUTH_CURRENT_PASSWORD_INCORRECT is a field error on the current password (a wrong password is
+ * never a 401). 401 means the session itself ended (client.ts already goes to the sign-in page). Policy, rate limit and the rest go
+ * through the shared mapping. Nothing here includes a password.
+ */
+function serverErrors(error: unknown): PasswordErrors {
+  if (isApiError(error)) {
+    if (error.code === 'AUTH_CURRENT_PASSWORD_INCORRECT') return { current: t('account.change.wrong') }
+    if (error.status === 401) return { form: t('account.change.session') }
+    if (error.code === 'AUTH_PASSWORD_NOT_LOCAL') return { form: t('account.change.notLocal') }
+    if (error.code === 'AUTH_ACCOUNT_LOCKED')
+      return { form: error.retryAfter ? tf('account.error.rateLimited', { n: error.retryAfter }) : t('account.change.locked') }
+  }
+  return serverPasswordErrors(error, t('account.change.error.generic'))
 }
 
 /** Current + new + confirm. Client checks are a convenience: the server stays authoritative. */
@@ -28,7 +30,7 @@ export function ChangePasswordForm() {
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [errors, setErrors] = useState<Errors>({})
+  const [errors, setErrors] = useState<PasswordErrors>({})
   const [done, setDone] = useState(false)
   const [until, setUntil] = useState(0)
   const wait = useCountdown(until)
@@ -47,25 +49,28 @@ export function ChangePasswordForm() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (change.isPending || wait > 0) return
+    if (change.isPending || wait > 0) return   // no duplicate submissions
     setDone(false)
-    const next: Errors = {}
-    if (!current) next.current = t('account.change.required')
-    else if (password.length < MIN_LENGTH) next.password = t('account.password.tooShort')
-    else if (confirm !== password) next.confirm = t('account.password.mismatch')
+    const next: PasswordErrors = current ? checkNewPassword(password, confirm) : { current: t('account.change.required') }
     setErrors(next)
     if (next.current || next.password || next.confirm) return
-    change.mutate({ current_password: current, new_password: password }, {
-      onSuccess: () => { setCurrent(''); setPassword(''); setConfirm(''); setDone(true) },
+    const body = { current_password: current, new_password: password }
+    setErrors({})
+    change.mutate(body, {
+      onSuccess: () => { setCurrent(''); setPassword(''); setConfirm(''); setDone(true) },   // no password stays in the form
       onError: (err) => {
-        setErrors(serverErrors(err))
-        if (isApiError(err) && err.status === 429) setUntil(Date.now() + (err.retryAfter ?? 60) * 1000)
+        const mapped = serverErrors(err)
+        // A rejected current password is cleared (it must be typed again); the new one stays so a policy error can be fixed in place.
+        if (mapped.current) setCurrent('')
+        setErrors(mapped)
+        if (isApiError(err) && err.status === 429 && err.retryAfter) setUntil(Date.now() + err.retryAfter * 1000)
       },
     })
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="max-w-sm space-y-4">
+    <form onSubmit={onSubmit} noValidate className="max-w-sm">
+     <div className="space-y-4">
       {done && (
         <p role="status" className="flex items-start gap-2 rounded-sm bg-ok-bg p-3 text-ok">
           <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -84,9 +89,10 @@ export function ChangePasswordForm() {
         hint={t('account.password.hint')} value={password} onChange={setPassword} error={errors.password} />
       <PasswordField id="confirm-password" inputRef={confirmRef} label={t('account.password.confirm')}
         value={confirm} onChange={setConfirm} error={errors.confirm} />
-      <Button type="submit" disabled={change.isPending || wait > 0}>
+      <Button type="submit" disabled={change.isPending || wait > 0} aria-busy={change.isPending}>
         {change.isPending ? t('account.change.submitting') : wait > 0 ? tf('account.change.wait', { n: wait }) : t('account.change.submit')}
       </Button>
+     </div>
     </form>
   )
 }

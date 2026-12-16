@@ -14,13 +14,17 @@ export interface AlertEvent {
 }
 
 export interface AlertEvidence {
+  /** Seen in the Phase 2 sample ("manual"); absent from older samples. */
+  source?: string
   facts: Record<string, unknown>
   events: AlertEvent[]
   thresholds: Record<string, number>
   event_count: number
 }
 
-export type RawAlert = Omit<Item, 'first_ts' | 'last_ts' | 'detected_ts' | 'incident_id' | 'severity' | 'status'> & {
+export type RawAlert = Omit<Item, 'first_ts' | 'last_ts' | 'detected_ts' | 'incident_id' | 'severity' | 'status' | 'title'> & {
+  /** OpenAPI: string | null (every sample has a string). */
+  title: string | null
   severity: string
   status: string
   first_ts: string

@@ -1,11 +1,11 @@
 import type { Kpi } from '@/api/normalize'
 import { KpiCard } from '@/components/data/KpiCard'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatKpi, kpiRail, LEAD_KPIS } from './kpiFormat'
+import { formatKpi, kpiNaHint, kpiRail, LEAD_KPIS } from './kpiFormat'
 
 function Card({ kpi, size }: { kpi: Kpi; size: 'lead' | 'compact' }) {
   const { value, unit } = formatKpi(kpi)
-  return <KpiCard label={kpi.label} value={value} unit={unit} sub={kpi.sub} definition={kpi.definition} size={size} rail={kpiRail(kpi)} />
+  return <KpiCard label={kpi.label} value={value} unit={unit} sub={kpi.sub} definition={kpi.definition} size={size} rail={kpiRail(kpi)} naHint={kpiNaHint(kpi)} />
 }
 
 // One grid for every card: identical column widths, last row left-aligned. Columns follow the container width, not the viewport.

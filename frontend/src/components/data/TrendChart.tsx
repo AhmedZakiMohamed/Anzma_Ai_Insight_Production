@@ -182,7 +182,14 @@ export function TrendChart({ buckets, series, summary, unit = '', labelAt = 'las
                   stroke={s.color}
                   strokeWidth={1.5}
                   strokeDasharray={s.dash}
-                  dot={false}
+                  // A reading with a gap on both sides (or the only reading) has no line to draw; show it as a dot.
+                  dot={({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) => {
+                    const i = index ?? -1
+                    const lone = s.values[i] != null && s.values[i - 1] == null && s.values[i + 1] == null
+                    return lone && cx !== undefined && cy !== undefined
+                      ? <circle key={i} cx={cx} cy={cy} r={2.5} fill={s.color} />
+                      : <g key={i} />
+                  }}
                   activeDot={{ r: 3 }}
                   isAnimationActive={false}
                   connectNulls={false}

@@ -9,31 +9,41 @@ export const keys = {
   dashboard: {
     all: ['dashboard'] as const,
     filters: ['dashboard', 'filters'] as const,
-    overview: (f: DashboardFilters) => ['dashboard', 'overview', f] as const,
-    trends: (f: DashboardFilters) => ['dashboard', 'trends', f] as const,
+    /** Prefix of every overview query (incident bars change when an incident does). */
+    overviewAll: ['dashboard', 'overview'] as const,
+    /** Shared by the Overview widgets, the page header and the static fallback; ends in real/mock so a mock never serves a real screen. */
+    overview: (f: DashboardFilters, mock: boolean) => ['dashboard', 'overview', f, mock ? 'mock' : 'real'] as const,
+    trends: (f: DashboardFilters, mock: boolean) => ['dashboard', 'trends', f, mock ? 'mock' : 'real'] as const,
   },
   equipment: {
-    health: (f: DashboardFilters) => ['equipment', 'health', f] as const,
+    /** Shared by the Equipment page and the equipment_health widget; ends in real/mock so a mock never serves a real screen. */
+    health: (f: DashboardFilters, mock: boolean) => ['equipment', 'health', f, mock ? 'mock' : 'real'] as const,
   },
   chat: {
-    questions: ['chat', 'questions'] as const,
+    /** Ends in real/mock so a mock never serves the real screen. */
+    questions: (mock: boolean) => ['chat', 'questions', mock ? 'mock' : 'real'] as const,
   },
   freshness: {
-    list: (f: FreshnessFilters) => ['freshness', 'list', f] as const,
-    liveness: (f: LivenessFilters) => ['freshness', 'liveness', f] as const,
-    gaps: (f: DataGapFilters) => ['freshness', 'gaps', f] as const,
+    // Shared by the Freshness screen and the overview widgets; the trailing flag keeps real and mock data apart.
+    list: (f: FreshnessFilters, mock: boolean) => ['freshness', 'list', f, mock ? 'mock' : 'real'] as const,
+    liveness: (f: LivenessFilters, mock: boolean) => ['freshness', 'liveness', f, mock ? 'mock' : 'real'] as const,
+    gaps: (f: DataGapFilters, mock: boolean) => ['freshness', 'gaps', f, mock ? 'mock' : 'real'] as const,
   },
   alerts: {
     all: ['alerts'] as const,
     lists: ['alerts', 'list'] as const,
-    list: (filters: AlertFilters) => ['alerts', 'list', filters] as const,
-    detail: (id: number) => ['alerts', 'detail', id] as const,
+    // Index 2 must stay the filters (alertCache reads it); the trailing flag keeps real and mock data apart.
+    list: (filters: AlertFilters, mock = false) => ['alerts', 'list', filters, mock ? 'mock' : 'real'] as const,
+    /** Prefix of one alert's detail queries (real and mock). */
+    detailOf: (id: number) => ['alerts', 'detail', id] as const,
+    detail: (id: number, mock = false) => ['alerts', 'detail', id, mock ? 'mock' : 'real'] as const,
   },
   incidents: {
     all: ['incidents'] as const,
-    list: (f: IncidentFilters) => ['incidents', 'list', f] as const,
-    detail: (id: number) => ['incidents', 'detail', id] as const,
-    evidence: (id: number) => ['incidents', 'evidence', id] as const,
+    // Shared by the Incidents page and the overview widget; the trailing flag keeps real and mock data apart.
+    list: (f: IncidentFilters, mock = false) => ['incidents', 'list', f, mock ? 'mock' : 'real'] as const,
+    detail: (id: number, mock = false) => ['incidents', 'detail', id, mock ? 'mock' : 'real'] as const,
+    evidence: (id: number, mock = false) => ['incidents', 'evidence', id, mock ? 'mock' : 'real'] as const,
   },
   dashboardBuilder: {
     all: ['dashboard-builder'] as const,

@@ -55,7 +55,7 @@ export function AnalyticsPage() {
         <section aria-label={t('analytics.results.title')} className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{t('analytics.results.title')}</h2>
-            {/* TODO(permissions): disable when /auth/me exposes permissions and "reports.export" is missing. */}
+            {/* TODO(permissions): /auth/me exposes permissions now; pass canExport from usePermissions for "reports.export" (not wired yet). */}
             <ExportCsvButton result={result} />
           </div>
           <p role="status" className="sr-only">

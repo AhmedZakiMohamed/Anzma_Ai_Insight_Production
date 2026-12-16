@@ -68,6 +68,7 @@ export function EquipmentPage() {
         subtitle={data ? tf('equipment.subtitle', { window: formatHours(global.filters.hours), count: countText }) : formatHours(global.filters.hours)}
         subtitleHidden
         asOf={data?.asOf}
+        mockModule="equipment"
       />
 
       <FilterBar

@@ -18,8 +18,8 @@ export interface IncidentBar {
 export interface Kpi {
     key:        string;
     label:      string;
-    value:      number;
-    unit:       string;
+    value:      number | null;
+    unit:       string | null;
     definition: string;
     sub:        null | string;
 }

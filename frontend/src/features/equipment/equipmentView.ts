@@ -10,17 +10,20 @@ export const FIRST_DIR: Record<SortKey, 'asc' | 'desc'> = {
   status: 'asc', name: 'asc', system: 'asc', location: 'asc', activeCriticals: 'desc', events: 'desc', lastSeen: 'desc',
 }
 
+/** Missing counts sort below any real count. */
+const n = (v: number | null) => v ?? -1
+
 const byStatus = (a: EquipmentItem, b: EquipmentItem) =>
-  RANK[a.status] - RANK[b.status] || b.activeCriticals - a.activeCriticals || collator.compare(a.name, b.name)
+  RANK[a.status] - RANK[b.status] || n(b.activeCriticals) - n(a.activeCriticals) || collator.compare(a.name, b.name)
 
 const COMPARE: Record<SortKey, (a: EquipmentItem, b: EquipmentItem) => number> = {
   status: byStatus,
   name: (a, b) => collator.compare(a.name, b.name),
   system: (a, b) => collator.compare(a.systemType, b.systemType),
-  location: (a, b) => collator.compare(a.building, b.building) || a.floor - b.floor || collator.compare(a.zone, b.zone),
-  activeCriticals: (a, b) => a.activeCriticals - b.activeCriticals,
-  events: (a, b) => a.events - b.events,
-  lastSeen: (a, b) => Date.parse(a.lastSeen) - Date.parse(b.lastSeen),
+  location: (a, b) => collator.compare(a.building, b.building) || n(a.floor) - n(b.floor) || collator.compare(a.zone, b.zone),
+  activeCriticals: (a, b) => n(a.activeCriticals) - n(b.activeCriticals),
+  events: (a, b) => n(a.events) - n(b.events),
+  lastSeen: (a, b) => (a.lastSeen ? Date.parse(a.lastSeen) : 0) - (b.lastSeen ? Date.parse(b.lastSeen) : 0),
 }
 
 export function matchesSearch(i: EquipmentItem, q: string) {

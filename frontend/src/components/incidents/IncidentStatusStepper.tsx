@@ -1,5 +1,6 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useState } from 'react'
+import { usePermissions } from '@/api/hooks/usePermissions'
 import type { IncidentStatus, IncidentTransition } from '@/api/normalize'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -8,9 +9,9 @@ import { cn } from '@/lib/utils'
 import { NEXT_STATUS, STEPS } from './incidentFlow'
 import { ResolveConfirmDialog } from './ResolveConfirmDialog'
 
-const ACTIONS: { to: IncidentTransition; label: MessageKey; notYet: MessageKey; done: MessageKey }[] = [
-  { to: 'acknowledged', label: 'incident.action.acknowledge', notYet: 'incident.action.alreadyAck', done: 'incident.action.alreadyAck' },
-  { to: 'resolved', label: 'incident.action.resolve', notYet: 'incident.action.needsAck', done: 'incident.action.final' },
+const ACTIONS: { to: IncidentTransition; perm: string; label: MessageKey; notYet: MessageKey; done: MessageKey }[] = [
+  { to: 'acknowledged', perm: 'incidents.ack', label: 'incident.action.acknowledge', notYet: 'incident.action.alreadyAck', done: 'incident.action.alreadyAck' },
+  { to: 'resolved', perm: 'incidents.resolve', label: 'incident.action.resolve', notYet: 'incident.action.needsAck', done: 'incident.action.final' },
 ]
 
 /** Three steps (Open, Acknowledged, Resolved). Only the next valid action is enabled. Acknowledge is immediate; Resolve asks first. */
@@ -21,8 +22,9 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
   pendingTo?: IncidentTransition
   /** The backend answered 403 to a status change: all actions are disabled with an explanation. */
   forbidden: boolean
-  onChange: (to: IncidentTransition, done: () => void) => void
+  onChange: (to: IncidentTransition, done: () => void, failed: () => void) => void
 }) {
+  const { can, denyReason } = usePermissions()
   const [confirming, setConfirming] = useState(false)
   const at = STEPS.indexOf(status)
   const next = NEXT_STATUS[status]
@@ -55,9 +57,13 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
 
       <div className="flex flex-wrap gap-2">
         {ACTIONS.map((a) => {
-          const enabled = next === a.to && !forbidden && !pending
+          // Missing permission disables the button BEFORE any request; a 403 from the server disables both afterwards.
+          const missing = !can(a.perm)
+          const enabled = next === a.to && !missing && !forbidden && !pending
           const busy = pending && pendingTo === a.to
-          const reason = forbidden
+          const reason = missing
+            ? denyReason(a.perm)
+            : forbidden
             ? t('incident.action.forbidden')
             : next === a.to
               ? undefined
@@ -68,7 +74,7 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
               variant={next === a.to ? 'default' : 'outline'}
               disabled={!enabled}
               aria-busy={busy || undefined}
-              onClick={() => (a.to === 'resolved' ? setConfirming(true) : onChange(a.to, () => undefined))}
+              onClick={() => (a.to === 'resolved' ? setConfirming(true) : onChange(a.to, () => undefined, () => undefined))}
             >
               {busy && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden />}
               {t(a.label)}
@@ -91,7 +97,7 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
         pending={pending}
         title={title}
         onOpenChange={setConfirming}
-        onConfirm={() => onChange('resolved', () => setConfirming(false))}
+        onConfirm={() => onChange('resolved', () => setConfirming(false), () => setConfirming(false))}
       />
     </div>
   )

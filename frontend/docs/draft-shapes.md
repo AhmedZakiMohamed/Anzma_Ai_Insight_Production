@@ -128,21 +128,20 @@ DRAFT, not verified with the backend. Constants: `src/lib/modules.ts` (TODO: ali
 - **Backend requirement:** the backend must also reject requests for disabled modules. Hiding in the UI is not security.
 - Dev mock: `?mock_modules=alerts,chat` overrides it (mock mode only, kept in sessionStorage, read on page load); `?mock_modules=` clears it. A "Modules: ..." note shows next to the "Mock data" badge.
 
-## POST /auth/change-password  (Account page): DRAFT
-Body `{ current_password, new_password }`. Success body unknown (nothing reads it).
-- Errors (contract error shape `{ detail: { code, message } }`): `AUTH_INVALID_CREDENTIALS` (assumed 401; shown on the current-password field as "Current password is incorrect"), 422 `AUTH_PASSWORD_POLICY` (server message shown on the new-password field), 429 `AUTH_RATE_LIMITED` with `Retry-After` (submit disabled for that long).
-- `client.ts` exempts this path from the 401 -> `/login` redirect, so a wrong current password stays a form error. If the backend uses another status, update that exemption.
-- Backend requirements: verify the current password; revoke the user's other sessions; write an audit event; rate limit; same password policy as reset.
-- The UI does NOT say other devices were signed out until the backend confirms it.
-- Client checks (convenience only): current required, new >= 12 characters, confirmation matches.
-- Secondary link "Forgot your current password?" calls the EXISTING `POST /auth/forgot-password` with the user's own email from `/auth/me`; same generic success text and resend cooldown as the public page.
+## POST /auth/change-password  (Account page): in contract/openapi.json, response typed, request body from the backend docs (NOT sample-verified)
+The path is in `contract/openapi.json` (generated offline from the backend app object, no server call); its 200 answer is `AuthStatusResponse` `{ status }` (`"changed"`). The request body is NOT in the schema (the backend reads the JSON by hand): `{ current_password, new_password }` is from the backend's `docs/ACCOUNT_INVITATIONS.md`. No real response sample exists yet; nothing was called.
+- Errors (`{ detail: { code, message } }`): 403 `AUTH_CURRENT_PASSWORD_INCORRECT` (field error on the current password; deliberately not 401), 422 `AUTH_PASSWORD_POLICY` (server message on the new-password field; also "must differ from the current password"), 403 `AUTH_PASSWORD_NOT_LOCAL` (SSO-only account: form message), 429 `AUTH_ACCOUNT_LOCKED` or `AUTH_RATE_LIMITED` with `Retry-After` (submit disabled for that long), 401 (session no longer valid: `client.ts` redirects to `/login`; the form shows "Your session has expired"), 503 generic.
+- `client.ts` no longer exempts this path from the 401 redirect: a 401 here means an expired session.
+- Server behaviour (backend docs): the user's other sessions are revoked and this one stays, so the success text says other devices were signed out. Audit event `auth.password_changed`.
+- Client checks (convenience only): current required, new 12 to 256 characters, confirmation matches. After success all three fields are cleared; after a wrong current password only that field is cleared.
+- Secondary link "Forgot your current password?" calls the EXISTING `POST /auth/forgot-password` with the user's own email from `/auth/me`; same neutral success text as the public page; the only cooldown is the server's `Retry-After` on a 429 (none is invented).
 
 ## GET /auth/me optional fields (Account page): DRAFT
 - `auth_provider?: string | null`: anything other than `"local"` replaces the form with "Your password is managed by your organization". Absent means local.
 - `roles?: string[] | null`: role names; the Profile section shows them only when present (not returned today).
 
 ## Account mocks
-`/account?mock=success` (default) | `wrong` | `policy` | `ratelimit` | `slow` | `managed` (reload after changing). Applies to change-password and, for `ratelimit`/`slow`, forgot-password.
+`/account?mock=success` | `wrong` | `policy` | `locked` | `notlocal` | `session` | `ratelimit` | `slow` | `managed` (remembered for the session; `?mock=` clears it; any `?mock=` also serves the mock session). Applies to change-password and, for `ratelimit`/`slow`, forgot-password.
 
 ## Analytics export (Reports): client-side CSV, INTERIM
 The result shape is verified (see above). Export is a client-side CSV (`src/lib/export/csv.ts`), enabled only when `normalizeAnalyticsResult(...).verified` (known tool, its known columns with their types, `total_rows` number, `truncated` boolean). It is NOT audited server-side; the backend should provide an audited export. A `reports.export` permission is assumed (TODO: disable when `/auth/me` exposes permissions and it is missing).

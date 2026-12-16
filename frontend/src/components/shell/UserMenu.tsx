@@ -20,14 +20,14 @@ export function UserMenu() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" aria-label={t('user.menu')}>
           <CircleUser aria-hidden />
-          <span className="hidden max-w-40 truncate sm:inline">{me?.display_name}</span>
+          <span className="hidden max-w-40 truncate sm:inline">{me?.display_name || me?.email}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56"
         // Focus returns to the trigger on close; when navigating to Account the page heading takes focus instead.
         onCloseAutoFocus={(e) => { if (goingToAccount.current) { e.preventDefault(); goingToAccount.current = false } }}>
         <DropdownMenuLabel className="font-normal">
-          <div className="font-medium">{me?.display_name}</div>
+          <div className="font-medium">{me?.display_name || me?.email}</div>
           <div className="text-xs text-muted" dir="ltr">{me?.email}</div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

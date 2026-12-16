@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import type { AlertFilters, AlertStatus, Severity, SystemType } from '@/api/normalize'
+import type { AlertFilters, IncidentStatus, Severity, SystemType } from '@/api/normalize'
 
 export const SEVERITIES: Severity[] = ['critical', 'warning', 'info']
-export const STATUSES: AlertStatus[] = ['open', 'acknowledged', 'resolved']
+export const STATUSES: IncidentStatus[] = ['open', 'acknowledged', 'resolved']
 // The alerts endpoint takes UI system codes (NETWORK, ACCESS); dashboard/filters DB codes go through systemFromDb.
 export const SYSTEMS: SystemType[] = ['HVAC', 'NETWORK', 'ACCESS', 'CCTV', 'FIRE_ALARM']
 export const PAGE_SIZES = [25, 50, 100] as const

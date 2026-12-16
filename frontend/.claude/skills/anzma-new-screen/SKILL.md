@@ -72,7 +72,7 @@ Every user-visible string goes through `t()` / `tf()` (`src/lib/i18n.ts`): add k
 
 ## 9. Mock-first mode
 Only when the user says the backend is not ready. It overrides section 1.4 ("ask for a sample") only for screens the user explicitly requested in mock-first mode.
-- Hooks keep the real signature. Inside: `if (import.meta.env.VITE_USE_MOCKS === "true")` return data from `src/mocks/<name>.ts` (simulate latency; honor `?mock=error`, `?mock=slow`, `?mock=empty`), otherwise call `request()`. Pages never import mocks directly.
+- Hooks keep the real signature. Inside: `if (isMock("<module>"))` (add the module to `MockModule` in `src/mocks/mode.ts`) return data from `src/mocks/<name>.ts` (simulate latency; honor `?mock=error`, `?mock=slow`, `?mock=empty`), otherwise call `request()`. Pages never import mocks directly.
 - Real sample in `contract/samples/`: build fixtures from it (copy, do not invent fields).
 - No sample: the shape is a DRAFT. Record it in `docs/draft-shapes.md`, start the mock file with a "DRAFT, not verified against the backend" header, and never add it to `frontend-contract.md`.
 - All raw -> domain mapping stays in `normalize.ts`, so only that file changes when the real shape arrives.
