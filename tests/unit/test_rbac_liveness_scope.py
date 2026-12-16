@@ -1,5 +1,6 @@
 """Step 3c: the scope pair check tests what each handler's SQL really filters; 503s never echo DB text."""
 import contextlib
+import os
 import unittest
 from unittest import mock
 
@@ -32,6 +33,13 @@ class LivenessMixedScopeTests(unittest.TestCase):
 
 
 class DatabaseErrorTextTests(unittest.TestCase):
+    def setUp(self):
+        # These tests simulate a database outage and must not depend on the developer's .env: without PGPASSWORD the
+        # DB box raises MissingSecret (a 500) unless the environment is local (G-186, found on a clean checkout).
+        patcher = mock.patch.dict(os.environ, {"ANZMA_ENVIRONMENT": "local"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_503_does_not_echo_database_error_text(self):
         from app import main
         from app.boxes.db import api as da

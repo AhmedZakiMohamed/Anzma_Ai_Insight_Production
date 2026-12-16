@@ -108,12 +108,12 @@ Manifest and API responses must distinguish unsupported from empty-data. Never p
 | GET /api/v1/connectors            | List configured source, capabilities, last sync, health     | Admin/authorized; never return secrets.                                                              |
 | POST /api/v1/connectors/{id}/test | Connectivity and capability probe                           | Admin only; bounded timeout; sanitized errors.                                                       |
 | POST /api/v1/analytics/execute    | Typed analysis name + validated parameters, not SQL text    | Return result_id, schema, rows, totals, provenance, completeness, freshness.                         |
-| POST /api/v1/chat/query           | Question, context filters, optional dashboard/report intent | Invoke approved tools, not model-authored SQL; return answer + structured result refs.               |
+| POST /chat                        | Question, context filters, optional dashboard/report intent | Invoke approved tools, not model-authored SQL; return answer + structured result refs.               |
 | POST /api/v1/reports              | result_id + report template/format + title                  | Snapshot result with source/time/filters; signed limited-lifetime download.                          |
 | POST /api/v1/dashboards           | Validated widget/layout JSON and permissions                | Persist dashboard revision; safe create/edit via chat proposal + explicit user save.                 |
 | GET /api/v1/dashboards/{id}       | Read allowed dashboard config and widget query outputs      | Apply scoped authorization to each query.                                                            |
 | GET /api/v1/alerts/stream         | SSE or existing Socket.IO, with cursor/event id             | Replay after reconnect; separate live data time from connection status.                              |
-| GET /api/v1/alerts?after_id=      | Backfill/reconciliation endpoint                            | No gaps across disconnects; bounded pages.                                                           |
+| GET /api/v1/alerts/stream?after_id= | Backfill/reconciliation endpoint                            | No gaps across disconnects; bounded pages.                                                           |
 
 These are PROPOSED v0.2 routes, not claims about the repository. Generate an OpenAPI schema and exact example payloads from working code. Use OpenAPI 3.1-compatible schemas where possible, with explicit errors and API compatibility tests.
 
