@@ -11,7 +11,8 @@ WITH expected_tables(name) AS (VALUES
   ('source_liveness_transitions'),('data_gap_cause_history'),('asset_state_current'),('asset_state_history'),
   ('users'),('permissions'),('roles'),('user_roles'),('role_permissions'),('role_scopes'),('audit_log'),
   ('user_sessions'),('account_tokens'),('dashboard_layouts'),
-  ('connector_source_secrets'),('connector_sync_runs'),('connector_discovered_assets'),('connector_setup_audit')),
+  ('connector_source_secrets'),('connector_sync_runs'),('connector_discovered_assets'),('connector_setup_audit'),
+  ('inventory_snapshots'),('inventory_snapshot_issues'),('inventory_snapshot_assets'),('inventory_snapshot_points'),('inventory_authority')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),

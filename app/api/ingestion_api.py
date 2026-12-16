@@ -1,12 +1,12 @@
 """HTTP edge of the Ingestion box: the ingest 1.0 routes (moved from ``app/main.py``, paths and bodies unchanged) and the
 legacy ``POST /events`` (moved from alerts_api in G-84; its validators are shared with ``POST /alerts`` in wire_validation.py)."""
-import json
 import re
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.routing import APIRoute
 from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -124,28 +124,51 @@ def request_validation_handler(ingest: IngestAPI):
     return request_validation_error
 
 
+MAX_BODY = 5 * 1024 * 1024
+_TOO_LARGE = {"/api/v1/ingest/batches": "BATCH_TOO_LARGE", "/api/v1/ingest/inventory-snapshots": "SNAPSHOT_TOO_LARGE"}
+
+
+# Uses Starlette's private request._body: after any Starlette upgrade re-run tests/unit/test_ingest_body_cap.py.
+class BodyCapRoute(APIRoute):
+    """Reads the raw body of the two ingest POST routes with a hard 5 MiB cap BEFORE FastAPI parses it (and so before the
+    source key is looked up): Content-Length is only a hint, a chunked or lying body is cut off at the cap. The bytes read are
+    handed on through Starlette's body cache, so the route's declared body model and OpenAPI document are unchanged."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+        code = _TOO_LARGE.get(self.path) if "POST" in (self.methods or ()) else None
+        if code is None:
+            return handler
+
+        async def capped(request: Request):
+            try:
+                declared = int(request.headers.get("content-length", "0") or 0)
+            except ValueError:
+                return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
+                                                                           "message": "Content-Length must be an integer.",
+                                                                           "retryable": False}})
+            too_large = JSONResponse(status_code=413, content=IngestionError(
+                413, code, "Request body exceeds 5 MiB.").response())
+            if declared > MAX_BODY:
+                return too_large
+            body = bytearray()
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > MAX_BODY:
+                    return too_large
+            request._body = bytes(body)
+            return await handler(request)
+        return capped
+
+
 def create_router(ingest: IngestAPI) -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(route_class=BodyCapRoute)
 
     @router.post("/api/v1/ingest/batches", tags=["Ingestion"], dependencies=[])
     def ingest_batch(body: IngestionBatch, request: Request,
                      authorization: str | None = Header(default=None)):
         """Ingest a canonical batch. Existing POST /events and POST /alerts remain unchanged."""
         batch_id = body.batch_id
-        try:
-            content_length = int(request.headers.get("content-length", "0") or 0)
-        except ValueError:
-            return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
-                                                                       "message": "Content-Length must be an integer.",
-                                                                       "retryable": False}})
-        if content_length > 5 * 1024 * 1024:
-            return JSONResponse(status_code=413, content=IngestionError(
-                413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
-        body_size = len(json.dumps(body.model_dump(mode="json"), ensure_ascii=False,
-                                   separators=(",", ":")).encode("utf-8"))
-        if body_size > 5 * 1024 * 1024:
-            return JSONResponse(status_code=413, content=IngestionError(
-                413, "BATCH_TOO_LARGE", "Request body exceeds 5 MiB.", batch_id=batch_id).response())
         try:
             outcome = ingest.ingest_batch(authorization, body.model_dump(mode="json"), batch_id=batch_id)
         except IngestionError as exc:
@@ -167,15 +190,6 @@ def create_router(ingest: IngestAPI) -> APIRouter:
                                   authorization: str | None = Header(default=None)):
         """Store one inventory/1.1 snapshot (source key with scope ingest:inventory). 201 stored, 200 replay of the same
         snapshot. The answer states scope, evidence origin, coverage and whether the snapshot became authoritative."""
-        try:
-            content_length = int(request.headers.get("content-length", "0") or 0)
-        except ValueError:
-            return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
-                                                                       "message": "Content-Length must be an integer.",
-                                                                       "retryable": False}})
-        if content_length > 5 * 1024 * 1024:
-            return JSONResponse(status_code=413, content=IngestionError(
-                413, "SNAPSHOT_TOO_LARGE", "Request body exceeds 5 MiB.").response())
         try:
             outcome = ingest.submit_inventory_snapshot(authorization, body)
         except IngestionError as exc:

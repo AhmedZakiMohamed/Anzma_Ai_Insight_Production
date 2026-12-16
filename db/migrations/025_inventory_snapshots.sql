@@ -103,4 +103,7 @@ BEGIN
     END LOOP;
 END $$;
 
+INSERT INTO schema_migrations(version) VALUES ('025_inventory_snapshots')
+ON CONFLICT (version) DO NOTHING;
+
 COMMIT;
