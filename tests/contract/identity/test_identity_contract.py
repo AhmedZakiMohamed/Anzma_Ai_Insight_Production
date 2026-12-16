@@ -106,7 +106,7 @@ def audited(cur):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "3.1.0"   # 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR); 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added; 3.0.0 (step 22d): handlers moved into the box, re-exports removed (MAJOR)
+    assert api.CONTRACT_VERSION == "3.3.0"   # 3.3.0 (2026-12-13): change_password added (MINOR); 3.2.0 (2026-12-13): Scope.building_code added, display only (MINOR); 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR); 2.0.0 (step 12): R3-3 names removed (MAJOR); 2.1.0 (step 22c): building_id added; 3.0.0 (step 22d): handlers moved into the box, re-exports removed (MAJOR)
     names = ("resolve_principal", "token_from_authorization", "service_route_allowed", "validate_security", "require_service_token",
              "authorize_request", "alert_delivery_decision", "authenticate_socket", "load_socket_authorization",
              "building_codes", "building_id", "restrict_filter_options", "health")
@@ -119,11 +119,13 @@ def test_contract_version_and_protocol_shape():
              "accept_account_token", "request_password_reset", "send_password_reset_email", "admin_create_invitation",
              "admin_issue_account_link", "admin_revoke_invitation", "admin_list_permissions", "admin_list_roles", "admin_create_role",
              "admin_update_role", "admin_delete_role", "admin_scope_options", "admin_get_user_access", "admin_put_user_access",
-             "admin_list_users", "admin_get_user", "admin_update_user", "admin_delete_user", "admin_list_audit")
+             "admin_list_users", "admin_get_user", "admin_update_user", "admin_delete_user", "admin_list_audit",
+             "change_password")
     shape = {n: list(inspect.signature(getattr(api.IdentityAPI, n)).parameters) for n in flows}
     assert shape["login"] == ["self", "email", "password", "source_ip", "user_agent"]
     assert shape["admin_update_role"] == ["self", "principal", "authorization", "role_id", "changes", "scopes", "source_ip"]
     assert shape["admin_put_user_access"] == ["self", "principal", "authorization", "user_id", "role_ids", "permission_codes", "scopes", "source_ip"]
+    assert shape["change_password"] == ["self", "principal", "current_password", "new_password", "source_ip"]
     assert shape["request_password_reset"] == ["self", "email", "source_ip"]
     assert shape["admin_list_audit"] == ["self", "action", "actor_user_id", "target_type", "target_id", "occurred_after",
                                          "occurred_before", "limit", "offset", "exclude_actions"]
@@ -137,7 +139,7 @@ def test_contract_version_and_protocol_shape():
 @pytest.mark.parametrize("box", [real(), FakeIdentity()])
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "3.1.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("identity", "ok", "3.3.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
@@ -605,3 +607,119 @@ def test_scope_changes_on_every_system_role_are_refused_as_before(name):
     assert refusal_of(lambda: box.admin_update_role(ADMIN, authz, 1, {"scopes": all_scope}, all_scope, None)) == (
         409, "SYSTEM_ROLE_PROTECTED", "Only permissions can be changed on a system role.")
     assert (tx.commits, tx.rollbacks) == (0, 0) and not any("role_scopes" in q for q in tx.sql)
+
+
+# ---- GET /auth/me scope building_code (3.2.0): real loader (scripted cursor) and the edge over the fake ----
+def test_scope_building_code_is_display_only_and_never_changes_scope_semantics():
+    with_code, without = rbac.Scope(3, "HVAC", "B-A"), rbac.Scope(3, "HVAC")
+    assert with_code == without and hash(with_code) == hash(without) and len({with_code, without}) == 1
+    a = rbac.Authorization(1, "u@x", frozenset({"alerts.view"}), (with_code,))
+    b = rbac.Authorization(1, "u@x", frozenset({"alerts.view"}), (without,))
+    assert a == b
+    for building, system in ((3, "HVAC"), (3, "CCTV"), (4, "HVAC"), (None, None)):
+        assert a.allows_scope(building, system) == b.allows_scope(building, system)
+
+
+def test_real_loader_joins_the_building_code_and_all_buildings_has_none():
+    class Cur:
+        def __init__(self): self.sql = ""
+        def execute(self, sql, *_): self.sql = sql
+        def fetchall(self):
+            base = {"email": "u@x", "role_name": "Operator", "permission_code": "alerts.view"}
+            return [{**base, "scope_id": 1, "building_id": 3, "system_type_code": "HVAC", "building_code": "B-A"},
+                    {**base, "scope_id": 2, "building_id": None, "system_type_code": "CCTV", "building_code": None}]
+    cur = Cur()
+    authz = rbac.load_authorization(cur, 5)
+    assert "LEFT JOIN buildings b ON b.building_id = rs.building_id" in cur.sql
+    assert [(s.building_id, s.building_code, s.system_type_code) for s in authz.scopes] == [
+        (None, None, "CCTV"), (3, "B-A", "HVAC")]
+    narrowed = authz.for_permissions(["alerts.view"])
+    assert {(s.building_id, s.building_code) for s in narrowed.scopes} == {(3, "B-A"), (None, None)}
+
+
+def test_auth_me_returns_building_code_per_scope_through_the_fake():
+    from fastapi import FastAPI, Request
+    from app.api import auth_api
+    from app.boxes.identity.impl import auth_service
+    app = FastAPI()
+    principal = auth_service.Principal("user", 14, "u@example.test", "U")
+    authz = rbac.Authorization(14, "u@example.test", frozenset({"alerts.view"}),
+                               (rbac.Scope(None, "CCTV"), rbac.Scope(3, "HVAC", "B-A")))
+
+    @app.middleware("http")
+    async def attach(request: Request, call_next):
+        request.state.principal, request.state.authorization = principal, authz
+        return await call_next(request)
+
+    app.include_router(auth_api.create_router(FakeIdentity()))
+    body = TestClient(app).get("/auth/me").json()
+    assert body["effective"]["scopes"] == [
+        {"building_id": None, "building_code": None, "system_type_code": "CCTV"},
+        {"building_id": 3, "building_code": "B-A", "system_type_code": "HVAC"}]
+
+
+# ---- POST /auth/change-password (3.3.0): the fake and the real box behind the same edge ----
+CURRENT = api.Principal("user", 1, "u@example.test", "U", 5)
+OLD_PW, NEW_PW = "old passphrase 12345", "new passphrase 67890"
+
+
+def _change_client(box, principal=CURRENT):
+    from app.api import auth_api
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def signed_in(request: Request, call_next):
+        request.state.principal = principal
+        return await call_next(request)
+
+    app.include_router(auth_api.create_router(box))
+    return TestClient(app)
+
+
+def _change(client, current=OLD_PW, new=NEW_PW):
+    return client.post("/auth/change-password", json={"current_password": current, "new_password": new})
+
+
+def test_the_fake_change_password_records_the_call_and_the_edge_answers_changed():
+    fake = FakeIdentity()
+    r = _change(_change_client(fake))
+    assert (r.status_code, r.json()) == (200, {"status": "changed"})
+    (name, args), = [c for c in fake.calls if c[0] == "change_password"]
+    assert args["principal"] is CURRENT and "password" not in json.dumps({k: v for k, v in args.items() if k != "principal"})
+
+
+@pytest.mark.parametrize("refusal,status,code", [
+    (api.IdentityRefusal(403, "AUTH_CURRENT_PASSWORD_INCORRECT", "Current password is incorrect."), 403, "AUTH_CURRENT_PASSWORD_INCORRECT"),
+    (api.IdentityRefusal(429, "AUTH_ACCOUNT_LOCKED", "Too many failed attempts.", 900), 429, "AUTH_ACCOUNT_LOCKED"),
+    (api.IdentityRefusal(422, "AUTH_PASSWORD_POLICY", "Password must be at least 12 characters."), 422, "AUTH_PASSWORD_POLICY"),
+    (api.IdentityRefusal(503, "AUTH_UNAVAILABLE", "The account service is unavailable. Try again shortly."), 503, "AUTH_UNAVAILABLE"),
+])
+def test_the_edge_maps_every_change_password_refusal_and_never_answers_401(refusal, status, code):
+    r = _change(_change_client(FakeIdentity(refusals={"change_password": refusal})))
+    assert (r.status_code, r.json()["detail"]["code"]) == (status, code) and r.status_code != 401
+    assert ("retry-after" in r.headers) == (refusal.retry_after is not None)
+    assert OLD_PW not in r.text and NEW_PW not in r.text
+
+
+def test_the_edge_refuses_without_a_user_principal_before_calling_the_box():
+    fake = FakeIdentity()
+    for who in (None, SERVICE):
+        r = _change(_change_client(fake, who))
+        assert (r.status_code, r.json()["detail"]["code"]) == (403, "AUTH_FORBIDDEN")
+    assert not [c for c in fake.calls if c[0] == "change_password"]
+
+
+def test_the_real_change_password_commits_a_refusal_and_closes_the_connection():
+    tx = Tx(rows=[{"user_id": 1, "email": "u@example.test", "password_hash": "scrypt$bad", "auth_provider": "local",
+                   "failed_login_count": 0, "locked_until": None}])
+    box, opened = admin_box(tx)
+    status, code, message = refusal_of(lambda: box.change_password(CURRENT, current_password=OLD_PW, new_password=NEW_PW, source_ip="10.0.0.1"))
+    assert (status, code, message) == (403, "AUTH_CURRENT_PASSWORD_INCORRECT", "Current password is incorrect.")
+    assert (tx.commits, tx.closed, len(opened)) == (1, True, 1)   # the failure counter and the audit row persist
+    assert any("failed_login_count" in q for q in tx.sql) and not any("password_hash = %s" in q for q in tx.sql)
+
+
+def test_the_real_change_password_is_a_503_without_driver_text_when_the_database_is_down():
+    box, _ = admin_box(down=True)
+    assert refusal_of(lambda: box.change_password(CURRENT, current_password=OLD_PW, new_password=NEW_PW, source_ip=None)) == (
+        503, "AUTH_UNAVAILABLE", "The account service is unavailable. Try again shortly.")

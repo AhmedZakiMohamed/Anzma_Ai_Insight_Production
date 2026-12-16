@@ -10,6 +10,7 @@ import asyncio
 
 from app.boxes.alerts.errors import (AlertNotFound, DuplicateAlert, IncidentNotFound, UnknownAsset, UnknownBuilding,
                                      UnknownRule)
+from . import wire_shapes
 
 CONTRACT_VERSION = "1.0.0"
 _READS = ("alert_page", "alert_detail", "alerts_after", "latest_alert_cursor", "alert_scope_map", "freshness_page",
@@ -46,7 +47,7 @@ class FakeAlerts:
         self._go("explain_alert", alert_id, use_llm=use_llm)
         if alert_id not in self.alerts:
             raise AlertNotFound("Alert not found")
-        return {"alert_id": alert_id, "use_llm": use_llm}
+        return wire_shapes.explain_alert(alert_id)
 
     def explain_incident(self, incident_id, *, use_llm=True):
         self._go("explain_incident", incident_id)
@@ -69,7 +70,7 @@ class FakeAlerts:
     def incident_evidence(self, incident_id):
         self._go("incident_evidence", incident_id)
         self.get_incident(incident_id)
-        return {"incident_id": incident_id, "alerts": []}
+        return wire_shapes.incident_evidence(incident_id)
 
     def set_incident_status(self, incident_id, status):
         self._go("set_incident_status", incident_id, status)

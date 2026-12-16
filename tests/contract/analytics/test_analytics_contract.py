@@ -18,6 +18,7 @@ from app.boxes.analytics.impl.box import AnalyticsImpl  # noqa: E402
 from app.boxes.analytics.impl.tools.registry import ToolRegistry  # noqa: E402
 from app.boxes.db.api import DbUnavailable  # noqa: E402
 from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: E402
+from fakes import wire_shapes  # noqa: E402
 from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 
@@ -181,7 +182,8 @@ def test_wire_typed_errors_map_to_the_old_statuses_and_bodies(fail_with, status,
 
 
 def test_wire_success_passes_the_answer_of_the_box_through_unchanged():
-    fake = FakeAnalytics({"status": "PARTIAL", "rows": [], "total_rows": 0})
+    result = wire_shapes.analytics_result()
+    fake = FakeAnalytics(result)
     r = client(fake).post("/api/v1/analytics/execute", json=PAYLOAD)
-    assert r.status_code == 200 and r.json() == {"status": "PARTIAL", "rows": [], "total_rows": 0}
+    assert r.status_code == 200 and r.json() == result
     assert fake.calls[0][2]["building_code"] == "B" and fake.calls[0][2]["systems"] is None

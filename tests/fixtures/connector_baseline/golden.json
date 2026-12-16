@@ -1,0 +1,1809 @@
+{
+ "ebo": {
+  "alarms_occurrence": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000006",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "details": {
+        "message": "m"
+       },
+       "event_type": "hvac_fault",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "record_type": "event",
+       "severity": "CRITICAL",
+       "source_event_id": "e1",
+       "source_metadata": {
+        "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "retrieved_at": "2026-12-05T11:05:00Z"
+       }
+      },
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "details": {
+        "message": "m"
+       },
+       "event_type": "hvac_recovered",
+       "observed_at": "2026-12-05T11:01:00Z",
+       "record_type": "event",
+       "severity": "CRITICAL",
+       "source_event_id": "e7",
+       "source_metadata": {
+        "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "retrieved_at": "2026-12-05T11:05:00Z"
+       }
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "outside_window": 1,
+    "severity_unmapped": 1,
+    "timestamp_unavailable": 1,
+    "transition_unmapped": 1,
+    "unmapped": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "outside_window": 1,
+     "severity_unmapped": 1,
+     "timestamp_unavailable": 1,
+     "transition_unmapped": 1,
+     "unmapped": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetAlarmEvents",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 2,
+    "records_read": 7,
+    "reply_unit_reported": null,
+    "response_range": {
+     "end": null,
+     "start": null
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T10:00:00Z"
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "details": {
+      "message": "m"
+     },
+     "event_type": "hvac_fault",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "record_type": "event",
+     "severity": "CRITICAL",
+     "source_event_id": "e1",
+     "source_metadata": {
+      "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "retrieved_at": "2026-12-05T11:05:00Z"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "details": {
+      "message": "m"
+     },
+     "event_type": "hvac_recovered",
+     "observed_at": "2026-12-05T11:01:00Z",
+     "record_type": "event",
+     "severity": "CRITICAL",
+     "source_event_id": "e7",
+     "source_metadata": {
+      "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "retrieved_at": "2026-12-05T11:05:00Z"
+     }
+    }
+   ]
+  },
+  "alarms_transition": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000007",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "details": {
+        "message": "m"
+       },
+       "event_type": "hvac_fault",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "record_type": "event",
+       "severity": "CRITICAL",
+       "source_event_id": "e1",
+       "source_metadata": {
+        "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "retrieved_at": "2026-12-05T11:05:00Z"
+       }
+      },
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "details": {
+        "message": "m"
+       },
+       "event_type": "hvac_recovered",
+       "observed_at": "2026-12-05T11:01:00Z",
+       "record_type": "event",
+       "severity": "CRITICAL",
+       "source_event_id": "e7",
+       "source_metadata": {
+        "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "retrieved_at": "2026-12-05T11:05:00Z"
+       }
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "outside_window": 1,
+    "severity_unmapped": 1,
+    "timestamp_unavailable": 1,
+    "transition_unmapped": 1,
+    "unmapped": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "outside_window": 1,
+     "severity_unmapped": 1,
+     "timestamp_unavailable": 1,
+     "transition_unmapped": 1,
+     "unmapped": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetAlarmEvents",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 2,
+    "records_read": 7,
+    "reply_unit_reported": null,
+    "response_range": {
+     "end": null,
+     "start": null
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T10:00:00Z"
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "details": {
+      "message": "m"
+     },
+     "event_type": "hvac_fault",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "record_type": "event",
+     "severity": "CRITICAL",
+     "source_event_id": "e1",
+     "source_metadata": {
+      "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "retrieved_at": "2026-12-05T11:05:00Z"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "details": {
+      "message": "m"
+     },
+     "event_type": "hvac_recovered",
+     "observed_at": "2026-12-05T11:01:00Z",
+     "record_type": "event",
+     "severity": "CRITICAL",
+     "source_event_id": "e7",
+     "source_metadata": {
+      "alarm_source_id": "05/Synth/Plant/Asset1/Alarm",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "retrieved_at": "2026-12-05T11:05:00Z"
+     }
+    }
+   ]
+  },
+  "conversions": {
+   "K_to_C": [
+    "K",
+    "C",
+    -173.14999999999998
+   ],
+   "W_to_kW": [
+    "W",
+    "kW",
+    0.1
+   ],
+   "degF_to_C": [
+    "degF",
+    "C",
+    37.77777777777778
+   ],
+   "identity_C": [
+    "C",
+    "C",
+    100.0
+   ],
+   "identity_fps": [
+    "fps",
+    "fps",
+    100.0
+   ],
+   "identity_kW": [
+    "kW",
+    "kW",
+    100.0
+   ],
+   "identity_percent": [
+    "%",
+    "%",
+    100.0
+   ],
+   "identity_percent_per_m": [
+    "%/m",
+    "%/m",
+    100.0
+   ]
+  },
+  "history_complete": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000004",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "metric_code": "temperature",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "degF_to_C",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset1/Temp",
+        "read_kind": "history",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "degF"
+       },
+       "unit": "C",
+       "value": 10.0
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "timestamp_unavailable": 1,
+    "value_not_numeric": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "timestamp_unavailable": 1,
+     "value_not_numeric": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetHistory",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 1,
+    "records_read": 3,
+    "reply_unit_reported": true,
+    "response_range": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T11:00:00Z"
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "metric_code": "temperature",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "degF_to_C",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset1/Temp",
+      "read_kind": "history",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "degF"
+     },
+     "unit": "C",
+     "value": 10.0
+    }
+   ]
+  },
+  "history_more_data": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000003",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "metric_code": "temperature",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "degF_to_C",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset1/Temp",
+        "read_kind": "history",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "degF"
+       },
+       "unit": "C",
+       "value": 10.0
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "timestamp_unavailable": 1,
+    "value_not_numeric": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": false,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "timestamp_unavailable": 1,
+     "value_not_numeric": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": true,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetHistory",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 1,
+    "records_read": 3,
+    "reply_unit_reported": true,
+    "response_range": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T11:00:00Z"
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": "2026-12-05T12:05:00Z",
+     "start": "2026-12-05T10:55:00Z"
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "metric_code": "temperature",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "degF_to_C",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset1/Temp",
+      "read_kind": "history",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "degF"
+     },
+     "unit": "C",
+     "value": 10.0
+    }
+   ]
+  },
+  "history_unit_mismatch": {
+   "batches": [],
+   "dropped": {
+    "source_unit_mismatch": 3
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "source_unit_mismatch": 3
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetHistory",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 0,
+    "records_read": 3,
+    "reply_unit_reported": true,
+    "response_range": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T11:00:00Z"
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": []
+  },
+  "history_unit_unreported": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000005",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "metric_code": "temperature",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "degF_to_C",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset1/Temp",
+        "read_kind": "history",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "degF"
+       },
+       "unit": "C",
+       "value": 10.0
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "timestamp_unavailable": 1,
+    "value_not_numeric": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "timestamp_unavailable": 1,
+     "value_not_numeric": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetHistory",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 1,
+    "records_read": 3,
+    "reply_unit_reported": false,
+    "response_range": {
+     "end": "2026-12-05T12:00:00Z",
+     "start": "2026-12-05T11:00:00Z"
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "metric_code": "temperature",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "degF_to_C",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset1/Temp",
+      "read_kind": "history",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "degF"
+     },
+     "unit": "C",
+     "value": 10.0
+    }
+   ]
+  },
+  "mapping_approved": true,
+  "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+  "refusals": {
+   "alarm_window_naive": {
+    "message": "the alarm window must be a timezone-aware UTC interval",
+    "type": "PipelineError"
+   },
+   "bad_delivery_mode": {
+    "message": "delivery_mode must be LIVE or BACKFILL",
+    "type": "ValueError"
+   },
+   "changed_after_approval": {
+    "message": "the site mapping is not approved for this content (draft, wrong approver or changed after approval)",
+    "type": "MappingNotApproved"
+   },
+   "draft_mapping": {
+    "message": "the site mapping is not approved for this content (draft, wrong approver or changed after approval)",
+    "type": "MappingNotApproved"
+   },
+   "history_other_item": {
+    "message": "the history response is for a different item than the one requested",
+    "type": "PipelineError"
+   },
+   "lab_mapping_live_run": {
+    "message": "the declared origin/source_code differ from the mapping's; lab and live mappings never cross",
+    "type": "MappingError"
+   },
+   "live_mapping_lab_run": {
+    "message": "the declared origin/source_code differ from the mapping's; lab and live mappings never cross",
+    "type": "MappingError"
+   },
+   "malformed_values": {
+    "message": "the response does not have the verified shape; nothing was produced",
+    "type": "PipelineError"
+   },
+   "other_source_code": {
+    "message": "the declared origin/source_code differ from the mapping's; lab and live mappings never cross",
+    "type": "MappingError"
+   }
+  },
+  "values": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000001",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "LIVE",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "metric_code": "temperature",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "degF_to_C",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset1/Temp",
+        "read_kind": "current_value",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "degF"
+       },
+       "unit": "C",
+       "value": 20.0
+      },
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset4"
+       },
+       "metric_code": "power_kw",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "W_to_kW",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset4/Power",
+        "read_kind": "current_value",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "W"
+       },
+       "unit": "kW",
+       "value": 1.5
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "not_returned": 1,
+    "quality_unmapped": 1,
+    "timestamp_unavailable": 1,
+    "timestamp_zone_unknown": 1,
+    "unmapped": 1,
+    "value_not_numeric": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "not_returned": 1,
+     "quality_unmapped": 1,
+     "timestamp_unavailable": 1,
+     "timestamp_zone_unknown": 1,
+     "unmapped": 1,
+     "value_not_numeric": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {
+     "TIMEOUT": 1
+    },
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetValues",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 2,
+    "records_read": 8,
+    "reply_unit_reported": null,
+    "response_range": {
+     "end": null,
+     "start": null
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "metric_code": "temperature",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "degF_to_C",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset1/Temp",
+      "read_kind": "current_value",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "degF"
+     },
+     "unit": "C",
+     "value": 20.0
+    },
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset4"
+     },
+     "metric_code": "power_kw",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "W_to_kW",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset4/Power",
+      "read_kind": "current_value",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "W"
+     },
+     "unit": "kW",
+     "value": 1.5
+    }
+   ]
+  },
+  "values_delivery_backfill": {
+   "batches": [
+    {
+     "batch_id": "00000000-0000-4000-8000-000000000002",
+     "building_code": "MAIN-TOWER",
+     "contract_version": "1.0",
+     "delivery_mode": "BACKFILL",
+     "records": [
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset1"
+       },
+       "metric_code": "temperature",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "degF_to_C",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset1/Temp",
+        "read_kind": "current_value",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "degF"
+       },
+       "unit": "C",
+       "value": 20.0
+      },
+      {
+       "asset": {
+        "external_id": "00/Synth/Plant/Asset4"
+       },
+       "metric_code": "power_kw",
+       "observed_at": "2026-12-05T11:00:00Z",
+       "quality": "GOOD",
+       "record_type": "telemetry",
+       "source_metadata": {
+        "conversion": "W_to_kW",
+        "evidence_origin": "lab_restored_backup",
+        "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+        "point_id": "01/Synth/Plant/Asset4/Power",
+        "read_kind": "current_value",
+        "retrieved_at": "2026-12-05T11:05:00Z",
+        "source_unit": "W"
+       },
+       "unit": "kW",
+       "value": 1.5
+      }
+     ],
+     "sent_at": "2026-12-05T11:05:00Z",
+     "source": {
+      "connector": {
+       "name": "anzma.ebo-ews",
+       "version": "0.1.0"
+      },
+      "source_code": "EBO-SYNTH-LAB"
+     }
+    }
+   ],
+   "dropped": {
+    "quality_unmapped": 1,
+    "timestamp_unavailable": 1,
+    "timestamp_zone_unknown": 1,
+    "unmapped": 1,
+    "value_not_numeric": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "quality_unmapped": 1,
+     "timestamp_unavailable": 1,
+     "timestamp_zone_unknown": 1,
+     "unmapped": 1,
+     "value_not_numeric": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {
+     "TIMEOUT": 1
+    },
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetValues",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 2,
+    "records_read": 7,
+    "reply_unit_reported": null,
+    "response_range": {
+     "end": null,
+     "start": null
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": [
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset1"
+     },
+     "metric_code": "temperature",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "degF_to_C",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset1/Temp",
+      "read_kind": "current_value",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "degF"
+     },
+     "unit": "C",
+     "value": 20.0
+    },
+    {
+     "asset": {
+      "external_id": "00/Synth/Plant/Asset4"
+     },
+     "metric_code": "power_kw",
+     "observed_at": "2026-12-05T11:00:00Z",
+     "quality": "GOOD",
+     "record_type": "telemetry",
+     "source_metadata": {
+      "conversion": "W_to_kW",
+      "evidence_origin": "lab_restored_backup",
+      "mapping_digest": "sha256:0d0458530096616dc85636396419a4eede50f1b64f5ae4db4c4d222b748bee15",
+      "point_id": "01/Synth/Plant/Asset4/Power",
+      "read_kind": "current_value",
+      "retrieved_at": "2026-12-05T11:05:00Z",
+      "source_unit": "W"
+     },
+     "unit": "kW",
+     "value": 1.5
+    }
+   ]
+  },
+  "values_nothing_mappable": {
+   "batches": [],
+   "dropped": {
+    "unmapped": 1
+   },
+   "evidence": {
+    "all_pages_retrieved": true,
+    "batches_sent": 0,
+    "dropped_by_reason": {
+     "unmapped": 1
+    },
+    "evidence_origin": "lab_restored_backup",
+    "format": "ebo-ews-retrieval-evidence/1",
+    "history_binding": null,
+    "id_errors_by_code": {},
+    "more_data_reference_left": false,
+    "note": "Technical retrieval evidence only. It is not an attestation and says nothing about site coverage.",
+    "operation": "GetValues",
+    "pages_retrieved": 1,
+    "pagination_contradiction": false,
+    "records_mapped": 0,
+    "records_read": 1,
+    "reply_unit_reported": null,
+    "response_range": {
+     "end": null,
+     "start": null
+    },
+    "retrieved_at": "2026-12-05T11:05:00Z",
+    "source_code": "EBO-SYNTH-LAB",
+    "window": {
+     "end": null,
+     "start": null
+    }
+   },
+   "records": []
+  }
+ },
+ "reference_rest": {
+  "canonical_batch": {
+   "batch_id": "<uuid4>",
+   "building_code": "MAIN-TOWER",
+   "contract_version": "1.0",
+   "delivery_mode": "BACKFILL",
+   "records": [
+    {
+     "asset": {
+      "external_id": "door-north-01"
+     },
+     "details": {
+      "door_contact": "open",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "door_opened",
+     "observed_at": "2026-11-02T18:15:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-door-001",
+     "source_metadata": {
+      "upstream_event_type": "DOOR_OPENED"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "door-north-01"
+     },
+     "details": {
+      "origin": "synthetic_reference"
+     },
+     "event_type": "access_granted",
+     "observed_at": "2026-11-02T18:21:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-door-002",
+     "source_metadata": {
+      "upstream_event_type": "ACCESS_GRANTED"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "door-south-01"
+     },
+     "details": {
+      "door_contact": "open",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "door_opened",
+     "observed_at": "2026-11-03T20:30:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-door-003",
+     "source_metadata": {
+      "upstream_event_type": "DOOR_OPENED"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "ahu-03"
+     },
+     "details": {
+      "note": "generic transition retained but not classified",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "offline_start",
+     "observed_at": "2026-11-03T09:00:00Z",
+     "record_type": "event",
+     "severity": "WARNING",
+     "source_event_id": "evt-generic-001",
+     "source_metadata": {
+      "upstream_event_type": "OFFLINE_START"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "ahu-03"
+     },
+     "details": {
+      "alarm": "repeat",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "offline_start",
+     "observed_at": "2026-11-03T09:02:00Z",
+     "record_type": "event",
+     "severity": "WARNING",
+     "source_event_id": "evt-generic-002",
+     "source_metadata": {
+      "upstream_event_type": "OFFLINE_START"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "ahu-03"
+     },
+     "details": {
+      "origin": "synthetic_reference"
+     },
+     "event_type": "offline_end",
+     "observed_at": "2026-11-03T09:45:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-generic-003",
+     "source_metadata": {
+      "upstream_event_type": "OFFLINE_END"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "camera-02"
+     },
+     "details": {
+      "origin": "synthetic_reference",
+      "reason": "video signal lost"
+     },
+     "event_type": "camera_offline",
+     "observed_at": "2026-11-03T09:00:00Z",
+     "record_type": "event",
+     "severity": "WARNING",
+     "source_event_id": "evt-offline-001",
+     "source_metadata": {
+      "upstream_event_type": "CAMERA_OFFLINE"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "camera-02"
+     },
+     "details": {
+      "alarm": "repeat",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "camera_offline",
+     "observed_at": "2026-11-03T09:02:00Z",
+     "record_type": "event",
+     "severity": "WARNING",
+     "source_event_id": "evt-offline-002",
+     "source_metadata": {
+      "upstream_event_type": "CAMERA_OFFLINE"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "camera-02"
+     },
+     "details": {
+      "origin": "synthetic_reference"
+     },
+     "event_type": "camera_online",
+     "observed_at": "2026-11-03T09:45:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-offline-003",
+     "source_metadata": {
+      "upstream_event_type": "CAMERA_ONLINE"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "switch-02"
+     },
+     "details": {
+      "interface": "Gi1/0/2",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "link_down",
+     "observed_at": "2026-11-04T11:00:00Z",
+     "record_type": "event",
+     "severity": "WARNING",
+     "source_event_id": "evt-offline-004",
+     "source_metadata": {
+      "upstream_event_type": "LINK_DOWN"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "switch-02"
+     },
+     "details": {
+      "origin": "synthetic_reference"
+     },
+     "event_type": "link_up",
+     "observed_at": "2026-11-04T11:10:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-offline-005",
+     "source_metadata": {
+      "upstream_event_type": "LINK_UP"
+     }
+    }
+   ],
+   "sent_at": "<utc-seconds-z>",
+   "source": {
+    "connector": {
+     "name": "reference-rest",
+     "version": "0.1.0"
+    },
+    "source_code": "ref-src"
+   }
+  },
+  "canonical_batch_refusals": {
+   "bad_event_id": {
+    "message": "source event has invalid stable id",
+    "type": "ConnectorError"
+   },
+   "non_utc": {
+    "message": "source event observed_at must be UTC",
+    "type": "ConnectorError"
+   },
+   "not_an_event": {
+    "message": "source event must be a canonical event or object",
+    "type": "ConnectorError"
+   },
+   "unknown_type": {
+    "message": "upstream returned an unsupported event type; refusing a silently partial ingest",
+    "type": "ConnectorError"
+   }
+  },
+  "canonical_batch_status": {
+   "batch_id": "<uuid4>",
+   "building_code": "MAIN-TOWER",
+   "contract_version": "1.0",
+   "delivery_mode": "BACKFILL",
+   "records": [
+    {
+     "asset": {
+      "external_id": "door-north-01"
+     },
+     "details": {
+      "door_contact": "open",
+      "origin": "synthetic_reference"
+     },
+     "event_type": "door_opened",
+     "observed_at": "2026-11-02T18:15:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-door-001",
+     "source_metadata": {
+      "upstream_event_type": "DOOR_OPENED"
+     }
+    },
+    {
+     "asset": {
+      "external_id": "door-north-01"
+     },
+     "details": {
+      "origin": "synthetic_reference"
+     },
+     "event_type": "access_granted",
+     "observed_at": "2026-11-02T18:21:00Z",
+     "record_type": "event",
+     "severity": "INFO",
+     "source_event_id": "evt-door-002",
+     "source_metadata": {
+      "upstream_event_type": "ACCESS_GRANTED"
+     }
+    }
+   ],
+   "sent_at": "<utc-seconds-z>",
+   "source": {
+    "connector": {
+     "name": "reference-rest",
+     "version": "0.1.0"
+    },
+    "connector_status": {
+     "upstream_has_next_page": false,
+     "upstream_page_complete": true
+    },
+    "source_code": "ref-src"
+   }
+  },
+  "fetch_complete": true,
+  "fetch_events": [
+   [
+    "evt-door-001",
+    "door-north-01",
+    "door_opened",
+    "2026-11-02T18:15:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "door_contact": "open",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "DOOR_OPENED"
+    }
+   ],
+   [
+    "evt-door-002",
+    "door-north-01",
+    "access_granted",
+    "2026-11-02T18:21:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "ACCESS_GRANTED"
+    }
+   ],
+   [
+    "evt-door-003",
+    "door-south-01",
+    "door_opened",
+    "2026-11-03T20:30:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "door_contact": "open",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "DOOR_OPENED"
+    }
+   ],
+   [
+    "evt-generic-001",
+    "ahu-03",
+    "offline_start",
+    "2026-11-03T09:00:00Z",
+    "UNKNOWN",
+    "WARNING",
+    null,
+    {
+     "note": "generic transition retained but not classified",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "OFFLINE_START"
+    }
+   ],
+   [
+    "evt-generic-002",
+    "ahu-03",
+    "offline_start",
+    "2026-11-03T09:02:00Z",
+    "UNKNOWN",
+    "WARNING",
+    null,
+    {
+     "alarm": "repeat",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "OFFLINE_START"
+    }
+   ],
+   [
+    "evt-generic-003",
+    "ahu-03",
+    "offline_end",
+    "2026-11-03T09:45:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "OFFLINE_END"
+    }
+   ],
+   [
+    "evt-offline-001",
+    "camera-02",
+    "camera_offline",
+    "2026-11-03T09:00:00Z",
+    "UNKNOWN",
+    "WARNING",
+    null,
+    {
+     "origin": "synthetic_reference",
+     "reason": "video signal lost"
+    },
+    {
+     "upstream_event_type": "CAMERA_OFFLINE"
+    }
+   ],
+   [
+    "evt-offline-002",
+    "camera-02",
+    "camera_offline",
+    "2026-11-03T09:02:00Z",
+    "UNKNOWN",
+    "WARNING",
+    null,
+    {
+     "alarm": "repeat",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "CAMERA_OFFLINE"
+    }
+   ],
+   [
+    "evt-offline-003",
+    "camera-02",
+    "camera_online",
+    "2026-11-03T09:45:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "CAMERA_ONLINE"
+    }
+   ],
+   [
+    "evt-offline-004",
+    "switch-02",
+    "link_down",
+    "2026-11-04T11:00:00Z",
+    "UNKNOWN",
+    "WARNING",
+    null,
+    {
+     "interface": "Gi1/0/2",
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "LINK_DOWN"
+    }
+   ],
+   [
+    "evt-offline-005",
+    "switch-02",
+    "link_up",
+    "2026-11-04T11:10:00Z",
+    "UNKNOWN",
+    "INFO",
+    null,
+    {
+     "origin": "synthetic_reference"
+    },
+    {
+     "upstream_event_type": "LINK_UP"
+    }
+   ]
+  ],
+  "full_acceptance": {
+   "bad_status": {
+    "message": "Core ingestion response has an unexpected batch status",
+    "type": "ConnectorError"
+   },
+   "no_counts": {
+    "message": "Core ingestion response omitted record counts",
+    "type": "ConnectorError"
+   },
+   "ok": {
+    "message": "",
+    "type": "NO_ERROR"
+   },
+   "partial_rejected": {
+    "message": "Core rejected 1 record(s) in batch b; source sync is incomplete",
+    "type": "ConnectorError"
+   }
+  },
+  "sync_core_results_count": 6,
+  "sync_final_state": {
+   "complete_so_far": 1,
+   "next_cursor": null,
+   "page_count": 6,
+   "pending_batch": null,
+   "status": "COMPLETE",
+   "visited_cursors": [
+    "2",
+    "4",
+    "6",
+    "8",
+    "10"
+   ]
+  },
+  "sync_pushed_batches": [
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "door-north-01"
+      },
+      "details": {
+       "door_contact": "open",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "door_opened",
+      "observed_at": "2026-11-02T18:15:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-door-001",
+      "source_metadata": {
+       "upstream_event_type": "DOOR_OPENED"
+      }
+     },
+     {
+      "asset": {
+       "external_id": "door-north-01"
+      },
+      "details": {
+       "origin": "synthetic_reference"
+      },
+      "event_type": "access_granted",
+      "observed_at": "2026-11-02T18:21:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-door-002",
+      "source_metadata": {
+       "upstream_event_type": "ACCESS_GRANTED"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": true,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   },
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "door-south-01"
+      },
+      "details": {
+       "door_contact": "open",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "door_opened",
+      "observed_at": "2026-11-03T20:30:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-door-003",
+      "source_metadata": {
+       "upstream_event_type": "DOOR_OPENED"
+      }
+     },
+     {
+      "asset": {
+       "external_id": "ahu-03"
+      },
+      "details": {
+       "note": "generic transition retained but not classified",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "offline_start",
+      "observed_at": "2026-11-03T09:00:00Z",
+      "record_type": "event",
+      "severity": "WARNING",
+      "source_event_id": "evt-generic-001",
+      "source_metadata": {
+       "upstream_event_type": "OFFLINE_START"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": true,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   },
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "ahu-03"
+      },
+      "details": {
+       "alarm": "repeat",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "offline_start",
+      "observed_at": "2026-11-03T09:02:00Z",
+      "record_type": "event",
+      "severity": "WARNING",
+      "source_event_id": "evt-generic-002",
+      "source_metadata": {
+       "upstream_event_type": "OFFLINE_START"
+      }
+     },
+     {
+      "asset": {
+       "external_id": "ahu-03"
+      },
+      "details": {
+       "origin": "synthetic_reference"
+      },
+      "event_type": "offline_end",
+      "observed_at": "2026-11-03T09:45:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-generic-003",
+      "source_metadata": {
+       "upstream_event_type": "OFFLINE_END"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": true,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   },
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "camera-02"
+      },
+      "details": {
+       "origin": "synthetic_reference",
+       "reason": "video signal lost"
+      },
+      "event_type": "camera_offline",
+      "observed_at": "2026-11-03T09:00:00Z",
+      "record_type": "event",
+      "severity": "WARNING",
+      "source_event_id": "evt-offline-001",
+      "source_metadata": {
+       "upstream_event_type": "CAMERA_OFFLINE"
+      }
+     },
+     {
+      "asset": {
+       "external_id": "camera-02"
+      },
+      "details": {
+       "alarm": "repeat",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "camera_offline",
+      "observed_at": "2026-11-03T09:02:00Z",
+      "record_type": "event",
+      "severity": "WARNING",
+      "source_event_id": "evt-offline-002",
+      "source_metadata": {
+       "upstream_event_type": "CAMERA_OFFLINE"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": true,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   },
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "camera-02"
+      },
+      "details": {
+       "origin": "synthetic_reference"
+      },
+      "event_type": "camera_online",
+      "observed_at": "2026-11-03T09:45:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-offline-003",
+      "source_metadata": {
+       "upstream_event_type": "CAMERA_ONLINE"
+      }
+     },
+     {
+      "asset": {
+       "external_id": "switch-02"
+      },
+      "details": {
+       "interface": "Gi1/0/2",
+       "origin": "synthetic_reference"
+      },
+      "event_type": "link_down",
+      "observed_at": "2026-11-04T11:00:00Z",
+      "record_type": "event",
+      "severity": "WARNING",
+      "source_event_id": "evt-offline-004",
+      "source_metadata": {
+       "upstream_event_type": "LINK_DOWN"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": true,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   },
+   {
+    "batch_id": "<uuid4>",
+    "building_code": "MAIN-TOWER",
+    "contract_version": "1.0",
+    "delivery_mode": "BACKFILL",
+    "records": [
+     {
+      "asset": {
+       "external_id": "switch-02"
+      },
+      "details": {
+       "origin": "synthetic_reference"
+      },
+      "event_type": "link_up",
+      "observed_at": "2026-11-04T11:10:00Z",
+      "record_type": "event",
+      "severity": "INFO",
+      "source_event_id": "evt-offline-005",
+      "source_metadata": {
+       "upstream_event_type": "LINK_UP"
+      }
+     }
+    ],
+    "sent_at": "<utc-seconds-z>",
+    "source": {
+     "connector": {
+      "name": "reference-rest",
+      "version": "0.1.0"
+     },
+     "connector_status": {
+      "upstream_has_next_page": false,
+      "upstream_page_complete": true
+     },
+     "source_code": "ref-src"
+    }
+   }
+  ],
+  "sync_rerun": {
+   "complete": true,
+   "page_count": 6,
+   "skipped": true,
+   "status": "COMPLETE"
+  },
+  "sync_result": {
+   "complete": true,
+   "page_count": 6,
+   "skipped": false,
+   "status": "COMPLETE"
+  }
+ }
+}

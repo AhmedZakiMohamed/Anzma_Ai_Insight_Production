@@ -15,6 +15,7 @@ from app.boxes.analytics.impl import chat_reads
 from app.boxes.chat.api import chat_box
 from app.boxes.chat.impl import answers
 from app.boxes.identity.impl.rbac import Authorization, Scope
+from tests.fakes.shared_reads import FakeShared
 
 # SQL keywords, snake_case table/column/config names, rule ids, the config module, field-style key=value,
 # and the old "verified in database:" prefix that echoed queries
@@ -95,20 +96,24 @@ class OutOfScopeReplyTests(unittest.TestCase):
                  "How did energy consumption change?", "How is the HVAC doing?", "What is the weather like?",
                  "Tell me a joke please", "What is the current building status?", "What is the status?",
                  "What were the recent faults?", "Are there any network issues?", "What is wrong with the building?",
-                 "How many critical alerts are there?", "Show me the faults", "Any problems?")
+                 "Show me the faults", "Any problems?")
 
     def test_questions_without_a_checked_tool_get_the_out_of_scope_reply(self):
-        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
+        shared = FakeShared()
+        with mock.patch.object(chat_reads, "da", shared):
             for question in self.QUESTIONS:
                 body = _post(question, hours=24)
                 self.assertEqual(body["answer"], answers.OUT_OF_SCOPE["en"], question)
                 self.assertEqual((body["source"], body["data_sufficient"], body["sources"]), ("RULES", False, []))
+        self.assertEqual(shared.names(), [])     # nothing was read for them
 
     def test_arabic_out_of_scope_reply(self):
-        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=AssertionError("no query expected")):
-            for question in ("ماذا عن الطقس؟", "ما حالة المبنى؟", "كم عدد التنبيهات الحرجة؟", "هل توجد مشكلة؟"):
+        shared = FakeShared()
+        with mock.patch.object(chat_reads, "da", shared):
+            for question in ("ماذا عن الطقس؟", "ما حالة المبنى؟", "هل توجد مشكلة؟"):
                 body = _post(question)
                 self.assertEqual((body["answer"], body["language"]), (answers.OUT_OF_SCOPE["ar"], "ar"), question)
+        self.assertEqual(shared.names(), [])
 
     def test_wording_is_owner_approved_without_yet_or_fixed_dates(self):
         self.assertTrue(answers.OUT_OF_SCOPE["en"].startswith("That is outside what I can answer"))
@@ -130,7 +135,7 @@ class SuggestedQuestionsTests(unittest.TestCase):
         questions = _client().get("/chat/questions").json()["questions"]
         self.assertTrue(questions)
         use_case = SimpleNamespace(execute=mock.Mock(return_value=_door_result()))
-        with mock.patch.object(chat_reads, "_run_readonly_sql", return_value=[]):
+        with mock.patch.object(chat_reads, "da", FakeShared()):
             for question in questions:
                 body = _post(question, use_case)
                 self.assertNotEqual(body["source"], "RULES", question)
@@ -156,33 +161,33 @@ INCIDENT = {"incident_id": 5, "severity": "warning", "title": "CRAC hot", "statu
             "first_ts": "2026-11-03 10:00:00+00", "last_ts": "2026-11-03 11:00:00+00", "alert_ids": [7, 8]}
 
 
-def _post_with(message, rows, **body):
-    def fake(cur, sql, params=None):
-        if "ORDER BY name" in sql:          # asset / location name lookups: no exact target
-            return []
-        if "max(er.ts)" in sql:              # latest camera status event (G-34)
-            return [{"ts": "T1"}]
-        if "FROM alerts" in sql and "COUNT" in sql:
-            return [{"n": 3}]
-        if "FROM alerts" in sql:
-            return rows.get("alert", [])
-        return rows.get("main", [])
-    with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
+ALERT_ROW = {"id": 7, "severity": "warning", "title": "High temperature", "first_ts": "2026-11-03 10:00:00+00",
+             "last_ts": "2026-11-03 11:00:00+00", "asset_id": 1}
+
+
+def _post_with(message, script, **body):
+    """Chat's whole stack over a scripted FakeShared (the DB box's shared reads)."""
+    shared = FakeShared(**script)
+    with mock.patch.object(chat_reads, "da", shared):
         return _post(message, **body)
 
 
 class EvidenceSourcesTests(unittest.TestCase):  # G-18
     def test_sources_hide_sql_tables_rule_ids_config_keys_and_fields(self):
+        cam = {"camera": {"as_of": "T1", "offline": [{"asset_id": 1, "asset_name": "Cam 1"}], "online": 0, "unknown": []}}
         cases = {
-            "How many warning alerts are there?": {},
-            "How many open alerts are there?": {},
-            "Which cameras are offline right now?": {"main": [{"asset_id": 1, "asset_name": "Cam 1"}]},
+            "How many warning alerts are there?": {"records": (3, [])},
+            "How many open alerts are there?": {"records": (3, [])},
+            "How many critical alerts are there?": {"events": {"alerts_raised": 4, "critical_alerts": 2}},
+            "Show me the critical alerts": {"records": (1, [dict(ALERT_ROW, severity="critical", status="open", zone="Server Room",
+                                                                 asset_name="CRAC Unit 1", system="HVAC", rule_id="HVAC_HIGH_TEMP")])},
+            "Which cameras are offline right now?": cam,
             "Which cameras are down?": {},
             "Are there any incidents?": {},
-            "Are there any open incidents?": {"main": [INCIDENT]},
-            "Is the CRAC temperature high?": {"main": [CRAC], "alert": [ALERT]},
+            "Are there any open incidents?": {"incidents": [INCIDENT]},
+            "Is the CRAC temperature high?": {"crac": [CRAC], "alert_rows": [ALERT_ROW]},
             "What is the CRAC temperature?": {},
-            "What is the temperature in the lobby?": {"main": [CRAC]},
+            "What is the temperature in the lobby?": {"metric": CRAC},
             "Show the humidity in the lobby": {},
         }
         for message, rows in cases.items():
@@ -199,7 +204,7 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
     def test_playbook_sources_are_plain(self):
         rec = {"recommendations": [{"text": "Check the CRAC filter", "basis": "High temperature",
                                     "status": "draft", "derived_by": "PLAYBOOK"}]}
-        with mock.patch.object(chat_reads, "da", SimpleNamespace(get_alert=lambda cur, alert_id: ALERT)), \
+        with mock.patch.object(chat_reads, "da", FakeShared(alert={"alert_id": 7}, records=(1, [ALERT_ROW]))), \
                 mock.patch.object(answers, "recs", SimpleNamespace(recommend=lambda alert: rec)):
             body = _post("How do I fix it?", session_state={"last_alert_id": 7})
         self.assertEqual(body["sources"][0]["text"],
@@ -207,64 +212,49 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
                          "source: playbook")
 
     def test_sources_keep_what_was_checked_and_how_many(self):
-        body = _post_with("How many warning alerts are there?", {}, hours=24)
+        body = _post_with("How many warning alerts are there?", {"records": (3, [])}, hours=24)
         self.assertEqual(body["sources"][0]["text"], "Alert records (warning, last 24 hours) — 3 matches; "
-                                                     "can differ from the dashboard's alert tiles")
-        body = _post_with("Is the CRAC temperature high?", {"main": [CRAC], "alert": [ALERT]})
+                                                     "not the dashboard's event-based alert tiles")
+        body = _post_with("Is the CRAC temperature high?", {"crac": [CRAC], "alert_rows": [ALERT_ROW]})
         self.assertIn("Temperature readings for CRAC Unit 1", body["sources"][0]["text"])
         self.assertIn("40.00C", body["sources"][0]["text"])
         self.assertIn("High temperature", body["sources"][1]["text"])
-        body = _post_with("Are there any open incidents?", {"main": [INCIDENT]})
+        body = _post_with("Are there any open incidents?", {"incidents": [INCIDENT]})
         self.assertEqual(body["sources"][0]["text"], "Incident 5 — open from 2026-11-03 10:00:00+00 to "
                                                      "2026-11-03 11:00:00+00; linked alerts: 7, 8")
-        body = _post_with("What is the temperature in the lobby?", {"main": [CRAC]})
+        body = _post_with("What is the temperature in the lobby?", {"metric": CRAC})
         self.assertEqual(body["sources"][0]["text"],
                          "Temperature readings for CRAC Unit 1 — latest 40.00 at 2026-11-03 11:00:00+00")
         body = _post_with("Show the humidity in the lobby", {})
         self.assertEqual(body["sources"][0]["text"], "Humidity readings for that asset or zone — no readings")
 
 
-NOTE = " This count can differ from the dashboard's alert tiles."  # G-33
+NOTE = (" This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.")
 
 
 class CountWindowTests(unittest.TestCase):  # G-24: every remaining count says its window
     def test_open_alert_count_without_hours_says_all_time(self):
-        body = _post_with("How many open alerts are there?", {})
+        body = _post_with("How many open alerts are there?", {"records": (3, [])})
         self.assertEqual(body["answer"], "There are 3 open alert records in the database (all time)." + NOTE)
         self.assertEqual(body["sources"][0]["text"], "Alert records (open, all time) — 3 matches; "
-                                                     "can differ from the dashboard's alert tiles")
-        body = _post_with("كم عدد التنبيهات المفتوحة؟", {})
+                                                     "not the dashboard's event-based alert tiles")
+        body = _post_with("كم عدد التنبيهات المفتوحة؟", {"records": (3, [])})
         self.assertIn("كل السجلات المخزنة", body["answer"])
 
     def test_open_alert_count_with_hours_uses_them(self):
-        body = _post_with("How many open alerts are there?", {}, hours=24)
-        self.assertEqual(body["answer"], "There are 3 open alert records in the last 24 hours." + NOTE)
+        body = _post_with("How many open alerts are there?", {"records": (3, [])}, hours=24)
+        self.assertIn("There are 3 open alert records in the last 24 hours (window of 24 h ending at the newest stored "
+                      "record, 2026-11-03 12:00:01+00:00).", body["answer"])
 
 
-class MetricTargetTests(unittest.TestCase):  # G-20
-    def test_location_match_beats_an_asset_name_containing_it(self):
-        def fake(cur, sql, params=None):
-            if "FROM assets ORDER BY" in sql:
-                return [{"asset_id": 1, "name": "Server Room Reader"}]
-            if "FROM locations" in sql:
-                return [{"location_id": 2, "name": "Server Room"}]
-            return [{"sql": sql, "params": params}]
-        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
-            row, status = chat_reads._metric_latest(None, "temperature", "server room")
-        self.assertEqual(status, "ok")
-        self.assertIn("l.name = %s", row["sql"])
-        self.assertEqual(row["params"], ("temperature", "Server Room"))
-
-    def test_whole_asset_name_still_wins(self):
-        def fake(cur, sql, params=None):
-            if "FROM assets ORDER BY" in sql:
-                return [{"asset_id": 1, "name": "CRAC Unit 1"}]
-            if "FROM locations" in sql:
-                return [{"location_id": 2, "name": "CRAC Unit 1 Hall"}]
-            return [{"params": params}]
-        with mock.patch.object(chat_reads, "_run_readonly_sql", side_effect=fake):
-            row, _ = chat_reads._metric_latest(None, "temperature", "crac unit 1")
-        self.assertEqual(row["params"], ("temperature", "CRAC Unit 1"))
+class MetricTargetTests(unittest.TestCase):  # G-20 (the name matching itself is tested on the shared read, see tests/integration/test_chat_dashboard_parity.py)
+    def test_the_named_target_and_an_all_scope_reach_the_shared_read(self):
+        shared = FakeShared(metric=CRAC)
+        with mock.patch.object(chat_reads, "da", shared):
+            _post("What is the temperature in the server room?")
+        name, kwargs = shared.calls[-1]
+        self.assertEqual((name, kwargs["metric"], kwargs["needle"]), ("latest_metric_reading", "temperature", "server room"))
+        self.assertEqual((kwargs["building_id"], kwargs["allowed_systems"]), (None, None))
 
 
 class ArabicReasonTests(unittest.TestCase):  # G-21

@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api import frontend_api
+from tests.fakes import wire_shapes
 from tests.fakes.alerts import FakeAlerts
 from app.boxes.identity.impl.rbac import Authorization, Scope
 from app.boxes.dashboards.api import dashboards_box
@@ -33,7 +34,8 @@ class DashboardScopeIsolationTests(unittest.TestCase):
         authorization = Authorization(51, "cctv@example.test", frozenset({"dashboard.view"}),
                                       (Scope(11, "CCTV"),))
         client = self._client(authorization)
-        expected = {"systems": [{"type": "CCTV", "assets": 1}], "kpis": [], "incident_bars": []}
+        expected = dict(wire_shapes.OVERVIEW, systems=[{"type": "CCTV", "status": "OK", "assets": 1, "ok": 1, "warning": 0, "critical": 0,
+                                                         "no_data": 0, "unknown": 0}])
         with patch("app.boxes.dashboards.impl.box.database_api.get_building_id", return_value=11), \
              patch("app.boxes.dashboards.impl.box.database_api.get_dashboard_overview", return_value=expected) as read:
             response = client.get("/dashboard/overview?building=BLD-A&system_type=CCTV")
@@ -58,7 +60,7 @@ class DashboardScopeIsolationTests(unittest.TestCase):
         authorization = Authorization(51, "two@example.test", frozenset({"dashboard.view"}),
                                       (Scope(11, "HVAC"), Scope(11, "ACCESS_CONTROL")))
         client = self._client(authorization)
-        with patch("app.boxes.dashboards.impl.box.database_api.get_building_id", return_value=11),              patch("app.boxes.dashboards.impl.box.database_api.get_dashboard_overview", return_value={}) as read:
+        with patch("app.boxes.dashboards.impl.box.database_api.get_building_id", return_value=11),              patch("app.boxes.dashboards.impl.box.database_api.get_dashboard_overview", return_value=wire_shapes.OVERVIEW) as read:
             self.assertEqual(client.get("/dashboard/overview?building=BLD-A&system_type=HVAC").status_code, 200)
         read.assert_called_once_with(24, "HVAC", "BLD-A", allowed_systems=("HVAC", "ACCESS_CONTROL"))
 
@@ -91,7 +93,7 @@ class _Conn:
 
     def execute(self, sql, params=None):
         self.queries.append((sql, params))
-        return _Rows({"open_n": 1, "crit_n": 0})
+        return _Rows({"open_n": 1, "crit_n": 0, "n": 0})
 
 
 class IncidentIsolationQueryTests(unittest.TestCase):
@@ -104,6 +106,7 @@ class IncidentIsolationQueryTests(unittest.TestCase):
 
     def _run(self, **kw):
         conn, last = _Conn(), datetime(2026, 11, 2, tzinfo=timezone.utc)
+        self.conn = conn
         counts = dict(normal=0, warning=0, critical=0, no_data=0, unknown=0)
         with patch.object(dashboard_core, "open_readonly", return_value=conn),              patch.object(dashboard_core, "_data_extent", return_value=(last, last)),              patch.object(dashboard_core, "_monitored_assets", return_value=1),              patch.object(dashboard_core, "_asset_status_counts", return_value=counts),              patch.object(dashboard_core, "get_dashboard_summary", return_value={"kpis": self.KPIS}),              patch("app.boxes.db.impl.stored_reads._dashboard_building_id", return_value=11):
             database_api.get_dashboard_overview(24, kw.get("system"), "BLD-A", allowed_systems=kw.get("allowed"))
@@ -121,6 +124,25 @@ class IncidentIsolationQueryTests(unittest.TestCase):
     def test_unscoped_caller_passes_no_allowed_systems_so_every_clause_is_skipped(self):
         for sql, params in self._run(system="CCTV", allowed=None):
             self.assertIsNone(params["allowed_systems"])
+
+    def _open_critical_query(self, **kw):
+        self._run(**kw)
+        return next(q for q in self.conn.queries if "FROM alerts al JOIN assets a" in q[0] and "count(*)" in q[0])
+
+    def test_open_critical_alerts_card_reads_alert_records_with_the_shared_filter_and_the_callers_scope(self):
+        sql, params = self._open_critical_query(system="CCTV", allowed=("CCTV", "HVAC"))
+        self.assertIn("al.status = ANY(%(statuses)s::text[])", sql)                    # alerts table, shared Alerts-list filter
+        self.assertNotIn("event_records", sql)
+        self.assertEqual((params["sev"], params["statuses"]), ("critical", ["open", "acknowledged"]))
+        self.assertEqual((params["sys"], params["building"]), ("CCTV", 11))
+        self.assertEqual(params["allowed_systems"], ["CCTV", "HVAC"])
+        self.assertNotIn("since", [k for k, v in params.items() if v is not None])     # a state count: no time window
+        self.assertNotIn("until", [k for k, v in params.items() if v is not None])
+
+    def test_open_critical_alerts_card_for_an_unscoped_caller_has_no_system_restriction(self):
+        _, params = self._open_critical_query()
+        self.assertIsNone(params["allowed_systems"])
+        self.assertIsNone(params["sys"])
 
 
 if __name__ == "__main__":

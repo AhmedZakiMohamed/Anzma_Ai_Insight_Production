@@ -5,6 +5,7 @@ answers with the scripted replies."""
 from __future__ import annotations
 
 from app.boxes.dashboards.errors import DashboardsInvalid
+from . import wire_shapes
 
 CONTRACT_VERSION = "1.1.0"
 
@@ -15,11 +16,11 @@ class FakeDashboards:
     def __init__(self, *, overview: dict | None = None, trends: dict | None = None, summary: dict | None = None,
                  filters: dict | None = None, equipment: dict | None = None, fail_with: Exception | None = None,
                  down: bool = False):
-        self.replies = {"overview": overview if overview is not None else {"window": {}, "systems": [], "kpis": [], "incident_bars": []},
-                        "trends": trends if trends is not None else {"window": {}, "buckets": []},
-                        "summary": summary if summary is not None else {"kpis": {}},
-                        "filter_options": filters if filters is not None else {"systems": [], "buildings": []},
-                        "equipment_health": equipment if equipment is not None else {"window": {}, "items": []}}
+        self.replies = {"overview": overview if overview is not None else wire_shapes.OVERVIEW,
+                        "trends": trends if trends is not None else wire_shapes.TRENDS,
+                        "summary": summary if summary is not None else wire_shapes.SUMMARY,
+                        "filter_options": filters if filters is not None else wire_shapes.FILTERS,
+                        "equipment_health": equipment if equipment is not None else wire_shapes.EQUIPMENT}
         self.fail_with, self.down, self.calls = fail_with, down, []
 
     def _go(self, name, *args, **kw):

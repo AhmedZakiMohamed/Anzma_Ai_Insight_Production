@@ -245,8 +245,9 @@ class DatabaseApiTests(unittest.TestCase):
         self.assertIn("ORDER BY al.first_ts DESC, al.alert_id DESC", page_query)
         self.assertIn("LIMIT %(limit)s OFFSET %(offset)s", page_query)
         self.assertEqual(count_params, page_params)
-        self.assertEqual(page_params, {"sev": "critical", "sys": "HVAC", "st": "open",
-                                       "building": None, "limit": 1, "offset": 2})
+        self.assertEqual(page_params, {"sev": "critical", "sys": "HVAC", "st": "open", "building": None,
+                                       "limit": 1, "offset": 2, "statuses": None, "allowed_systems": None, "since": None,
+                                       "until": None, "alert_id": None, "rule": None, "asset": None})   # step 3: shared filter
         conn.close.assert_called_once_with()
 
     def test_alert_page_resolves_building_code_and_returns_none_when_unknown(self):

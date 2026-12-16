@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.*)
 from app.api import chat_lite  # noqa: E402  (the HTTP edge of this box, for the wire test)
 from app.boxes.chat import api  # noqa: E402
+from app.boxes.chat.impl import tool_router  # noqa: E402
 from app.boxes.config.api import ModelSettings  # noqa: E402
 from app.boxes.db.api import DbUnavailable  # noqa: E402
 from app.boxes.model import api as model_api  # noqa: E402
@@ -48,6 +49,10 @@ OLD_TOOLS = [
     {"name": "rank_offline_devices", "description": "Rank devices by explicit offline incidents in a date range.",
      "parameters": {"type": "object", "properties": _DATES, "required": ["start_date", "end_date"]}},
 ]
+
+
+EXPECTED_TOOL_NAMES = ["analyze_after_hours_doors", "rank_offline_devices", "count_alerts", "list_open_incidents",
+                       "list_offline_cameras", "get_latest_reading"]
 
 
 def real(model=None, analytics=None, use_llm_default=False):
@@ -109,10 +114,10 @@ def test_typed_tool_goes_through_the_analytics_api_without_a_cursor():   # G-70
 
 
 def test_fallback_queries_go_through_chat_reads():
-    analytics = FakeAnalytics(chat_reads={"count_alerts": 3})
+    analytics = FakeAnalytics(chat_reads={"alert_records": (3, [], None)})
     out = real(analytics=analytics).answer(ask("How many open alerts are there?"))
     assert out["answer"].startswith("There are 3 open alert records in the database (all time).")
-    assert ("chat_reads.count_alerts", (), {"severity": None, "open_only": True, "hours": None}) in analytics.calls
+    assert ("chat_reads.alert_records", (), {"severity": None, "statuses": ["open", "acknowledged"], "hours": None}) in analytics.calls
 
 
 def test_restricted_user_with_an_unscoped_question_gets_scope_required():
@@ -150,7 +155,11 @@ def test_model_gets_the_named_options_profile_and_the_versioned_prompt():   # G-
     real(model=model).answer(ask(DOORS, use_llm=True))
     (call,) = model.calls
     assert list(call["options"].items()) == list(OLD_OPTIONS.items())
-    assert call["tools"] == OLD_TOOLS and call["messages"][0]["content"] == model_api.load_prompt("chat_tool_router", 1)
+    # Step 2: the router now offers the six registered operational tools (the first two are unchanged) and prompt v2
+    assert call["tools"] == tool_router.model_tools()
+    assert [t["name"] for t in call["tools"][:2]] == [t["name"] for t in OLD_TOOLS]
+    assert [t["name"] for t in call["tools"]] == EXPECTED_TOOL_NAMES
+    assert call["messages"][0]["content"] == model_api.load_prompt("chat_tool_router", 2)
 
 
 def test_tool_router_request_to_ollama_is_byte_identical(monkeypatch):   # G-56: the real provider, transport stubbed
@@ -173,10 +182,10 @@ def test_tool_router_request_to_ollama_is_byte_identical(monkeypatch):   # G-56:
     out = real(model=provider).answer(ask(DOORS, use_llm=True))
     assert out["tool_routing"] == "MODEL_TOOL"
     old_body = {"model": "qwen2.5:3b",
-                "messages": [{"role": "system", "content": model_api.load_prompt("chat_tool_router", 1)},
+                "messages": [{"role": "system", "content": model_api.load_prompt("chat_tool_router", 2)},
                              {"role": "user", "content": DOORS}],
                 "stream": False, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 120},
-                "tools": [{"type": "function", "function": t} for t in OLD_TOOLS], "keep_alive": "30m"}
+                "tools": [{"type": "function", "function": t} for t in tool_router.model_tools()], "keep_alive": "30m"}
     (request,) = sent
     assert request.data == json.dumps(old_body).encode("utf-8")
 

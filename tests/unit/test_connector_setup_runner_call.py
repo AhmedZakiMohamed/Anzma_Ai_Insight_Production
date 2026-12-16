@@ -369,3 +369,10 @@ def test_end_to_end_real_runner(monkeypatch, real_runner):
     assert down.status_code == 503 and _detail(down)["code"] == "RUNNER_UNAVAILABLE"
     for got in (good, wrong_token, bad, down):
         assert TOKEN not in got.text and SECRET not in got.text
+
+
+def test_runner_and_core_agree_on_the_connector_id_declared_by_the_manifest():
+    from app.api import connector_setup_api as api
+    from connectors.runner import service
+    from connectors.reference_rest.connector import ReferenceRESTConnector
+    assert service.CONNECTOR_ID == api.CONNECTOR_ID == ReferenceRESTConnector.manifest.id == "anzma.reference-rest"

@@ -21,6 +21,7 @@ from app.boxes.config.api import LoopSettings  # noqa: E402
 from app.boxes.db.errors import DbUnavailable  # noqa: E402
 from app.boxes.ingestion.api import EventConflict, EventInvalid, EventUnavailable  # noqa: E402
 from app.boxes.db import api as database_api  # noqa: E402
+from fakes import wire_shapes  # noqa: E402
 from fakes.alerts import FakeAlerts  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 from fakes.ingestion import FakeIngest  # noqa: E402
@@ -305,14 +306,14 @@ ALERT = {"rule_id": "HVAC_HIGH_TEMP", "asset_id": 1, "severity": "warning", "sum
 
 
 def test_wire_incident_routes_map_typed_errors_like_the_old_handlers():
-    c = client(FakeAlerts(incidents={7: {"id": 7, "status": "open"}}))
+    c = client(FakeAlerts(incidents={7: wire_shapes.incident(7)}))
     assert c.get("/incidents/99").json() == {"detail": "Incident not found"}
     assert c.get("/incidents/99").status_code == 404 and c.get("/incidents/99/evidence").status_code == 404
     assert c.get("/incidents", params={"building": "NOPE"}).status_code == 400
     assert c.get("/incidents", params={"building": "NOPE"}).json() == {"detail": "Unknown building_code: NOPE."}
-    assert c.get("/incidents").json() == {"incidents": [{"id": 7, "status": "open"}]}
+    assert c.get("/incidents").json() == {"incidents": [wire_shapes.incident(7)]}
     assert c.post("/incidents/99/status", json={"status": "resolved"}).status_code == 404
-    assert c.post("/incidents/7/status", json={"status": "resolved"}).json() == {"id": 7, "status": "resolved"}
+    assert c.post("/incidents/7/status", json={"status": "resolved"}).json() == wire_shapes.incident(7, "resolved")
     again = c.post("/incidents/7/status", json={"status": "open"})
     assert again.status_code == 409 and "cannot move incident 7 from resolved to open" in again.json()["detail"]
 
@@ -342,7 +343,9 @@ def test_wire_detect_explain_and_database_down_are_503_without_driver_text():
     assert client().post("/alerts/run", params={"hours": 0}).status_code == 422             # ge=1 bound kept
     assert client().post("/alerts/run").json()["new_alerts"] == 0
     assert client().post("/alerts/9/explain").status_code == 404
-    assert client(FakeAlerts(alerts={9: {}})).post("/alerts/9/explain").json() == {"alert_id": 9, "use_llm": False}
+    box = FakeAlerts(alerts={9: {}})
+    assert client(box).post("/alerts/9/explain").json() == wire_shapes.explain_alert(9)
+    assert box.calls == [("explain_alert", (9,), {"use_llm": False})]                       # the route still passes use_llm=False
 
 
 def test_wire_legacy_events_route_keeps_its_mapping():

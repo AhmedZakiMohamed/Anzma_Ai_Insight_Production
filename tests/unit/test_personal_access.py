@@ -53,7 +53,7 @@ class CurrentUserAccessResponseTests(unittest.TestCase):
         self.assertEqual(body["user"]["user_id"], body["user_id"])
         self.assertEqual(body["roles"], ["Operator", "Personal access 14"])
         self.assertEqual(body["effective"]["permissions"], ["alerts.view", "chat.use"])
-        self.assertEqual(body["effective"]["scopes"], [{"building_id": 3, "system_type_code": "HVAC"}])
+        self.assertEqual(body["effective"]["scopes"], [{"building_id": 3, "building_code": None, "system_type_code": "HVAC"}])
 
 
 if __name__ == "__main__":

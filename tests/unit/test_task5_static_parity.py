@@ -93,11 +93,16 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertNotRegex(text, r"a\.name\s*(=|IN)")
         self.assertIn("s.asset_id = er.asset_id", text)
 
-    def test_chat_lite_still_has_the_documented_name_based_lookups(self):
-        # step 16: chat_lite's logic is the Chat box; its fixed queries are the Analytics box's chat_reads
-        text = read("app/boxes/chat/impl/answers.py") + read("app/boxes/analytics/impl/chat_reads.py")
-        for marker in ("def _lookup_asset_name", "a.name ILIKE %s", '"last_assets": [r["asset_name"] for r in rows]'):
-            self.assertIn(marker, text)
+    def test_chat_reads_hold_no_sql_and_the_name_lookups_live_in_the_shared_reads(self):
+        # step 3: F-4/F-5 resolved. Chat's fixed queries are the DB box's shared reads (also used by the dashboard / Alerts API)
+        chat = read("app/boxes/analytics/impl/chat_reads.py")
+        for forbidden in ("SELECT ", "FROM ", "ILIKE", "NOW()", "_run_readonly_sql", "_safe_sql"):
+            self.assertNotIn(forbidden, chat)
+        self.assertIn("da.latest_metric_reading", chat)
+        shared = read("app/boxes/db/impl/operational_reads.py")
+        self.assertIn("v_telemetry_valid", shared)
+        self.assertNotIn("FROM telemetry_records", shared)
+        self.assertIn('"last_assets": [r["asset_name"] for r in rows]', read("app/boxes/chat/impl/answers.py"))
 
     def test_legacy_operational_service_has_no_production_importer(self):
         pattern = re.compile(r"(analytics|impl)\s+import\s+operational|analytics\.operational|from\s+\.\s*operational")
@@ -132,7 +137,7 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         scoped_branch = route.index("if authz is not None and not authz.is_unrestricted")
         scoped_tool = route.index("scoped_answer = run_operational(", scoped_branch)
         deployment_tool = route.index("operational = run_operational(", scoped_tool)
-        legacy_db = route.index("with analytics.chat_reads() as reads:", deployment_tool)
+        legacy_db = route.index("with _open_reads(analytics, scope) as reads:", deployment_tool)
         self.assertLess(scoped_branch, scoped_tool)
         self.assertLess(deployment_tool, legacy_db)
         self.assertIn("_operational_query(*args, analytics=analytics", route)
@@ -140,13 +145,20 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertNotIn("run_sql", read("app/boxes/chat/impl/answers.py"))
 
     def test_dashboard_data_uses_latest_record(self):
-        self.assertIn("last - timedelta(hours=hours)", read("app/boxes/db/impl/stored_reads.py"))
+        self.assertIn("last - timedelta(hours=hours)", read("app/boxes/db/impl/operational_reads.py"))
 
-    def test_alert_count_helpers_use_the_alerts_table_and_now(self):
-        text = read("app/boxes/analytics/impl/chat_reads.py")   # step 16: moved out of chat
-        count = text.split("def _count_alerts", 1)[1].split("class ChatReadsImpl", 1)[0]
-        self.assertIn("FROM alerts", count)
-        self.assertIn("NOW() - %s * interval '1 hour'", count)
+    def test_alert_counts_use_the_shared_reads_anchored_on_the_latest_record(self):
+        # step 3 (F-4, F-5): record counts come from the Alerts filter, event counts from the Dashboard KPI SQL, and both
+        # windows are the Dashboard's (newest stored record), never NOW()
+        chat = read("app/boxes/analytics/impl/chat_reads.py")
+        self.assertIn("da.alert_record_page", chat)
+        self.assertIn("da.alert_event_counts", chat)
+        self.assertIn("da.overview_window", chat)
+        shared = read("app/boxes/db/impl/operational_reads.py")
+        self.assertIn("dc._alert_counts", shared)
+        self.assertIn("last - timedelta(hours=hours)", shared)
+        self.assertNotIn("NOW()", shared)
+        self.assertIn("operational_reads.overview_window", read("app/boxes/db/impl/stored_reads.py"))
 
 
 if __name__ == "__main__":

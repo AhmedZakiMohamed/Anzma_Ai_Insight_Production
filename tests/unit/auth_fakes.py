@@ -69,6 +69,16 @@ class FakeCursor:
         if q == norm(svc.SQL_SELECT_USER):
             found = [u for u in self.users.values() if u["email"] == p[0]]
             self._row = dict(found[0]) if found else None
+        elif q == norm(svc.SQL_SELECT_USER_BY_ID):
+            u = self.users.get(p[0])
+            self._row = dict(u) if u else None
+        elif q == norm(svc.SQL_SET_PASSWORD):
+            self.users[p[1]].update(password_hash=p[0], failed_login_count=0, locked_until=None)
+        elif q == norm(svc.SQL_REVOKE_OTHER_SESSIONS):
+            for r in self.sessions.values():
+                if r["user_id"] == p[1] and r["session_id"] != p[2] and r["revoked_at"] is None:
+                    r["revoked_at"] = p[0]
+                    self._rows.append({"session_id": r["session_id"]})
         elif q == norm(svc.SQL_SET_FAILURES):
             self.users[p[2]].update(failed_login_count=p[0], locked_until=p[1])
         elif q == norm(svc.SQL_LOGIN_SUCCESS):

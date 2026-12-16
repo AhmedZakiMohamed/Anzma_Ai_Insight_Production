@@ -75,7 +75,8 @@ _M: dict[str, tuple[str, ...]] = {
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
     # app/security.py = the CORS helpers left after the authentication half moved to Identity (doc 8: Config/shell, step 22).
-    "shell": ("app/main.py", "app/security.py", "app/api/wire_validation.py"),   # G-84: validators shared by two routers
+    "shell": ("app/main.py", "app/security.py", "app/api/wire_validation.py",
+              "app/api/response_models.py", "app/api/operational_response_models.py"),   # G-84: validators shared by two routers; response models of the identity / dashboard-builder and the operational routers (OpenAPI typing only)
 }
 MODULE_BOX: dict[str, tuple[str, ...]] = {p: (box,) for box, paths in _M.items() for p in paths}
 # Split file (doc 8.1): /dashboard/* -> Dashboards, /alerts* -> Alerts. It may act as, and be

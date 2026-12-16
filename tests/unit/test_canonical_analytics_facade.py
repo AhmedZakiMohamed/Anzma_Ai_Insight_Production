@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from app.boxes.analytics.impl import canonical
+from tests.fakes import wire_shapes
 
 
 class Cursor:
@@ -61,7 +62,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         from app.api.analytics_api import create_router
         from app.boxes.identity.impl.rbac import Authorization, Scope
 
-        use_case = SimpleNamespace(execute=Mock(return_value={}))
+        use_case = SimpleNamespace(execute=Mock(return_value=wire_shapes.analytics_result()))
         app = FastAPI()
         authz = Authorization(8, "security@example.test", frozenset({"analytics.run"}),
                               (Scope(None, "ACCESS_CONTROL"), Scope(None, "CCTV")))
@@ -84,7 +85,7 @@ class CanonicalAnalyticsFacadeTests(unittest.TestCase):
         from app.api.analytics_api import create_router
         from app.boxes.identity.impl.rbac import Authorization, Scope
 
-        use_case = SimpleNamespace(execute=Mock(return_value={}))
+        use_case = SimpleNamespace(execute=Mock(return_value=wire_shapes.analytics_result()))
         app = FastAPI()
         authz = Authorization(8, "operator@example.test", frozenset({"analytics.run"}),
                               (Scope(3, "CCTV"), Scope(4, "NETWORKING")))

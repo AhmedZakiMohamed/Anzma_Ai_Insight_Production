@@ -7,8 +7,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import chat_lite
+from tests.fakes import wire_shapes
 from app.boxes.analytics.api import analytics_box
 from app.boxes.analytics.impl import chat_reads
+from tests.fakes.shared_reads import FakeShared
 from app.boxes.chat.api import chat_box
 from app.boxes.chat.impl import answers
 from app.boxes.identity.impl.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
@@ -67,17 +69,18 @@ class UnrestrictedDefinitionTests(unittest.TestCase):
 
 class ChatPathTests(unittest.TestCase):
     def test_mixed_user_never_takes_the_unscoped_path(self):
-        with mock.patch.object(chat_reads, "_run_readonly_sql") as legacy_sql:
+        shared = FakeShared()
+        with mock.patch.object(chat_reads, "da", shared):
             for question in ("how many alerts today", "list incidents"):
                 response = _client(MIXED).post("/chat", json={"message": question})
                 self.assertEqual(response.status_code, 403, question)
                 self.assertEqual(response.json()["detail"]["code"], "AUTH_SCOPE_REQUIRED")
-        legacy_sql.assert_not_called()
+        self.assertEqual(shared.names(), [])      # a restricted caller reads nothing through the shared reads
 
     def test_unrestricted_user_still_takes_the_unscoped_path(self):
-        with mock.patch.object(answers, "_alert_count_answer", return_value={"answer": "ALL"}):
+        with mock.patch.object(answers, "_alert_count_answer", return_value=wire_shapes.chat_reply("ALL")):
             response = _client(ALL).post("/chat", json={"message": "how many alerts today"})
-        self.assertEqual(response.json(), {"answer": "ALL"})
+        self.assertEqual(response.json(), wire_shapes.chat_reply("ALL"))
 
     def test_unrestricted_user_building_code_reaches_the_tool(self):
         use_case = SimpleNamespace(execute=mock.Mock(return_value=_result()))
@@ -89,11 +92,21 @@ class ChatPathTests(unittest.TestCase):
         response = _client(ALL, use_case).post("/chat", json={"message": DOORS, "building_code": "NOPE"})
         self.assertEqual(response.json()["answer"], "I cannot compute this query: Unknown building_code: NOPE.")
 
-    def test_unrestricted_building_filter_on_unsupported_question_is_refused_not_ignored(self):
-        with mock.patch.object(chat_reads, "_run_readonly_sql") as legacy_sql:
-            response = _client(ALL).post("/chat", json={"message": "how many alerts today", "building_code": "B7"})
-        legacy_sql.assert_not_called()
-        self.assertIn("building filter is not supported", response.json()["answer"])
+    def test_unrestricted_building_filter_scopes_the_shared_reads(self):
+        shared = FakeShared(records=(3, []))
+        with mock.patch.object(chat_reads, "da", shared):
+            response = _client(ALL).post("/chat", json={"message": "how many open alerts are there", "building_code": "B7"})
+        self.assertIn("There are 3 open alert records", response.json()["answer"])
+        record_calls = [kw for name, kw in shared.calls if name == "alert_record_page"]
+        self.assertEqual([kw["building_id"] for kw in record_calls], [7])     # the building code became the building scope
+        self.assertTrue(all(kw["allowed_systems"] is None for kw in record_calls))
+
+    def test_unknown_building_filter_is_reported_never_answered_unscoped(self):
+        shared = FakeShared(records=(3, []))
+        with mock.patch.object(chat_reads, "da", shared):
+            response = _client(ALL).post("/chat", json={"message": "how many open alerts are there", "building_code": "NOPE"})
+        self.assertIn("do not know that building code", response.json()["answer"])
+        self.assertNotIn("alert_record_page", shared.names())
 
     def test_database_error_text_is_not_sent_to_the_client(self):
         def down(*_):

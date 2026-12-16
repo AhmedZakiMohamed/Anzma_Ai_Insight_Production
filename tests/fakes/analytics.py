@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from app.boxes.analytics.api import AuthContext
 from app.boxes.analytics.impl.tools.envelope import Limitation, LimitationCode, cannot_compute
+from . import wire_shapes
 
 CONTRACT_VERSION = "1.0.0"
 TOOLS = ["devices.offline_frequency", "doors.after_hours", "maintenance.candidates"]
@@ -16,9 +17,15 @@ TOOLS = ["devices.offline_frequency", "doors.after_hours", "maintenance.candidat
 class FakeChatReads:
     """A scripted ``ChatReads`` session (step 16): each query answers from ``answers[name]``, default "nothing found"."""
 
-    DEFAULTS = {"metric_latest": (None, "no_data"), "camera_status_as_of": None, "offline_cameras": [], "count_alerts": 0,
+    DEFAULTS = {"metric_latest": (None, "no_data"),
+                "camera_status": {"as_of": None, "offline": [], "online": 0, "unknown": []},
+                "alert_records": (0, [], None), "alert_event_counts": None,
                 "open_incidents": [], "open_incident_count": 0, "crac_latest_temperature": [],
                 "latest_high_temp_alert": [], "get_alert": None}
+    unknown_building = False
+
+    def system_allowed(self, system_code):
+        return True
 
     def __init__(self, answers: dict, calls: list):
         self._answers, self._calls = answers, calls
@@ -39,7 +46,7 @@ class FakeAnalytics:
 
     def __init__(self, result: dict | None = None, *, fail_with: Exception | None = None, down: bool = False,
                  chat_reads: dict | None = None):
-        self.result = result if result is not None else {"status": "COMPLETE", "rows": [], "total_rows": 0}
+        self.result = result if result is not None else wire_shapes.analytics_result()
         self.fail_with, self.down, self.calls = fail_with, down, []
         self.reads = dict(chat_reads or {})
 
@@ -97,8 +104,9 @@ class FakeAnalytics:
         raise NotImplementedError("not needed by the fake's users")
 
     @contextmanager
-    def chat_reads(self):
+    def chat_reads(self, *, building_code=None, allowed_systems=None):
         self._go("chat_reads")
+        self.calls[-1] = ("chat_reads", (), {"building_code": building_code, "allowed_systems": allowed_systems})
         yield FakeChatReads(self.reads, self.calls)
 
     def health(self) -> dict:

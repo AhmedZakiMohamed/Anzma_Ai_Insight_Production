@@ -83,9 +83,9 @@
           "value": 3
         },
         {
-          "definition": "Events with severity critical in the period. COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
+          "definition": "Device events with severity critical in the period, including events already recovered; not the alert engine's alert records (see Open critical alerts). COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
           "key": "critical_alerts",
-          "label": "Critical alerts",
+          "label": "Critical events",
           "sub": null,
           "unit": "alerts",
           "value": 2
@@ -129,6 +129,14 @@
           "sub": "3 critical",
           "unit": "incidents",
           "value": 8
+        },
+        {
+          "definition": "Alert records (the alerts table) with severity critical whose status is open or acknowledged, for the selected building and system, whatever the selected window. Not the same as Critical events, which counts device events in the window.",
+          "key": "open_critical_alerts",
+          "label": "Open critical alerts",
+          "sub": null,
+          "unit": "alerts",
+          "value": 4
         }
       ],
       "systems": [
@@ -260,9 +268,9 @@
           "value": 1
         },
         {
-          "definition": "Events with severity critical in the period. COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
+          "definition": "Device events with severity critical in the period, including events already recovered; not the alert engine's alert records (see Open critical alerts). COUNT(*) over event_records where severity = 'critical' and start <= ts < end.",
           "key": "critical_alerts",
-          "label": "Critical alerts",
+          "label": "Critical events",
           "sub": null,
           "unit": "alerts",
           "value": 1
@@ -306,6 +314,14 @@
           "sub": "0 critical",
           "unit": "incidents",
           "value": 1
+        },
+        {
+          "definition": "Alert records (the alerts table) with severity critical whose status is open or acknowledged, for the selected building and system, whatever the selected window. Not the same as Critical events, which counts device events in the window.",
+          "key": "open_critical_alerts",
+          "label": "Open critical alerts",
+          "sub": null,
+          "unit": "alerts",
+          "value": 0
         }
       ],
       "systems": [

@@ -200,3 +200,59 @@ class OutOfScopeReplyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArabicDiacriticIntentTests(unittest.TestCase):
+    MARKED = "ما الأبواب التي فُتحت خارج ساعات العمل من 2026-12-06 إلى 2026-12-13؟"
+    UNMARKED = "ما الأبواب التي فتحت خارج ساعات العمل من 2026-12-06 إلى 2026-12-13؟"
+
+    def test_tashkeel_is_stripped_only_for_matching(self):
+        self.assertEqual(answers._match_text("فُتِحَتْ ٱلأَبْوَابُ"), "فتحت ٱلأبواب")
+        self.assertEqual(answers._match_text("Doors OPENED"), "doors opened")
+
+    def test_marked_and_unmarked_arabic_route_to_door_analytics(self):
+        for text in (self.MARKED, self.UNMARKED):
+            analytics = analytics_use_case(door_result())
+            response = answers._operational_query(text, "ar", use_llm=False, analytics=analytics)
+            self.assertIsNotNone(response, text)
+            analytics.execute.assert_called_once()
+            self.assertEqual(response["source"], "DETERMINISTIC_ANALYTICS")
+            self.assertIn("2026-12-06", response["answer"])
+            self.assertIn("2026-12-13", response["answer"])
+
+    def test_marked_and_unmarked_produce_the_same_call(self):
+        calls = []
+        for text in (self.MARKED, self.UNMARKED):
+            analytics = analytics_use_case(door_result())
+            answers._operational_query(text, "ar", use_llm=False, analytics=analytics)
+            calls.append(analytics.execute.call_args)
+        self.assertEqual(calls[0], calls[1])
+
+    def test_original_question_is_sent_to_the_model_router(self):
+        provider = FakeProvider(reply=ModelReply(tool_calls=()))
+        answers._operational_query(self.MARKED, "ar", model_provider=provider, use_llm=True,
+                                   analytics=analytics_use_case(door_result()))
+        self.assertEqual(provider.calls[0]["messages"][-1]["content"], self.MARKED)
+
+    def test_diacritics_do_not_hide_offline_intent_and_english_is_unchanged(self):
+        offline = {**door_result(), "tool": "devices.offline_frequency", "rows": [], "total_rows": 0}
+        marked = "ما الأَجهزة الأَكثر انقطاعاً offline بين 2026-11-01 و 2026-11-07؟"
+        self.assertIsNotNone(answers._operational_query(marked, "ar", use_llm=False, analytics=analytics_use_case(offline)))
+        self.assertIsNotNone(answers._operational_query(
+            "Which doors opened after 8 PM between 2026-12-06 and 2026-12-13?", "en", use_llm=False,
+            analytics=analytics_use_case(door_result())))
+        self.assertIsNone(answers._operational_query("ماذا عن الطقس؟", "ar", use_llm=False,
+                                                     analytics=analytics_use_case(None)))
+
+    def test_legacy_matching_in_answer_ignores_tashkeel(self):
+        from app.boxes.chat.api import ChatIn
+        for message in ("اعرض الحَوَادِث", "اعرض الحوادث"):
+            reads = MagicMock()
+            reads.unknown_building = False
+            analytics = MagicMock()
+            analytics.chat_reads.return_value.__enter__.return_value = reads
+            with patch.object(answers, "_incident_list", return_value={"marker": 1}) as incident_list:
+                result = answers.answer(ChatIn(message=message, use_llm=False), analytics=analytics,
+                                        model_provider=None, use_llm_default=False, identity=None)
+            self.assertEqual(result, {"marker": 1}, message)
+            incident_list.assert_called_once()

@@ -292,6 +292,12 @@ CASES = [
     Case("POST /api/v1/ingest/batches", "conflict-same-id-new-content", "source", "POST", "/api/v1/ingest/batches", 409, lambda c: _batch(c, [_telemetry(c, 14.0)])),
     Case("POST /api/v1/ingest/batches", "validation-bad-body", "source", "POST", "/api/v1/ingest/batches", 422, {"json": {"batch_id": "x"}}),
     Case("POST /api/v1/ingest/batches", "user-token-is-not-a-source-key", "admin", "POST", "/api/v1/ingest/batches", 401, lambda c: _batch(c, [_telemetry(c, 12.5)])),
+    # inventory snapshots (T2): the seeded source key has no ingest:inventory scope, so both routes answer 403 SCOPE_DENIED;
+    # a user token is not a source key. (Goldens for these four are recorded on the next characterisation run.)
+    Case("POST /api/v1/ingest/inventory-snapshots", "source-key-without-inventory-scope", "source", "POST", "/api/v1/ingest/inventory-snapshots", 403, {"json": {}}),
+    Case("POST /api/v1/ingest/inventory-snapshots", "user-token-is-not-a-source-key", "admin", "POST", "/api/v1/ingest/inventory-snapshots", 401, {"json": {}}),
+    Case("GET /api/v1/ingest/inventory-snapshots/state", "source-key-without-inventory-scope", "source", "GET", "/api/v1/ingest/inventory-snapshots/state", 403, {}),
+    Case("GET /api/v1/ingest/inventory-snapshots/state", "user-token-is-not-a-source-key", "admin", "GET", "/api/v1/ingest/inventory-snapshots/state", 401, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "source-key", "source", "GET", f"/api/v1/ingest/batches/{BATCH_ID}", 200, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "unknown-batch", "source", "GET", "/api/v1/ingest/batches/00000000-0000-4000-8000-000000000000", 404, {}),
     # --- the destructive user routes last
