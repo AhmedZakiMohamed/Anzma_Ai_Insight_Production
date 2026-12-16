@@ -1,0 +1,4 @@
+# Third-party requirements of the EBO EWS connector ONLY. Core (requirements.txt) and the SDK need none of these.
+# zeep is imported lazily by ZeepEwsClient, so unit tests run without it.
+zeep>=4.2   # wiring verified with 5.0.0
+requests>=2.31   # HTTPDigestAuth with SHA-256 (verified with 2.34.2)

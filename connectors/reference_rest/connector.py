@@ -18,6 +18,12 @@ from urllib.parse import urlsplit
 
 from connectors.sdk import (CanonicalEvent, ConnectorHealth, ConnectorManifest, ConnectionTest,
                             Page, load_manifest)
+from connectors.engine.acceptance import require_full_acceptance  # noqa: F401  (moved to the engine; same function)
+from connectors.engine.batch import envelope
+from connectors.engine.errors import ConnectorError
+from connectors.engine.records import event_record
+from connectors.sdk.errors import ErrorCategory, classify_exception, classify_http_status
+from connectors.engine.retry import backoff_seconds, is_retryable_http_status, retry_delay_seconds
 from connectors.reference_rest.checkpoint import SyncCheckpointStore
 
 
@@ -38,10 +44,6 @@ EVENT_TYPES = {
     "LINK_DOWN": "link_down",
     "LINK_UP": "link_up",
 }
-
-
-class ConnectorError(RuntimeError):
-    pass
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -73,6 +75,15 @@ def _opener(peer_check, live):
         type("S", (urllib.request.HTTPSHandler,), {"https_open": lambda self, req: self.do_open(https_cls, req)})())
 
 
+def _core_http_category(status: int) -> ErrorCategory:
+    """Core's HTTP answer to a batch push: credential problems and rate limiting keep their meaning, outages are transient; any other refusal is Core rejecting the batch."""
+    if status in (401, 403, 429):
+        return classify_http_status(status)
+    if 500 <= status <= 599:
+        return ErrorCategory.CONNECTION
+    return ErrorCategory.CORE_REJECTED
+
+
 def _read_capped(response, deadline: float) -> bytes:
     chunks, size = [], 0
     while True:
@@ -81,9 +92,9 @@ def _read_capped(response, deadline: float) -> bytes:
             return b"".join(chunks)
         size += len(chunk)
         if size > MAX_RESPONSE_BYTES:
-            raise ConnectorError("upstream response too large")
+            raise ConnectorError("upstream response too large", category=ErrorCategory.PROTOCOL)
         if time.monotonic() > deadline:
-            raise ConnectorError("upstream response too slow")
+            raise ConnectorError("upstream response too slow", category=ErrorCategory.TIMEOUT)
         chunks.append(chunk)
 
 
@@ -110,25 +121,19 @@ def _request(url: str, token: str, timeout: float = 10.0, retries: int = MAX_RET
             finally:
                 watchdog.cancel()
             if not isinstance(result, dict):
-                raise ConnectorError("upstream response must be an object")
+                raise ConnectorError("upstream response must be an object", category=ErrorCategory.PROTOCOL)
             return result
         except urllib.error.HTTPError as exc:
-            retryable = exc.code == 429 or 500 <= exc.code <= 599
-            if not retryable or attempt == retries:
-                raise ConnectorError(f"upstream returned HTTP {exc.code}") from None
-            delay = min(2 ** attempt, 8)
-            try:
-                delay = min(float(exc.headers.get("Retry-After", delay)), 8)
-            except (TypeError, ValueError):
-                pass
-            time.sleep(max(0, delay))
+            if not is_retryable_http_status(exc.code) or attempt == retries:
+                raise ConnectorError(f"upstream returned HTTP {exc.code}", category=classify_http_status(exc.code)) from None
+            time.sleep(retry_delay_seconds(attempt, exc.headers))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             if attempt == retries:
-                raise ConnectorError("upstream request failed after bounded retries") from None
-            time.sleep(min(2 ** attempt, 8))
+                raise ConnectorError("upstream request failed after bounded retries", category=classify_exception(exc)) from None
+            time.sleep(backoff_seconds(attempt))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise ConnectorError("upstream returned invalid JSON") from None
-    raise ConnectorError("upstream request failed")
+            raise ConnectorError("upstream returned invalid JSON", category=ErrorCategory.INVALID_SOURCE_DATA) from None
+    raise ConnectorError("upstream request failed", category=ErrorCategory.CONNECTION)
 
 
 class ReferenceRESTConnector:
@@ -149,7 +154,7 @@ class ReferenceRESTConnector:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= PAGE_LIMIT:
             raise ConnectorError(f"limit must be between 1 and {PAGE_LIMIT}")
         if filters:
-            raise ConnectorError("the reference connector does not support event filters")
+            raise ConnectorError("the reference connector does not support event filters", category=ErrorCategory.UNSUPPORTED_CAPABILITY)
         params = {"from": from_utc, "to": to_utc, "limit": str(limit)}
         if cursor is not None:
             if not isinstance(cursor, str) or not cursor:
@@ -159,22 +164,22 @@ class ReferenceRESTConnector:
                            self.timeout, self.retries, self.peer_check)
         items = payload.get("items")
         if not isinstance(items, list) or len(items) > limit:
-            raise ConnectorError("upstream page omitted items or exceeded the requested limit")
+            raise ConnectorError("upstream page omitted items or exceeded the requested limit", category=ErrorCategory.PROTOCOL)
         normalized = []
         for item in items:
             if not isinstance(item, dict):
-                raise ConnectorError("upstream page contains a non-object event")
+                raise ConnectorError("upstream page contains a non-object event", category=ErrorCategory.PROTOCOL)
             raw_type = item.get("event_type")
             if not isinstance(raw_type, str):
-                raise ConnectorError("upstream event_type must be a string")
+                raise ConnectorError("upstream event_type must be a string", category=ErrorCategory.PROTOCOL)
             canonical_type = EVENT_TYPES.get(raw_type)
             if canonical_type is None:
-                raise ConnectorError("upstream returned an unsupported event type")
+                raise ConnectorError("upstream returned an unsupported event type", category=ErrorCategory.INVALID_SOURCE_DATA)
             details = item.get("details")
             if details is None:
                 details = {}
             if not isinstance(details, dict):
-                raise ConnectorError("source event details must be an object")
+                raise ConnectorError("source event details must be an object", category=ErrorCategory.INVALID_SOURCE_DATA)
             try:
                 normalized.append(CanonicalEvent(
                     external_event_id=item.get("id"), asset_external_id=item.get("asset_external_id"),
@@ -184,17 +189,17 @@ class ReferenceRESTConnector:
                     source_metadata={"upstream_event_type": raw_type},
                 ))
             except ValueError as exc:
-                raise ConnectorError(f"invalid canonical source event: {exc}") from None
+                raise ConnectorError(f"invalid canonical source event: {exc}", category=ErrorCategory.INVALID_SOURCE_DATA) from None
         next_cursor = payload.get("next_cursor")
         # Missing coverage metadata must never be upgraded to a claim of full
         # history. Require each upstream page to state completeness explicitly.
         if "complete" not in payload or not isinstance(payload["complete"], bool):
-            raise ConnectorError("upstream page omitted or provided invalid completeness metadata")
+            raise ConnectorError("upstream page omitted or provided invalid completeness metadata", category=ErrorCategory.PROTOCOL)
         complete = payload["complete"]
         try:
             return Page(tuple(normalized), next_cursor, complete)
         except ValueError as exc:
-            raise ConnectorError(f"invalid upstream page metadata: {exc}") from None
+            raise ConnectorError(f"invalid upstream page metadata: {exc}", category=ErrorCategory.PROTOCOL) from None
 
     def test_connection(self) -> ConnectionTest:
         started = time.monotonic()
@@ -225,7 +230,7 @@ def fetch_events(base_url: str, token: str, start: str, end: str) -> tuple[list[
     for _ in range(MAX_PAGES):
         if cursor is not None:
             if cursor in seen:
-                raise ConnectorError("upstream repeated a pagination cursor")
+                raise ConnectorError("upstream repeated a pagination cursor", category=ErrorCategory.PROTOCOL)
             seen.add(cursor)
         page = connector.read_events(start, end, cursor=cursor, limit=PAGE_LIMIT)
         events.extend(page.items)
@@ -233,7 +238,7 @@ def fetch_events(base_url: str, token: str, start: str, end: str) -> tuple[list[
         cursor = page.next_cursor
         if cursor is None:
             return events, upstream_complete
-    raise ConnectorError("upstream exceeded the configured page bound")
+    raise ConnectorError("upstream exceeded the configured page bound", category=ErrorCategory.PROTOCOL)
 
 
 def canonical_batch(events: list[dict | CanonicalEvent], source_code: str, building_code: str,
@@ -260,35 +265,32 @@ def canonical_batch(events: list[dict | CanonicalEvent], source_code: str, build
             if details is None:
                 details = {}
             if not isinstance(details, dict):
-                raise ConnectorError("source event details must be an object")
+                raise ConnectorError("source event details must be an object", category=ErrorCategory.INVALID_SOURCE_DATA)
             source_metadata = {"upstream_event_type": upstream_type}
         else:
-            raise ConnectorError("source event must be a canonical event or object")
+            raise ConnectorError("source event must be a canonical event or object", category=ErrorCategory.INVALID_SOURCE_DATA)
         if event_type not in EVENT_TYPES.values():
-            raise ConnectorError("upstream returned an unsupported event type; refusing a silently partial ingest")
+            raise ConnectorError("upstream returned an unsupported event type; refusing a silently partial ingest", category=ErrorCategory.INVALID_SOURCE_DATA)
         try:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         except (AttributeError, ValueError):
-            raise ConnectorError("source event has invalid observed_at") from None
+            raise ConnectorError("source event has invalid observed_at", category=ErrorCategory.INVALID_SOURCE_DATA) from None
         if parsed.tzinfo is None or parsed.utcoffset() != timedelta(0):
-            raise ConnectorError("source event observed_at must be UTC")
+            raise ConnectorError("source event observed_at must be UTC", category=ErrorCategory.INVALID_SOURCE_DATA)
         stamp = parsed.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
         if not isinstance(event_id, str) or not 1 <= len(event_id) <= 128:
-            raise ConnectorError("source event has invalid stable id")
+            raise ConnectorError("source event has invalid stable id", category=ErrorCategory.INVALID_SOURCE_DATA)
         if not isinstance(external_id, str) or not 1 <= len(external_id) <= 128:
-            raise ConnectorError("source event has invalid asset_external_id")
-        records.append({"record_type": "event", "source_event_id": event_id,
-                        "asset": {"external_id": external_id}, "event_type": event_type,
-                        "observed_at": stamp, "severity": severity,
-                        "details": details, "source_metadata": source_metadata})
+            raise ConnectorError("source event has invalid asset_external_id", category=ErrorCategory.INVALID_SOURCE_DATA)
+        records.append(event_record(source_event_id=event_id, asset_external_id=external_id, event_type=event_type,
+                                    observed_at=stamp, severity=severity, details=details, source_metadata=source_metadata))
     source = {"source_code": source_code,
               "connector": {"name": connector_name, "version": connector_version}}
     if connector_status is not None:
         source["connector_status"] = dict(connector_status)
-    return {"contract_version": "1.0", "batch_id": str(uuid.uuid4()),
-            "sent_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-            "source": source,
-            "building_code": building_code, "delivery_mode": "BACKFILL", "records": records}
+    return envelope(batch_id=str(uuid.uuid4()),
+                    sent_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                    source=source, building_code=building_code, delivery_mode="BACKFILL", records=records)
 
 
 def push_to_core(base_url: str, token: str, batch: dict, timeout: float = 15.0) -> dict:
@@ -302,40 +304,20 @@ def push_to_core(base_url: str, token: str, batch: dict, timeout: float = 15.0) 
                 result = json.loads(response.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as exc:
-            retryable = exc.code == 429 or 500 <= exc.code <= 599
-            if not retryable or attempt == MAX_RETRIES:
-                raise ConnectorError(f"Core ingestion returned HTTP {exc.code}") from None
-            delay = min(2 ** attempt, 8)
-            try:
-                delay = min(float(exc.headers.get("Retry-After", delay)), 8)
-            except (TypeError, ValueError):
-                pass
-            time.sleep(max(0, delay))
+            if not is_retryable_http_status(exc.code) or attempt == MAX_RETRIES:
+                raise ConnectorError(f"Core ingestion returned HTTP {exc.code}", category=_core_http_category(exc.code)) from None
+            time.sleep(retry_delay_seconds(attempt, exc.headers))
         except (urllib.error.URLError, TimeoutError, OSError):
             if attempt == MAX_RETRIES:
-                raise ConnectorError("Core ingestion request failed after bounded retries") from None
-            time.sleep(min(2 ** attempt, 8))
+                raise ConnectorError("Core ingestion request failed after bounded retries", category=ErrorCategory.CONNECTION) from None
+            time.sleep(backoff_seconds(attempt))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise ConnectorError("Core returned invalid JSON") from None
+            raise ConnectorError("Core returned invalid JSON", category=ErrorCategory.PROTOCOL) from None
     else:
-        raise ConnectorError("Core ingestion request failed")
+        raise ConnectorError("Core ingestion request failed", category=ErrorCategory.CONNECTION)
     if not isinstance(result, dict):
-        raise ConnectorError("Core returned an invalid ingestion response")
+        raise ConnectorError("Core returned an invalid ingestion response", category=ErrorCategory.PROTOCOL)
     return result
-
-
-def require_full_acceptance(result: dict) -> None:
-    counts = result.get("counts")
-    if not isinstance(counts, dict):
-        raise ConnectorError("Core ingestion response omitted record counts")
-    rejected = counts.get("rejected")
-    if isinstance(rejected, bool) or not isinstance(rejected, int) or rejected < 0:
-        raise ConnectorError("Core ingestion response contains invalid rejection counts")
-    if rejected:
-        batch_id = result.get("batch_id", "unknown")
-        raise ConnectorError(f"Core rejected {rejected} record(s) in batch {batch_id}; source sync is incomplete")
-    if result.get("status") not in {"ACCEPTED", "PARTIAL"}:
-        raise ConnectorError("Core ingestion response has an unexpected batch status")
 
 
 def _run_checkpointed_sync_locked(connector: ReferenceRESTConnector, store: SyncCheckpointStore,
@@ -355,9 +337,9 @@ def _run_checkpointed_sync_locked(connector: ReferenceRESTConnector, store: Sync
         if batch is None:
             cursor = state["next_cursor"]
             if state["page_count"] >= MAX_PAGES:
-                raise ConnectorError("upstream exceeded the configured page bound")
+                raise ConnectorError("upstream exceeded the configured page bound", category=ErrorCategory.PROTOCOL)
             if cursor is not None and cursor in state["visited_cursors"]:
-                raise ConnectorError("upstream repeated a pagination cursor")
+                raise ConnectorError("upstream repeated a pagination cursor", category=ErrorCategory.PROTOCOL)
             page = connector.read_events(start, end, cursor=cursor, limit=PAGE_LIMIT)
             batch = canonical_batch(
                 list(page.items), source_code, building_code,

@@ -181,6 +181,37 @@ services:
       start_period: 10s
 
 
+  # Connector runtime (opt-in profile "runtime"): runs the configured adapter instances and delivers their batches to Core's
+  # ingestion API (POST /api/v1/ingest/batches) with per-source keys. Setup, provisioning and secrets: docs/RUNTIME_DEPLOYMENT.md.
+  # NO published port: the operator surface binds to the container's own loopback. It starts with no instances until instance
+  # files exist in the config volume. The three mounts are named volumes by default; set the ANZMA_RUNTIME_*_HOST_DIR variables to a host path to bind-mount.
+  connector-runtime:
+    build:
+      context: ../..
+      dockerfile: connectors/runtime/Dockerfile
+    profiles: ["runtime"]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 40s
+    environment:
+      ANZMA_RUNTIME_CONFIG_DIR: /etc/anzma-runtime/instances
+      ANZMA_RUNTIME_STATE_DIR: /var/lib/anzma-runtime/state
+      ANZMA_SECRETS_MODE: files
+      ANZMA_SECRETS_DIR: /run/anzma-secrets
+      ANZMA_CORE_URL: ${ANZMA_CORE_URL:-http://api:8000}
+      # Plain HTTP to Core only for the compose-internal service name; use an https ANZMA_CORE_URL across hosts.
+      ANZMA_CORE_ALLOW_HTTP_HOSTS: ${ANZMA_CORE_ALLOW_HTTP_HOSTS:-api}
+      ANZMA_RUNTIME_MAX_WORKERS: ${ANZMA_RUNTIME_MAX_WORKERS:-4}
+      ANZMA_RUNTIME_SHUTDOWN_SECONDS: ${ANZMA_RUNTIME_SHUTDOWN_SECONDS:-30}
+    volumes:
+      - ${ANZMA_RUNTIME_CONFIG_HOST_DIR:-runtime_config}:/etc/anzma-runtime/instances:ro
+      - ${ANZMA_RUNTIME_STATE_HOST_DIR:-runtime_state}:/var/lib/anzma-runtime/state
+      - ${ANZMA_RUNTIME_SECRETS_HOST_DIR:-runtime_secrets}:/run/anzma-secrets:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+
   # Opt-in, database-only evaluator; the API container does not own its lifecycle.
   freshness:
     build:
@@ -215,3 +246,6 @@ services:
 volumes:
   pgdata:
   ollama_models:
+  runtime_config:
+  runtime_state:
+  runtime_secrets:

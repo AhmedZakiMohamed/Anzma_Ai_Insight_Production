@@ -1,0 +1,12 @@
+{
+  "id": "anzma.mqtt",
+  "version": "0.1.0",
+  "api_contract": "connector-manifest/1.0",
+  "vendor": "mqtt",
+  "supported_domains": ["building_management", "industrial"],
+  "capabilities": ["telemetry.current"],
+  "authentication_modes": ["basic"],
+  "pagination_style": "none",
+  "freshness_model": "current_poll",
+  "minimum_core_version": "0.1.0"
+}

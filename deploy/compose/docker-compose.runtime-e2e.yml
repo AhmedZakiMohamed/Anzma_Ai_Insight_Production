@@ -1,0 +1,56 @@
+# Test-only override for the connector-runtime -> Core end-to-end test (tests/e2e/test_runtime_core_e2e.py).
+# ALWAYS used together with docker-compose.yml, an explicit project name starting with `anzma-rt-e2e-`, and COMPOSE_PROFILES=runtime,runtime-e2e.
+# Everything here is throwaway: the database is a tmpfs with fsync off, every secret is generated per run by the test, and Core is
+# published only on a random 127.0.0.1 port so the test can replay a batch from the host. Never use this file for a real deployment.
+services:
+  db:
+    ports: !reset []
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  api:
+    ports: !override
+      - "127.0.0.1::8000"
+  connector-runtime:
+    # The Reference REST vendor simulator runs on the runtime container's OWN loopback, which is the only plain-HTTP vendor address the
+    # adapter accepts. It is a real HTTP server with bearer authentication, not an in-process fixture.
+    entrypoint: ["sh", "-c", "python -m connectors.reference_rest.server & exec python -m connectors.runtime"]
+    environment:
+      REFERENCE_API_TOKEN: ${E2E_UPSTREAM_TOKEN:?run via tests/e2e/test_runtime_core_e2e.py}
+      REFERENCE_API_BIND: 127.0.0.1
+      REFERENCE_API_PORT: "18111"
+      ANZMA_RUNTIME_SHUTDOWN_SECONDS: "10"
+  # One-shot operator container: Core's image (it carries the provisioning scripts and the database client) running as root so it can
+  # place root-owned, mode-0400 secret files and instance files into the runtime's volumes. Not part of any real deployment.
+  provision:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile
+    profiles: ["runtime-e2e"]
+    user: "0"
+    restart: "no"
+    working_dir: /app
+    entrypoint: ["python"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${PGDATABASE:-anzma}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${PGPASSWORD:?Set PGPASSWORD}
+    volumes:
+      - runtime_secrets:/run/anzma-secrets
+      - runtime_config:/etc/anzma-runtime/instances
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+# An explicit subnet, so the run does not depend on Docker's default address pools (a machine with many Compose projects can exhaust them).
+# Override E2E_SUBNET if 10.240.77.0/24 is in use on your host.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${E2E_SUBNET:-10.240.77.0/24}

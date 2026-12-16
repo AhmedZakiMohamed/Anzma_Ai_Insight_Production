@@ -1,0 +1,243 @@
+"""The runtime's operator surface: a small authenticated HTTP API for the internal network (never publish this port).
+
+Every path except ``/livez`` (a bare liveness answer, no data) needs ``Authorization: Bearer <operator token>``. The surface only reads
+status and controls the runtime's OWN instances (start, stop, reset, connection test); it cannot write to any vendor system. Status is the
+service snapshot (see ``RuntimeService.snapshot``): it carries no credential, payload, host, point id or raw error message.
+
+Transport (owner decision D10): native TLS (standard library ``ssl``, TLS 1.2 or newer, certificate and key from mounted files, optional
+client-certificate verification). Plain HTTP is served only on loopback, or beyond it only with the explicit development-only insecure flag,
+which is logged loudly. The TLS handshake runs in the per-connection thread under a timeout, so a stalled handshake never blocks other clients.
+
+Audit (owner slice P7-2 A4): one ``audit`` line per control request and per authentication failure on the ``anzma.connectors.audit`` logger,
+built only from fixed vocabulary and validated values (never the supplied token, header, raw path or query). ``actor`` is ``operator`` because
+there is one shared token today; named tokens with roles are a later item (A5), and will make the actor the token's name.
+"""
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import json
+import logging
+import re
+import ssl
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from .config import INSTANCE_ID, ConfigurationError
+
+log = logging.getLogger("anzma.connectors.runtime")
+audit_log = logging.getLogger("anzma.connectors.audit")
+MAX_BODY_BYTES = 1024
+HANDSHAKE_SECONDS = 10
+ACTIONS = ("start", "stop", "reset", "test-connection")
+ACTOR = "operator"
+_INSTANCE_PATH = re.compile(r"/v1/instances/([^/]+)(?:/([a-z-]+))?")
+_SAFE_CALLER = re.compile(r"[^0-9A-Za-z.:_-]")
+_OUTCOME = {200: "ok", 401: "denied", 404: "not_found", 405: "rejected", 409: "conflict", 411: "rejected", 413: "rejected",
+            500: "error", 502: "failed"}
+
+
+def is_loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%")[0]).is_loopback
+    except ValueError:
+        return False        # any other name is not known to be loopback
+
+
+def build_tls_context(cert_file: str, key_file: str, client_ca_file: str = "") -> ssl.SSLContext:
+    """Server-side TLS context. Errors never include a path or key material."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        context.load_cert_chain(cert_file, key_file)
+    except (ssl.SSLError, OSError, ValueError):
+        raise ValueError("the operator TLS certificate and key could not be loaded") from None
+    if client_ca_file:
+        try:
+            context.load_verify_locations(cafile=client_ca_file)
+        except (ssl.SSLError, OSError, ValueError):
+            raise ValueError("the operator TLS client CA file could not be loaded") from None
+        context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
+def prepare_transport(bind: str, cert_file: str = "", key_file: str = "", client_ca_file: str = "",
+                      insecure_http: bool = False) -> tuple[str, ssl.SSLContext | None]:
+    """Validate the transport settings before anything starts: ``(mode, context)``. Mode: tls, mtls, http-loopback or http-insecure."""
+    if bool(cert_file) != bool(key_file):
+        raise ValueError("the operator TLS certificate file and key file must be set together")
+    if client_ca_file and not cert_file:
+        raise ValueError("a client CA file needs the operator TLS certificate and key")
+    if cert_file:
+        if insecure_http:
+            raise ValueError("the insecure HTTP flag cannot be combined with TLS")
+        return ("mtls" if client_ca_file else "tls"), build_tls_context(cert_file, key_file, client_ca_file)
+    if insecure_http:
+        return "http-insecure", None
+    if not is_loopback(bind):
+        raise ValueError("plain HTTP beyond loopback is refused: configure operator TLS (or, for development only, the insecure HTTP flag)")
+    return "http-loopback", None
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    tls_context: ssl.SSLContext | None = None
+    mutual: bool = False
+
+    def finish_request(self, request, client_address):
+        if self.tls_context is None:
+            return super().finish_request(request, client_address)
+        request.settimeout(HANDSHAKE_SECONDS)       # the handshake runs here, in the connection's own thread, and is bounded
+        try:
+            secured = self.tls_context.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            if self.mutual:                          # with client certificates a failed handshake IS an authentication failure
+                audit_log.warning("audit event=operator.auth_failure actor=- action=tls_handshake instance=- outcome=denied status=0 caller=%s",
+                                  _SAFE_CALLER.sub("?", client_address[0]))
+            return
+        try:
+            self.RequestHandlerClass(secured, client_address, self)
+        finally:
+            try:
+                secured.close()
+            except OSError:
+                pass
+
+    def handle_error(self, request, client_address):     # the default prints a traceback to stderr: log the type only
+        log.warning("operator connection error (%s)", type(sys.exc_info()[1]).__name__)
+
+
+def make_handler(service, token: str):
+    expected = token.encode("utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "AnzmaConnectorRuntime/1.0"
+        timeout = 10
+        _route = "unknown"
+        _status = 0
+
+        def log_message(self, fmt, *args):   # the library's own request line is not used: see _json (route label and status only)
+            return
+
+        def _json(self, status: int, value: Any) -> None:
+            body = json.dumps(value, separators=(",", ":")).encode("utf-8")
+            self._status = status
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            log.info("operator %s %s -> %d", self.command, self._route, status)      # a route LABEL, never the raw path
+
+        def _error(self, status: int, code: str, message: str) -> None:
+            self._json(status, {"detail": {"code": code, "message": message}})
+
+        def _audit(self, event: str, action: str, instance: str = "-") -> None:
+            caller = _SAFE_CALLER.sub("?", str(self.client_address[0]))
+            actor = ACTOR if event == "operator.action" else "-"
+            audit_log.info("audit event=%s actor=%s action=%s instance=%s outcome=%s status=%d caller=%s", event, actor, action, instance,
+                           _OUTCOME.get(self._status, "error"), self._status, caller)
+
+        def _authorised(self) -> bool:
+            header = self.headers.get("Authorization", "")
+            supplied = header[7:].encode("utf-8", "replace") if header.startswith("Bearer ") else b""
+            return hmac.compare_digest(supplied, expected)
+
+        def _deny(self) -> None:
+            self._error(401, "OPERATOR_AUTH_INVALID", "Service credential missing or invalid.")
+            self._audit("operator.auth_failure", self._route.split(":")[0])
+
+        def _drain(self) -> bool:
+            length = self.headers.get("Content-Length", "0") or "0"
+            if not re.fullmatch(r"[0-9]{1,9}", length):
+                self._error(411, "LENGTH_REQUIRED", "A valid Content-Length header is required.")
+                return False
+            if int(length) > MAX_BODY_BYTES:
+                self._error(413, "REQUEST_TOO_LARGE", "No request body is expected.")
+                return False
+            self.rfile.read(int(length))
+            return True
+
+        def do_GET(self):
+            if self.path == "/livez":
+                self._route = "livez"
+                return self._json(200, {"status": "ok"})
+            match = _INSTANCE_PATH.fullmatch(self.path)
+            self._route = "instances" if self.path == "/v1/instances" else "instance" if match and match.group(2) is None else "unknown"
+            if not self._authorised():
+                return self._deny()
+            if self._route == "instances":
+                return self._json(200, service.snapshot())
+            if self._route == "instance" and INSTANCE_ID.fullmatch(match.group(1)):
+                found = service.instance_snapshot(match.group(1))
+                return self._json(200, found) if found else self._error(404, "INSTANCE_NOT_FOUND", "No such instance.")
+            self._error(404, "NOT_FOUND", "Not found.")
+
+        def do_POST(self):
+            match = _INSTANCE_PATH.fullmatch(self.path)
+            valid = bool(match and match.group(2) in ACTIONS and INSTANCE_ID.fullmatch(match.group(1)))
+            action, instance = (match.group(2), match.group(1)) if valid else ("unknown", "-")
+            self._route = f"action:{action}"
+            if not self._authorised():
+                self._drain()
+                return self._deny()
+            try:
+                if not valid:
+                    self._drain()
+                    return self._error(404, "NOT_FOUND", "Not found.")
+                if not self._drain():
+                    return
+                try:
+                    self._json(200, service.action(instance, action))
+                except KeyError:
+                    self._error(404, "INSTANCE_NOT_FOUND", "No such instance.")
+                except ConfigurationError:
+                    self._error(409, "INSTANCE_NOT_READY", "The instance could not be initialised; see its status.")
+                except ConnectionError:
+                    self._error(502, "CONNECTION_TEST_FAILED", "The connection test failed; see the instance status.")
+                except RuntimeError as exc:    # the lifecycle's own fixed sentences: they carry no value from outside
+                    self._error(409, "CONFLICT", str(exc)[:200])
+                except Exception as exc:       # noqa: BLE001 - the type only: exception text could carry something sensitive
+                    log.error("operator action failed unexpectedly (%s)", type(exc).__name__)
+                    self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the action.")
+            finally:
+                if self._status != 401:        # a rejected credential was audited as an authentication failure
+                    self._audit("operator.action", action, instance)
+
+        def _other(self):     # no write verbs exist on this surface: authenticated callers get 405, everyone else 401
+            self._route = "unknown"
+            self._drain()
+            if not self._authorised():
+                return self._deny()
+            self._error(405, "METHOD_NOT_ALLOWED", "Method not allowed.")
+            self._audit("operator.action", "unknown")
+
+        do_PUT = do_DELETE = do_PATCH = _other
+
+    return Handler
+
+
+class OperatorServer:
+    def __init__(self, service, token: str, bind: str, port: int, context: ssl.SSLContext | None = None):
+        self._httpd = _Server((bind, port), make_handler(service, token))
+        self._httpd.tls_context = context
+        self._httpd.mutual = bool(context and context.verify_mode == ssl.CERT_REQUIRED)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, name="anzma-operator", daemon=True)
+
+    @property
+    def port(self) -> int:
+        return self._httpd.server_port
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+        self._thread.join(timeout=5)

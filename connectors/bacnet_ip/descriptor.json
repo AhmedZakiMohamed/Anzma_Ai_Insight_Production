@@ -1,0 +1,18 @@
+{
+  "descriptor_contract": "adapter-descriptor/1.0",
+  "adapter_id": "anzma.bacnet-ip",
+  "adapter_version": "0.1.0",
+  "capabilities": [
+    {"name": "discovery.assets", "limitations": ["devices are found by unicast Who-Is to the configured addresses only; there is no broadcast sweep, so devices behind other routers or not listed are not found", "an unresponsive device is reported and discovery is then marked incomplete"]},
+    {"name": "discovery.points", "limitations": ["the object list is read one entry at a time (no segmentation, no ReadPropertyMultiple)", "only standard analog, binary and multi-state object types are listed; other types are skipped and counted", "units are mapped only for the engineering units the engine can convert; others are reported as the raw code"]},
+    {"name": "telemetry.current", "limitations": ["present-value carries no sample time: the device's own clock (Local_Date, Local_Time, UTC_Offset, Daylight_Savings_Status), read just before the values, is the source timestamp; a device without a usable clock yields no sendable reading", "the device clock and UTC offset convention are implemented from the standard as recalled and are not yet verified against a real device", "adapter quality rule: fault or unreliable is BAD, out-of-service or overridden is UNCERTAIN, otherwise GOOD; what Core receives is decided by the approved Site Mapping's explicit quality rules on the state token, never by this rule", "output objects are discoverable but their present-value is not read as telemetry", "one ReadProperty per value: polling many points is slow"]}
+  ],
+  "collection_modes": ["poll"],
+  "timestamps": {"availability": "provided", "source": "source_system"},
+  "quality": {"availability": "provided", "source": "adapter_rule"},
+  "max_batch_size": 1000,
+  "operation_policy": "read_only",
+  "required_config": [
+    {"name": "device_addresses", "secret": false}
+  ]
+}

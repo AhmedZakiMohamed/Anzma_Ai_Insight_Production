@@ -52,9 +52,13 @@ PATH_REGISTER = [
     {"id": "P2", "file": "app/boxes/chat/impl/answers.py",
      "symbols": ["_camera_question", "_alert_count_answer", "_incident_list", "_hvac_temp_higher_fallback",
                  "_operational_query"]},
-    {"id": "P2b", "file": "app/boxes/analytics/impl/chat_reads.py",
-     "symbols": ["_safe_sql", "_run_readonly_sql", "_count_alerts", "_lookup_asset_name", "_lookup_location_name",
-                 "_metric_latest"]},
+    # step 3 (2026-12-13): Chat's transitional SQL (_safe_sql, _run_readonly_sql, _count_alerts, _lookup_*, _metric_latest,
+    # _offline_cameras, _open_incidents) was REPLACED by the DB box's shared reads that the Dashboard and the Alerts API call
+    # too (P2c); parity is by construction and proved in tests/integration/test_chat_dashboard_parity.py
+    {"id": "P2b", "file": "app/boxes/analytics/impl/chat_reads.py", "symbols": ["ChatReadsImpl"]},
+    {"id": "P2c", "file": "app/boxes/db/impl/operational_reads.py",
+     "symbols": ["open_incident_counts", "open_incident_rows", "alert_event_counts", "alert_record_page", "camera_status",
+                 "latest_metric_reading", "overview_window"]},
     {"id": "P3", "file": "app/boxes/analytics/impl/canonical.py",
      "symbols": ["execute_operational_analysis", "_legacy_result"]},
     {"id": "P4", "file": "app/api/analytics_api.py", "symbols": ["create_router"]},

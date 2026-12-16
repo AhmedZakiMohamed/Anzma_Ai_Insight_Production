@@ -1,0 +1,46 @@
+{
+  "descriptor_contract": "adapter-descriptor/1.0",
+  "adapter_id": "anzma.mqtt",
+  "adapter_version": "0.1.0",
+  "capabilities": [
+    {
+      "name": "telemetry.current",
+      "limitations": [
+        "subscribes only to the exact topics of the approved Site Mapping and keeps the latest message per topic received within a bounded listen window; a topic that stays silent in the window yields no reading and is counted as source silence",
+        "the publisher must follow the documented JSON payload convention (numeric value, ISO-8601 timestamp WITH a zone, state token); the timestamp is the publisher's own, a payload without a usable timestamp yields no sendable reading and the collector's clock is never substituted",
+        "retained messages are delivered with the publisher's original timestamp, so a stale retained value is reported with its old time, never as fresh",
+        "no quality is defined by MQTT: the payload state token is mapped to a quality only by the approved Site Mapping's explicit quality rules, an unlisted or missing token is not sent",
+        "MQTT 3.1.1 only, QoS 0 subscription, no discovery, no history, no Sparkplug B decoding, no broker-side topic listing; the client id is derived from the runtime's instance id (poll and health sessions use different suffixes), so it is unique per instance within one runtime; two separate runtimes using the same instance id against one broker need an explicit client_id",
+        "a username and password are required: anonymous brokers are not supported",
+        "tls is on by default; tls=false needs allow_cleartext=true and is refused for a public broker address; a payload number that is not a finite float is dropped and counted"
+      ]
+    }
+  ],
+  "collection_modes": [
+    "poll"
+  ],
+  "timestamps": {
+    "availability": "provided",
+    "source": "source_system"
+  },
+  "quality": {
+    "availability": "unknown",
+    "source": "unknown"
+  },
+  "max_batch_size": 1000,
+  "operation_policy": "read_only",
+  "required_config": [
+    {
+      "name": "broker",
+      "secret": false
+    },
+    {
+      "name": "username",
+      "secret": false
+    },
+    {
+      "name": "password",
+      "secret": true
+    }
+  ]
+}

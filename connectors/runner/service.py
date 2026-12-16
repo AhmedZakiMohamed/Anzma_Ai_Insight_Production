@@ -25,7 +25,7 @@ from connectors.reference_rest.connector import ReferenceRESTConnector
 log = logging.getLogger("anzma.connectors.runner")
 
 MAX_BODY_BYTES = 8192
-CONNECTOR_ID = "anzma.reference-rest"
+CONNECTOR_ID = ReferenceRESTConnector.manifest.id   # from the manifest (was a literal); the runner still serves only this connector
 SECRET_HEADER = "X-Anzma-Runner-Secret"
 MIN_SECRET_LENGTH = 16
 PROBE_DEADLINE_SECONDS = 10.0

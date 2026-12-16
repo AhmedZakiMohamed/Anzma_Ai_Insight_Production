@@ -2,6 +2,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /opt/connector-runner
 COPY connectors/sdk ./connectors/sdk
+COPY connectors/engine ./connectors/engine
 COPY connectors/reference_rest ./connectors/reference_rest
 COPY connectors/runner ./connectors/runner
 USER 10001:10001

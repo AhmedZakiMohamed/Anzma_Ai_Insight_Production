@@ -1,0 +1,12 @@
+{
+  "id": "anzma.bacnet-ip",
+  "version": "0.1.0",
+  "api_contract": "connector-manifest/1.0",
+  "vendor": "bacnet",
+  "supported_domains": ["building_management"],
+  "capabilities": ["discovery.assets", "discovery.points", "telemetry.current"],
+  "authentication_modes": ["none"],
+  "pagination_style": "cursor",
+  "freshness_model": "current_poll",
+  "minimum_core_version": "0.1.0"
+}

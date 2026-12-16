@@ -1,0 +1,19 @@
+{
+  "descriptor_contract": "adapter-descriptor/1.0",
+  "adapter_id": "anzma.ebo-ews",
+  "adapter_version": "0.1.0",
+  "capabilities": [
+    {"name": "discovery.assets", "limitations": ["a discovery run can be incomplete (unavailable subordinate servers); completeness is reported, never assumed"]},
+    {"name": "discovery.points", "limitations": ["point lists are as complete as the discovered folder; unavailable references are reported as blocking issues"]}
+  ],
+  "collection_modes": ["poll"],
+  "timestamps": {"availability": "unknown", "source": "unknown"},
+  "quality": {"availability": "unknown", "source": "unknown"},
+  "max_batch_size": 1000,
+  "operation_policy": "read_only",
+  "required_config": [
+    {"name": "base_url", "secret": false},
+    {"name": "user", "secret": false},
+    {"name": "password", "secret": true}
+  ]
+}
