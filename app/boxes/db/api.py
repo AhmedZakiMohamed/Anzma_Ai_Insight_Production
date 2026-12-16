@@ -16,9 +16,15 @@ from app.boxes.db.impl.alert_rows import (  # noqa: F401  (re-exported: cursor f
 from app.boxes.db.impl.connection import guard  # noqa: F401  (a lost/unreachable database -> DbUnavailable)
 from app.boxes.db.impl.event_map import EVENT_MAP  # noqa: F401  (re-exported: not part of the Protocol)
 from app.boxes.db.impl.provider import OPERATIONAL_ERRORS, PgDatabase, json_param  # noqa: F401
+from app.boxes.db.impl.inventory_rows import (  # noqa: F401  (re-exported: inventory snapshot store, migration 025, T2)
+    authoritative_generated_at, find_inventory_snapshot, insert_inventory_snapshot, inventory_schema_ready, inventory_state,
+    lock_inventory_source, set_inventory_authority)
 from app.boxes.db.impl.dashboard_core import (  # noqa: F401  (re-exported: the cursor-style KPI core, step 20 slice 3)
     asset_status_rows, format_ts, get_dashboard_summary as core_dashboard_summary, open_readonly)
 from app.boxes.db.impl.equipment_health import EquipmentHealthData  # noqa: F401
+from app.boxes.db.impl.operational_reads import (  # noqa: F401  (re-exported: the shared Chat / Dashboard / Alerts reads, step 3)
+    alert_event_counts, alert_record_page, building_id_for_code, camera_status, incident_kpi_systems, latest_crac_temperature,
+    latest_metric_reading, open_incident_counts, open_incident_rows, overview_window)
 from app.boxes.db.impl.stored_reads import (  # noqa: F401  (re-exported: dashboard KPI, stored-alert and freshness reads)
     DashboardError, NoDataError, check_ready, get_alert_detail, get_alert_page, get_alert_scope_map, get_alerts_after,
     get_building_codes, get_building_id, get_data_gap_page, get_dashboard_filter_options, get_dashboard_overview,
@@ -115,7 +121,7 @@ FreshnessPage = tuple[SnapshotRow, int, list[FreshnessCountRow], list[FreshnessR
 SourceLivenessPage = tuple[SnapshotRow, int, list[SourceLivenessRow]]
 DataGapPage = tuple[list[DataGapRow], int, list[DataGapCauseChange]]
 
-CONTRACT_VERSION = "3.1.0"   # 3.1.0: row TypedDicts of the freshness / liveness / data-gap / alert-scope reads, annotations only (step 22c, MINOR). 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
+CONTRACT_VERSION = "3.2.0"   # 3.2.0: inventory snapshot cursor functions (migration 025, T2; MINOR, additive). 3.1.0: row TypedDicts of the freshness / liveness / data-gap / alert-scope reads, annotations only (step 22c, MINOR). 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):

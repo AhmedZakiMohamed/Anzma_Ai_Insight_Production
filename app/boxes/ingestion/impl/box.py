@@ -8,13 +8,15 @@ from time import perf_counter
 from typing import Any
 from uuid import UUID
 
+from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable, json_param
-from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome
+from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome, InventoryOutcome
 from app.boxes.ingestion.errors import EventConflict, EventInvalid, EventUnavailable, IngestionError
-from app.boxes.ingestion.impl import batches
+from app.boxes.ingestion.impl import batches, inventory
 
 logger = logging.getLogger("anzma.ingestion")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
+INVENTORY_SCOPE = "ingest:inventory"
 _SCHEMA_MISSING = "Apply database migrations 006–008 before using Core ingestion."
 
 
@@ -23,6 +25,27 @@ def schema_ready(cur) -> bool:
                           to_regclass('public.v_unmapped_external_assets') AS unmapped""")
     row = cur.fetchone()
     return row["sources"] is not None and row["unmapped"] is not None
+
+
+def _inventory_result(row: dict[str, Any], *, issues: bool = False) -> dict[str, Any]:
+    """The wire view of a stored snapshot: coverage, scope, origin and authority, always stated explicitly. Local and
+    site-wide coverage are separate keys; counts only (no asset, evidence or id content)."""
+    generated = row["generated_at"]
+    out = {"snapshot_id": row["snapshot_id"], "content_hash": row["content_hash"], "evidence_origin": row["evidence_origin"],
+           "scope": row["scope"], "complete": row["complete"],
+           "coverage": {"local": row["local_coverage"], "site": row["site_coverage"]},
+           "generated_at": generated.isoformat().replace("+00:00", "Z") if hasattr(generated, "isoformat") else generated,
+           "authority": row["authority"], "authority_reason": row["authority_reason"],
+           "evidence_digest": row.get("evidence_digest")}
+    if "asset_count" in row:
+        out["asset_count"], out["point_count"] = row["asset_count"], row["point_count"]
+    else:
+        out["asset_count"], out["point_count"] = len(row["assets"]), len(row["points"])
+    if issues:
+        out["blocking_issues"] = row["issues"]
+    elif "issues" in row:
+        out["blocking_issues"] = [{"kind": k, "code": c, "count": n} for k, c, n in row["issues"]]
+    return out
 
 
 class IngestionImpl:
@@ -110,6 +133,80 @@ class IngestionImpl:
             logger.warning("ingestion batch lookup unavailable: %s", type(exc).__name__)
             raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True,
                                  batch_id=batch_id) from exc
+
+    def _inventory_source(self, cur, authorization: str | None) -> dict[str, Any]:
+        if not db_api.inventory_schema_ready(cur):
+            raise IngestionError(503, "INVENTORY_SCHEMA_NOT_APPLIED", "Apply database migration 025 before using Core inventory.",
+                                 retryable=False)
+        source = batches.authenticate(cur, authorization)
+        if INVENTORY_SCOPE not in (source.get("scopes") or []):
+            raise IngestionError(403, "SCOPE_DENIED", "This credential is not allowed to submit inventory snapshots.")
+        return source
+
+    def submit_inventory_snapshot(self, authorization: str | None, body: dict[str, Any]) -> InventoryOutcome:
+        try:
+            conn = self.db.connection()
+            try:
+                with conn.cursor() as cur:
+                    source = self._inventory_source(cur, authorization)
+                    conn.commit()  # keep last_used_at for a valid credential, as ingest_batch does
+                    key_prefix = batches.parse_key_prefix((authorization or "")[7:].strip())
+                    retry_after = self.limiter.retry_after(key_prefix or "")
+                    if retry_after is not None:
+                        raise IngestionError(429, "RATE_LIMITED", "Ingestion rate limit exceeded; retry after the indicated delay.",
+                                             retryable=True, retry_after=retry_after)
+                    try:
+                        snap = inventory.validate_snapshot(body, source_code=source["source_code"])
+                    except inventory.InventoryRejected as exc:
+                        raise IngestionError(422, exc.code, exc.message) from None
+                    source_id = source["source_id"]
+                    db_api.lock_inventory_source(cur, source_id)
+                    stored = db_api.find_inventory_snapshot(cur, source_id, snap.snapshot_id)
+                    if stored is not None:
+                        if stored["content_hash"] != snap.content_hash:
+                            raise IngestionError(409, "SNAPSHOT_ID_REUSED", "This snapshot_id was already stored with different content.")
+                        conn.rollback()
+                        return InventoryOutcome(_inventory_result(stored), True)
+                    current = db_api.authoritative_generated_at(cur, source_id, snap.evidence_origin, snap.scope) \
+                        if snap.scope == "local_server" else None
+                    decision = inventory.promotion_decision(snap, current_authoritative_generated_at=current)
+                    row = {"snapshot_id": snap.snapshot_id, "connector_id": snap.connector_id,
+                           "connector_version": snap.connector_version, "generated_at": snap.generated_at,
+                           "evidence_origin": snap.evidence_origin, "scope": snap.scope, "complete": snap.complete,
+                           "local_coverage": snap.local_coverage, "site_coverage": snap.site_coverage,
+                           "content_hash": snap.content_hash, "evidence_digest": snap.evidence_digest,
+                           "issues": snap.issues, "assets": snap.assets, "points": snap.points}
+                    pk = db_api.insert_inventory_snapshot(
+                        cur, source_id, row, authority="authoritative_local" if decision.authoritative else "observed",
+                        authority_reason=decision.reason)
+                    if decision.authoritative:
+                        db_api.set_inventory_authority(cur, source_id, snap.evidence_origin, snap.scope, pk)
+                    conn.commit()
+                    return InventoryOutcome(_inventory_result(
+                        {**row, "authority": "authoritative_local" if decision.authoritative else "observed",
+                         "authority_reason": decision.reason}), False)
+            finally:
+                conn.close()
+        except DB_ERRORS as exc:
+            logger.warning("inventory database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same snapshot.",
+                                 retryable=True) from exc
+
+    def inventory_state(self, authorization: str | None) -> dict[str, Any]:
+        try:
+            with self.db.connection() as conn:
+                with conn.cursor() as cur:
+                    source = self._inventory_source(cur, authorization)
+                    state = db_api.inventory_state(cur, source["source_id"])
+                    conn.commit()
+                    return {"source_code": source["source_code"],
+                            "origins": {o: {"latest": _inventory_result(v["latest"], issues=True) if v["latest"] else None,
+                                            "authoritative_local_server": _inventory_result(v["authoritative_local_server"])
+                                            if v["authoritative_local_server"] else None}
+                                        for o, v in state.items()}}
+        except DB_ERRORS as exc:
+            logger.warning("inventory database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
 
     def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,
                      details: dict[str, Any] | None) -> dict[str, Any]:

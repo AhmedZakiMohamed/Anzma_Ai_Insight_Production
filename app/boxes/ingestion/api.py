@@ -22,13 +22,19 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"   # 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
 class BatchOutcome:
     result: dict[str, Any]      # the ingest 1.0 response body (HTTP 422 when result["status"] == "REJECTED", else 200)
     replay: bool                # True: the same batch_id and payload was already stored (Idempotent-Replay header)
+
+
+@dataclass(frozen=True)
+class InventoryOutcome:
+    result: dict[str, Any]      # snapshot_id, content_hash, scope, evidence_origin, complete, coverage, authority, reason
+    replay: bool                # True: the same snapshot_id and content_hash was already stored
 
 
 class AdmissionLimiter(Protocol):
@@ -51,6 +57,17 @@ class IngestAPI(Protocol):
     def get_batch(self, authorization: str | None, batch_id: str) -> dict[str, Any]:
         """The recorded outcome of this source's batch with the full rejection payloads. Raises IngestionError
         (422 not a UUID, 404 BATCH_NOT_FOUND, auth and 503 as above)."""
+
+    def submit_inventory_snapshot(self, authorization: str | None, body: dict[str, Any]) -> InventoryOutcome:
+        """Store one ``inventory/1.1`` snapshot immutably for the authenticated source (credential scope
+        ``ingest:inventory``). Validation, hashing and promotion are deterministic code. The snapshot is ``observed``
+        unless it is complete for local_server scope and newer than the current authoritative one; an incomplete snapshot
+        never replaces authoritative inventory and never touches assets, mappings or discovered assets. Raises
+        IngestionError (401/403 auth, 422 InventoryRejected code, 409 SNAPSHOT_ID_REUSED, 429, 503)."""
+
+    def inventory_state(self, authorization: str | None) -> dict[str, Any]:
+        """Per evidence origin: the newest snapshot (coverage, issues as counts) and the authoritative local-server
+        snapshot, for the authenticated source. Counts and coverage only; lab and live are never merged."""
 
     def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,
                      details: dict[str, Any] | None) -> dict[str, Any]:
