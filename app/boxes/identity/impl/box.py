@@ -296,6 +296,10 @@ class IdentityImpl:
     def login(self, *, email, password, source_ip, user_agent):
         return account_flows.login(self._connect, email=email, password=password, source_ip=source_ip, user_agent=user_agent)
 
+    def change_password(self, principal, *, current_password, new_password, source_ip) -> None:
+        account_flows.change_password(self._connect, principal, current_password=current_password,
+                                      new_password=new_password, source_ip=source_ip)
+
     def cookie_secure(self) -> bool:
         return security.cookie_secure()
 

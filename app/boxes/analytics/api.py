@@ -87,27 +87,32 @@ class AnalyticsAPI(Protocol):
 
 
 class ChatReadSession(Protocol):
-    """TRANSITIONAL (step 16, O2): the fixed read-only queries behind Chat's deterministic fallbacks, all on one cursor of the
-    operational connection. Rows are dicts with the column names of the old queries. Not under CONTRACT_VERSION: goes when
-    the owner removes the fallbacks (O2) or step 20 moves them behind the DB box."""
+    """TRANSITIONAL (step 16, O2): the fixed read-only reads behind Chat's deterministic answers, all on one cursor of the
+    operational connection and inside ONE scope (step 3). No SQL here: each read is a shared function of the DB box that the
+    Dashboard or the Alerts API also calls. Not under CONTRACT_VERSION: goes when the owner removes the fallbacks (O2)."""
 
+    unknown_building: bool                                                          # the requested building code does not exist
+
+    def system_allowed(self, system_code: str) -> bool: ...
     def metric_latest(self, metric_name: str, needle: str) -> tuple[dict | None, str]: ...   # (row, "ok"|"no_data"|"no_target")
-    def camera_status_as_of(self) -> Any: ...                                       # latest camera status event time or None
-    def offline_cameras(self) -> list[dict]: ...
-    def count_alerts(self, *, severity: str | None = None, open_only: bool = False, hours: int | None = None) -> int: ...
+    def camera_status(self) -> dict: ...                          # {"as_of", "offline": [rows], "online": n, "unknown": [names]}
+    def alert_records(self, *, severity: str | None = None, statuses: list[str] | None = None, hours: int | None = None,
+                      limit: int = 0, system_code: str | None = None) -> tuple[int, list[dict], Any]: ...   # (total, rows, window)
+    def alert_event_counts(self, hours: int, system_code: str | None = None) -> dict | None: ...   # Dashboard KPIs, None = no data
     def open_incidents(self) -> list[dict]: ...                                     # at most 6, most severe first
-    def open_incident_count(self) -> int: ...
+    def open_incident_count(self) -> int: ...                                       # the Dashboard "Open incidents" value
     def crac_latest_temperature(self) -> list[dict]: ...                            # 0 or 1 row
     def latest_high_temp_alert(self, asset_id: int) -> list[dict]: ...              # 0 or 1 row
-    def get_alert(self, alert_id: int) -> dict | None: ...
+    def get_alert(self, alert_id: int) -> dict | None: ...                          # None also when outside the scope
 
 
 class ChatReads(Protocol):
     """TRANSITIONAL (step 16, O2), implemented by the Analytics box next to ``AnalyticsAPI``."""
 
-    def chat_reads(self) -> ContextManager[ChatReadSession]:
-        """Open one operational connection and cursor (as the chat route did) for the session's queries. Raises the DB
-        box's errors (``OPERATIONAL_ERRORS``, ``DbUnavailable``) unchanged."""
+    def chat_reads(self, *, building_code: str | None = None, allowed_systems: Sequence[str] | None = None
+                   ) -> ContextManager[ChatReadSession]:
+        """Open one operational connection and cursor for the session's reads, bound to a scope. Raises the DB box's errors
+        (``OPERATIONAL_ERRORS``, ``DbUnavailable``) unchanged."""
 
 
 def analytics_box(db: ConnectionProvider, building_id: BuildingIdLookup | None = None) -> AnalyticsAPI:

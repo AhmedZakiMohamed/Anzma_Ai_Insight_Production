@@ -20,6 +20,9 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.api.operational_response_models import (AlertDetailResponse, AlertListResponse, DashboardViewEquipmentHealthResponse,
+                                                 DashboardViewFiltersResponse, DashboardViewOverviewResponse,
+                                                 DashboardViewSummaryResponse, DashboardViewTrendsResponse)
 from app.boxes.alerts.api import AlertsAPI, alert_view
 from app.boxes.dashboards.api import (SYSTEM_FROM_UI, SYSTEM_TO_UI, DashboardsAPI, DashboardsAuthorizationError,
                                       DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData,
@@ -66,7 +69,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
     router = APIRouter()
     page = ["Dashboard page"]       # every route but /dashboard/filters and /dashboard/summary (never tagged)
 
-    @router.get("/dashboard/filters")
+    @router.get("/dashboard/filters", response_model=DashboardViewFiltersResponse)
     def dashboard_filters(request: Request):
         try:
             return dashboards.filter_options(getattr(request.state, "authorization", None))
@@ -75,7 +78,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
         except DashboardsUnavailable as exc:
             raise _db_unavailable(exc)
 
-    @router.get("/dashboard/summary")
+    @router.get("/dashboard/summary", response_model=DashboardViewSummaryResponse)
     def dashboard_summary(
         request: Request,
         system_type: str | None = Query(default=None),
@@ -95,7 +98,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
             raise _db_unavailable(exc)
 
     # ------------------------------------------------------------------ overview
-    @router.get("/dashboard/overview", summary="System tiles and KPI cards", tags=page)
+    @router.get("/dashboard/overview", summary="System tiles and KPI cards", tags=page, response_model=DashboardViewOverviewResponse)
     def overview(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                  building: str | None = Query(None)):
         code = _system(system_type)
@@ -106,7 +109,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
             raise _http(exc) from exc
 
     # ------------------------------------------------------------------ trends
-    @router.get("/dashboard/trends", summary="Time series for the charts", tags=page)
+    @router.get("/dashboard/trends", summary="Time series for the charts", tags=page, response_model=DashboardViewTrendsResponse)
     def trends(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                building: str | None = Query(None)):
         code = _system(system_type)
@@ -117,7 +120,8 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
             raise _http(exc) from exc
 
     # ------------------------------------------------------------------ equipment health
-    @router.get("/dashboard/equipment-health", summary="One row per asset", tags=page)
+    @router.get("/dashboard/equipment-health", summary="One row per asset", tags=page,
+                response_model=DashboardViewEquipmentHealthResponse)
     def equipment_health(request: Request, hours: int = Query(24), system_type: str | None = Query(None),
                          building: str | None = Query(None)):
         code = _system(system_type)
@@ -128,7 +132,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
             raise _http(exc) from exc
 
     # ------------------------------------------------------------------ alerts
-    @router.get("/alerts", summary="Stored alerts, newest first", tags=page)
+    @router.get("/alerts", summary="Stored alerts, newest first", tags=page, response_model=AlertListResponse)
     def list_alerts(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                     severity: str | None = Query(None), system_type: str | None = Query(None),
                     status: str | None = Query(None), building: str | None = Query(None)):
@@ -147,7 +151,7 @@ def create_router(alerts: AlertsAPI, dashboards: DashboardsAPI):
         total, rows = page
         return {"count": total, "limit": limit, "offset": offset, "items": [_alert(r) for r in rows]}
 
-    @router.get("/alerts/{alert_id}", summary="One alert with its stored evidence", tags=page)
+    @router.get("/alerts/{alert_id}", summary="One alert with its stored evidence", tags=page, response_model=AlertDetailResponse)
     def get_alert(alert_id: int):
         try:
             detail = alerts.alert_detail(alert_id)

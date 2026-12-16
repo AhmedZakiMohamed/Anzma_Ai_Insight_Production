@@ -2,7 +2,7 @@
 ``app/api/chat_lite.py``). No behaviour of its own."""
 from __future__ import annotations
 
-from app.boxes.chat.impl import answers
+from app.boxes.chat.impl import answers, tool_router
 
 
 class ChatImpl:
@@ -25,7 +25,7 @@ class ChatImpl:
     def health(self) -> dict:
         """Never raises; no I/O (Model and Analytics report their own health). Checks that the tool router is loaded."""
         try:
-            ok = bool(answers.TOOL_ROUTER_PROMPT) and len(answers.OPERATIONAL_ANALYTICS_TOOLS) == 2
+            ok = bool(tool_router.ROUTER_PROMPT) and len(tool_router.REGISTRY) == 6
             message = "tool router ready" if ok else "tool router incomplete"
         except Exception as exc:
             ok, message = False, type(exc).__name__

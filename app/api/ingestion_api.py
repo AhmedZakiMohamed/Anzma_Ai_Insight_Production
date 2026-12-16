@@ -162,6 +162,35 @@ def create_router(ingest: IngestAPI) -> APIRouter:
         except IngestionError as exc:
             return _error_response(exc)
 
+    @router.post("/api/v1/ingest/inventory-snapshots", tags=["Ingestion"], dependencies=[])
+    def submit_inventory_snapshot(body: dict[str, Any], request: Request,
+                                  authorization: str | None = Header(default=None)):
+        """Store one inventory/1.1 snapshot (source key with scope ingest:inventory). 201 stored, 200 replay of the same
+        snapshot. The answer states scope, evidence origin, coverage and whether the snapshot became authoritative."""
+        try:
+            content_length = int(request.headers.get("content-length", "0") or 0)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"code": "INVALID_CONTENT_LENGTH",
+                                                                       "message": "Content-Length must be an integer.",
+                                                                       "retryable": False}})
+        if content_length > 5 * 1024 * 1024:
+            return JSONResponse(status_code=413, content=IngestionError(
+                413, "SNAPSHOT_TOO_LARGE", "Request body exceeds 5 MiB.").response())
+        try:
+            outcome = ingest.submit_inventory_snapshot(authorization, body)
+        except IngestionError as exc:
+            return _error_response(exc)
+        return JSONResponse(status_code=200 if outcome.replay else 201, content=jsonable_encoder(outcome.result),
+                            headers={"Idempotent-Replay": "true"} if outcome.replay else {})
+
+    @router.get("/api/v1/ingest/inventory-snapshots/state", tags=["Ingestion"], dependencies=[])
+    def inventory_state(authorization: str | None = Header(default=None)):
+        """Newest snapshot and authoritative local-server snapshot of this source, per evidence origin (never merged)."""
+        try:
+            return jsonable_encoder(ingest.inventory_state(authorization))
+        except IngestionError as exc:
+            return _error_response(exc)
+
     @router.post("/events", status_code=201, tags=["Events"])
     def create_event(body: EventCreate):
         """Store one event in event_records. The next detection run (automatic every DETECT_INTERVAL s) can raise alerts from it."""

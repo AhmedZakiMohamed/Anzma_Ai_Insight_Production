@@ -90,6 +90,11 @@ def verify_password(password: str, stored: str | None) -> bool:
     return hmac.compare_digest(candidate, digest)
 
 
+def same_password(a: str, b: str) -> bool:
+    """True when both passwords are the same secret after the normalisation hashing applies (constant-time)."""
+    return isinstance(a, str) and isinstance(b, str) and hmac.compare_digest(_material(a), _material(b))
+
+
 def needs_rehash(stored: str) -> bool:
     """True if the stored hash uses weaker parameters than the current ones (rehash after a successful login)."""
     parsed = _parse(stored)

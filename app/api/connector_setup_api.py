@@ -6,8 +6,11 @@ Core never runs the vendor probe: it forwards the request to the connector runne
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -33,9 +36,32 @@ class ConnectionRequest(BaseModel):
 MAX_REQUEST_BYTES = 8192
 MAX_RUNNER_RESPONSE_BYTES = 65536
 SECRET_HEADER = "X-Anzma-Runner-Secret"
-# The only capability names Core shows (the reference manifest's); anything else from the runner is dropped.
-KNOWN_CAPABILITIES = frozenset({"history.events"})
-CONNECTOR_ID = "anzma.reference-rest"
+_CAPABILITY_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
+_PACKAGED_MANIFEST = Path(__file__).resolve().parents[2] / "connectors" / "reference_rest" / "manifest.json"
+
+
+def _manifest_declaration(path: Path) -> tuple[str, frozenset[str]]:
+    """(connector id, capability names) the packaged connector's manifest declares.
+
+    Core imports no connectors CODE (it calls the runner over HTTP), so the manifest is read as DATA. A manifest that is
+    missing or malformed stops Core at import rather than silently showing an empty or invented capability list. The
+    vocabulary check against the SDK lives in tests (tests/unit/test_sdk_vnext.py), where importing connectors is allowed.
+    """
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        connector_id, caps = doc["id"], doc["capabilities"]
+        ok = (isinstance(connector_id, str) and connector_id and isinstance(caps, list) and len(set(caps)) == len(caps)
+              and all(isinstance(c, str) and _CAPABILITY_NAME.fullmatch(c) for c in caps))
+    except (OSError, ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise RuntimeError("the packaged connector manifest is missing or invalid")
+    return connector_id, frozenset(caps)
+
+
+# The only capability names Core shows are the ones the packaged connector's manifest declares; anything else from the runner is
+# dropped (was a hard-coded literal; tests/unit/test_connector_setup_runner_call.py still pins it to the manifest).
+CONNECTOR_ID, KNOWN_CAPABILITIES = _manifest_declaration(_PACKAGED_MANIFEST)
 # Runner 422 codes Core relays (the code only; the text is Core's own, never the runner's).
 _RUNNER_422 = {
     "REQUEST_INVALID": "Provide a connector ID, approved endpoint origin, and bearer credential.",

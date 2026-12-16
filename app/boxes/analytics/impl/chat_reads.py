@@ -1,233 +1,127 @@
-"""Chat's fixed read-only queries (TRANSITIONAL, outside CONTRACT_VERSION). Moved verbatim from ``app/api/chat_lite.py``
-in step 16 so the Chat box runs no SQL (O2 keeps these deterministic fallbacks until the owner removes them; step 20 may move
-them behind the DB box). Same SQL text, same order, same read-only statement wrapper as before; one ``chat_reads()`` session
-uses one cursor of the operational connection, as the chat route did."""
+"""Chat's fixed read-only reads (TRANSITIONAL, outside CONTRACT_VERSION). Step 3: no SQL lives here any more. Every number
+comes from the DB box's shared operational reads (``app.boxes.db.api``: the same functions the Dashboard overview and the
+Alerts API call), run on one read-only transaction of the operational connection, inside one explicit scope:
+``building_code`` (None = all buildings) and ``allowed_systems`` (None = all systems). A scope the session cannot honour
+(unknown building) answers with nothing, never with unscoped data."""
 from __future__ import annotations
 
-import re
-
-from app.boxes.db import api as da   # get_alert: the stored alert in the API shape (step 20)
-
-
-def _lookup_asset_name(cur, needle):
-    if not needle:
-        return None
-    rows = _run_readonly_sql(cur, "SELECT asset_id, name FROM assets ORDER BY name")
-    needle_l = needle.lower()
-    for row in rows:
-        if needle_l in row["name"].lower():
-            return row["name"]
-    return None
-
-
-def _lookup_location_name(cur, needle):
-    if not needle:
-        return None
-    rows = _run_readonly_sql(cur, "SELECT location_id, name FROM locations ORDER BY name")
-    needle_l = needle.lower()
-    for row in rows:
-        if needle_l in row["name"].lower():
-            return row["name"]
-    return None
-
-
-def _metric_latest(cur, metric_name, needle):
-    needle = (needle or "").strip()
-    if not needle:
-        return None, "no_target"
-    asset_name = _lookup_asset_name(cur, needle)
-    location_name = _lookup_location_name(cur, needle)
-    if location_name and (asset_name or "").lower() != needle.lower():
-        asset_name = None              # "server room" means the room, not the "Server Room Reader" asset
-    where = []
-    params = [metric_name]
-    if asset_name:
-        where.append("a.name = %s")
-        params.append(asset_name)
-    elif location_name:
-        where.append("l.name = %s")
-        params.append(location_name)
-    else:
-        where.append("(a.name ILIKE %s OR l.name ILIKE %s)")
-        params.extend([f"%{needle}%", f"%{needle}%"])
-    sql = f"""
-        SELECT a.name AS asset_name, l.name AS location_name, mt.name AS metric_name, t.ts, t.value
-        FROM telemetry_records t
-        JOIN metric_types mt ON mt.metric_id = t.metric_id
-        JOIN assets a ON a.asset_id = t.asset_id
-        JOIN locations l ON l.location_id = a.location_id
-        WHERE mt.name = %s AND ({' OR '.join(where)})
-        ORDER BY t.ts DESC
-        LIMIT 1
-    """
-    rows = _run_readonly_sql(cur, sql, tuple(params))
-    if not rows:
-        return None, "no_data"
-    row = rows[0]
-    return row, "ok"
-
-
-def _camera_as_of(cur):
-    latest = _run_readonly_sql(cur, """SELECT max(er.ts) AS ts FROM event_records er
-                                       JOIN event_types et ON et.event_type_id = er.event_type_id
-                                       WHERE et.name IN ('camera_offline', 'camera_online')""")
-    return latest[0]["ts"] if latest else None
-
-
-def _offline_cameras(cur):
-    sql = """
-        WITH latest AS (
-            SELECT er.asset_id,
-                   er.ts,
-                   et.name AS event_type,
-                   ROW_NUMBER() OVER (PARTITION BY er.asset_id, et.name ORDER BY er.ts DESC) AS rn
-            FROM event_records er
-            JOIN event_types et ON et.event_type_id = er.event_type_id
-            WHERE et.name IN ('camera_offline', 'camera_online')
-        )
-        SELECT a.asset_id, a.name AS asset_name,
-               MAX(CASE WHEN l.event_type = 'camera_offline' THEN l.ts END) AS last_offline,
-               MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END) AS last_online
-        FROM latest l
-        JOIN assets a ON a.asset_id = l.asset_id
-        WHERE l.rn = 1
-        GROUP BY a.asset_id, a.name
-        HAVING MAX(CASE WHEN l.event_type = 'camera_offline' THEN l.ts END) > MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END)
-            OR MAX(CASE WHEN l.event_type = 'camera_online' THEN l.ts END) IS NULL
-        ORDER BY a.name
-    """
-    return _run_readonly_sql(cur, sql)
-
-
-def _open_incidents(cur):
-    sql = """
-        SELECT i.incident_id, i.severity, i.title, i.status, i.first_ts, i.last_ts,
-               COALESCE(array_agg(a.alert_id ORDER BY a.first_ts), ARRAY[]::bigint[]) AS alert_ids
-        FROM incidents i
-        LEFT JOIN alerts a ON a.incident_id = i.incident_id
-        WHERE i.status <> 'resolved'
-        GROUP BY i.incident_id, i.severity, i.title, i.status, i.first_ts, i.last_ts
-        ORDER BY CASE i.severity WHEN 'critical' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END,
-                 i.first_ts DESC
-        LIMIT 6
-    """
-    return _run_readonly_sql(cur, sql)
-
-
-def _open_incident_count(cur):
-    return int(_run_readonly_sql(cur, "SELECT COUNT(*) AS n FROM incidents WHERE status <> %s", ("resolved",))[0]["n"])
-
-
-def _crac_latest_temperature(cur):
-    sql = """
-        SELECT a.asset_id, a.name AS asset_name, l.name AS zone, st.code AS system,
-               m.name AS metric_name, t.ts, t.value
-        FROM telemetry_records t
-        JOIN metric_types m ON m.metric_id = t.metric_id
-        JOIN assets a ON a.asset_id = t.asset_id
-        JOIN locations l ON l.location_id = a.location_id
-        JOIN system_types st ON st.system_type_id = a.system_type_id
-        WHERE st.code = 'HVAC' AND a.name ILIKE %s AND m.name = 'temperature'
-        ORDER BY t.ts DESC, t.telemetry_id DESC
-        LIMIT 1
-    """
-    return _run_readonly_sql(cur, sql, ("%crac%",))
-
-
-def _latest_high_temp_alert(cur, asset_id):
-    alert_sql = """
-        SELECT alert_id, severity, title, first_ts, last_ts, asset_id
-        FROM alerts
-        WHERE asset_id = %s AND rule_id = 'HVAC_HIGH_TEMP'
-        ORDER BY detected_ts DESC
-        LIMIT 1
-    """
-    return _run_readonly_sql(cur, alert_sql, (asset_id,))
-
-
-def _safe_sql(sql_text: str) -> str:
-    text = (sql_text or "").strip()
-    if not text:
-        raise ValueError("empty SQL")
-    if ";" in text:
-        raise ValueError("multiple statements are not allowed")
-    if not re.match(r"^(with|select)\b", text, re.I):
-        raise ValueError("only SELECT/WITH queries are allowed")
-    upper = text.upper()
-    blocked = [
-        "DELETE ", "UPDATE ", "INSERT ", "DROP ", "ALTER ", "CREATE ", "TRUNCATE ",
-        "GRANT ", "REVOKE ", "COMMIT ", "ROLLBACK ", "BEGIN ", "CALL ", "EXEC ", "MERGE ", "COPY ",
-        " CREATE", " DROP", " UPDATE", " DELETE", " INSERT",
-    ]
-    if any(token in upper for token in blocked):
-        raise ValueError("destructive SQL is not allowed")
-    # enum values in the schema are lowercase; the model sometimes writes 'CRITICAL' / 'RESOLVED'
-    text = re.sub(r"'(CRITICAL|WARNING|INFO|OPEN|ACKNOWLEDGED|RESOLVED)'",
-                  lambda m: "'" + m.group(1).lower() + "'", text)
-    if " LIMIT " not in upper:
-        text = f"{text.rstrip(';')} LIMIT 200"
-    return text
-
-
-def _run_readonly_sql(cur, sql_text: str, params=None):
-    sql_text = _safe_sql(sql_text)
-    try:
-        cur.execute("BEGIN")
-        cur.execute("SET TRANSACTION READ ONLY")
-        cur.execute("SET LOCAL statement_timeout = '5s'")
-        cur.execute(sql_text, params or ())
-        return cur.fetchall()
-    except Exception:
-        cur.connection.rollback()
-        raise
-
-
-def _count_alerts(cur, *, severity=None, open_only=False, hours=None):
-    sql = "SELECT COUNT(*) AS n FROM alerts WHERE 1 = 1"
-    params = []
-    if hours is not None:
-        sql += " AND detected_ts >= NOW() - %s * interval '1 hour'"
-        params.append(hours)
-    if open_only:
-        sql += " AND status <> %s"
-        params.append("resolved")
-    if severity is not None:
-        sql += " AND severity = %s"
-        params.append(severity)
-    rows = _run_readonly_sql(cur, sql, tuple(params))
-    return int(rows[0]["n"]) if rows else 0
+from app.boxes.db import api as da   # the shared reads and get_alert (the stored alert in the API shape)
 
 
 class ChatReadsImpl:
-    """One ``ChatReads`` session over one dict-row cursor. The module functions are looked up at call time, so a test can
-    patch ``_run_readonly_sql``."""
+    """One ``ChatReads`` session over one dict-row cursor, bound to one scope."""
 
-    def __init__(self, cur):
+    def __init__(self, cur, building_code: str | None = None, allowed_systems=None):
         self.cur = cur
+        self.allowed_systems = None if allowed_systems is None else tuple(allowed_systems)
+        self.building_code = building_code
+        self.building_id = None
+        self.unknown_building = False
+        if building_code:
+            self.building_id = self._ro(da.building_id_for_code, cur, building_code)
+            self.unknown_building = self.building_id is None
 
+    # -- one read-only transaction per read (5 s statement timeout), as Chat's reads always ran
+    def _ro(self, fn, *args, **kwargs):
+        cur = self.cur
+        try:
+            cur.execute("BEGIN")
+            cur.execute("SET TRANSACTION READ ONLY")
+            cur.execute("SET LOCAL statement_timeout = '5s'")
+            return fn(*args, **kwargs)
+        except Exception:
+            cur.connection.rollback()
+            raise
+
+    def _scope(self) -> dict:
+        return {"building_id": self.building_id, "allowed_systems": self.allowed_systems}
+
+    def system_allowed(self, system_code: str) -> bool:
+        return self.allowed_systems is None or system_code in self.allowed_systems
+
+    # -- readings (temperature / humidity)
     def metric_latest(self, metric_name, needle):
-        return _metric_latest(self.cur, metric_name, needle)
-
-    def camera_status_as_of(self):
-        return _camera_as_of(self.cur)
-
-    def offline_cameras(self):
-        return _offline_cameras(self.cur)
-
-    def count_alerts(self, *, severity=None, open_only=False, hours=None):
-        return _count_alerts(self.cur, severity=severity, open_only=open_only, hours=hours)
-
-    def open_incidents(self):
-        return _open_incidents(self.cur)
-
-    def open_incident_count(self):
-        return _open_incident_count(self.cur)
+        if self.unknown_building:
+            return None, "no_data"
+        return self._ro(da.latest_metric_reading, self.cur, metric_name, needle, **self._scope())
 
     def crac_latest_temperature(self):
-        return _crac_latest_temperature(self.cur)
+        if self.unknown_building:
+            return []
+        return self._ro(da.latest_crac_temperature, self.cur, **self._scope())
 
     def latest_high_temp_alert(self, asset_id):
-        return _latest_high_temp_alert(self.cur, asset_id)
+        if self.unknown_building:
+            return []
+        _, rows = self._ro(da.alert_record_page, self.cur, limit=1, rule_id="HVAC_HIGH_TEMP", asset_id=asset_id,
+                           building_id=self.building_id, allowed_systems=self.allowed_systems)
+        return [{"alert_id": r["id"], "severity": r["severity"], "title": r["title"], "first_ts": r["first_ts"],
+                 "last_ts": r["last_ts"], "asset_id": r["asset_id"]} for r in rows]
+
+    # -- cameras
+    def camera_status(self) -> dict:
+        """{"as_of", "offline": [rows], "online": n, "unknown": [names]}; as_of None = no camera status event stored."""
+        empty = {"as_of": None, "offline": [], "online": 0, "unknown": []}
+        if self.unknown_building:
+            return empty
+        try:
+            return self._ro(da.camera_status, self.cur, **self._scope())
+        except da.NoDataError:
+            return empty
+
+    # -- alerts: two different metrics, never interchangeable
+    def alert_window(self, hours):
+        """(start, end) of the Dashboard window of ``hours`` (anchored on the newest stored record), or None when the
+        database holds no data or ``hours`` is None (= all stored records)."""
+        if hours is None:
+            return None
+        try:
+            start, end, _ = self._ro(da.overview_window, self.cur, hours)
+        except da.NoDataError:
+            return None
+        return start, end
+
+    def alert_records(self, *, severity=None, statuses=None, hours=None, limit=0, system_code=None):
+        """(total, rows, window): rows of the ``alerts`` table, newest first. ``hours`` windows ``first_ts`` on the
+        Dashboard window. window is None for all-time, ``False`` when ``hours`` was asked but the database is empty."""
+        if self.unknown_building:
+            return 0, [], None
+        window = self.alert_window(hours)
+        if hours is not None and window is None:
+            return 0, [], False
+        since, until = window if window else (None, None)
+        total, rows = self._ro(da.alert_record_page, self.cur, limit=limit, severity=severity, statuses=statuses,
+                               since=since, until=until, system_code=system_code, building_id=self.building_id,
+                               allowed_systems=self.allowed_systems)
+        return total, rows, window
+
+    def alert_event_counts(self, hours, system_code=None):
+        """The Dashboard KPIs ``alerts_raised`` / ``critical_alerts`` over the Dashboard window of ``hours`` (None when the
+        database holds no data)."""
+        if self.unknown_building:
+            return None
+        window = self.alert_window(hours)
+        if window is None:
+            return None
+        counts = self._ro(da.alert_event_counts, self.cur, building_id=self.building_id, system_code=system_code,
+                          allowed_systems=self.allowed_systems, start=window[0], end=window[1])
+        return {**counts, "start": window[0], "end": window[1]}
+
+    # -- incidents (status and scope exactly as the Dashboard "Open incidents" tile)
+    def open_incidents(self):
+        if self.unknown_building:
+            return []
+        return self._ro(da.open_incident_rows, self.cur, limit=6, **self._scope())
+
+    def open_incident_count(self):
+        if self.unknown_building:
+            return 0
+        return self._ro(da.open_incident_counts, self.cur, **self._scope())["open"]
 
     def get_alert(self, alert_id):
-        return da.get_alert(self.cur, alert_id)
+        """The stored alert in the API shape, only if it lies inside the session scope (else None, as if absent)."""
+        if self.unknown_building:
+            return None
+        total, _ = self._ro(da.alert_record_page, self.cur, limit=0, alert_id=alert_id, building_id=self.building_id,
+                            allowed_systems=self.allowed_systems)
+        return da.get_alert(self.cur, alert_id) if total else None

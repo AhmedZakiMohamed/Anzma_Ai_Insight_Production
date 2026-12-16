@@ -16,6 +16,9 @@ from typing import Iterable
 class Scope:
     building_id: int | None
     system_type_code: str | None
+    # Display only (GET /auth/me). Not part of equality, hashing, ordering or allows_scope:
+    # building_id stays the one identity of a building. None for "all buildings" (and when unknown).
+    building_code: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -101,28 +104,29 @@ def restrict_filter_options(result: dict, authz: Authorization, asset_pairs) -> 
 def load_authorization(cur, user_id: int) -> Authorization:
     """Load effective permissions and scopes with one DB query; no row means fail closed."""
     cur.execute("""SELECT DISTINCT p.permission_code, rs.scope_id, rs.building_id, rs.system_type_code,
-                             u.email, r.name AS role_name
+                             b.building_code, u.email, r.name AS role_name
                       FROM users u
                       JOIN user_roles ur USING (user_id)
                       JOIN roles r USING (role_id)
                       LEFT JOIN role_permissions rp USING (role_id)
                       LEFT JOIN permissions p USING (permission_code)
                       LEFT JOIN role_scopes rs USING (role_id)
+                      LEFT JOIN buildings b ON b.building_id = rs.building_id
                      WHERE u.user_id=%s AND u.status='active'
                        AND (u.expires_at IS NULL OR u.expires_at > now())""", (user_id,))
     rows = cur.fetchall()
     if not rows:
         return Authorization(user_id, "", frozenset(), (), ())
     permissions = frozenset(row["permission_code"] for row in rows if row["permission_code"])
-    scopes = tuple(sorted({Scope(row["building_id"], row["system_type_code"]) for row in rows
-                           if row["scope_id"] is not None},
+    scopes = tuple(sorted({Scope(row["building_id"], row["system_type_code"], row.get("building_code"))
+                           for row in rows if row["scope_id"] is not None},
                           key=lambda s: (s.building_id or -1, s.system_type_code or "")))
     # Each row pairs a permission with a scope of the same role, so this keeps them together.
     by_permission: dict[str, set[Scope]] = {}
     for row in rows:
         if row["permission_code"] and row["scope_id"] is not None:
             by_permission.setdefault(row["permission_code"], set()).add(
-                Scope(row["building_id"], row["system_type_code"]))
+                Scope(row["building_id"], row["system_type_code"], row.get("building_code")))
     permission_scopes = {code: tuple(found) for code, found in by_permission.items()}
     role_names = tuple(sorted({row["role_name"] for row in rows if row.get("role_name")} , key=str.lower))
     return Authorization(user_id, rows[0]["email"], permissions, scopes, role_names, permission_scopes)
@@ -134,6 +138,7 @@ _POLICIES = (
     ("GET", re.compile(r"^/(?:accept-invite|accept-invitation|reset-password)$"), None),
     ("POST", re.compile(r"^/auth/(?:accept-invite|reset-password|forgot-password)$"), None),
     ("GET", re.compile(r"^/auth/me$"), None),
+    ("POST", re.compile(r"^/auth/change-password$"), None),   # any signed-in user, no permission (like /auth/me)
     ("GET", re.compile(r"^/setup$"), "sources.manage"),
     ("GET", re.compile(r"^/dashboard/(?:filters|summary|overview|trends)$"), "dashboard.view"),
     ("GET", re.compile(r"^/dashboard/equipment-health$"), "equipment.view"),

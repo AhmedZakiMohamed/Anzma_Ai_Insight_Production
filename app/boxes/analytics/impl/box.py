@@ -68,11 +68,12 @@ class AnalyticsImpl(AnalyticsUseCase):
                                 authorized_building_codes=authorized_building_codes, require_evidence=require_evidence)
 
     @contextmanager
-    def chat_reads(self):
-        """TRANSITIONAL ``ChatReads`` (step 16, O2): Chat's fixed queries on one cursor, opened as the chat route opened it."""
+    def chat_reads(self, *, building_code=None, allowed_systems=None):
+        """TRANSITIONAL ``ChatReads`` (step 16, O2): Chat's fixed reads on one cursor, bound to one scope (step 3):
+        ``building_code`` (None = all) and ``allowed_systems`` (None = all). The reads are the DB box's shared ones."""
         with self.db.connection() as conn:
             with conn.cursor() as cur:
-                yield ChatReadsImpl(cur)
+                yield ChatReadsImpl(cur, building_code, allowed_systems)
 
     def health(self) -> dict:
         """Never raises; plain data; the message names the failure type only. Checks the tables the tools read."""

@@ -11,6 +11,11 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.auth_middleware import RefusalRoute, error_response as _error
+from app.api.response_models import (
+    AdminAuditListResponse, AdminPermissionListResponse, AdminRoleCreatedResponse, AdminRoleDeletedResponse,
+    AdminRoleListResponse, AdminRoleResponse, AdminScopeOptionsResponse, AdminUserAccessResponse,
+    AdminUserDeletedResponse, AdminUserListResponse, AdminUserResponse,
+)
 from app.boxes.identity.api import IdentityAPI
 
 
@@ -69,19 +74,19 @@ def _ip(request: Request) -> str | None:
 def create_router(identity: IdentityAPI) -> APIRouter:
     router = APIRouter(route_class=RefusalRoute)
 
-    @router.get("/admin/permissions")
+    @router.get("/admin/permissions", response_model=AdminPermissionListResponse)
     def list_permissions(request: Request):
         if _actor(request, "roles.manage") is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot manage roles.")
         return identity.admin_list_permissions()
 
-    @router.get("/admin/roles")
+    @router.get("/admin/roles", response_model=AdminRoleListResponse)
     def list_roles(request: Request):
         if _actor(request, "roles.manage") is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot manage roles.")
         return identity.admin_list_roles()
 
-    @router.post("/admin/roles")
+    @router.post("/admin/roles", response_model=AdminRoleCreatedResponse)
     def create_role(body: RoleCreate, request: Request):
         actor = _actor(request, "roles.manage")
         if actor is None:
@@ -89,7 +94,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_create_role(principal, body.name, body.description, _ip(request))
 
-    @router.patch("/admin/roles/{role_id}")
+    @router.patch("/admin/roles/{role_id}", response_model=AdminRoleResponse)
     def update_role(role_id: int, body: RoleUpdate, request: Request):
         actor = _actor(request, "roles.manage")
         if actor is None:
@@ -99,7 +104,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         scopes = [scope.model_dump() for scope in (body.scopes or [])]
         return identity.admin_update_role(principal, authz, role_id, changes, scopes, _ip(request))
 
-    @router.delete("/admin/roles/{role_id}")
+    @router.delete("/admin/roles/{role_id}", response_model=AdminRoleDeletedResponse)
     def delete_role(role_id: int, request: Request):
         actor = _actor(request, "roles.manage")
         if actor is None:
@@ -107,7 +112,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_delete_role(principal, role_id, _ip(request))
 
-    @router.get("/admin/scope-options")
+    @router.get("/admin/scope-options", response_model=AdminScopeOptionsResponse)
     def scope_options(request: Request):
         actor = _actor(request, "users.manage")
         if actor is None:
@@ -115,13 +120,13 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         _, authz = actor
         return identity.admin_scope_options(authz)
 
-    @router.get("/admin/users/{user_id}/access")
+    @router.get("/admin/users/{user_id}/access", response_model=AdminUserAccessResponse)
     def get_user_access(user_id: int, request: Request):
         if _actor(request, "users.manage") is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot manage user access.")
         return identity.admin_get_user_access(user_id)
 
-    @router.put("/admin/users/{user_id}/access")
+    @router.put("/admin/users/{user_id}/access", response_model=AdminUserAccessResponse)
     def put_user_access(user_id: int, body: UserAccessUpdate, request: Request):
         actor = _actor(request, "users.manage")
         if actor is None:
@@ -130,7 +135,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         return identity.admin_put_user_access(principal, authz, user_id, body.role_ids, body.personal.permission_codes,
                                               [scope.model_dump() for scope in body.personal.scopes], _ip(request))
 
-    @router.get("/admin/users")
+    @router.get("/admin/users", response_model=AdminUserListResponse)
     def list_users(request: Request, q: str | None = None, status: str | None = None,
                    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
         actor = _actor(request, "users.manage")
@@ -139,7 +144,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_list_users(principal, q, status, limit, offset)
 
-    @router.get("/admin/users/{user_id}")
+    @router.get("/admin/users/{user_id}", response_model=AdminUserResponse)
     def get_user(user_id: int, request: Request):
         actor = _actor(request, "users.manage")
         if actor is None:
@@ -147,7 +152,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_get_user(principal, user_id)
 
-    @router.patch("/admin/users/{user_id}")
+    @router.patch("/admin/users/{user_id}", response_model=AdminUserResponse)
     def update_user(user_id: int, body: UserUpdate, request: Request):
         actor = _actor(request, "users.manage")
         if actor is None:
@@ -155,17 +160,17 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, authz = actor
         return identity.admin_update_user(principal, authz, user_id, body.model_dump(exclude_unset=True), _ip(request))
 
-    @router.post("/admin/users/{user_id}/disable")
+    @router.post("/admin/users/{user_id}/disable", response_model=AdminUserResponse)
     def disable_user(user_id: int, request: Request):
         """Reversible, idempotent access removal; PATCH remains the canonical implementation."""
         return update_user(user_id, UserUpdate(status="disabled"), request)
 
-    @router.post("/admin/users/{user_id}/enable")
+    @router.post("/admin/users/{user_id}/enable", response_model=AdminUserResponse)
     def enable_user(user_id: int, request: Request):
         """Restore the user's unchanged roles and scopes by setting status back to active."""
         return update_user(user_id, UserUpdate(status="active"), request)
 
-    @router.delete("/admin/users/{user_id}")
+    @router.delete("/admin/users/{user_id}", response_model=AdminUserDeletedResponse)
     def delete_user(user_id: int, request: Request, body: DeleteUserConfirmation | None = None):
         actor = _actor(request, "users.manage")
         if actor is None:
@@ -173,7 +178,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_delete_user(principal, user_id, body.confirm_email if body is not None else None, _ip(request))
 
-    @router.get("/admin/audit")
+    @router.get("/admin/audit", response_model=AdminAuditListResponse)
     def list_audit(request: Request, action: str | None = None, actor_user_id: int | None = None,
                    target_type: str | None = None, target_id: str | None = None,
                    occurred_after: datetime | None = None, occurred_before: datetime | None = None,

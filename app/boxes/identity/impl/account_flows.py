@@ -342,6 +342,47 @@ def login(connect, *, email: Any, password: Any, source_ip: str | None, user_age
     return outcome
 
 
+def change_password(connect, principal, *, current_password: Any, new_password: Any, source_ip: str | None) -> None:
+    """Change the signed-in user's password (see auth_service.change_password). Every outcome is committed (failure counter, lock,
+    audit row); a refusal is raised after the commit. Returns None on success."""
+    conn = None
+    try:
+        conn = connect()
+        with conn.cursor() as cur:
+            outcome = auth_service.change_password(cur, user_id=principal.user_id, session_id=principal.session_id,
+                                                   current_password=current_password, new_password=new_password,
+                                                   source_ip=source_ip)
+        conn.commit()
+    except AuthBackendUnavailable:
+        raise _refuse(503, "AUTH_UNAVAILABLE", "The account service is unavailable. Try again shortly.")
+    except Exception as exc:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        if isinstance(exc, db_error_types()):
+            logger.warning("change password: database error: %s", type(exc).__name__)
+            raise _refuse(503, "AUTH_UNAVAILABLE", "The account service is unavailable. Try again shortly.") from exc
+        raise
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    if outcome.ok:
+        return
+    if outcome.code == auth_service.ACCOUNT_LOCKED:
+        raise _refuse(429, outcome.code, _message(outcome.code, outcome.retry_after), outcome.retry_after)
+    if outcome.code == auth_service.PASSWORD_POLICY:
+        raise _refuse(422, outcome.code, outcome.message or "The new password does not meet the policy.")
+    if outcome.code == auth_service.PASSWORD_NOT_LOCAL:
+        raise _refuse(403, outcome.code, "This account does not use a local password.")
+    raise _refuse(403, auth_service.PASSWORD_INCORRECT, "Current password is incorrect.")
+
+
 def revoke_session(connect, token: str | None, source_ip: str | None = None) -> bool:
     """Best-effort server-side sign-out. Never raises: the caller clears the cookie regardless."""
     if not auth_service.looks_like_session_token(token):

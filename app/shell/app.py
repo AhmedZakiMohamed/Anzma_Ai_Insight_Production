@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
                      dashboard_builder_api, frontend_api, freshness_api, ingestion_api)
 from app.api.auth_middleware import create_middleware
+from app.api.operational_response_models import HealthResponse, ReadyResponse
 from app.boxes.config.api import auth_off_warning, validate_security
 from app.boxes.db import api as da
 from app.security import configure_cors, socketio_cors_origins
@@ -107,12 +108,13 @@ def create_app(container) -> FastAPI:
     def connector_setup_page():
         return FileResponse(os.path.join(STATIC_DIR, "setup.html"))
 
-    @api.get("/health", dependencies=[])
+    @api.get("/health", dependencies=[], response_model=HealthResponse)
     def health():
         """Liveness only: the process is up. It does not look at the database."""
         return {"status": "ok"}
 
-    @api.get("/ready", dependencies=[])
+    @api.get("/ready", dependencies=[], response_model=ReadyResponse,
+             responses={503: {"model": ReadyResponse, "description": "The database does not answer: status not_ready, database down."}})
     def ready():
         """Readiness: 200 only while the database answers a query, otherwise 503 (no connection details in the reply)."""
         try:

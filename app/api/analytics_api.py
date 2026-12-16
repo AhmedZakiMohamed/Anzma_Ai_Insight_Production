@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.api.operational_response_models import AnalyticsExecuteResponse
 from app.boxes.identity.api import Authorization
 from app.boxes.analytics.api import AnalyticsAPI, AnalyticsAuthorizationError
 
@@ -21,7 +22,7 @@ class AnalyticsRequest(BaseModel):
 def create_router(analytics: AnalyticsAPI, db_errors=()):
     router = APIRouter(prefix="/api/v1/analytics", tags=["Analytics"])
 
-    @router.post("/execute")
+    @router.post("/execute", response_model=AnalyticsExecuteResponse)
     def execute(body: AnalyticsRequest, request: Request):
         if body.end_date < body.start_date:
             raise HTTPException(422, "end_date must be on or after start_date")

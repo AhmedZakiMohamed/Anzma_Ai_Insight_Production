@@ -21,7 +21,8 @@ from typing import Mapping
 
 from app.boxes.config.api import LoginSettings as AuthSettings  # the settings moved to the Config box; same name and fields
 from app.boxes.identity.impl.passwords import MAX_LENGTH as PASSWORD_MAX_LENGTH
-from app.boxes.identity.impl.passwords import hash_password, needs_rehash, verify_password
+from app.boxes.identity.impl.passwords import (PasswordPolicyError, hash_password, needs_rehash, same_password,
+                                               validate_password, verify_password)
 
 SESSION_TOKEN_BYTES = 32
 SESSION_TOKEN_LENGTH = len(secrets.token_urlsafe(SESSION_TOKEN_BYTES))  # 43
@@ -37,6 +38,9 @@ ACCOUNT_LOCKED = "AUTH_ACCOUNT_LOCKED"
 ACCOUNT_PENDING = "AUTH_ACCOUNT_PENDING"
 ACCOUNT_DISABLED = "AUTH_ACCOUNT_DISABLED"
 ACCOUNT_EXPIRED = "AUTH_ACCOUNT_EXPIRED"
+PASSWORD_INCORRECT = "AUTH_CURRENT_PASSWORD_INCORRECT"   # change_password: the current password did not match
+PASSWORD_POLICY = "AUTH_PASSWORD_POLICY"                 # change_password: same code as reset-password / accept-invite
+PASSWORD_NOT_LOCAL = "AUTH_PASSWORD_NOT_LOCAL"           # change_password: the account has no local password (SSO-only)
 
 SQL_SELECT_USER = """SELECT user_id, email, display_name, password_hash, auth_provider, status, expires_at,
                             failed_login_count, locked_until
@@ -56,6 +60,12 @@ SQL_SELECT_SESSION = """SELECT s.session_id, s.last_seen_at, s.expires_at AS ses
 SQL_TOUCH_SESSION = "UPDATE user_sessions SET last_seen_at = %s WHERE session_id = %s"
 SQL_REVOKE_SESSION = """UPDATE user_sessions SET revoked_at = %s
                          WHERE token_hash = %s AND revoked_at IS NULL RETURNING user_id"""
+SQL_SELECT_USER_BY_ID = """SELECT user_id, email, password_hash, auth_provider, failed_login_count, locked_until
+                             FROM users WHERE user_id = %s FOR UPDATE"""
+SQL_SET_PASSWORD = """UPDATE users SET password_hash = %s, failed_login_count = 0, locked_until = NULL
+                       WHERE user_id = %s"""
+SQL_REVOKE_OTHER_SESSIONS = """UPDATE user_sessions SET revoked_at = %s
+                                WHERE user_id = %s AND session_id <> %s AND revoked_at IS NULL RETURNING session_id"""
 SQL_REVOKE_USER_SESSIONS = """UPDATE user_sessions SET revoked_at = %s
                                WHERE user_id = %s AND revoked_at IS NULL RETURNING session_id"""
 SQL_AUDIT = """INSERT INTO audit_log (actor_user_id, actor_email, action, target_type, target_id, detail, source_ip)
@@ -191,6 +201,75 @@ def login(cur, *, email: str, password: str, source_ip: str | None = None, user_
     _audit(cur, "auth.login_success", user_id=user_id, email=row["email"], detail={}, source_ip=source_ip)
     principal = Principal("user", user_id, row["email"], row["display_name"], session_id)
     return LoginOutcome(True, OK, token=token, principal=principal, expires_at=expires_at)
+
+
+@dataclass(frozen=True)
+class PasswordChangeOutcome:
+    ok: bool
+    code: str
+    retry_after: int | None = None
+    message: str | None = None   # only for PASSWORD_POLICY: the policy text, safe to show (never contains the password)
+
+
+def change_password(cur, *, user_id: int, session_id: int | None, current_password: str, new_password: str,
+                    source_ip: str | None = None, settings: AuthSettings | None = None,
+                    now: datetime | None = None) -> PasswordChangeOutcome:
+    """Change the password of the signed-in user and sign out every OTHER session. Never commits: the caller commits on every
+    outcome, because a wrong current password feeds the same failure counter and lock as login() and must persist.
+    Order: lock check, current password (wrong = counted, never says more), policy, must differ, then write."""
+    cfg = settings or AuthSettings.from_env()
+    now = now or utcnow()
+    if not isinstance(current_password, str) or len(current_password) > PASSWORD_MAX_LENGTH:
+        current_password = ""  # never run the slow hash over an oversized input; an empty password cannot match anything
+    cur.execute(SQL_SELECT_USER_BY_ID, (user_id,))
+    row = cur.fetchone()
+    if row is None:
+        return PasswordChangeOutcome(False, PASSWORD_INCORRECT)
+
+    failed, locked_until = row["failed_login_count"], row["locked_until"]
+    if locked_until is not None and locked_until > now:
+        wait = max(1, math.ceil((locked_until - now).total_seconds()))
+        return PasswordChangeOutcome(False, ACCOUNT_LOCKED, retry_after=wait)  # no password check, lock is not extended
+    if locked_until is not None:
+        failed = 0  # the lock elapsed: start a fresh window
+
+    stored = row["password_hash"] if row["auth_provider"] == "local" else None
+    if not stored:
+        return PasswordChangeOutcome(False, PASSWORD_NOT_LOCAL)
+    if not verify_password(current_password, stored):
+        failed += 1
+        if failed >= cfg.max_failures:
+            cur.execute(SQL_SET_FAILURES, (failed, now + timedelta(minutes=cfg.lock_minutes), user_id))
+            _audit(cur, "auth.password_change_failed", user_id=user_id, email=row["email"],
+                   detail={"reason": "bad_current_password"}, source_ip=source_ip)
+            _audit(cur, "auth.account_locked", user_id=user_id, email=row["email"],
+                   detail={"failed_attempts": failed, "lock_minutes": cfg.lock_minutes}, source_ip=source_ip)
+            return PasswordChangeOutcome(False, ACCOUNT_LOCKED, retry_after=cfg.lock_minutes * 60)
+        cur.execute(SQL_SET_FAILURES, (failed, None, user_id))
+        _audit(cur, "auth.password_change_failed", user_id=user_id, email=row["email"],
+               detail={"reason": "bad_current_password"}, source_ip=source_ip)
+        return PasswordChangeOutcome(False, PASSWORD_INCORRECT)
+
+    # The current password is right: the failure window is over, whatever happens to the new one.
+    if failed or locked_until is not None:
+        cur.execute(SQL_SET_FAILURES, (0, None, user_id))
+    try:
+        validate_password(new_password, email=row["email"])
+        if same_password(new_password, current_password):
+            raise PasswordPolicyError("New password must be different from the current password.")
+    except PasswordPolicyError as exc:
+        return PasswordChangeOutcome(False, PASSWORD_POLICY, message=str(exc))
+
+    cur.execute(SQL_SET_PASSWORD, (hash_password(new_password), user_id))
+    revoked = 0
+    if session_id is not None:
+        cur.execute(SQL_REVOKE_OTHER_SESSIONS, (now, user_id, session_id))
+        revoked = len(cur.fetchall())
+    else:  # no current session to keep: fail safe and sign every session out
+        revoked = revoke_user_sessions(cur, user_id, now=now)
+    _audit(cur, "auth.password_changed", user_id=user_id, email=row["email"],
+           detail={"other_sessions_revoked": revoked}, source_ip=source_ip)
+    return PasswordChangeOutcome(True, OK)
 
 
 def resolve_session(cur, token: str | None, *, settings: AuthSettings | None = None,

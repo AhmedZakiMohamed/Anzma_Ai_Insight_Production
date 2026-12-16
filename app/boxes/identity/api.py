@@ -33,7 +33,7 @@ from app.boxes.identity.impl.rate_limit import InMemoryTokenBucket  # noqa: F401
 from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: F401
 from app.boxes.identity.impl.security import SERVICE_PRINCIPAL, token_from_authorization  # noqa: F401
 
-CONTRACT_VERSION = "3.1.0"   # 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR). 3.0.0 (step 22d): the identity routers' handlers moved into the box, 25 methods added, IdentityRefusal added, the transitional re-exports they needed removed (MAJOR). 2.1.0 (step 22c): building_id added (MINOR). 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
+CONTRACT_VERSION = "3.3.0"   # 3.3.0 (2026-12-13): change_password added for POST /auth/change-password (MINOR). 3.2.0 (2026-12-13): Scope gained the optional display-only building_code, outside equality/hash/ordering, returned by GET /auth/me (MINOR). 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR). 3.0.0 (step 22d): the identity routers' handlers moved into the box, 25 methods added, IdentityRefusal added, the transitional re-exports they needed removed (MAJOR). 2.1.0 (step 22c): building_id added (MINOR). 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
 
 
 @dataclass(frozen=True)
@@ -110,6 +110,12 @@ class IdentityAPI(Protocol):
     def login(self, *, email: Any, password: Any, source_ip: str | None, user_agent: str | None) -> LoginOutcome:
         """Check the credentials on one connection (the failure counter, lock and audit row are committed too). Returns the successful
         outcome (principal, session token, expires_at); raises IdentityRefusal for a failed sign-in (401/403/429) or 503."""
+
+    def change_password(self, principal: Principal, *, current_password: Any, new_password: Any, source_ip: str | None) -> None:
+        """Change the signed-in user's own password: verify ``current_password`` (a wrong one feeds the same failure counter and lock as
+        ``login``), check the new one against the shared policy and that it differs, store the hash, revoke every other session of the
+        user (``principal.session_id`` stays), audit ``auth.password_changed``. Returns None; raises IdentityRefusal: 403
+        AUTH_CURRENT_PASSWORD_INCORRECT, 429 AUTH_ACCOUNT_LOCKED (Retry-After), 422 AUTH_PASSWORD_POLICY, 403 AUTH_PASSWORD_NOT_LOCAL, 503."""
 
     def cookie_secure(self) -> bool:
         """Whether session cookies carry the Secure flag (the Config box's ``auth.cookie_secure``, read at call time)."""

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from app.boxes.config.api import SYSTEM_CODES
 from app.boxes.config.api import NOT_COUNTED_EVENTS
-from app.boxes.db.impl import connection, dashboard_core
+from app.boxes.db.impl import connection, dashboard_core, operational_reads
 from app.boxes.db.impl.connection import guard
 from app.boxes.db.impl.equipment_health import EquipmentHealthData, fetch as fetch_equipment_health
 
@@ -21,12 +21,7 @@ _SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACC
                  "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 LOGGER = logging.getLogger("database_api")
 
-ALERT_SQL = """
-    SELECT al.alert_id AS id, al.rule_id, al.detection_method, al.severity, al.status, al.title, al.summary,
-           al.first_ts, al.last_ts, al.detected_ts, al.incident_id, al.asset_id,
-           a.name AS asset_name, st.code AS system, l.name AS zone
-    FROM alerts al JOIN assets a USING (asset_id) JOIN system_types st USING (system_type_id)
-    JOIN locations l USING (location_id)"""
+ALERT_SQL = operational_reads.ALERT_SQL   # one SELECT for the Alerts API and Chat (step 3)
 
 
 def _iso(moment):
@@ -92,8 +87,7 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
     if not 1 <= hours <= 168:
         raise dashboard_core.DashboardError("hours must be between 1 and 168.")
     with closing(dashboard_core.open_readonly()) as conn:
-        first, last = dashboard_core._data_extent(conn)
-        start, end = last - timedelta(hours=hours), last + timedelta(seconds=1)
+        start, end, last = operational_reads.overview_window(conn, hours)
         building_id = _dashboard_building_id(conn, building_code)
         systems = []
         for sys_code in SYSTEM_CODES:
@@ -134,30 +128,20 @@ def get_dashboard_overview(hours: int, system_code: str | None, building_code: s
                  card("heartbeat_compliance", f"{kpis['heartbeat_compliance']['received']} of "
                       f"{kpis['heartbeat_compliance']['expected']} expected")]
         # Scoped callers (allowed_systems set) never see an incident that has any alert outside their systems or building.
-        kpi_systems = (allowed_systems if allowed_systems is None or system_code is None
-                       else tuple(code for code in allowed_systems if code == system_code))
-        scoped = {"building": building_id, "allowed_systems": list(kpi_systems) if kpi_systems is not None else None}
-        incidents = conn.execute("""SELECT count(DISTINCT i.incident_id) FILTER (WHERE i.status <> 'resolved') AS open_n,
-              count(DISTINCT i.incident_id) FILTER (WHERE i.status <> 'resolved' AND i.severity='critical') AS crit_n
-              FROM incidents i JOIN locations il USING (location_id)
-              WHERE (%(building)s::bigint IS NULL OR il.building_id=%(building)s)
-                AND (%(allowed_systems)s::text[] IS NULL OR EXISTS (
-                    SELECT 1 FROM alerts ial JOIN assets ia USING (asset_id)
-                    JOIN system_types ist USING (system_type_id)
-                    WHERE ial.incident_id=i.incident_id AND ist.code=ANY(%(allowed_systems)s::text[])))
-                AND (%(allowed_systems)s::text[] IS NULL OR NOT EXISTS (
-                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
-                    JOIN system_types xs USING (system_type_id)
-                    WHERE x.incident_id=i.incident_id AND xs.code<>ALL(%(allowed_systems)s::text[])))
-                AND (%(allowed_systems)s::text[] IS NULL OR %(building)s::bigint IS NULL OR NOT EXISTS (
-                    SELECT 1 FROM alerts x JOIN assets xa USING (asset_id)
-                    JOIN locations xl ON xl.location_id=xa.location_id
-                    WHERE x.incident_id=i.incident_id AND xl.building_id<>%(building)s))""",
-              scoped).fetchone()
-        cards.append({"key": "open_incidents", "label": "Open incidents", "value": incidents["open_n"],
-            "unit": "incidents", "sub": f"{incidents['crit_n']} critical",
+        kpi_systems = operational_reads.incident_kpi_systems(allowed_systems, system_code)
+        scoped = operational_reads.incident_scope_params(building_id, kpi_systems)
+        incidents = operational_reads.open_incident_counts(conn, building_id=building_id, allowed_systems=kpi_systems)
+        cards.append({"key": "open_incidents", "label": "Open incidents", "value": incidents["open"],
+            "unit": "incidents", "sub": f"{incidents['critical']} critical",
             "definition": "Incidents that are not resolved (open or acknowledged), whatever the selected window or "
                           "system. An incident groups related alerts."})
+        cards.append({"key": "open_critical_alerts", "label": "Open critical alerts",
+            "value": operational_reads.open_critical_alert_count(conn, building_id=building_id,
+                                                                 system_code=system_code, allowed_systems=allowed_systems),
+            "unit": "alerts", "sub": None,
+            "definition": "Alert records (the alerts table) with severity critical whose status is open or acknowledged, "
+                          "for the selected building and system, whatever the selected window. Not the same as "
+                          "Critical events, which counts device events in the window."})
         incident_rows = conn.execute("""SELECT a.asset_id, a.name AS asset_name, st.code AS system,
               count(DISTINCT i.incident_id) FILTER (WHERE i.status = 'resolved') AS resolved,
               count(DISTINCT i.incident_id) FILTER (WHERE i.status IN ('open','acknowledged') AND i.severity='warning') AS warning,
@@ -361,11 +345,7 @@ def get_alert_page(limit: int, offset: int, severity: str | None = None,
 
     Return None when a requested building code does not exist.
     """
-    where = """WHERE (%(sev)s::text IS NULL OR al.severity = %(sev)s::text)
-                 AND (%(sys)s::text IS NULL OR st.code = %(sys)s::text)
-                 AND (%(st)s::text IS NULL OR al.status = %(st)s::text)
-                 AND (%(building)s::bigint IS NULL OR EXISTS
-                      (SELECT 1 FROM locations lb WHERE lb.location_id=a.location_id AND lb.building_id=%(building)s))"""
+    where = operational_reads.ALERT_RECORD_WHERE
     with closing(connection.connect()) as conn:
         with conn.cursor() as cur:
             building_id = None
@@ -376,7 +356,8 @@ def get_alert_page(limit: int, offset: int, severity: str | None = None,
                     return None
                 building_id = building["building_id"]
 
-            params = {"sev": severity, "sys": system_code, "st": status, "building": building_id,
+            params = {**operational_reads.alert_record_params(severity=severity, system_code=system_code,
+                                                              status=status, building_id=building_id),
                       "limit": limit, "offset": offset}
             cur.execute(f"""SELECT count(*) AS n FROM alerts al JOIN assets a USING (asset_id)
                             JOIN system_types st USING (system_type_id) {where}""", params)

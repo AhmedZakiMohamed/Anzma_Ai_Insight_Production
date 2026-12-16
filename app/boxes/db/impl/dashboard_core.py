@@ -97,11 +97,12 @@ KPI_DEFINITIONS = {
         ),
     },
     "critical_alerts": {
-        "name": "Critical alerts",
+        "name": "Critical events",
         "unit": "alerts",
         "source": "event_records",
         "definition": (
-            "Events with severity critical in the period. "
+            "Device events with severity critical in the period, including events already recovered; "
+            "not the alert engine's alert records (see Open critical alerts). "
             "COUNT(*) over event_records where severity = 'critical' "
             "and start <= ts < end."
         ),
@@ -236,6 +237,25 @@ WITH scope AS (
 )
 """
 
+
+
+def fault_pairs_cte(pairs):
+    """The ``fault_pairs`` CTE (fault event, recovery event) that follows ``SCOPE_CTE``. Pairs come from the Config box."""
+    return "\n        , fault_pairs(fault_type, recovery_type) AS (VALUES " + ", ".join("('%s', '%s')" % p for p in pairs) + ")"
+
+
+# The latest event of each (asset, fault pair) before ``%(end)s``: the one definition of "is this fault active now"
+# (the newest event is the fault event) used by the asset status KPI and by Chat's camera state (operational_reads).
+LATEST_FAULT_STATE_CTE = """
+        , latest_fault_state AS (
+            SELECT DISTINCT ON (er.asset_id, fp.fault_type)
+                er.asset_id, fp.fault_type, et.name AS event_type, er.severity, er.ts
+            FROM event_records AS er
+            JOIN event_types AS et ON et.event_type_id = er.event_type_id
+            JOIN fault_pairs AS fp ON et.name IN (fp.fault_type, fp.recovery_type)
+            WHERE er.ts < %(end)s
+            ORDER BY er.asset_id, fp.fault_type, er.ts DESC, er.event_id DESC
+        )"""
 
 
 def get_filter_options(conn):
@@ -430,21 +450,13 @@ def _asset_status_rows(conn, params):
 
 
 
-    pair_values = ", ".join("('%s', '%s')" % pair for pair in FAULT_RECOVERY_PAIRS)
     paired_event_types = [event_type for pair in FAULT_RECOVERY_PAIRS for event_type in pair]
     rows = conn.execute(
         SCOPE_CTE
+        + fault_pairs_cte(FAULT_RECOVERY_PAIRS)
+        + LATEST_FAULT_STATE_CTE
         + """
-        , fault_pairs(fault_type, recovery_type) AS (VALUES """ + pair_values + """)
-        , latest_fault_state AS (
-            SELECT DISTINCT ON (er.asset_id, fp.fault_type)
-                er.asset_id, fp.fault_type, et.name AS event_type, er.severity, er.ts
-            FROM event_records AS er
-            JOIN event_types AS et ON et.event_type_id = er.event_type_id
-            JOIN fault_pairs AS fp ON et.name IN (fp.fault_type, fp.recovery_type)
-            WHERE er.ts < %(end)s
-            ORDER BY er.asset_id, fp.fault_type, er.ts DESC, er.event_id DESC
-        ), active_fault_stats AS (
+        , active_fault_stats AS (
             SELECT lfs.asset_id,
                    COUNT(*) FILTER (WHERE lfs.event_type = lfs.fault_type AND lfs.severity = 'critical'
                        AND NOT EXISTS (

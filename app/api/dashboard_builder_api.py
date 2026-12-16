@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.response_models import DashboardDefaultLayoutResponse, DashboardLayoutResponse, DashboardWidgetsResponse
 from app.boxes.identity.api import Authorization, Scope
 
 ANALYTICS_SYSTEMS = frozenset({"ACCESS_CONTROL", "NETWORKING", "CCTV"})
@@ -250,17 +251,17 @@ def create_router(db, db_errors=()):
             if conn is not None:
                 conn.close()
 
-    @router.get("/widgets")
+    @router.get("/widgets", response_model=DashboardWidgetsResponse)
     def list_widgets(request: Request, authz: Authorization = Depends(_authz)):
         return db_call(lambda conn, cur: {"widgets": _available_widgets(cur, authz)})
 
-    @router.get("/layout/default")
+    @router.get("/layout/default", response_model=DashboardDefaultLayoutResponse)
     def get_default(request: Request, authz: Authorization = Depends(_authz)):
         def read(conn, cur):
             return {"layout": _default_layout(cur, authz, _user_role_ids(cur, authz.user_id))}
         return db_call(read)
 
-    @router.get("/layout")
+    @router.get("/layout", response_model=DashboardLayoutResponse)
     def get_layout(request: Request, authz: Authorization = Depends(_authz)):
         def read(conn, cur):
             roles = _user_role_ids(cur, authz.user_id)
@@ -276,7 +277,7 @@ def create_router(db, db_errors=()):
             return {"layout": _layout_dict(layout), "source": "user"}
         return db_call(read)
 
-    @router.put("/layout")
+    @router.put("/layout", response_model=DashboardLayoutResponse)
     def save_layout(payload: DashboardLayout, request: Request, authz: Authorization = Depends(_authz)):
         if not authz.allows("dashboard.customize"):
             raise HTTPException(403, "Dashboard customization is not permitted.")
@@ -290,7 +291,7 @@ def create_router(db, db_errors=()):
             return {"layout": cur.fetchone()["layout_json"], "source": "user"}
         return db_call(save)
 
-    @router.post("/layout/restore-default")
+    @router.post("/layout/restore-default", response_model=DashboardLayoutResponse)
     def restore_default(request: Request, authz: Authorization = Depends(_authz)):
         if not authz.allows("dashboard.customize"):
             raise HTTPException(403, "Dashboard customization is not permitted.")

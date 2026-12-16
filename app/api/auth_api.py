@@ -13,10 +13,16 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Header, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from app.api.auth_middleware import RefusalRoute, error_response as _error
+from app.api.operational_response_models import (AuthForgotPasswordResponse, AuthLoginResponse, AuthStatusResponse)
+from app.api.response_models import (
+    AdminAccountLinkResponse, AdminInvitationCreatedResponse, AdminInvitationRevokedResponse, CurrentAnonymousResponse,
+    CurrentUserResponse,
+)
 from app.boxes.identity.api import IdentityAPI
 
 SESSION_COOKIE = "anzma_session"
@@ -34,6 +40,12 @@ class AccountTokenRequest(BaseModel):
     # Avoid FastAPI validation responses echoing a submitted secret in its "input" field.
     token: Any = None
     password: Any = None
+
+
+class ChangePasswordRequest(BaseModel):
+    # Loose on purpose, as AccountTokenRequest: a validation error must never echo a submitted password back.
+    current_password: Any = None
+    new_password: Any = None
 
 
 class InviteRequest(BaseModel):
@@ -95,15 +107,15 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         page = Path(__file__).resolve().parents[1] / "dashboard" / "static" / "account-token.html"
         return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Referrer-Policy": "no-referrer"})
 
-    @router.post("/auth/accept-invite")
+    @router.post("/auth/accept-invite", response_model=AuthStatusResponse)
     async def accept_invite(request: Request):
         return await _public_account_token_request(request, "invite")
 
-    @router.post("/auth/reset-password")
+    @router.post("/auth/reset-password", response_model=AuthStatusResponse)
     async def accept_password_reset(request: Request):
         return await _public_account_token_request(request, "password_reset")
 
-    @router.post("/auth/forgot-password")
+    @router.post("/auth/forgot-password", status_code=202, response_model=AuthForgotPasswordResponse)
     async def forgot_password(request: Request, background_tasks: BackgroundTasks):
         wait = identity.account_link_retry_after(_client_ip(request))
         if wait is not None:
@@ -128,7 +140,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
             background_tasks.add_task(identity.send_password_reset_email, mail)
         return JSONResponse(status_code=202, content=_FORGOT_PASSWORD_RESPONSE)
 
-    @router.post("/admin/users/invitations")
+    @router.post("/admin/users/invitations", response_model=AdminInvitationCreatedResponse)
     def create_invitation(body: InviteRequest, request: Request):
         actor = _actor(request)
         if actor is None:
@@ -137,11 +149,11 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         return identity.admin_create_invitation(principal, authz, email=body.email, display_name=body.display_name,
                                                 roles=body.roles, expires_at=body.expires_at, source_ip=_client_ip(request))
 
-    @router.post("/admin/users/{user_id}/invitation/resend")
+    @router.post("/admin/users/{user_id}/invitation/resend", response_model=AdminAccountLinkResponse)
     def resend_invitation(user_id: int, request: Request):
         return _issue_admin_token(user_id, request, purpose="invite")
 
-    @router.delete("/admin/users/{user_id}/invitation")
+    @router.delete("/admin/users/{user_id}/invitation", response_model=AdminInvitationRevokedResponse)
     def revoke_invitation(user_id: int, request: Request):
         actor = _actor(request)
         if actor is None:
@@ -149,7 +161,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, _ = actor
         return identity.admin_revoke_invitation(principal, user_id, _client_ip(request))
 
-    @router.post("/admin/users/{user_id}/password-reset")
+    @router.post("/admin/users/{user_id}/password-reset", response_model=AdminAccountLinkResponse)
     def create_password_reset(user_id: int, request: Request):
         return _issue_admin_token(user_id, request, purpose="password_reset")
 
@@ -160,7 +172,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         principal, authz = actor
         return identity.admin_issue_account_link(principal, authz, user_id, purpose=purpose, source_ip=_client_ip(request))
 
-    @router.post("/auth/login", dependencies=[])
+    @router.post("/auth/login", dependencies=[], response_model=AuthLoginResponse)
     def login(body: LoginRequest, request: Request):
         try:
             too_large = int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES
@@ -187,7 +199,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
                             secure=identity.cookie_secure(), samesite="strict", path="/")
         return response
 
-    @router.get("/auth/me")
+    @router.get("/auth/me", response_model=CurrentUserResponse | CurrentAnonymousResponse)
     def me(request: Request):
         """Who the server thinks is calling. The HTTP middleware already rejected anonymous callers."""
         principal = getattr(request.state, "principal", None)
@@ -202,11 +214,44 @@ def create_router(identity: IdentityAPI) -> APIRouter:
                 "effective": {
                     "permissions": sorted(authz.permissions) if authz is not None else [],
                     "scopes": ([{"building_id": scope.building_id,
+                                 "building_code": scope.building_code,
                                  "system_type_code": scope.system_type_code}
                                 for scope in authz.scopes] if authz is not None else []),
                 }}
 
-    @router.post("/auth/session", dependencies=[])
+    @router.post("/auth/change-password", response_model=AuthStatusResponse)
+    async def change_password(request: Request):
+        """Change the signed-in user's own password and sign out their other sessions. No permission beyond being signed in
+        (the middleware resolved the session; a service credential never reaches here). The passwords are only read from the body."""
+        principal = getattr(request.state, "principal", None)
+        if principal is None or principal.kind != "user":
+            return _error(403, "AUTH_FORBIDDEN", "Changing a password needs a signed-in user account.")
+        ip = _client_ip(request)
+        wait = identity.login_retry_after(ip)   # the same per-address limiter as sign-in
+        if wait is not None:
+            return _error(429, "AUTH_RATE_LIMITED", "Too many attempts. Try again shortly.", wait)
+        try:
+            if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+                return _error(413, "AUTH_REQUEST_TOO_LARGE", "The request is too large.")
+        except ValueError:
+            return _error(400, "AUTH_REQUEST_INVALID", "The request is invalid.")
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return _error(413, "AUTH_REQUEST_TOO_LARGE", "The request is too large.")
+        try:
+            payload = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            return _error(400, "AUTH_REQUEST_INVALID", "The request is invalid.")
+        if not isinstance(payload, dict):
+            return _error(400, "AUTH_REQUEST_INVALID", "The request is invalid.")
+        body = ChangePasswordRequest(current_password=payload.get("current_password"),
+                                     new_password=payload.get("new_password"))
+        # scrypt is slow: off the event loop, like the sign-in handler (a sync def run by the threadpool)
+        await run_in_threadpool(identity.change_password, principal, current_password=body.current_password,
+                                new_password=body.new_password, source_ip=ip)
+        return {"status": "changed"}
+
+    @router.post("/auth/session", dependencies=[], response_model=AuthStatusResponse)
     def create_user_session(request: Request, authorization: str | None = Header(default=None)):
         """Exchange an already authenticated user session for its browser cookie; service tokens are not user logins."""
         if not authorization:
@@ -227,7 +272,7 @@ def create_router(identity: IdentityAPI) -> APIRouter:
                             samesite="strict", path="/")
         return response
 
-    @router.post("/auth/logout", dependencies=[])
+    @router.post("/auth/logout", dependencies=[], response_model=AuthStatusResponse)
     def delete_user_session(request: Request):
         """Sign out: revoke the per-user session on the server (best effort) and clear the cookie."""
         identity.revoke_session(request.cookies.get("anzma_session"), _client_ip(request))

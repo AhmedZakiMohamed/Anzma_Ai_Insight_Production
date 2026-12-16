@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app.api.operational_response_models import DataGapsResponse, FreshnessResponse, LivenessResponse
 from app.boxes.alerts.api import AlertsAPI
 from app.boxes.config.api import snapshot_max_age_seconds
 from app.boxes.db.api import (DataGapCauseChange, DataGapRow, DbUnavailable, FreshnessCountRow, FreshnessRow, SnapshotRow,
@@ -107,7 +108,7 @@ def _http_db_error(exc: Exception) -> HTTPException:
 def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
     router = APIRouter(prefix="/api/v1", tags=["Freshness (read-only)"])
 
-    @router.get("/freshness", summary="Persisted series freshness")
+    @router.get("/freshness", summary="Persisted series freshness", response_model=FreshnessResponse)
     def freshness(
         building: str | None = None,
         building_code: str | None = None,
@@ -163,7 +164,7 @@ def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
         return {**snapshot, "state_counts": state_counts, "limit": limit, "offset": offset, "total": total,
                 "next_offset": next_offset, "items": items}
 
-    @router.get("/sources/liveness", summary="Persisted source liveness and separate diagnostics")
+    @router.get("/sources/liveness", summary="Persisted source liveness and separate diagnostics", response_model=LivenessResponse)
     def source_liveness(
         building: str | None = None,
         building_code: str | None = None,
@@ -215,7 +216,7 @@ def create_router(alerts: AlertsAPI, clock=lambda: datetime.now(timezone.utc)):
         return {**snapshot, "limit": limit, "offset": offset, "total": total,
                 "next_offset": next_offset, "items": items}
 
-    @router.get("/data-gaps", summary="Persisted data-gap evidence and cause history")
+    @router.get("/data-gaps", summary="Persisted data-gap evidence and cause history", response_model=DataGapsResponse)
     def data_gaps(
         status: str = "open",
         cause: str | None = None,

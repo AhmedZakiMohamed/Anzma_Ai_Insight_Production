@@ -13,6 +13,8 @@ from app.boxes.alerts.api import (AlertNotFound, AlertsAPI, DuplicateAlert, Inci
                                   UnknownBuilding, UnknownRule)
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable
 from app.boxes.identity.api import rbac
+from app.api.operational_response_models import (AlertDetectResponse, AlertExplainResponse, IncidentDetailResponse,
+                                                 IncidentEvidenceResponse, IncidentListResponse)
 from app.api.wire_validation import FUTURE_TOLERANCE, as_utc, normalize_severity
 
 logger = logging.getLogger("anzma")
@@ -58,7 +60,7 @@ class AlertCreate(BaseModel):
 def create_router(alerts: AlertsAPI) -> APIRouter:
     router = APIRouter()
 
-    @router.get("/incidents")
+    @router.get("/incidents", response_model=IncidentListResponse)
     def list_incidents(building: str | None = Query(default=None), system_type: str | None = Query(default=None)):
         try:
             return {"incidents": alerts.list_incidents(building_code=building,
@@ -68,7 +70,7 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
 
-    @router.get("/incidents/{incident_id}")
+    @router.get("/incidents/{incident_id}", response_model=IncidentDetailResponse)
     def get_incident(incident_id: int):
         try:
             return alerts.get_incident(incident_id)
@@ -77,7 +79,7 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
 
-    @router.get("/incidents/{incident_id}/evidence")
+    @router.get("/incidents/{incident_id}/evidence", response_model=IncidentEvidenceResponse)
     def get_incident_evidence(incident_id: int):
         try:
             return alerts.incident_evidence(incident_id)
@@ -86,7 +88,7 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
 
-    @router.post("/incidents/{incident_id}/status", tags=["Incidents"])
+    @router.post("/incidents/{incident_id}/status", tags=["Incidents"], response_model=IncidentDetailResponse)
     def set_incident_status(incident_id: int, body: IncidentStatusIn):
         """Move an incident along open -> acknowledged -> resolved (resolved is final); its alerts follow."""
         try:
@@ -98,7 +100,7 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
 
-    @router.post("/alerts/{alert_id}/explain")
+    @router.post("/alerts/{alert_id}/explain", response_model=AlertExplainResponse)
     def explain_alert(alert_id: int, use_llm: bool = Query(default=False)):
         try:
             return alerts.explain_alert(alert_id, use_llm=use_llm)
@@ -107,7 +109,7 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
         except DB_ERRORS as exc:
             raise _db_unavailable(exc)
 
-    @router.post("/alerts/run", tags=["Alerts"])
+    @router.post("/alerts/run", tags=["Alerts"], response_model=AlertDetectResponse)
     def run_detection(hours: int | None = Query(default=None, ge=1, le=720)):
         """Run the alert rules over the stored data and group the alerts into incidents. Safe to repeat: alerts that
         already exist are not duplicated. The live dashboard receives any new alert through Socket.IO."""
