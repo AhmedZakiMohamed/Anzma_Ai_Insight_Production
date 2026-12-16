@@ -129,7 +129,7 @@ Response of `/dashboard/overview`:
 {
   "window": {"from": "2026-11-04T06:00:00Z", "to": "2026-11-05T06:00:00Z", "hours": 24},
   "kpis": [
-    {"key": "critical_alerts", "name": "Critical alerts", "value": 5, "unit": "count", "applicable": true}
+    {"key": "critical_alerts", "name": "Critical events", "value": 5, "unit": "count", "applicable": true}
   ],
   "systems": [
     {"system_type": "HVAC", "status": "CRITICAL", "assets": 3}

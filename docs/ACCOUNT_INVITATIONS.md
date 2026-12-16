@@ -62,9 +62,32 @@ The administrator responses retain a one-time link for compatibility with the ex
 
 Success is `200 {"status":"completed"}`. Invalid, expired, revoked, consumed, or wrong-purpose links return a generic `400` response. Password policy failures return `422 AUTH_PASSWORD_POLICY` without echoing the submitted password. Invite acceptance sets the password, changes `pending` to `active`, consumes the token, and writes audit data in one database transaction. Reset changes the password, consumes the token, revokes active sessions, and audits in one transaction. A used token cannot be replayed.
 
+### Change your own password (signed-in user)
+
+`POST /auth/change-password` (Identity contract 3.3.0). Any signed-in user may call it; there is no permission to grant (it is in the RBAC route table with no permission, like `GET /auth/me`, and is not a public path, so the session must be valid). A service credential gets `403 AUTH_FORBIDDEN`.
+
+```json
+{"current_password": "<current>", "new_password": "<new, 12+ characters>"}
+```
+
+Success is `200 {"status":"changed"}`: the new hash is stored, **every other session of the user is revoked and the session that made the call stays signed in**, and `auth.password_changed` is audited. Refusals use the usual `{"detail": {"code", "message"}}` body:
+
+| Status | Code | When |
+|---|---|---|
+| 403 | `AUTH_CURRENT_PASSWORD_INCORRECT` | The current password does not match. It counts as one failed attempt in the same counter and lock as sign-in (`failed_login_count`, `locked_until`; 5 failures lock for 15 minutes by default). Nothing else is revealed: the answer is the same whatever the new password is. Deliberately **not 401**, so a client never mistakes it for an expired session (a 401 signs the user out). |
+| 429 | `AUTH_ACCOUNT_LOCKED` + `Retry-After` | The account is locked (by sign-in or by this route); the password is not checked while locked. |
+| 429 | `AUTH_RATE_LIMITED` + `Retry-After` | The per-address limit of sign-in (the same limiter) is exceeded. |
+| 422 | `AUTH_PASSWORD_POLICY` | The new password fails the shared policy (minimum 12 characters, at most 256, not the email address) or equals the current password. Checked after the current password, so it never counts as a failed attempt. |
+| 403 | `AUTH_PASSWORD_NOT_LOCAL` | The account has no local password (single sign-on). |
+| 400 / 413 | `AUTH_REQUEST_INVALID` / `AUTH_REQUEST_TOO_LARGE` | Body is not a JSON object / larger than 8192 bytes. |
+| 403 | `AUTH_FORBIDDEN` | No signed-in user account (service credential, or authentication disabled). |
+| 503 | `AUTH_UNAVAILABLE` | The database is unreachable. |
+
+Passwords are read only from the body, never logged, audited or echoed. CSRF: the session cookie is `SameSite=Strict` and the route needs the current password, which a cross-site request cannot know.
+
 ## Audit events
 
-The append-only `audit_log` records `auth.invite_created`, `auth.invite_resent`, `auth.invite_revoked`, `auth.password_reset_link_created`, `auth.password_reset_requested`, `auth.invite_accepted`, and `auth.password_reset`. It stores actor/target identity and non-secret metadata such as role names or expiry; it never stores the raw token, token hash, or password. Creation, acceptance, and credential updates commit together with their audit record. A successful reset revokes all other outstanding reset links and the user's active sessions.
+The append-only `audit_log` records `auth.invite_created`, `auth.invite_resent`, `auth.invite_revoked`, `auth.password_reset_link_created`, `auth.password_reset_requested`, `auth.invite_accepted`, `auth.password_reset`, and, for a signed-in user changing their own password, `auth.password_changed` (detail `{"other_sessions_revoked": n}`) and `auth.password_change_failed` (detail `{"reason": "bad_current_password"}`; the fifth wrong current password also writes `auth.account_locked`, as in sign-in). It stores actor/target identity and non-secret metadata such as role names or expiry; it never stores the raw token, token hash, or password. Creation, acceptance, and credential updates commit together with their audit record. A successful reset revokes all other outstanding reset links and the user's active sessions.
 
 ## SMTP configuration
 

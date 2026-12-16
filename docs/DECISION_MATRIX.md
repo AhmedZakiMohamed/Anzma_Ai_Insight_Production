@@ -176,7 +176,7 @@ These are the rules applied when the two sides disagreed. If the team disagrees 
 | KPI | Issue | Target definition |
 |---|---|---|
 | Total events | After the telemetry/events split, "event" no longer means what it did (today it is dominated by temperature and bandwidth readings). | Count rows in `events` only; show telemetry volume separately as "data points received". |
-| Critical alerts | Counts raw events with device-reported severity `CRITICAL`, including ones already recovered. It is not the alert engine's count. | Rename "Critical events"; add "Open critical alerts" from `alerts` (status `OPEN`/`ACKNOWLEDGED`). |
+| Critical alerts (**done 2026-12-13: renamed "Critical events", key `critical_alerts` unchanged; "Open critical alerts" added as `open_critical_alerts`**) | Counts raw events with device-reported severity `CRITICAL`, including ones already recovered. It is not the alert engine's count. | Rename "Critical events"; add "Open critical alerts" from `alerts` (status `OPEN`/`ACKNOWLEDGED`). |
 | Network availability | Counts downtime only when the `LINK_UP` falls inside the window, from the device-reported `downtime_sec`; an outage still in progress is excluded; the result is clamped at 0. | Time-weighted from `LINK_DOWN`/`LINK_UP` pairs, clipped to the window; an open outage counts up to `as_of`. |
 | Camera offline incidents | Counts `CAMERA_OFFLINE` events, including recovered ones. | Keep as "incidents in window"; add "cameras offline now". |
 | Active fire alarms | Correct logic. | Read from `asset_state.open_fault_event_id`. |
@@ -568,7 +568,7 @@ Everything here is (verified) unless marked otherwise. "Decision" points to wher
 |---|---|---|---|---|
 | F1 | `store_alerts()` deletes all alerts in the window and re-inserts them. Alert ids change per run and stored explanations are lost. | `alert_engine.py` | Breaks lifecycle, explanations and the migration's `dedup_key` upsert model | DM-05 |
 | F2 | Alert `status` can never change: no endpoint and no engine step sets it. "Open alerts" only grows (Ahmed's reflection: 16 open critical alerts). | `alerts_api.py`, `alert_engine.py` | Inflates repair priorities and "open alerts" | DM-05, DM-09 |
-| F3 | The KPI "Critical alerts" counts raw events with severity `CRITICAL` (including recovered ones), not alerts. | `dashboard_api.py` | Name and meaning disagree | DM-03 |
+| F3 | The KPI formerly labelled "Critical alerts" (now "Critical events") counts raw events with severity `CRITICAL` (including recovered ones), not alerts. | `dashboard_api.py` | Name and meaning disagree | DM-03 |
 | F4 | Asset status and network availability are implemented twice (`dashboard_api` and `chat_engine`). | `chat_engine.asset_states`, `net_availability` | Two answers can drift apart | DM-03 |
 | F5 | Time-of-day policy is hard-coded in several places (`LOCAL_UTC_OFFSET = 2`, 08-18) and baked into the data: the generator writes `details.after_hours`, which `CCTV_AFTER_HOURS_MOTION` trusts. | `alert_config.py`, `generateData.py`, `inject_scenarios.py` | Wrong for any other building or timezone | DM-05 |
 | F6 | "Now" is the latest event timestamp in the database, in the dashboard, the alert run and the chat. | `dashboard_api`, `alerts_api`, `chat_engine` | A stalled feed looks like a calm building | DM-03, DM-07, D4 |

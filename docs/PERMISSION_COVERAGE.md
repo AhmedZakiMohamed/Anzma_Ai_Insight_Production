@@ -40,9 +40,10 @@ authentication and is separate from operator RBAC.
 | `GET /admin/users/{user_id}/access`, `PUT /admin/users/{user_id}/access` | `users.manage` | administration | Shared roles plus that user's personal permission/scope role. |
 | `POST /admin/users/invitations`, `POST /admin/users/{user_id}/invitation/resend`, `DELETE /admin/users/{user_id}/invitation`, `POST /admin/users/{user_id}/password-reset` | `users.manage` | administration | Invitation and administrator-issued reset links. |
 | `GET /admin/audit` | `audit.view` | administration | Audit browsing. |
-| `POST /auth/login`, `POST /auth/logout`, `POST /auth/session`, `GET /auth/me` | No specific permission | — | Authentication/session operations. Login is public; logout/session exchange use their existing credential checks; `/auth/me` requires an authenticated request except auth-disabled mode. |
+| `POST /auth/login`, `POST /auth/logout`, `POST /auth/session`, `GET /auth/me`, `POST /auth/change-password` | No specific permission | — | Authentication/session operations. Login is public; logout/session exchange use their existing credential checks; `/auth/me` and `/auth/change-password` require an authenticated user session (a service credential is refused) except auth-disabled mode, where change-password answers 403. |
 | `GET /accept-invite`, `GET /accept-invitation`, `GET /reset-password`, `POST /auth/accept-invite`, `POST /auth/reset-password`, `POST /auth/forgot-password` | No specific permission | — | Public account-link pages/actions; one-time token checks and rate limits apply where implemented. |
 | `POST /api/v1/ingest/batches`, `GET /api/v1/ingest/batches/{batch_id}` | No operator permission; source API key | sources | Ingestion authentication and source asset scope apply. |
+| `POST /api/v1/ingest/inventory-snapshots`, `GET /api/v1/ingest/inventory-snapshots/state` | No operator permission; source API key with credential scope `ingest:inventory` | sources | Inventory snapshots (T2). The state view shows only the authenticated source's own snapshots. No operator read route exists yet. |
 | `GET /docs`, `GET /redoc`, `GET /openapi.json`, `GET /docs/oauth2-redirect` | No specific permission | — | API documentation routes; availability depends on application configuration. |
 
 ## Socket.IO operations

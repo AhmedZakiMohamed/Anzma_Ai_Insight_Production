@@ -16,6 +16,18 @@ The authenticated administrator routes manage the database-backed roles, users, 
 
 `GET /admin/users` supports `q`, `status`, `limit` (1–200), and `offset`; `GET /admin/users/{user_id}` returns one user without credential hashes. `PATCH /admin/users/{user_id}` accepts `email`, `display_name`, `status` (`pending`, `active`, `disabled`), `expires_at`, and `role_ids`. Setting status to disabled revokes active sessions. `DELETE /admin/users/{user_id}` deletes a user unless doing so would remove the last active Administrator. User changes cannot assign permissions or scopes beyond the actor's own authority. `PATCH` on an account that holds any permission or building/system scope the actor lacks returns `403 USER_TARGET_PRIVILEGED`, so a delegated manager cannot edit (for example, change the email of) an account that outranks them.
 
+## Current user (`GET /auth/me`)
+
+`effective.scopes` lists the caller's scopes as `{ "building_id", "building_code", "system_type_code" }`. `building_code` is the same code the admin API uses and is `null` exactly when `building_id` is `null` (all buildings). It is display-only; authorization always uses `building_id`. (Identity contract 3.2.0, additive.)
+
+## Typed responses (OpenAPI)
+
+`POST /auth/change-password` (any signed-in user, no permission; body `{current_password, new_password}`, answer `200 {"status":"changed"}`, other sessions revoked, audit `auth.password_changed`) is specified in `docs/ACCOUNT_INVITATIONS.md` (Identity contract 3.3.0).
+
+The responses of `GET /auth/me`, every `/admin/users`, `/admin/roles`, `/admin/permissions`, `/admin/scope-options`, `/admin/audit` route (including invitations and password reset) and `GET|PUT /api/v1/dashboard/layout`, `POST /api/v1/dashboard/layout/restore-default`, `GET /api/v1/dashboard/layout/default` and `/widgets` have Pydantic response models in `app/api/response_models.py`, so `/openapi.json` describes them. This changes the documentation only: the JSON, the status codes and the error envelope are byte-identical (`tests/unit/test_response_models_characterisation.py`). Models allow unknown extra fields (never dropped), mark a field required only when the code always sends it, and write datetimes with `isoformat()` (`+00:00`). Not typed: `PUT /api/v1/dashboard/layout/default/{role_id}` and the public `/auth/*` account routes (`login`, `logout`, `session`, `accept-invite`, `reset-password`, `forgot-password`).
+
+**Secrets in responses (open decision for the owner).** `POST /admin/users/invitations` returns `invite_url`, and `POST /admin/users/{id}/invitation/resend` and `POST /admin/users/{id}/password-reset` return `url`. Each link carries the one-time account token (`#token=...`) and is returned even when the e-mail was sent. They are modelled exactly as returned; whether the API should stop returning them is a separate decision.
+
 ## Audit
 
 `GET /admin/audit` requires `audit.view`; filters are `action`, `actor_user_id`, `target_type`, `target_id`, `occurred_after`, and `occurred_before`, with `limit` (1–200) and `offset`. The optional, repeatable `exclude_action` (up to 10 values, each 1–100 characters; unknown values are accepted) hides rows whose `action` equals any listed value, for example `?exclude_action=api.access_granted` hides the per-request access rows. `total` and `next_offset` count only the rows that remain. Absent = the same result as before; the same value in `action` and `exclude_action` returns an empty page, not an error; more than 10 values or an empty/over-long value is a 422. Nothing is recorded differently: the rows are still written, only the listing is filtered. The response is `{ "items": [...], "total": n, "limit": n, "offset": n, "next_offset": n|null }`.

@@ -8,3 +8,6 @@ __MACOSX/
 deploy/compose/docker-compose.override.yml
 .venv/
 .test-logs/
+
+# local discovery output of the EBO connector CLI
+local_out/

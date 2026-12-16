@@ -18,6 +18,8 @@ The model-generated SQL tool was disabled after the user approved the CEO archit
 Verdicts: `MATCH` (same code or provably same semantics), `DIFFERS`, `DISJOINT` (different event vocabulary, answers different data),
 `NOT COMPARABLE` (paths do not have equivalent typed behavior). A verdict marked `S` is a prediction from code until its `R` cell is filled.
 
+Update 2026-12-13 (Step 3): F-4 and F-5 are resolved in code. Chat's fixed reads were replaced by the DB box's shared reads (`operational_reads.py`, register entry P2c) that the dashboard overview and the Alerts list also call; the `NOW()` window is gone and the three alert numbers are labelled and computed once each. Proof: `tests/integration/test_chat_dashboard_parity.py`; static guards: `tests/unit/test_operational_reads_shared.py`.
+
 ## 2. Path register (nothing here is deleted)
 
 | ID | Path | Role | Production caller | Retire only when |
