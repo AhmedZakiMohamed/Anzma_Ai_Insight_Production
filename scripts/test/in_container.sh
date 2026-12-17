@@ -44,7 +44,7 @@ start() { local n=$1; shift; ORDER+=("$n"); while [ "$(jobs -rp | wc -l)" -ge "$
 
 # Files with their own gate database / opt-in env run as their own group; everything else is the "main" group.
 SEPARATE=(test_freshness_admin test_freshness_schema test_freshness_job test_freshness_gaps test_source_liveness
-          test_freshness_api test_asset_state test_account_tokens test_admin_api test_personal_access
+          test_freshness_api test_asset_state test_account_tokens test_admin_api test_personal_access test_admin_scope_guard
           test_dashboard_builder_api test_multibuilding_g4 test_connector_checkpoint_e2e test_g1_connected_chat
           test_data_integrity test_day2_integration test_frontend_api
           test_tool_runner_sql test_devices_offline_frequency_sql test_maintenance_candidates_sql
@@ -64,7 +64,7 @@ start A_e5          env PGDATABASE=anzma ANZMA_E5_TEST_DATABASE=anzma_e5_it "${P
 start A_g3          env PGDATABASE=anzma ANZMA_G3_TEMPLATE_DATABASE=anzma_g3_template "${PT[@]}" $I/test_asset_state.py
 start B_account_tokens  env PGDATABASE=anzma_account_tokens_test ANZMA_ACCOUNT_TOKENS_TESTS=1 "${PT[@]}" $I/test_account_tokens.py
 start C_admin_api       env PGDATABASE=anzma_admin_api_test ANZMA_ADMIN_API_TESTS=1 "${PT[@]}" $I/test_admin_api.py
-start D_personal_access env PGDATABASE=anzma_personal_access_test ANZMA_PERSONAL_ACCESS_TESTS=1 "${PT[@]}" $I/test_personal_access.py
+start D_personal_access env PGDATABASE=anzma_personal_access_test ANZMA_PERSONAL_ACCESS_TESTS=1 "${PT[@]}" $I/test_personal_access.py $I/test_admin_scope_guard.py   # the guard test uses the same gate (ANZMA_PERSONAL_ACCESS_TESTS + this database)
 start E_dashboard_builder env PGDATABASE=anzma_dashboard_builder_test ANZMA_DASHBOARD_TEST_DATABASE=1 "${PT[@]}" $I/test_dashboard_builder_api.py
 for f in test_data_integrity test_day2_integration test_frontend_api; do   # scripts, not pytest modules
   start G_$f python $I/$f.py

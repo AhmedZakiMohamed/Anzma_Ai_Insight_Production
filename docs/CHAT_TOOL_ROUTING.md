@@ -18,10 +18,10 @@ prompt `app/boxes/model/prompts/chat_tool_router.v2.txt`. Tests: `tests/unit/tes
 |---|---|---|
 | `analyze_after_hours_doors` | Analytics `execute("doors.after_hours")` | dates or period, building_code; clock time parsed by code |
 | `rank_offline_devices` | Analytics `execute("devices.offline_frequency")` | dates or period, building_code, system (NETWORKING, CCTV) |
-| `count_alerts` | `chat_reads().count_alerts` | severity (warning, info; critical is refused, KI-024), open_only, hours |
-| `list_open_incidents` | `chat_reads().open_incidents` | none |
-| `list_offline_cameras` | `chat_reads().offline_cameras` | none |
-| `get_latest_reading` | `chat_reads().metric_latest` (CRAC "high?" questions use the threshold comparison) | metric (temperature, humidity), target |
+| `count_alerts` | `chat_reads().alert_records` (`_alert_count_core`); critical without `open_only` -> `alert_event_counts` (the Dashboard's Critical events, `_alert_event_core`) | severity (warning, info, critical), open_only, hours |
+| `list_open_incidents` | `chat_reads().open_incidents` / `open_incident_count` (`_incident_list`) | none |
+| `list_offline_cameras` | `chat_reads().camera_status` (`_camera_core`) | none |
+| `get_latest_reading` | `chat_reads().metric_latest` (`_metric_core`; CRAC "high?" questions use the threshold comparison) | metric (temperature, humidity), target |
 
 ## Known limits
 - Live qwen2.5:7b accuracy is NOT TESTED; unit tests use mocked model replies. This Step changes the request the Model box sends

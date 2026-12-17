@@ -13,8 +13,6 @@ from connectors.sdk.conformance import check_read_only
 
 REPO = Path(__file__).resolve().parents[3]
 RUNTIME = REPO / "connectors" / "runtime"
-# The ONLY Core file that still imports connector code. It is not wired into the app (see test below); its removal is decision O3.
-LEGACY_CORE_IMPORTER = "app/api/connector_management_api.py"
 
 
 def _imports(path: Path) -> set[str]:
@@ -42,20 +40,13 @@ def test_runtime_names_no_adapter_except_the_builtin_registration_list():
             assert word not in text, f"{path.name} mentions an adapter-specific term: {word}"
 
 
-def test_core_does_not_import_adapter_implementations_beyond_the_known_legacy_file():
+def test_core_does_not_import_connector_code():
     offenders = {}
     for path in (REPO / "app").rglob("*.py"):
         bad = {m for m in _imports(path) if m == "connectors" or m.startswith("connectors.")}
         if bad:
             offenders[path.relative_to(REPO).as_posix()] = bad
-    assert set(offenders) <= {LEGACY_CORE_IMPORTER}, offenders
-    assert not any(m.startswith("connectors.runtime") or m.startswith("connectors.ebo_ews") for v in offenders.values() for m in v)
-
-
-def test_the_legacy_core_importer_is_not_wired_into_the_app():
-    wiring = [p for p in (REPO / "app").rglob("*.py") if p.as_posix() != (REPO / LEGACY_CORE_IMPORTER).as_posix()]
-    for path in wiring:
-        assert not any("connector_management_api" in m for m in _imports(path)), path.name
+    assert not offenders, offenders
 
 
 def test_adding_a_protocol_needs_registration_only():

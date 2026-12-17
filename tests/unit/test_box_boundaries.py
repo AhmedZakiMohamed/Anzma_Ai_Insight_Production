@@ -64,8 +64,7 @@ CONTAINER = "app/shell/container.py"
 _M: dict[str, tuple[str, ...]] = {
     # step 11: the Identity box is under app/boxes/identity/ (assigned by folder); these are its HTTP edges (routers stay in app/api, O8).
     "identity": ("app/api/auth_api.py", "app/api/admin_api.py", "app/api/auth_middleware.py"),
-    "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py",
-                  "app/api/connector_management_api.py"),
+    "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py"),
     # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).
     # G-68: equipment_health.py is gone; its constants live in the Config box (reference_data).
     "analytics": ("app/api/analytics_api.py",),

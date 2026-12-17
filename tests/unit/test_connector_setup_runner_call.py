@@ -291,8 +291,8 @@ def test_short_or_non_ascii_secret_means_not_configured(secret):
     assert config_box().connectors({"ANZMA_RUNNER_SECRET": secret}).runner_secret == ""
 
 
-def test_core_imports_no_connectors_code_except_the_unwired_management_router():
-    """R3-12: Core talks to the runner by HTTP. The one left is connector_management_api (unwired, fate = O3)."""
+def test_core_imports_no_connectors_code():
+    """R3-12: Core talks to the runner by HTTP (connector_management_api was deleted 2026-12-16, O3)."""
     found = set()
     for path in (ROOT / "app").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -300,7 +300,7 @@ def test_core_imports_no_connectors_code_except_the_unwired_management_router():
                      else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
             if any(n == "connectors" or n.startswith("connectors.") for n in names):
                 found.add(path.relative_to(ROOT).as_posix())
-    assert found == {"app/api/connector_management_api.py"}
+    assert found == set()
 
 
 # ---- end to end: Core handler -> the REAL `python -m connectors.runner` subprocess -> a fake vendor (all 127.0.0.1)

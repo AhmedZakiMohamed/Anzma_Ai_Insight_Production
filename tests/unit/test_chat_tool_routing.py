@@ -92,6 +92,12 @@ class RegistryTests(unittest.TestCase):
                     tool_router.authorize(spec, RESTRICTED)
             tool_router.authorize(spec, None)       # auth off / deployment token: unrestricted
 
+    def test_authorize_allows_every_tool_when_there_is_no_authorization(self):
+        # Pins current behaviour: authorization None means sign-in is disabled (ANZMA_AUTH_DISABLED, a local-development
+        # mode that Config's validate_security refuses unless ANZMA_ENVIRONMENT=local), so no scope exists to check.
+        for spec in tool_router.REGISTRY.values():
+            self.assertIsNone(tool_router.authorize(spec, None))
+
     def test_prompt_is_versioned_and_covers_both_languages(self):
         self.assertIn("Arabic", tool_router.ROUTER_PROMPT)
         self.assertIn("no tool", tool_router.ROUTER_PROMPT)

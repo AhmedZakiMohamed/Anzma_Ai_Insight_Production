@@ -136,35 +136,6 @@ class IdentityScopeCoversRemovedChecks(unittest.TestCase):
         self.assertEqual(args[2].authorized_buildings, frozenset({"BLD-A"}))
 
 
-class ConnectorManagementFailsClosedBeforeLookup(unittest.TestCase):
-    """O3 router (unwired): a signed-in caller gets the same 403 for a known and an unknown source, with no lookup first."""
-
-    def test_same_403_and_no_source_lookup_for_every_source_route(self):
-        from fastapi import FastAPI, Request
-        from fastapi.testclient import TestClient
-        from app.api import connector_management_api as cma
-
-        app = FastAPI()
-
-        @app.middleware("http")
-        async def signed_in(request: Request, call_next):
-            request.state.principal = SimpleNamespace(kind="user", user_id=7)
-            return await call_next(request)
-
-        app.include_router(cma.create_router(lambda: None))
-        window = {"from_utc": "2026-11-01T00:00:00Z", "to_utc": "2026-11-02T00:00:00Z"}
-        maps = {"mappings": [{"external_asset_id": "a", "asset_code": "b"}]}
-        calls = [("post", "/discover?from_utc=2026-11-01T00:00:00Z&to_utc=2026-11-02T00:00:00Z", None), ("get", "/mapping-options", None), ("put", "/mappings", maps),
-                 ("post", "/sync", window), ("get", "/sync-status", None)]
-        with patch.object(cma, "_source_context", side_effect=AssertionError("looked up before authorizing")):
-            client = TestClient(app)
-            for method, suffix, body in calls:
-                seen = {getattr(client, method)(f"/api/v1/connectors/sources/{code}{suffix}",
-                                                **({"json": body} if body is not None else {})).status_code
-                        for code in ("known-source", "no-such-source")}
-                self.assertEqual(seen, {403}, suffix)
-
-
 class ManagedChatTests(unittest.TestCase):
 
     def test_managed_chat_asks_for_building_before_running_analytics(self):
