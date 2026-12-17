@@ -54,10 +54,10 @@ def test_there_is_no_write_or_control_capability_in_the_vocabulary():
     assert not [c for c in CAPABILITIES if c.split(".")[0] in {"write", "control", "command", "actuate"}]
 
 
-def test_core_catalog_capabilities_come_from_the_validated_manifest():
+def test_core_connector_id_is_the_validated_manifest_id():
     from app.api import connector_setup_api as api
-    assert api.KNOWN_CAPABILITIES == declared_names(load_manifest(REST / "manifest.json")) == frozenset({"history.events"})
-    assert api.CONNECTOR_ID == "anzma.reference-rest"
+    assert declared_names(load_manifest(REST / "manifest.json")) == frozenset({"history.events"})   # what the runtime registers in Core
+    assert api.CONNECTOR_ID == load_manifest(REST / "manifest.json").id == "anzma.reference-rest"
 
 
 # ---------------------------------------------------------------------------------------------------------- descriptor

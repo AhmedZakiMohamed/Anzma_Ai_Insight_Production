@@ -125,7 +125,8 @@ def request_validation_handler(ingest: IngestAPI):
 
 
 MAX_BODY = 5 * 1024 * 1024
-_TOO_LARGE = {"/api/v1/ingest/batches": "BATCH_TOO_LARGE", "/api/v1/ingest/inventory-snapshots": "SNAPSHOT_TOO_LARGE"}
+_TOO_LARGE = {"/api/v1/ingest/batches": "BATCH_TOO_LARGE", "/api/v1/ingest/inventory-snapshots": "SNAPSHOT_TOO_LARGE",
+              "/api/v1/ingest/manifests": "MANIFEST_TOO_LARGE"}
 
 
 # Uses Starlette's private request._body: after any Starlette upgrade re-run tests/unit/test_ingest_body_cap.py.
@@ -204,6 +205,17 @@ def create_router(ingest: IngestAPI) -> APIRouter:
             return jsonable_encoder(ingest.inventory_state(authorization))
         except IngestionError as exc:
             return _error_response(exc)
+
+    @router.post("/api/v1/ingest/manifests", tags=["Ingestion"], dependencies=[])
+    def register_manifest(body: dict[str, Any], request: Request, authorization: str | None = Header(default=None)):
+        """Register one connector-manifest/1.0 (source key with scope ingest:manifest), so Core never reads connector files.
+        201 stored, 200 replay of the same manifest, 409 when the same adapter id and version hold different content."""
+        try:
+            outcome = ingest.register_manifest(authorization, body)
+        except IngestionError as exc:
+            return _error_response(exc)
+        return JSONResponse(status_code=200 if outcome.replay else 201, content=jsonable_encoder(outcome.manifest),
+                            headers={"Idempotent-Replay": "true"} if outcome.replay else {})
 
     @router.post("/events", status_code=201, tags=["Events"])
     def create_event(body: EventCreate):

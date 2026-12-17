@@ -160,6 +160,7 @@ _POLICIES = (
     ("POST", re.compile(r"^/api/v1/dashboard/layout/restore-default$"), "dashboard.customize"),
     ("PUT", re.compile(r"^/api/v1/dashboard/layout/default/\d+$"), "roles.manage"),
     ("POST", re.compile(r"^/api/v1/connectors/test-connection$"), "connectors.test"),
+    ("GET", re.compile(r"^/api/v1/connectors(?:/manifests|/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:status|mapping-review))?$"), "sources.view"),
     ("POST", re.compile(r"^/events$"), "sources.manage"),
     ("POST", re.compile(r"^/admin/users/invitations$"), "users.manage"),
     ("POST", re.compile(r"^/admin/users/\d+/invitation/resend$"), "users.manage"),

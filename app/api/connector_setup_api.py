@@ -1,16 +1,14 @@
 """Narrow, reference-only guided connection check for the G1 setup flow.
 
 Core never runs the vendor probe: it forwards the request to the connector runner over HTTP
-(docs/BLACK_BOX_ARCHITECTURE.md section 9). The bearer token is held in memory for this one call only.
+(docs/BLACK_BOX_ARCHITECTURE.md section 9). It never reads connector files either: the capability list comes from the manifest the
+runtime registered in Core (Ingestion box, ``get_manifest``). The bearer token is held in memory for this one call only.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import re
 from datetime import datetime, timezone
-from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -20,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.boxes.config.api import SYSTEM_CODES, config_box
 from app.boxes.identity.api import IdentityAPI
+from app.boxes.ingestion.api import IngestAPI, IngestionError
 
 log = logging.getLogger("anzma.connectors.setup")
 
@@ -36,32 +35,7 @@ class ConnectionRequest(BaseModel):
 MAX_REQUEST_BYTES = 8192
 MAX_RUNNER_RESPONSE_BYTES = 65536
 SECRET_HEADER = "X-Anzma-Runner-Secret"
-_CAPABILITY_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
-_PACKAGED_MANIFEST = Path(__file__).resolve().parents[2] / "connectors" / "reference_rest" / "manifest.json"
-
-
-def _manifest_declaration(path: Path) -> tuple[str, frozenset[str]]:
-    """(connector id, capability names) the packaged connector's manifest declares.
-
-    Core imports no connectors CODE (it calls the runner over HTTP), so the manifest is read as DATA. A manifest that is
-    missing or malformed stops Core at import rather than silently showing an empty or invented capability list. The
-    vocabulary check against the SDK lives in tests (tests/unit/test_sdk_vnext.py), where importing connectors is allowed.
-    """
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        connector_id, caps = doc["id"], doc["capabilities"]
-        ok = (isinstance(connector_id, str) and connector_id and isinstance(caps, list) and len(set(caps)) == len(caps)
-              and all(isinstance(c, str) and _CAPABILITY_NAME.fullmatch(c) for c in caps))
-    except (OSError, ValueError, KeyError, TypeError):
-        ok = False
-    if not ok:
-        raise RuntimeError("the packaged connector manifest is missing or invalid")
-    return connector_id, frozenset(caps)
-
-
-# The only capability names Core shows are the ones the packaged connector's manifest declares; anything else from the runner is
-# dropped (was a hard-coded literal; tests/unit/test_connector_setup_runner_call.py still pins it to the manifest).
-CONNECTOR_ID, KNOWN_CAPABILITIES = _manifest_declaration(_PACKAGED_MANIFEST)
+CONNECTOR_ID = "anzma.reference-rest"   # the only adapter this setup preview serves; its capabilities come from the registered manifest
 # Runner 422 codes Core relays (the code only; the text is Core's own, never the runner's).
 _RUNNER_422 = {
     "REQUEST_INVALID": "Provide a connector ID, approved endpoint origin, and bearer credential.",
@@ -117,7 +91,7 @@ async def _check_scope(identity: IdentityAPI, request: Request, building_code: s
         raise _denied()
 
 
-async def _ask_runner(payload: dict) -> dict:
+async def _ask_runner(payload: dict, known_capabilities: frozenset[str]) -> dict:
     """POST the check to the runner and return a validated result; every failure becomes a sanitized HTTPException."""
     settings = config_box().connectors()
     if not settings.runner_url or not settings.runner_secret:
@@ -152,7 +126,7 @@ async def _ask_runner(payload: dict) -> dict:
         caps = data.get("capabilities")
         if data.get("connector_id") == CONNECTOR_ID and isinstance(data.get("ok"), bool) and isinstance(caps, list):
             # Only names from the fixed list survive: no runner text reaches the user.
-            return {"ok": data["ok"], "capabilities": sorted({c for c in caps if isinstance(c, str)} & KNOWN_CAPABILITIES)}
+            return {"ok": data["ok"], "capabilities": sorted({c for c in caps if isinstance(c, str)} & known_capabilities)}
     elif status == 422 and code in _RUNNER_422:
         raise HTTPException(422, detail={"code": code, "message": _RUNNER_422[code]})
     elif status == 503 and code == "RUNNER_BUSY":
@@ -162,6 +136,20 @@ async def _ask_runner(payload: dict) -> dict:
     else:
         log.warning("connector runner answered HTTP %s", status)
     raise _runner_unavailable()
+
+
+async def _registered_capabilities(ingest: IngestAPI) -> frozenset[str]:
+    """Capability names of the reference adapter's registered manifest. No manifest = a typed 503, never a file read."""
+    try:
+        manifest = await asyncio.to_thread(ingest.get_manifest, CONNECTOR_ID)
+    except IngestionError as exc:
+        log.warning("test-connection: manifest unavailable (%s)", exc.code)
+        if exc.code == "MANIFEST_NOT_REGISTERED":
+            raise HTTPException(503, detail={"code": "CONNECTOR_MANIFEST_NOT_REGISTERED",
+                "message": "The connector manifest is not registered in Core. Run the manifest registration first."}) from None
+        raise HTTPException(503, detail={"code": "CONNECTOR_MANIFEST_UNAVAILABLE",
+            "message": "The connector manifest could not be read. Try again shortly."}) from None
+    return frozenset(manifest["capabilities"])
 
 
 def _approved_origin(endpoint: str) -> str:
@@ -197,7 +185,7 @@ def _approved_origin(endpoint: str) -> str:
     return origin
 
 
-def create_router(identity: IdentityAPI) -> APIRouter:
+def create_router(identity: IdentityAPI, ingest: IngestAPI) -> APIRouter:
     router = APIRouter()
 
     @router.post("/api/v1/connectors/test-connection", summary="Test an approved reference connector")
@@ -225,9 +213,11 @@ def create_router(identity: IdentityAPI) -> APIRouter:
             raise HTTPException(422, detail={"code": "CREDENTIAL_INVALID",
                                               "message": "The credential is empty, too long, or contains unsupported characters."})
         origin = _approved_origin(body.endpoint_url)
+        known_capabilities = await _registered_capabilities(ingest)
         started = monotonic()
         checked_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        result = await _ask_runner({"connector_id": body.connector_id, "endpoint_url": origin, "bearer_token": credential})
+        result = await _ask_runner({"connector_id": body.connector_id, "endpoint_url": origin, "bearer_token": credential},
+                                   known_capabilities)
         ok = result["ok"]
         # Core never relays runner or vendor text: fixed messages only.
         return {"connector_id": body.connector_id, "ok": ok, "checked_at": checked_at,

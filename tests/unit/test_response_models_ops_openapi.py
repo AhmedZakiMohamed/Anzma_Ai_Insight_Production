@@ -50,7 +50,9 @@ TYPED = {
 STILL_UNTYPED = {("post", "/alerts"), ("post", "/events"), ("post", "/api/v1/ingest/batches"), ("get", "/api/v1/ingest/batches/{batch_id}"),
                  ("post", "/api/v1/ingest/inventory-snapshots"), ("get", "/api/v1/ingest/inventory-snapshots/state"),
                  ("get", "/api/v1/alerts/stream"), ("get", "/api/v1/alerts/stream/latest"), ("post", "/api/v1/connectors/test-connection"),
-                 ("put", "/api/v1/dashboard/layout/default/{role_id}")}
+                 ("put", "/api/v1/dashboard/layout/default/{role_id}"),
+                 ("post", "/api/v1/ingest/manifests"), ("get", "/api/v1/connectors"), ("get", "/api/v1/connectors/manifests"),
+                 ("get", "/api/v1/connectors/{source}/status"), ("get", "/api/v1/connectors/{source}/mapping-review")}
 REQUEST_BODIES = {("post", "/incidents/{incident_id}/status"): "IncidentStatusIn", ("post", "/api/v1/analytics/execute"): "AnalyticsRequest",
                   ("post", "/chat"): "ChatIn", ("post", "/auth/login"): "LoginRequest"}
 

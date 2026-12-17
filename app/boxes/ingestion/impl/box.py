@@ -10,13 +10,14 @@ from uuid import UUID
 
 from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable, json_param
-from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome, InventoryOutcome
+from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome, InventoryOutcome, ManifestOutcome
 from app.boxes.ingestion.errors import EventConflict, EventInvalid, EventUnavailable, IngestionError
-from app.boxes.ingestion.impl import batches, inventory
+from app.boxes.ingestion.impl import batches, connector_status, inventory, manifests
 
 logger = logging.getLogger("anzma.ingestion")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
 INVENTORY_SCOPE = "ingest:inventory"
+MANIFEST_SCOPE = "ingest:manifest"
 _SCHEMA_MISSING = "Apply database migrations 006–008 before using Core ingestion."
 
 
@@ -206,6 +207,82 @@ class IngestionImpl:
                                         for o, v in state.items()}}
         except DB_ERRORS as exc:
             logger.warning("inventory database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
+
+    def register_manifest(self, authorization: str | None, body: dict[str, Any]) -> ManifestOutcome:
+        try:
+            conn = self.db.connection()
+            try:
+                with conn.cursor() as cur:
+                    if not db_api.manifests_schema_ready(cur):
+                        raise IngestionError(503, "MANIFEST_SCHEMA_NOT_APPLIED", "Apply database migration 026 before registering manifests.",
+                                             retryable=False)
+                    source = batches.authenticate(cur, authorization)
+                    if MANIFEST_SCOPE not in (source.get("scopes") or []):
+                        raise IngestionError(403, "SCOPE_DENIED", "This credential is not allowed to register connector manifests.")
+                    conn.commit()  # keep last_used_at for a valid credential, as ingest_batch does
+                    key_prefix = batches.parse_key_prefix((authorization or "")[7:].strip())
+                    retry_after = self.limiter.retry_after(key_prefix or "")
+                    if retry_after is not None:
+                        raise IngestionError(429, "RATE_LIMITED", "Ingestion rate limit exceeded; retry after the indicated delay.",
+                                             retryable=True, retry_after=retry_after)
+                    row, replay = manifests.register(cur, body, source["source_id"])
+                    conn.commit()
+                    return ManifestOutcome(manifests.view(row), replay)
+            finally:
+                conn.close()
+        except DB_ERRORS as exc:
+            logger.warning("manifest database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same manifest.",
+                                 retryable=True) from exc
+
+    def list_manifests(self) -> list[dict[str, Any]]:
+        try:
+            with self.db.connection() as conn:
+                with conn.cursor() as cur:
+                    self._manifests_ready(cur)
+                    return [manifests.view(row) for row in db_api.list_manifest_rows(cur)]
+        except DB_ERRORS as exc:
+            logger.warning("manifest database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
+
+    def get_manifest(self, adapter_id: str, version: str | None = None) -> dict[str, Any]:
+        try:
+            with self.db.connection() as conn:
+                with conn.cursor() as cur:
+                    self._manifests_ready(cur)
+                    row = db_api.get_manifest_row(cur, adapter_id, version)
+                    if row is None:
+                        raise IngestionError(404, "MANIFEST_NOT_REGISTERED",
+                                             "No manifest is registered for this adapter; run the manifest registration.")
+                    return manifests.view(row)
+        except DB_ERRORS as exc:
+            logger.warning("manifest database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
+
+    @staticmethod
+    def _manifests_ready(cur) -> None:
+        if not db_api.manifests_schema_ready(cur):
+            raise IngestionError(503, "MANIFEST_SCHEMA_NOT_APPLIED", "Apply database migration 026 before using connector manifests.",
+                                 retryable=False)
+
+    def source_status(self, *, building_ids, source_code: str | None = None) -> list[dict[str, Any]]:
+        try:
+            with self.db.connection() as conn:
+                with conn.cursor() as cur:
+                    return connector_status.source_status(cur, building_ids, source_code)
+        except DB_ERRORS as exc:
+            logger.warning("connector status database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
+
+    def mapping_review(self, source_code: str, *, building_ids, evidence_origin: str = "live_customer_site",
+                       status: str = "all", limit: int = 100, offset: int = 0) -> dict[str, Any]:
+        try:
+            with self.db.connection() as conn:
+                with conn.cursor() as cur:
+                    return connector_status.mapping_review(cur, source_code, building_ids, evidence_origin, status, limit, offset)
+        except DB_ERRORS as exc:
+            logger.warning("mapping review database unavailable: %s", type(exc).__name__)
             raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.", retryable=True) from exc
 
     def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,

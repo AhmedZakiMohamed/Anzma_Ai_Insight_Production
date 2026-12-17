@@ -1,9 +1,9 @@
 """Fake Ingestion box (IngestAPI) for tests of routers and other boxes and for the contract test: no database, no limiter."""
 from __future__ import annotations
 
-from app.boxes.ingestion.api import BatchOutcome, IngestionError, InventoryOutcome
+from app.boxes.ingestion.api import BatchOutcome, IngestionError, InventoryOutcome, ManifestOutcome
 
-CONTRACT_VERSION = "1.2.0"
+CONTRACT_VERSION = "1.3.0"
 BATCH = {"batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11", "status": "ACCEPTED", "contract_version": "1.0",
          "counts": {"received": 0, "accepted": 0, "duplicate": 0, "rejected": 0}, "results": [], "rejected": [],
          "rejected_truncated": False, "warnings": [], "transaction": "COMMITTED"}
@@ -47,6 +47,36 @@ class FakeIngest:
         self.calls.append(("inventory_state", authorization))
         self._check(authorization)
         return {"source_code": "fake", "origins": {}}
+
+    def register_manifest(self, authorization, body) -> ManifestOutcome:
+        self.calls.append(("register_manifest", authorization, body))
+        self._check(authorization)
+        return ManifestOutcome({"id": body.get("id"), "version": body.get("version")}, self.replay)
+
+    def list_manifests(self) -> list:
+        self.calls.append(("list_manifests",))
+        if self.fail_with is not None:
+            raise self.fail_with
+        return []
+
+    def get_manifest(self, adapter_id, version=None) -> dict:
+        self.calls.append(("get_manifest", adapter_id, version))
+        if self.fail_with is not None:
+            raise self.fail_with
+        return {"id": adapter_id, "version": version or "0.1.0", "capabilities": ["history.events"]}
+
+    def source_status(self, *, building_ids, source_code=None) -> list:
+        self.calls.append(("source_status", building_ids, source_code))
+        if self.fail_with is not None:
+            raise self.fail_with
+        return []
+
+    def mapping_review(self, source_code, *, building_ids, evidence_origin="live_customer_site", status="all", limit=100,
+                       offset=0) -> dict:
+        self.calls.append(("mapping_review", source_code, building_ids, evidence_origin, status, limit, offset))
+        if self.fail_with is not None:
+            raise self.fail_with
+        return {"source_code": source_code, "items": []}
 
     def create_event(self, *, asset_id, event_type, ts, severity, details) -> dict:
         self.calls.append(("create_event", asset_id, event_type, ts, severity, details))

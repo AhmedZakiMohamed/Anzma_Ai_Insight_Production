@@ -43,6 +43,9 @@ Tags: **[Decided]** approved by the team; **[Proposed]** reserved for future wor
 |---|---|---|
 | `POST` | `/api/v1/ingest/batches` | Submit a batch of telemetry / event / state records. A single record is a batch of one. |
 | `GET` | `/api/v1/ingest/batches/{batch_id}` | Retrieve the stored result of a batch previously sent by the authenticated source (full rejection list). |
+| `POST` | `/api/v1/ingest/inventory-snapshots` | Store one `inventory/1.1` snapshot (scope `ingest:inventory`). See §11.2. |
+| `GET` | `/api/v1/ingest/inventory-snapshots/state` | Newest and authoritative snapshot per evidence origin for the authenticated source. See §11.2. |
+| `POST` | `/api/v1/ingest/manifests` | Register one `connector-manifest/1.0` (scope `ingest:manifest`). See §11.2. |
 
 One endpoint carries all three record types (`record_type` discriminates) so there is one validation pipeline and one idempotency mechanism. Per-type convenience endpoints are not in v1. Permission to send a type is enforced per record through key scopes (§11).
 
@@ -66,7 +69,7 @@ One endpoint carries all three record types (`record_type` discriminates) so the
 | Format | RFC 3339 in **UTC with a trailing `Z`**, fractional seconds allowed (≤ 6 digits). Example `2026-11-15T09:15:00Z`. |
 | Time zones | Connectors convert to UTC before sending. A timestamp with any offset (`+02:00`) or without `Z` is **rejected** (`INVALID_TIMESTAMP`), not silently converted. The original local time may be kept in `source_metadata.original_time`. Display time zones are a Core/UI concern (building time zone). |
 | Future data | `observed_at` must be ≤ `received_at + 5 min` (same tolerance `POST /events` uses today). Otherwise `FUTURE_TIMESTAMP`. |
-| Too old | No age cutoff is enforced by v1; valid late/backfill records are accepted subject to natural-key conflict rules. |
+| Too old | A record older than the maximum back-date is rejected `TIMESTAMP_TOO_OLD`: **90 days by default** (`batches.py`, `_observed_at`), overridable per source with `data_sources.max_backdate_days`. Records inside the limit are accepted, subject to natural-key conflict rules. (Owner decision 2026-12-16: the 90-day default stays. Earlier text saying "no age cutoff" was wrong and is corrected.) |
 | Late-arriving data | Accepted within the configured maximum back-date; records older than the limit are rejected `TIMESTAMP_TOO_OLD` (default 90 days, nullable per-source override). A record is *late* when `received_at − observed_at` exceeds the separate source delay threshold (default 15 min **[Proposed]**). Lateness is derived, not stored. Late data never rewrites existing samples. |
 
 An operator can configure/reset the source override with `python scripts/ingestion_admin.py set-backdate-limit --source-code SOURCE --max-backdate-days N` or `--use-default` (90 days).
@@ -413,7 +416,7 @@ JSON Schema (draft 2020-12):
 
 | Field | Required | Notes |
 |---|---|---|
-| `contract_version` | yes | `MAJOR.MINOR`. Core accepts the current MAJOR; older MAJORs only during a published deprecation window **[Open]**. |
+| `contract_version` | yes | `MAJOR.MINOR` in format. **What the code does today:** Core accepts exactly `"1.0"`; any other value (even `1.1`) is rejected `422 UNSUPPORTED_CONTRACT_VERSION` (`batches.py`, `process_batch`). Accepting later 1.x minors, and a deprecation window for older MAJORs, are **[Open]** and not implemented. |
 | `batch_id` | yes | UUID chosen by the connector. Idempotency key together with the authenticated source. |
 | `sent_at` | yes | Sender clock, UTC `Z`. |
 | `delivery_mode` | no | `LIVE` (default) or `BACKFILL` (store-and-forward replay after an outage). Informational: it never makes an asset look fresh (§9). |
@@ -652,7 +655,7 @@ Ingestion POSTs use a per-source-credential token bucket, applied only after suc
 | Presentation | `Authorization: Bearer azk_<prefix>_<secret>` |
 | Storage | Only a SHA-256 hash of the high-entropy random token is stored in `source_credentials`, plus a short prefix for lookup. The full secret is shown once at provisioning. |
 | Binding | A key belongs to exactly one source, and therefore one building. A request whose `source.source_code` differs from the key's source is refused `SOURCE_MISMATCH`. |
-| Scopes | `ingest:telemetry`, `ingest:event`, `ingest:state`. Checked per record. |
+| Scopes | `ingest:telemetry`, `ingest:event`, `ingest:state` (checked per record on batches); `ingest:inventory` (inventory snapshots, migration 025); `ingest:manifest` (adapter manifest registration, migration 026). No existing key has the last two: a key must be issued with them. |
 | Lifecycle | Expiry is optional; revocation is immediate; multiple active keys per source support rotation; `last_used_at` is recorded. |
 | Disabled source | `status = DISABLED/ERROR` or revoked key ⇒ `403 SOURCE_DISABLED`. |
 | Errors | Never reveal whether a source exists. Missing Authorization is `401 AUTH_MISSING`; a malformed, unknown, revoked, or expired key is `401 AUTH_INVALID` or `403 SOURCE_DISABLED` as applicable. |
@@ -721,6 +724,18 @@ unset API_KEY
 ```
 
 An accepted first record returns `200`, `status: ACCEPTED`, and `transaction: COMMITTED`. Retain the `batch_id` for retry and audit lookup. For a non-default host port, use that port in `API_URL`; container-to-container clients continue to use the service's internal port.
+
+### 11.2 Companion endpoints: inventory snapshots, manifests, status (added after v1; the batch contract above is unchanged)
+
+All three source-key endpoints use the same `Authorization: Bearer azk_...` rule, the same error envelope (`{"error": {"code", "message", "retryable"}}`), the per-key rate limit (`429` + `Retry-After`) and the 5 MiB body cap (`413`, codes `SNAPSHOT_TOO_LARGE` / `MANIFEST_TOO_LARGE`) read before the key is looked up. A key without the endpoint's scope gets `403 SCOPE_DENIED`.
+
+**`POST /api/v1/ingest/inventory-snapshots`** (scope `ingest:inventory`, migration 025). Body: an `inventory/1.1` snapshot (`snapshot_id`, `source_code`, `connector_id`, `connector_version`, `generated_at`, `complete`, `blocking_issues`, `assets`, `points`, `evidence_origin` `lab_restored_backup` | `live_customer_site`, `scope` `local_server` | `site_wide`, `coverage.local` / `coverage.site`, `evidence_digest`, `content_hash`; the hash rule is in `connectors/sdk/inventory_v11.py` and `app/boxes/ingestion/impl/inventory.py`). Answers `201` stored, or `200` + `Idempotent-Replay: true` for the same `snapshot_id` and `content_hash`. The answer states `scope`, `evidence_origin`, `coverage`, `authority` (`observed` | `authoritative_local`) and `authority_reason`. Only a complete `local_server` snapshot newer than the current one becomes authoritative; `site_wide` is never promoted in this phase. Snapshots are immutable and never write `assets`, mappings or discovered assets. Errors: `409 SNAPSHOT_ID_REUSED`; `422` with `CONTRACT_VERSION_UNSUPPORTED`, `ORIGIN_REQUIRED`, `SOURCE_MISMATCH`, `SNAPSHOT_INVALID`, `HASH_MISMATCH` or `COVERAGE_INCONSISTENT`; `503 INVENTORY_SCHEMA_NOT_APPLIED`.
+
+**`GET /api/v1/ingest/inventory-snapshots/state`** (same scope). Per evidence origin: the newest snapshot (coverage, blocking issues as counts) and the authoritative local-server snapshot, for the authenticated source only. Lab and live are never merged.
+
+**`POST /api/v1/ingest/manifests`** (scope `ingest:manifest`, migration 026). Body: one `connector-manifest/1.0` document with exactly the fields `id`, `version`, `api_contract` (`connector-manifest/1.0`), `vendor`, `supported_domains`, `capabilities`, `authentication_modes`, `pagination_style` (`cursor` | `offset` | `none`), `freshness_model`, `minimum_core_version`; every value is pattern-limited, so no free text or secret can be stored. `201` stored; `200` + `Idempotent-Replay: true` for the same `(id, version)` with the same content; `409 MANIFEST_VERSION_CONFLICT` for different content (raise the version; a registered manifest is never overwritten); `422 MANIFEST_INVALID` (the message names the field, never the value); `503 MANIFEST_SCHEMA_NOT_APPLIED`. Core never reads connector files: manifests reach it only this way or through `scripts/register_connector_manifests.py` (run at provisioning; it is the only reader of `connectors/*/manifest.json`).
+
+**Operator read routes (not source-key; user session and RBAC).** `GET /api/v1/connectors` (status of the sources in the caller's scope), `GET /api/v1/connectors/manifests`, `GET /api/v1/connectors/{source}/status`, `GET /api/v1/connectors/{source}/mapping-review?evidence_origin=&status=all|mapped|unmapped&limit=&offset=`. Permission `sources.view`. Administrators see every building; any other user only the buildings of a building-wide scope (a scope limited to one system is refused, because one source feeds several systems). A source outside the caller's scope answers `404 SOURCE_NOT_FOUND`, exactly like an unknown source. Status shows adapter name, version and capabilities, enabled, last receive / success / error time, the **category** of the last error (the reason code only, never the text), stored liveness, and per evidence origin the newest snapshot's counts of mapped and unmapped assets and points. The mapping review lists the newest snapshot's points with the Core device each resolves to (`device` null = unmapped); a point counts as mapped when its device is mapped, because Core stores no point-to-metric mapping yet. No key, token, credential id or inventory metadata is ever returned. **The review is read-only in this slice: saving or approving a mapping is a later slice.**
 
 ---
 
@@ -951,7 +966,7 @@ All 16 vectors in §13.3 have database-backed automated coverage in `tests/integ
 | P4 | Unmapped external asset | Reject `ASSET_UNRESOLVED`; no auto-create; audit/view support. | Implemented |
 | P5 | Unit conversion in Core | Deferred; connector converts. | Decided (deferred) |
 | P6 | `source_event_id` | Required for events. | Implemented |
-| P7 | Maximum back-date | No age cutoff in v1; natural-key conflict handling still applies. | Decided |
+| P7 | Maximum back-date | Default 90 days, nullable per-source override `max_backdate_days` (`TIMESTAMP_TOO_OLD`); natural-key conflict handling still applies. Corrected 2026-12-16 to match the code; owner kept the 90-day default. | Decided and implemented |
 | P8 | Path prefix `/api/v1` | `/api/v1/ingest/batches` and source-scoped batch lookup. | Decided and implemented |
 | P9 | Sanctioned value corrections | Not in v1. | Open |
 | P10 | Deprecation window for old MAJOR | Not defined. | Open |

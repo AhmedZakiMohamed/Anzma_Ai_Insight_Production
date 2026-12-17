@@ -27,7 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tests/ (for fake
 from app.api import connector_setup_api as api  # noqa: E402
 from app.boxes.config.api import config_box
 from app.boxes.identity.impl.rbac import Authorization, Scope
+from app.boxes.ingestion.api import IngestionError  # noqa: E402
 from fakes.identity import FakeIdentity  # noqa: E402
+from fakes.ingestion import FakeIngest  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
 SECRET = "runner-secret-0123456789"
@@ -97,7 +99,15 @@ class _Identity(FakeIdentity):
         return {"B1": 5, "B2": 6}.get(code)
 
 
-def _client(monkeypatch, url, secret=SECRET, principal="none", authz=None, timeout=None, origin=ORIGIN):
+class _Manifests(FakeIngest):
+    """The manifest table, as the runtime registered it (the packaged manifest's capabilities); Core reads no file."""
+
+    def get_manifest(self, adapter_id, version=None):
+        from connectors.reference_rest.connector import ReferenceRESTConnector
+        return {"id": adapter_id, "capabilities": list(ReferenceRESTConnector.manifest.capabilities)}
+
+
+def _client(monkeypatch, url, secret=SECRET, principal="none", authz=None, timeout=None, origin=ORIGIN, ingest=None):
     monkeypatch.setenv("ANZMA_RUNNER_URL", url)
     monkeypatch.setenv("ANZMA_RUNNER_SECRET", secret)
     monkeypatch.setenv("ANZMA_CONNECTOR_ALLOWED_ORIGINS", origin)
@@ -119,7 +129,7 @@ def _client(monkeypatch, url, secret=SECRET, principal="none", authz=None, timeo
             request.state.authorization = authz
         return await call_next(request)
 
-    app.include_router(api.create_router(_Identity()))
+    app.include_router(api.create_router(_Identity(), ingest if ingest is not None else _Manifests()))
     return TestClient(app)
 
 
@@ -262,9 +272,43 @@ def test_unknown_building_and_system_and_db_failure(monkeypatch, runner):
     assert _Runner.seen == []
 
 
-def test_known_capabilities_equal_the_reference_manifest():
-    from connectors.reference_rest.connector import ReferenceRESTConnector
-    assert api.KNOWN_CAPABILITIES == set(ReferenceRESTConnector.manifest.capabilities)
+def test_an_empty_manifest_table_is_a_typed_503_and_the_runner_is_not_called(monkeypatch, runner):
+    empty = FakeIngest(fail_with=IngestionError(404, "MANIFEST_NOT_REGISTERED", "none"))
+    got = _client(monkeypatch, runner, ingest=empty).post(ROUTE, json=BODY)
+    assert got.status_code == 503 and _detail(got)["code"] == "CONNECTOR_MANIFEST_NOT_REGISTERED" and _Runner.seen == []
+    broken = FakeIngest(fail_with=IngestionError(503, "SERVICE_UNAVAILABLE", "db"))
+    got = _client(monkeypatch, runner, ingest=broken).post(ROUTE, json=BODY)
+    assert got.status_code == 503 and _detail(got)["code"] == "CONNECTOR_MANIFEST_UNAVAILABLE" and _Runner.seen == []
+
+
+def test_capabilities_come_from_the_registered_manifest_not_from_a_file(monkeypatch, runner):
+    class Registered(FakeIngest):
+        def get_manifest(self, adapter_id, version=None):
+            return {"id": adapter_id, "capabilities": ["history.read"]}   # differs from the packaged file on purpose
+
+    got = _client(monkeypatch, runner, ingest=Registered()).post(ROUTE, json=BODY)
+    assert got.status_code == 200 and got.json()["capabilities"] == ["history.read"]
+
+
+def test_the_setup_path_never_reads_a_manifest_file(monkeypatch, runner):
+    import builtins
+    import importlib.util
+    import pathlib
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the setup path touched the filesystem")
+
+    path = ROOT / "app" / "api" / "connector_setup_api.py"
+    source = path.read_text(encoding="utf-8")
+    real_open = builtins.open
+    # A fresh import of the module must not read any manifest, and a whole request must not either.
+    monkeypatch.setattr(pathlib.Path, "read_text", refuse)
+    monkeypatch.setattr(builtins, "open", lambda f, *a, **k: refuse() if "manifest" in str(f) else real_open(f, *a, **k))
+    spec = importlib.util.spec_from_file_location("setup_api_fresh", path)
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    assert api.CONNECTOR_ID == "anzma.reference-rest" and not hasattr(api, "_PACKAGED_MANIFEST")
+    assert _client(monkeypatch, runner).post(ROUTE, json=BODY).status_code == 200
+    assert "manifest.json" not in source and "read_text" not in source
 
 
 @pytest.mark.parametrize("url,usable", [

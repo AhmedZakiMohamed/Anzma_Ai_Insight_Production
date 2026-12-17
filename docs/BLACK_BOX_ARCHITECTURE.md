@@ -18,9 +18,9 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.2.0 | alerts | 1.0.0 |
-| db | 3.2.0 | chat | 1.0.0 |
+| db | 3.3.0 | chat | 1.0.0 |
 | identity | 3.3.0 | dashboards | 1.1.0 |
-| model | 1.2.0 | ingestion | 1.2.0 |
+| model | 1.2.0 | ingestion | 1.3.0 |
 | analytics | 1.0.0 | | |
 
 QA (step 23b) saw the same nine versions in `health()` with all-fake boxes. Real boxes over a down fake DB report `down` with no driver text; **`health()` of the real boxes on a real DB was not verified** (G-178).
@@ -492,6 +492,8 @@ No simulator under `app/`: the simulators live in `connectors/reference_simulato
 - `ai_explainer.py`, `services/analytics/operational.py` (above), duplicate `014_*` migration, `explanation_source IN ('ollama','fallback')` vendor name in the schema (`anzma_schema_and_seed.sql:99`, audit §3).
 
 ---
+
+**Connector manifests and read-only status (G2, owner decisions 2026-12-17; Ingestion `CONTRACT_VERSION` 1.3.0, DB 3.3.0; migration `026_connector_manifests.sql`; both MINOR, additive).** Core no longer reads connector files: adapter manifests are rows of the new table `connector_manifests` (validated `connector-manifest/1.0`, capabilities as JSON, no secret), registered by the runtime through `POST /api/v1/ingest/manifests` (source key with the NEW scope `ingest:manifest`) or at provisioning by `scripts/register_connector_manifests.py` (the only reader of `connectors/*/manifest.json`; it goes through `register_manifest_on(cursor, body)`). Ingestion api.py gained `register_manifest`, `list_manifests`, `get_manifest`, `source_status`, `mapping_review` and `register_manifest_on`; the SQL is `app/boxes/db/impl/connector_rows.py` (9 names re-exported by the DB api). New router `app/api/connector_status_api.py` (mapped to the Ingestion box in the boundary test; allowlist unchanged): `GET /api/v1/connectors`, `/manifests`, `/{source}/status`, `/{source}/mapping-review`, permission `sources.view`, building-wide scopes only, an out-of-scope source is 404 (see `docs/INGESTION_CONTRACT.md` section 11.2). `connector_setup_api.py` takes its capability list from `get_manifest("anzma.reference-rest")` and answers a typed 503 `CONNECTOR_MANIFEST_NOT_REGISTERED` when the table is empty, so a fresh environment must run the registration script. The mapping review is read-only; saving mappings is a later slice.
 
 ## 9. `/setup` "Test connection" after step 19 (Option B approved by owner 2026-12-08)
 

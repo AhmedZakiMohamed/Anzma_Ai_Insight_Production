@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Collection, Protocol
 
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.ingestion.errors import (EventConflict, EventError, EventInvalid, EventUnavailable,  # noqa: F401  (re-exported)
@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.2.0"   # 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
+CONTRACT_VERSION = "1.3.0"   # 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,12 @@ class BatchOutcome:
 class InventoryOutcome:
     result: dict[str, Any]      # snapshot_id, content_hash, scope, evidence_origin, complete, coverage, authority, reason
     replay: bool                # True: the same snapshot_id and content_hash was already stored
+
+
+@dataclass(frozen=True)
+class ManifestOutcome:
+    manifest: dict[str, Any]    # the validated connector-manifest/1.0 document plus registered_at
+    replay: bool                # True: the same (id, version) was already registered with the same content
 
 
 class AdmissionLimiter(Protocol):
@@ -69,6 +75,30 @@ class IngestAPI(Protocol):
         """Per evidence origin: the newest snapshot (coverage, issues as counts) and the authoritative local-server
         snapshot, for the authenticated source. Counts and coverage only; lab and live are never merged."""
 
+    def register_manifest(self, authorization: str | None, body: dict[str, Any]) -> ManifestOutcome:
+        """Store one ``connector-manifest/1.0`` document for the authenticated source (credential scope ``ingest:manifest``). A
+        registered (id, version) is never overwritten: the same content is a replay, different content is 409
+        MANIFEST_VERSION_CONFLICT. Raises IngestionError (401/403 auth, 422 MANIFEST_INVALID, 429, 503)."""
+
+    def list_manifests(self) -> list[dict[str, Any]]:
+        """Every registered manifest, ordered by adapter id and version. The caller authorizes; no building data."""
+
+    def get_manifest(self, adapter_id: str, version: str | None = None) -> dict[str, Any]:
+        """One manifest (the most recently registered version when ``version`` is None). Raises IngestionError 404
+        MANIFEST_NOT_REGISTERED, 503 MANIFEST_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE. Core never reads connector files."""
+
+    def source_status(self, *, building_ids: Collection[int] | None, source_code: str | None = None) -> list[dict[str, Any]]:
+        """Read-only status per source inside ``building_ids`` (None = every building, empty = none; at most 200 sources):
+        adapter, enabled, last success, last error CATEGORY (never the text), stored liveness, and per evidence origin the newest
+        inventory snapshot with mapped / unmapped asset and point counts. No secret or credential data. Raises IngestionError
+        (503 CONNECTOR_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE)."""
+
+    def mapping_review(self, source_code: str, *, building_ids: Collection[int] | None, evidence_origin: str = "live_customer_site",
+                       status: str = "all", limit: int = 100, offset: int = 0) -> dict[str, Any]:
+        """Read-only list of the newest snapshot's points of one source with the Core device each resolves to, or None when
+        unmapped (``status`` all | mapped | unmapped; limit 1-500). Raises IngestionError (404 SOURCE_NOT_FOUND for an unknown OR
+        out-of-scope source, 422 EVIDENCE_ORIGIN_INVALID / STATUS_INVALID / PAGINATION_INVALID, 503)."""
+
     def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,
                      details: dict[str, Any] | None) -> dict[str, Any]:
         """Legacy ``POST /events``: store one event. Raises EventInvalid / EventConflict / EventUnavailable."""
@@ -81,6 +111,14 @@ def ingestion_box(db: ConnectionProvider, limiter: AdmissionLimiter) -> IngestAP
     """The real implementation over the operational connections and the per-source ingestion rate limiter."""
     from app.boxes.ingestion.impl.box import IngestionImpl   # lazy: impl imports api.py
     return IngestionImpl(db, limiter, CONTRACT_VERSION)
+
+
+def register_manifest_on(cursor: Any, body: dict[str, Any]) -> ManifestOutcome:
+    """Provisioning entry (``scripts/register_connector_manifests.py``): validate and store one manifest on a caller-owned
+    dict-row cursor, with no source key. The caller owns the transaction. Raises IngestionError (422 / 409)."""
+    from app.boxes.ingestion.impl import manifests
+    row, replay = manifests.register(cursor, body, None)
+    return ManifestOutcome(manifests.view(row), replay)
 
 
 def asset_identity(cursor: Any) -> IdentityMappings:
