@@ -16,6 +16,7 @@ from app.boxes.chat.api import chat_box
 from app.boxes.config.api import ConfigAPI, Settings, config_box
 from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
+from app.boxes.discovery.api import discovery_box
 from app.boxes.identity.api import InMemoryTokenBucket, identity_box
 from app.boxes.ingestion.api import ingestion_box
 from app.boxes.model.api import model_box
@@ -38,7 +39,7 @@ class OperationalDb:
 
 class Container:
     def __init__(self, config: ConfigAPI, settings: Settings, db=None, model=None, ingest=None, analytics=None, alerts=None,
-                 chat=None, dashboards=None, identity=None):
+                 chat=None, dashboards=None, identity=None, discovery=None):
         self.config = config
         self.settings = settings            # read once at build; never serialised (tests/unit/test_settings_not_serialised.py)
         self._db = db                       # an override (a fake); None = the real DB box, built per use from the PG* now
@@ -66,6 +67,8 @@ class Container:
                                                            db_errors=(*OPERATIONAL_ERRORS, DbUnavailable))
         # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
         self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
+        # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)
+        self.discovery = discovery if discovery is not None else discovery_box(self.operational_db)
 
     @property
     def db(self):
@@ -82,7 +85,7 @@ class Container:
         report = {}
         for name, box in (("config", self.config), ("db", self.db), ("identity", self.identity), ("model", self.model), ("ingestion", self.ingest),
                            ("analytics", self.analytics), ("alerts", self.alerts), ("chat", self.chat),
-                           ("dashboards", self.dashboards)):
+                           ("dashboards", self.dashboards), ("discovery", self.discovery)):
             try:
                 report[name] = BoxHealth.from_box(box.health())
             except Exception as exc:
@@ -93,13 +96,13 @@ class Container:
 
 def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
     """Build order follows the import matrix, bottom up: config -> db -> identity -> model -> ingestion -> analytics -> alerts -> chat ->
-    dashboards. ``overrides`` swaps in fakes (keys "config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat",
-    "dashboards")."""
+    dashboards -> discovery. ``overrides`` swaps in fakes (keys "config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat",
+    "dashboards", "discovery")."""
     overrides = dict(overrides or {})
-    unknown = set(overrides) - {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
+    unknown = set(overrides) - {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards", "discovery"}
     if unknown:
         raise ValueError(f"unknown box override: {sorted(unknown)}")
     config = overrides.get("config") or config_box()
     return Container(config, settings if settings is not None else config.load_settings(), overrides.get("db"),
                      overrides.get("model"), overrides.get("ingestion"), overrides.get("analytics"), overrides.get("alerts"),
-                     overrides.get("chat"), overrides.get("dashboards"), overrides.get("identity"))
+                     overrides.get("chat"), overrides.get("dashboards"), overrides.get("identity"), overrides.get("discovery"))

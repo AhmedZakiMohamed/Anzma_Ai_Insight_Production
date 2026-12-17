@@ -15,6 +15,7 @@ from fakes.analytics import FakeAnalytics  # noqa: E402
 from fakes.config import FakeConfig  # noqa: E402
 from fakes.dashboards import FakeDashboards  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
+from fakes.discovery import FakeDiscovery  # noqa: E402
 from fakes.identity import FakeIdentity  # noqa: E402
 from fakes.ingestion import FakeIngest  # noqa: E402
 from fakes.model import FakeModel  # noqa: E402
@@ -24,9 +25,10 @@ def test_container_builds_with_fakes_and_aggregates_health():
     c = shell.build_container(overrides={"config": FakeConfig(), "db": FakeDb(), "model": FakeModel(),
                                          "ingestion": FakeIngest(), "analytics": FakeAnalytics(),
                                          "alerts": FakeAlerts(),
-                                         "dashboards": FakeDashboards(), "identity": FakeIdentity()})
+                                         "dashboards": FakeDashboards(), "identity": FakeIdentity(),
+                                         "discovery": FakeDiscovery()})
     report = c.health()
-    assert set(report) == {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards"}
+    assert set(report) == {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards", "discovery"}
     assert all(isinstance(h, BoxHealth) and h.status == "ok" and isinstance(h.checks[0], Check) for h in report.values())
     assert c.db is c.operational_db and c.settings == load_settings({})
 

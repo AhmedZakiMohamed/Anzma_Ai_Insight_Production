@@ -22,6 +22,10 @@ from app.boxes.db.impl.inventory_rows import (  # noqa: F401  (re-exported: inve
 from app.boxes.db.impl.connector_rows import (  # noqa: F401  (re-exported: connector manifest registry and status/mapping review, migration 026, G2)
     MAX_STATUS_SOURCES, get_manifest_row, latest_snapshot, list_manifest_rows, manifests_schema_ready, mapping_counts,
     mapping_review_points, register_manifest_row, source_status_rows)
+from app.boxes.db.impl.discovery_rows import (  # noqa: F401  (re-exported: Discovery runs, nodes, tree, audit, migration 027; plus the inventory read that feeds them)
+    MAX_INVENTORY_NODES, discovery_raw_nodes, discovery_schema_ready, discovery_tree_nodes, find_source_id, get_discovery_run,
+    insert_discovery_audit, insert_discovery_nodes, insert_discovery_run, inventory_nodes, lock_discovery_source,
+    recent_discovery_runs)
 from app.boxes.db.impl.dashboard_core import (  # noqa: F401  (re-exported: the cursor-style KPI core, step 20 slice 3)
     asset_status_rows, format_ts, get_dashboard_summary as core_dashboard_summary, open_readonly)
 from app.boxes.db.impl.equipment_health import EquipmentHealthData  # noqa: F401
@@ -124,7 +128,7 @@ FreshnessPage = tuple[SnapshotRow, int, list[FreshnessCountRow], list[FreshnessR
 SourceLivenessPage = tuple[SnapshotRow, int, list[SourceLivenessRow]]
 DataGapPage = tuple[list[DataGapRow], int, list[DataGapCauseChange]]
 
-CONTRACT_VERSION = "3.3.0"   # 3.3.0: 9 re-exported names of the connector manifest registry and the read-only status / mapping review (migration 026, G2; MINOR, additive). 3.2.0: two additive groups of re-exported names (MINOR): 6 inventory snapshot cursor functions (migration 025, T2) and 10 shared operational reads (operational_reads: alert_event_counts, alert_record_page, building_id_for_code, camera_status, incident_kpi_systems, latest_crac_temperature, latest_metric_reading, open_incident_counts, open_incident_rows, overview_window; step 3, Chat = Dashboard reads). 3.1.0: row TypedDicts of the freshness / liveness / data-gap / alert-scope reads, annotations only (step 22c, MINOR). 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
+CONTRACT_VERSION = "3.4.0"   # 3.4.0: 12 re-exported names of the Discovery store (migration 027: runs, raw nodes, tree, audit) and the inventory_nodes read (MINOR, additive). 3.3.0: 9 re-exported names of the connector manifest registry and the read-only status / mapping review (migration 026, G2; MINOR, additive). 3.2.0: two additive groups of re-exported names (MINOR): 6 inventory snapshot cursor functions (migration 025, T2) and 10 shared operational reads (operational_reads: alert_event_counts, alert_record_page, building_id_for_code, camera_status, incident_kpi_systems, latest_crac_temperature, latest_metric_reading, open_incident_counts, open_incident_rows, overview_window; step 3, Chat = Dashboard reads). 3.1.0: row TypedDicts of the freshness / liveness / data-gap / alert-scope reads, annotations only (step 22c, MINOR). 3.0.0: store_alerts_legacy removed (step 21, G-138; MAJOR: a public name that 2.1.0 added; no caller). 2.3.0: the dashboard KPI, stored-alert/freshness and cursor SQL lives in impl/ (step 20 slice 3); new names, none removed (MINOR). 2.2.0: connect() forwarder for the shell, security and the ops scripts (MINOR). 2.1.0: repository-style cursor functions for the Alerts box (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet)
 
 
 class DbAPI(Protocol):

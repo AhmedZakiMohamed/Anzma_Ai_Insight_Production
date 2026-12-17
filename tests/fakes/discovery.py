@@ -1,0 +1,106 @@
+"""Fakes for the Discovery box: ``FakeDiscovery`` (the DiscoveryAPI for other boxes' tests and the contract test) and
+``MemoryStore`` (an in-memory stand-in for the DB box's discovery functions, so the real box code runs with no database)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryTree, RunDiff
+
+CONTRACT_VERSION = "1.1.0"
+NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
+RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
+
+
+class FakeDiscovery:
+    """Records every call and answers canned data. ``fail_with`` (a DiscoveryError) is raised instead of answering;
+    ``down=True`` makes health() report down."""
+
+    def __init__(self, *, fail_with: Exception | None = None, down: bool = False):
+        self.fail_with, self.down, self.calls = fail_with, down, []
+
+    def _go(self, name, *args, **kwargs):
+        self.calls.append((name, args, kwargs))
+        if self.fail_with is not None:
+            raise self.fail_with
+
+    def run_discovery_from_nodes(self, source_code, nodes, *, unmapped_points=None):
+        self._go("run_discovery_from_nodes", source_code, nodes, unmapped_points=unmapped_points)
+        return RUN
+
+    def run_discovery_from_inventory(self, source_code, *, evidence_origin="live_customer_site"):
+        self._go("run_discovery_from_inventory", source_code, evidence_origin=evidence_origin)
+        return RUN
+
+    def latest_tree(self, source_code):
+        self._go("latest_tree", source_code)
+        return DiscoveryTree(RUN, ())
+
+    def diff_runs(self, source_code, base_run_id=None, other_run_id=None):
+        self._go("diff_runs", source_code, base_run_id, other_run_id)
+        return RunDiff((), (), ())
+
+    def gaps(self, source_code):
+        self._go("gaps", source_code)
+        return []
+
+    def health(self) -> dict:
+        return {"box": "discovery", "status": "down" if self.down else "ok", "contract_version": CONTRACT_VERSION,
+                "checks": [{"name": "schema", "ok": not self.down, "latency_ms": None, "message": "fake"}]}
+
+
+class MemoryStore:
+    """Replaces the DB box functions the Discovery box calls. ``sources``: source_code -> source_id. ``snapshots``:
+    source_id -> (snapshot dict, inventory rows). Everything is kept per run, nothing is ever removed."""
+
+    def __init__(self, sources=None, snapshots=None, schema_ready=True):
+        self.sources, self.snapshots, self.schema_ready = dict(sources or {"S1": 1}), dict(snapshots or {}), schema_ready
+        self.runs, self.raw, self.tree, self.audits, self.commits = [], {}, {}, [], 0
+
+    def apply(self, monkeypatch):
+        from app.boxes.db import api
+        for name in ("discovery_schema_ready", "find_source_id", "lock_discovery_source", "recent_discovery_runs", "get_discovery_run",
+                     "insert_discovery_run", "insert_discovery_nodes", "insert_discovery_audit", "discovery_raw_nodes",
+                     "discovery_tree_nodes", "latest_snapshot", "inventory_nodes"):
+            monkeypatch.setattr(api, name, getattr(self, name))
+        return self
+
+    def discovery_schema_ready(self, cur):
+        return self.schema_ready
+
+    def find_source_id(self, cur, code):
+        return self.sources.get(code)
+
+    def lock_discovery_source(self, cur, source_id):
+        pass
+
+    def insert_discovery_run(self, cur, source_id, counts, complete):
+        run = {"run_id": len(self.runs) + 1, "source_id": source_id, "created_at": NOW, "complete": complete,
+               "node_count": counts["nodes"], "new_count": counts["new"], "changed_count": counts["changed"],
+               "missing_count": counts["missing"], "gap_count": counts["gaps"], "returned_count": counts["returned"]}
+        self.runs.append(run)
+        return {"run_id": run["run_id"], "created_at": NOW}
+
+    def insert_discovery_nodes(self, cur, run_id, raw_nodes, tree_nodes):
+        self.raw[run_id], self.tree[run_id] = list(raw_nodes), list(tree_nodes)
+
+    def insert_discovery_audit(self, cur, run_id, entry):
+        self.audits.append((run_id, entry))
+
+    def recent_discovery_runs(self, cur, source_id, limit):
+        return [r for r in reversed(self.runs) if r["source_id"] == source_id][:limit]
+
+    def get_discovery_run(self, cur, source_id, run_id):
+        return next((r for r in self.runs if r["source_id"] == source_id and r["run_id"] == run_id), None)
+
+    def discovery_raw_nodes(self, cur, run_id):
+        return self.raw[run_id]
+
+    def discovery_tree_nodes(self, cur, run_id):
+        return self.tree[run_id]
+
+    def latest_snapshot(self, cur, source_id, origin):
+        found = self.snapshots.get(source_id)
+        return None if found is None else found[0]
+
+    def inventory_nodes(self, cur, source_id, snapshot_pk):
+        return self.snapshots[source_id][1]

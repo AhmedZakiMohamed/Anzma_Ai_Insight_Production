@@ -44,7 +44,7 @@ REPO = Path(__file__).resolve().parents[2]
 ALLOWLIST_FILE = Path(__file__).with_name("box_boundaries_allowlist.txt")
 
 TARGET_BOXES = ("config", "db", "model", "identity", "ingestion", "analytics", "alerts", "chat",
-                "dashboards", "ui")
+                "dashboards", "discovery", "ui")
 # Doc section 4 matrix: importer -> boxes whose API it may import (same box is always fine).
 ALLOWED = {
     "config": set(),
@@ -56,6 +56,7 @@ ALLOWED = {
     "alerts": {"config", "db", "model", "identity", "analytics"},
     "chat": {"config", "model", "identity", "analytics"},
     "dashboards": {"config", "db", "identity", "analytics"},
+    "discovery": {"config", "db"},
 }
 DRIVERS = {"psycopg", "psycopg2", "psycopg_pool"}
 CONTAINER = "app/shell/container.py"

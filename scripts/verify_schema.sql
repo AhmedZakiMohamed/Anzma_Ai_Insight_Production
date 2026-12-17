@@ -13,7 +13,8 @@ WITH expected_tables(name) AS (VALUES
   ('user_sessions'),('account_tokens'),('dashboard_layouts'),
   ('connector_source_secrets'),('connector_sync_runs'),('connector_discovered_assets'),('connector_setup_audit'),
   ('inventory_snapshots'),('inventory_snapshot_issues'),('inventory_snapshot_assets'),('inventory_snapshot_points'),('inventory_authority'),
-  ('connector_manifests')),
+  ('connector_manifests'),
+  ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),

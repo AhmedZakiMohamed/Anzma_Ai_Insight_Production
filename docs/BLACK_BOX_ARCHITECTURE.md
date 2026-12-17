@@ -18,10 +18,12 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.2.0 | alerts | 1.0.0 |
-| db | 3.3.0 | chat | 1.0.0 |
+| db | 3.4.0 | chat | 1.0.0 |
 | identity | 3.3.0 | dashboards | 1.1.0 |
 | model | 1.2.0 | ingestion | 1.3.0 |
-| analytics | 1.0.0 | | |
+| analytics | 1.0.0 | discovery | 1.1.0 |
+
+**Discovery box (slice 1, 2026-12-17; the tenth box; design `docs/plans/specs/discovery/discovery-box-design.md`).** `app/boxes/discovery/{api.py, errors.py, types.py, impl/}`, `CONTRACT_VERSION` 1.1.0 (1.1.0 = every gap reason stored per node, `diff.returned`; both additive): `run_discovery_from_nodes`, `run_discovery_from_inventory`, `latest_tree`, `diff_runs`, `gaps`, `health`. It turns raw nodes (its own `RawNode`, never connector code) into a stored logical tree, compares runs (new / returned / changed / missing; a missing node is kept and marked, never deleted; `run.missing_count` = all nodes currently missing, `diff.missing` = went missing in that run), reports gaps (`no_data`, `discovery_incomplete`, `orphan_parent_missing`, `parent_cycle`, `unmapped_points`; every reason that applies is stored per node and `gaps()` returns one entry per node and reason) and writes one audit line per run ("auto-approved by discovery", counts only). Every node kind is `unclassified` (classification is slice 3). Migration `027_discovery.sql` adds `discovery_runs`, `discovery_raw_nodes`, `discovery_tree_nodes`, `discovery_audit`; the SQL is `app/boxes/db/impl/discovery_rows.py` (12 names re-exported by the DB api, so DB 3.3.0 -> 3.4.0, MINOR, additive). Imports allowed: Config and DB only (section 4 matrix row added in `tests/unit/test_box_boundaries.py`; allowlist unchanged, 1 entry). Built in `app/shell/container.py` (`Container.discovery`, `overrides["discovery"]`, one more entry in `health()`). No HTTP route, no runtime call, no dashboard use yet. **Not verified:** the SQL and the migration have never been run (static tests only); v1.1 inventory snapshots hold no folder nodes, so `no_data` cannot appear from real data until the v1.2 raw tree (slice 2).
 
 QA (step 23b) saw the same nine versions in `health()` with all-fake boxes. Real boxes over a down fake DB report `down` with no driver text; **`health()` of the real boxes on a real DB was not verified** (G-178).
 
