@@ -303,6 +303,21 @@ CASES = [
     Case("POST /api/v1/ingest/inventory-snapshots", "user-token-is-not-a-source-key", "admin", "POST", "/api/v1/ingest/inventory-snapshots", 401, {"json": {}}),
     Case("GET /api/v1/ingest/inventory-snapshots/state", "source-key-without-inventory-scope", "source", "GET", "/api/v1/ingest/inventory-snapshots/state", 403, {}),
     Case("GET /api/v1/ingest/inventory-snapshots/state", "user-token-is-not-a-source-key", "admin", "GET", "/api/v1/ingest/inventory-snapshots/state", 401, {}),
+    # connector manifests + read-only status / mapping review (G2). The seeded source key has no ingest:manifest scope (403); the
+    # restricted user holds sources.view for ONE system only, which is refused (a source feeds several systems). Goldens for the
+    # cases below are recorded inside the isolated runner (see the work-order report), never by hand.
+    Case("POST /api/v1/ingest/manifests", "source-key-without-manifest-scope", "source", "POST", "/api/v1/ingest/manifests", 403, {"json": {}}),
+    Case("POST /api/v1/ingest/manifests", "user-token-is-not-a-source-key", "admin", "POST", "/api/v1/ingest/manifests", 401, {"json": {}}),
+    Case("GET /api/v1/connectors", "admin", "admin", "GET", "/api/v1/connectors", 200, {}),
+    Case("GET /api/v1/connectors", "forbidden-system-restricted-scope", "restricted", "GET", "/api/v1/connectors", 403, {}),
+    Case("GET /api/v1/connectors/manifests", "admin-empty-table", "admin", "GET", "/api/v1/connectors/manifests", 200, {}),
+    Case("GET /api/v1/connectors/manifests", "forbidden-system-restricted-scope", "restricted", "GET", "/api/v1/connectors/manifests", 403, {}),
+    Case("GET /api/v1/connectors/{source}/status", "admin", "admin", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/status", 200, {}),
+    Case("GET /api/v1/connectors/{source}/status", "unknown-source-404", "admin", "GET", "/api/v1/connectors/NO-SUCH-SOURCE/status", 404, {}),
+    Case("GET /api/v1/connectors/{source}/status", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/status", 403, {}),
+    Case("GET /api/v1/connectors/{source}/mapping-review", "admin-no-snapshot", "admin", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 200, {}),
+    Case("GET /api/v1/connectors/{source}/mapping-review", "validation-bad-status", "admin", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 422, {"params": {"status": "zzz"}}),
+    Case("GET /api/v1/connectors/{source}/mapping-review", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 403, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "source-key", "source", "GET", f"/api/v1/ingest/batches/{BATCH_ID}", 200, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "unknown-batch", "source", "GET", "/api/v1/ingest/batches/00000000-0000-4000-8000-000000000000", 404, {}),
     # --- the destructive user routes last

@@ -1,0 +1,41 @@
+{
+  "no-credentials": {
+    "body": {
+      "error": {
+        "code": "AUTH_MISSING",
+        "message": "A source API key is required.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  },
+  "source-key-without-manifest-scope": {
+    "body": {
+      "error": {
+        "code": "SCOPE_DENIED",
+        "message": "This credential is not allowed to register connector manifests.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "user-token-is-not-a-source-key": {
+    "body": {
+      "error": {
+        "code": "AUTH_INVALID",
+        "message": "A valid source API key is required.",
+        "retryable": false
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  }
+}

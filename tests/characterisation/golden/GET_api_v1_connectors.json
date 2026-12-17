@@ -1,0 +1,57 @@
+{
+  "admin": {
+    "body": {
+      "items": [
+        {
+          "adapter": {
+            "capabilities": null,
+            "name": "characterisation",
+            "version": "1"
+          },
+          "building_code": "MAIN-TOWER",
+          "enabled": true,
+          "inventory": {
+            "lab_restored_backup": null,
+            "live_customer_site": null
+          },
+          "last_error_at": null,
+          "last_error_category": null,
+          "last_received_at": "<now>",
+          "last_success_at": "<now>",
+          "liveness": null,
+          "source_code": "CHAR-SOURCE",
+          "status": "ACTIVE"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-system-restricted-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Your role must allow viewing data sources for a whole building."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}
