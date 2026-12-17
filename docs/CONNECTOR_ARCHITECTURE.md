@@ -86,7 +86,7 @@ The only coupling point is the contract. The Core never calls a vendor system, a
 | 5 | Normalise time | Convert every timestamp to UTC with `Z`. Keep the original in `source_metadata`. |
 | 6 | Identify external devices | Send the vendor's stable device ID as `external_id`. Never invent or reuse IDs. |
 | 7 | Deliver through the one interface | Batches of records through `POST /api/v1/ingest/batches`, continuous or batched. |
-| 8 | Handle failures | Classify responses, retry safely with the same `batch_id`, buffer while the Core is unreachable (§6; **built for Reference REST only**, planned for the polled adapters). |
+| 8 | Handle failures | Classify responses, retry safely with the same `batch_id`, buffer while the Core is unreachable (§6; **built** for Reference REST and, in the runtime, for the polled adapters). |
 | 9 | Declare its identity | Present `source_code`, connector name and version on every batch. |
 | 10 | Report its own health | Optional `connector_status` (vendor link state, buffered and dropped counts) and keepalive batches. |
 
@@ -139,7 +139,7 @@ flowchart LR
 |---|---|
 | Source client | Vendor session, polling or subscription, reconnect. Knows nothing about Anzma. |
 | Normaliser | The only place vendor knowledge meets canonical names: ID mapping table, metric mapping, unit conversion, UTC conversion. Deterministic: the same raw input always yields the same record, including `observed_at` and `source_event_id`. |
-| Durable buffer (**planned for polled adapters, built for Reference REST only**) | Survives connector restarts (disk-backed queue or embedded database). Holds normalised records, not raw vendor payloads. |
+| Durable buffer (**built for Reference REST and for the runtime's polled adapters**) | Survives connector restarts (disk-backed queue or embedded database). Holds normalised records, not raw vendor payloads. |
 | Batcher | Groups records (target 500–1000, hard cap 5000) and **assigns `batch_id` once**, persisting it with the batch so a restart resends the same ID and payload. |
 | Ingestion client | HTTPS, API key, response classification, retry. |
 | Health reporter | Sends `connector_status` and, when idle, empty keepalive batches. |
@@ -161,7 +161,7 @@ stateDiagram-v2
     DEGRADED --> RUNNING: link restored, buffer draining
     RUNNING --> BACKOFF: Core unavailable (429/503/5xx/network)
     BACKOFF --> CONNECTING: delay elapsed
-    RUNNING --> STOPPED: shutdown (buffer persisted where built: Reference REST only)
+    RUNNING --> STOPPED: shutdown (buffer persisted on disk)
     DEGRADED --> STOPPED
     STOPPED --> [*]
 ```
@@ -204,7 +204,7 @@ Both are supported and are the same call. A connector with a stream sends small,
 
 ## 6. Errors, retry and store-and-forward
 
-> **Status: built versus planned.** Retry with the same `batch_id` is built in the runtime for every adapter. The durable store-and-forward buffer described below is **built for Reference REST only** (checkpoint plus outbox: a pending batch is re-sent verbatim once Core is back). **Planned, not built:** a durable buffer for the polled adapters (BACnet/IP, MQTT, EBO EWS). They keep no outbox: if Core stays unreachable longer than the retry budget, that interval's readings are lost and the next interval reads fresh values. Nothing here promises otherwise until that outbox exists. See `docs/RUNTIME_DEPLOYMENT.md` section 6.
+> **Status: built versus planned.** Retry with the same `batch_id` is built in the runtime for every adapter. The durable store-and-forward buffer is **built** for Reference REST (checkpoint plus outbox) and, in the runtime (`connectors/runtime/outbox.py`), for the polled adapters BACnet/IP, MQTT and EBO EWS: each batch is written to disk before Core is called and re-sent unchanged (same bytes, same `batch_id`) after an outage or restart. Limits per instance: 72 hours and 1 GiB by default; when full the **oldest** data is dropped and counted (`dropped_records`). It stores only readings already taken, never vendor history that was not read, and a full buffer still loses the oldest data. Tested offline with a fake sink and clock; **not yet verified against a real Core outage or the Linux lock path**. See `docs/RUNTIME_DEPLOYMENT.md` section 6.
 
 **Rule: retry only what is retryable, always with the same `batch_id` and the same payload.** Response classes are in `INGESTION_CONTRACT.md` §10.2 and §12.5.
 
@@ -218,7 +218,7 @@ Both are supported and are the same call. A connector with a stream sends small,
 
 **Store-and-forward.** The connector buffers while the Core is unreachable and drains in order of observation once it returns, as `delivery_mode: BACKFILL` when the data is old. The Core copes because ingestion is idempotent and ordering-independent.
 
-**Buffer limits.** When the buffer reaches its configured cap, the connector must apply an explicit policy (default: drop oldest) and **report the loss** through `connector_status.dropped_records` so the Core can show a known data gap instead of an unexplained silence. **[Proposed]**
+**Buffer limits.** When the buffer reaches its configured cap, the connector must apply an explicit policy (default: drop oldest) and **report the loss** through `connector_status.dropped_records` so the Core can show a known data gap instead of an unexplained silence. **[Built in the runtime outbox; owner-approved defaults 72 h and 1 GiB per instance; a batch Core rejects is quarantined and counted, the queue continues.]**
 
 **Back-pressure.** `429` and `503` are the Core's way to slow a connector. The Core's detection loop must not be starved by ingestion load (`HISTORIAN_DESIGN.md` §11).
 
@@ -282,7 +282,7 @@ A connector may be called ready when it:
 1. Passes the conformance vectors in `INGESTION_CONTRACT.md` §13.3 against a Core test instance.
 2. Produces byte-identical records for identical raw input (determinism), including `source_event_id` and `observed_at`.
 3. Persists `batch_id` with its batch across restarts.
-4. Demonstrates a Core outage: buffering, backoff, and a clean drain with no duplicates stored.
+4. Demonstrates a Core outage: buffering, backoff, and a clean drain with no duplicates stored. *(Runtime adapters: built and offline-tested in `tests/unit/test_runtime_outbox.py`; the real-Core demonstration is still open.)*
 5. Demonstrates a vendor outage: `DEGRADED`, no fabricated data, no `OFFLINE` inferred from silence.
 6. Converts units and time zones correctly (documented test cases, including a DST change).
 7. Sends no Core-derived fields and no internal IDs.
@@ -302,7 +302,7 @@ A connector may be called ready when it:
 | D4 | Partial acceptance within a batch | Decided |
 | D5 | API key per source to start; final model open | Decided / Open |
 | C1 | Connector-reported `connector_status` and keepalive batches | Proposed |
-| C2 | Buffer-overflow policy and `dropped_records` reporting | Proposed |
+| C2 | Buffer-overflow policy and `dropped_records` reporting | Decided (drop oldest, 72 h / 1 GiB); built in the runtime outbox, offline-tested |
 | C3 | Retry backoff parameters (1 s → 5 min, jitter) | Proposed |
 | C4 | Source `DEGRADED` threshold (20 % rejected over 10 batches) | Proposed |
 | C5 | Admin API vs file import for source registration and mappings | Open |

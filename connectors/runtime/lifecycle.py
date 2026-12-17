@@ -8,6 +8,7 @@ a non-retryable category (authentication, authorization, protocol, data, Core re
 from __future__ import annotations
 
 import enum
+import os
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from connectors.sdk import ConnectorFailure, ErrorCategory, classify_exception, 
 from connectors.sdk.errors import default_retryable
 
 from .config import ConfigurationError, InstanceConfig, SecretStore, resolve_secrets
+from .outbox import Outbox, OutboxSink
 from .registry import AdapterRegistration
 
 CONFIGURATION = "CONFIGURATION"
@@ -66,9 +68,13 @@ def _utc(moment: datetime) -> datetime:
 
 class Instance:
     def __init__(self, config: InstanceConfig, registration: AdapterRegistration, secrets: SecretStore, sink: Any = None,
-                 sink_factory: Callable[[str], Any] | None = None):
+                 sink_factory: Callable[[str], Any] | None = None, outbox_dir: str | None = None,
+                 clock: Callable[[], datetime] | None = None):
         self.config, self.registration, self._secrets, self._sink = config, registration, secrets, sink
         self._sink_factory = sink_factory
+        self._outbox_dir, self._clock = outbox_dir, clock
+        self._outbox: Outbox | None = None
+        self._delivery: Any = None              # what the adapter's job sees as ``ctx.sink``: the sink itself, or it behind the outbox
         self._lock = threading.RLock()          # guards every field below
         # Serialises the connector's health()/test_connection() for THIS instance (they may share one session or identity at the source).
         # Rules: held only around that one connector call; never acquired while holding ``_lock`` (stop() and the state code never take
@@ -144,6 +150,11 @@ class Instance:
                     core_key = self._secrets.resolve(self.config.core_key_ref)
                     self._sensitive += (core_key,)
                     self._sink = self._sink_factory(core_key)
+                self._delivery = self._sink
+                if self._outbox_dir and self._sink is not None and self.registration.durable_outbox:
+                    self._outbox = Outbox(os.path.join(self._outbox_dir, self.config.instance_id), max_hours=self.config.outbox_max_hours,
+                                          max_bytes=self.config.outbox_max_bytes, clock=self._clock)
+                    self._delivery = OutboxSink(self._outbox, self._sink)
                 if self.registration.instance_aware:         # opt-in only: other adapters are built exactly as before
                     connector = self.registration.build(dict(self.config.settings), secrets, instance_id=self.config.instance_id)
                 else:
@@ -299,7 +310,9 @@ class Instance:
                 connector, job, last_ok = self._connector, self._job, self.last_success_at
             try:
                 if job is not None:
-                    out = job(RunContext(self.config.instance_id, now, self._sink, self._stop.is_set, last_ok))
+                    if self._outbox is not None:       # deliver any backlog first, so it arrives even when this interval reads nothing
+                        self._delivery.drain()
+                    out = job(RunContext(self.config.instance_id, now, self._delivery, self._stop.is_set, last_ok))
                     if not isinstance(out, SyncOutcome):
                         raise TypeError("a sync job must return a SyncOutcome")
                     failure, complete, detail = None, out.complete, out.detail
@@ -352,4 +365,5 @@ class Instance:
                     "last_success_at": iso(self.last_success_at), "last_complete": self.last_complete,
                     "last_error": dict(self.last_error) if self.last_error else None,
                     "last_health": dict(self.last_health) if self.last_health else None,
-                    "last_test": dict(self.last_test) if self.last_test else None}
+                    "last_test": dict(self.last_test) if self.last_test else None,
+                    "outbox": self._outbox.stats() if self._outbox else None}

@@ -115,13 +115,27 @@ container will report unhealthy: use another health mechanism in that mode.
 * **One attempt plus two retries** per batch (waits 1 s, then 2 s; a `Retry-After` up to 8 s is honoured) for HTTP 429, 5xx, connection errors and timeouts.
   Every attempt sends the **same bytes, so the same `batch_id`**: Core answers a repeat with an idempotent replay (`Idempotent-Replay: true`), so a retry
   cannot create duplicate rows.
-* 401/403 (key unknown, revoked or lacking scope) and 400/422 (rejected) are **never retried**; the instance's circuit opens (`FAILED`) until an operator
-  fixes the cause and runs `reset`. Retryable failures back off (1, 2, 4, 8 s) and open the circuit after `max_consecutive_failures`.
+* 401/403 (key unknown, revoked or lacking scope) are **never retried**; the instance's circuit opens (`FAILED`) until an operator
+  fixes the cause and runs `reset`. 400/422 are never retried either (with the outbox, that batch is quarantined and the queue continues; see below). Retryable failures back off (1, 2, 4, 8 s) and open the circuit after `max_consecutive_failures`.
 * A batch is accepted only if Core reports **zero rejected records**; otherwise the run fails (`CORE_REJECTED`).
 * The circuit state and last success time survive a restart. The state directory must therefore be a persistent volume.
-* **Limit, by design of the polled adapters:** BACnet/IP, MQTT and EBO read *current* values on each interval and keep no outbox. If Core stays
-  unreachable longer than the retry budget, that interval's readings are lost and the next interval reads fresh values. Only Reference REST has a durable
-  checkpoint and outbox (a pending batch is re-sent verbatim once Core is back). A durable outbox for the polled adapters is not implemented.
+* **Durable outbox (BACnet/IP, MQTT, EBO EWS; built, tested offline only).** Every batch these adapters build is written to disk in
+  `<state dir>/outbox/<instance_id>/pending/` (atomic write, mode 0600, readings only, never a credential) before Core is called, and is removed only after Core
+  accepts it. After an outage or restart the queue is re-sent oldest first with the **same bytes and `batch_id`** (an idempotent replay; Core is not claimed to be
+  exactly-once), at the start of each interval and after each new batch, so it drains even when an interval reads nothing. A batch built while older data waits is
+  marked `delivery_mode: BACKFILL` before its first send (the first batch of an outage keeps `LIVE`: changing it later would make Core answer `409 BATCH_ID_REUSED`;
+  Core freshness uses `observed_at` either way). Batches over 5000 records or 5 MiB are split into new batches before they are stored.
+  * **Limits per instance:** 72 hours of data and 1 GiB (`outbox_max_hours`, `outbox_max_bytes` in the instance file; hours must be at most 2160, bytes at least 1024). When
+    either is exceeded the **oldest** batches are dropped and every record is counted (`dropped_records`, also sent in `source.connector_status` of later batches). A full
+    buffer therefore still loses the oldest data. Age is counted from the moment the batch was stored.
+  * **Core rejects a batch** (4xx such as 422 or 413, or a reply with rejected records): the batch moves to `rejected/` (newest 50 kept; the reason category is in the
+    file name) and is counted (`quarantined_batches`); the rest of the queue continues. **Transient errors** (429, 5xx, timeout) keep the batch and stop that drain.
+    401/403 or a protocol error keep the batch and fail the run as before (circuit opens).
+  * **Status** (`outbox` per instance): buffered batches/records/bytes, oldest age, dropped and quarantined counts, last drain error category, the two limits. No batch id,
+    record or payload text.
+  * It stores only readings already taken. Vendor history that was never read is not recovered, and the single-writer `runtime.lock` is what keeps a second process out.
+  * Reference REST is not wrapped: it keeps its own checkpoint and outbox.
+  * Not verified: the real Linux lock path and a real Core outage (tests use a fake sink and clock).
 
 ## 7. Tests
 

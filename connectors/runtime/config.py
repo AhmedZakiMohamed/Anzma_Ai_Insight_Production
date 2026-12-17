@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
+from .outbox import validate_limits
 from .registry import SENSITIVE_NAME, SETTING_NAME, AdapterRegistration
 
 INSTANCE_ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
@@ -64,6 +65,8 @@ class InstanceConfig:
     secret_refs: Mapping[str, str] = field(default_factory=dict)
     interval_seconds: float = 300.0
     max_consecutive_failures: int = 5
+    outbox_max_hours: float = 72.0        # durable outbox limits (owner-approved defaults), per instance
+    outbox_max_bytes: int = 1 << 30
     core_key_ref: str = ""      # optional: reference of THIS instance's Core ingestion key (a Core key belongs to one source); empty = the runtime's default key
 
     def __repr__(self) -> str:   # settings are non-secret, but a repr is never the place to find out
@@ -82,6 +85,10 @@ def validate_instance_config(config: InstanceConfig, registration: AdapterRegist
     if (isinstance(config.max_consecutive_failures, bool) or not isinstance(config.max_consecutive_failures, int)
             or not 1 <= config.max_consecutive_failures <= 100):
         raise ConfigurationError("max_consecutive_failures must be an integer from 1 to 100")
+    try:
+        validate_limits(config.outbox_max_hours, config.outbox_max_bytes)
+    except ValueError as exc:
+        raise ConfigurationError(str(exc)) from None
     if config.core_key_ref and (not isinstance(config.core_key_ref, str) or not SECRET_REF.fullmatch(config.core_key_ref)):
         raise ConfigurationError("core_key_ref is not a valid secret reference")
     if not isinstance(config.settings, Mapping) or not isinstance(config.secret_refs, Mapping):

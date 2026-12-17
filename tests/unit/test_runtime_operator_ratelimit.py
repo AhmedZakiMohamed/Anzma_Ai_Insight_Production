@@ -76,6 +76,7 @@ def test_a_rate_limited_post_is_one_auth_failure_record_and_no_operator_action(s
         finally:
             c.close()
     assert [post("wrong") for _ in range(5)] == [401] * 5
+    time.sleep(0.5)                                  # let the last 401 audit line land before we start counting
     with caplog.at_level(logging.INFO, logger="anzma.connectors.audit"):
         caplog.clear()
         assert post("wrong") == 429

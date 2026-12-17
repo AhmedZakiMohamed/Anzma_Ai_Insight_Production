@@ -42,6 +42,8 @@ class AdapterRegistration:
     # Opt-in: when True the runtime calls ``build(settings, secrets, instance_id=<this instance's id>)``. Default False: ``build`` keeps its two
     # arguments and never sees the id. The id is the validated, runtime-unique instance id (not a setting, not a secret).
     instance_aware: bool = False
+    # Default True: the runtime puts a durable outbox between this adapter and Core. False only for an adapter that keeps its own (Reference REST).
+    durable_outbox: bool = True
 
     def __post_init__(self) -> None:
         try:

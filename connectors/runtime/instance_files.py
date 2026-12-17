@@ -1,7 +1,7 @@
 """Instance configuration files (owner decision D1): one versioned JSON file per connector instance, read once at startup.
 
 ``<instance_id>.json`` holds ``format``, ``instance_id``, ``adapter_id`` and optionally ``settings``, ``secret_refs``,
-``interval_seconds`` and ``max_consecutive_failures``. Credentials appear only as secret REFERENCES. One invalid file never stops the
+``interval_seconds``, ``max_consecutive_failures``, ``outbox_max_hours`` and ``outbox_max_bytes``. Credentials appear only as secret REFERENCES. One invalid file never stops the
 others from loading: it is reported (file name and a message that names fields, never values) and skipped.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ FORMAT = "anzma-instance/1"
 MAX_FILE_BYTES = 65536
 MAX_FILES = 1000
 _KEYS = {"format", "instance_id", "adapter_id", "settings", "secret_refs", "interval_seconds", "max_consecutive_failures",
-         "core_key_ref"}
+         "core_key_ref", "outbox_max_hours", "outbox_max_bytes"}
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,10 @@ def config_digest(config: InstanceConfig) -> str:
                  "max_consecutive_failures": int(config.max_consecutive_failures)}
     if config.core_key_ref:       # added only when set, so the digest (and the saved state) of an existing file does not change
         canonical["core_key_ref"] = config.core_key_ref
+    if config.outbox_max_hours != 72.0:
+        canonical["outbox_max_hours"] = float(config.outbox_max_hours)
+    if config.outbox_max_bytes != 1 << 30:
+        canonical["outbox_max_bytes"] = int(config.outbox_max_bytes)
     return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")).hexdigest()
 
 
@@ -73,7 +77,8 @@ def parse_instance_file(raw: bytes, expected_id: str, registry: ConnectorRegistr
         registration = registry.get(adapter_id)
     except RegistryError:
         raise ConfigurationError("the adapter is not registered in this runtime") from None
-    fields = {k: document[k] for k in ("settings", "secret_refs", "interval_seconds", "max_consecutive_failures", "core_key_ref") if k in document}
+    fields = {k: document[k] for k in ("settings", "secret_refs", "interval_seconds", "max_consecutive_failures", "core_key_ref",
+                                                                                          "outbox_max_hours", "outbox_max_bytes") if k in document}
     config = InstanceConfig(instance_id, adapter_id, **fields)
     validate_instance_config(config, registration)
     return config

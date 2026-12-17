@@ -113,7 +113,8 @@ class RuntimeService:
         self._config_dir, self._token, self._bind, self._port = config_dir, operator_token, bind, port
         self._registry, self._shutdown_seconds, self._save_seconds = registry, shutdown_seconds, save_seconds
         self.store = StateStore(state_dir)
-        self.engine = RuntimeEngine(registry, secrets, sink, sink_factory=sink_factory, max_workers=max_workers, poll_seconds=poll_seconds, **({"clock": clock} if clock else {}))
+        self.engine = RuntimeEngine(registry, secrets, sink, sink_factory=sink_factory, max_workers=max_workers, poll_seconds=poll_seconds,
+                                    outbox_dir=os.path.join(state_dir, "outbox"), **({"clock": clock} if clock else {}))
         self._digests: dict[str, str] = {}
         self._config_errors: list[LoadError] = []
         self._state_warning: str | None = None

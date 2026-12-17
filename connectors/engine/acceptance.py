@@ -21,7 +21,7 @@ def require_full_acceptance(result: dict) -> None:
     if rejected:
         batch_id = result.get("batch_id", "unknown")
         raise ConnectorError(f"Core rejected {rejected} record(s) in batch {batch_id}; source sync is incomplete", category=ErrorCategory.CORE_REJECTED)
-    if result.get("status") not in {"ACCEPTED", "PARTIAL"}:
+    if result.get("status") not in {"ACCEPTED", "PARTIAL", "QUEUED"}:
         raise ConnectorError("Core ingestion response has an unexpected batch status", category=ErrorCategory.PROTOCOL)
 
 

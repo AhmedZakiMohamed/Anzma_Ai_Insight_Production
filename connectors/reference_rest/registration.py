@@ -77,5 +77,5 @@ def _build_sync(connector: ReferenceRESTConnector, settings: Mapping[str, Any]):
 def registration() -> AdapterRegistration:
     manifest = load_manifest(_DIR / "manifest.json")
     return AdapterRegistration(manifest, load_descriptor(_DIR / "descriptor.json", manifest), _build, _build_sync,
-                               optional_settings=("timeout_seconds", "lookback_seconds") + SYNC_KEYS,
+                               optional_settings=("timeout_seconds", "lookback_seconds") + SYNC_KEYS, durable_outbox=False,     # it has its own checkpoint and outbox
                                validate_settings=_validate_settings)

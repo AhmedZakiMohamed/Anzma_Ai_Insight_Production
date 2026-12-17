@@ -19,8 +19,10 @@ from .scheduler import Scheduler
 
 class RuntimeEngine:
     def __init__(self, registry: ConnectorRegistry, secrets: SecretStore, sink: CoreSink | None = None, *,
-                 sink_factory: Callable[[str], CoreSink] | None = None, max_workers: int = 4, poll_seconds: float = 1.0, clock: Callable[[], datetime] | None = None):
+                 sink_factory: Callable[[str], CoreSink] | None = None, max_workers: int = 4, poll_seconds: float = 1.0, clock: Callable[[], datetime] | None = None,
+                 outbox_dir: str | None = None):
         self.registry, self._secrets, self._sink, self._sink_factory = registry, secrets, sink, sink_factory
+        self._outbox_dir = outbox_dir       # None = no durable outbox (the adapter's sink is used directly)
         self._instances: dict[str, Instance] = {}
         self._lock = threading.Lock()
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -42,7 +44,7 @@ class RuntimeEngine:
     def add_instance(self, config: InstanceConfig) -> Instance:
         registration = self.registry.get(config.adapter_id)     # UnknownAdapter if not registered
         validate_instance_config(config, registration)
-        instance = Instance(config, registration, self._secrets, self._sink, self._sink_factory)
+        instance = Instance(config, registration, self._secrets, self._sink, self._sink_factory, self._outbox_dir, self._clock)
         with self._lock:
             if config.instance_id in self._instances:
                 raise ConfigurationError(f"instance {config.instance_id!r} already exists")
