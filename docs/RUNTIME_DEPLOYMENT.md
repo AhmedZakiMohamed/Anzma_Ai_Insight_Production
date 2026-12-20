@@ -34,8 +34,8 @@ Service environment (the compose service `connector-runtime` sets sensible defau
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANZMA_CORE_URL` | `http://api:8000` in compose | Core base URL, `scheme://host[:port]`. HTTPS is required except loopback and the hosts below. |
-| `ANZMA_CORE_ALLOW_HTTP_HOSTS` | `api` in compose | comma-separated internal host names that may use plain HTTP (the compose service name). Across hosts use an `https://` URL instead. |
+| `ANZMA_CORE_URL` | `http://127.0.0.1:8000` in compose | Core base URL, `scheme://host[:port]`. HTTPS is required except loopback and the hosts below. In compose the runtime shares the `api` container's network (`network_mode: service:api`), so the name `api` does not resolve there. |
+| `ANZMA_CORE_ALLOW_HTTP_HOSTS` | empty in compose | comma-separated non-loopback host names that may use plain HTTP. Loopback needs no entry; across hosts use an `https://` URL instead. |
 | `ANZMA_RUNTIME_CONFIG_DIR` / `_STATE_DIR` | mounted volumes | instance files (read-only) / durable state (writable, **must persist**) |
 | `ANZMA_SECRETS_MODE`, `ANZMA_SECRETS_DIR` | `files`, `/run/anzma-secrets` | one file per secret reference; `env` mode is for development only |
 | `ANZMA_OPERATOR_TOKEN_REF` | `operator_token` | secret reference of the operator-surface bearer token (ASCII, at least 32 characters) |
@@ -89,6 +89,10 @@ Core's back-date limit (default 90 days, per source `set-backdate-limit`) applie
  "core_key_ref": "site-a-bms-core-key",
  "interval_seconds": 300, "max_consecutive_failures": 5}
 ```
+
+Discovery (section 8) also reads two OPTIONAL top-level fields of the instance file (not `settings`, so every adapter can use them): `"source_code": "<Core source code>"`
+(without it the discover route answers `409 INSTANCE_NOT_READY`) and `"simulator": true` for a simulator-backed instance, whose snapshot then says
+`evidence_origin` `lab_restored_backup` instead of `live_customer_site` (owner decision O3; Core stores only live snapshots).
 
 `source_code` and `building_code` in `settings` must match the provisioned source. Adapter settings are in each adapter's registration module
 (`connectors/<adapter>/registration.py`).
@@ -148,9 +152,9 @@ container will report unhealthy: use another health mechanism in that mode.
   refused with 401; circuits restored after a runtime restart; no secret in any log.
   It generates every secret per run, publishes only one random `127.0.0.1` port and never touches another Compose project or database.
 
-## 8. Discovery call (contract for slice 2b: DESIGN, NOT BUILT)
+## 8. Discovery call (slice 2b: runtime side BUILT in steps 2b.4 to 2b.6; compose changes NOT RUN)
 
-Written before the code (step 2b.1, small design chosen by the owner 2026-12-20). Nothing here exists in `connectors/runtime` yet. Labels: **[verified]** read in code or a doc (file named), **[decision]** owner decision, **[proposal]** my choice with the reason, **[open]** needs the owner (question text: `docs/plans/specs/discovery/discovery-box-design.md`, "Open questions").
+Written before the code (step 2b.1, small design chosen by the owner 2026-12-20). Built since then in `connectors/runtime` (`discovery.py`, `operator_api.py`; tests `tests/unit/test_runtime_discovery_*.py`, fake connector only, no vendor system and no Docker run); where the code differs from the text below, the text was corrected. Labels: **[verified]** read in code or a doc (file named), **[decision]** owner decision, **[proposal]** my choice with the reason, **[open]** needs the owner (question text: `docs/plans/specs/discovery/discovery-box-design.md`, "Open questions").
 
 ### 8.1 What it is, and the rules
 Core's Discovery box asks the runtime to read the tree of one instance's source system and gets the `inventory/1.2` snapshot in the same reply: ONE blocking route, no job, no polling. [decision]
@@ -180,7 +184,7 @@ Core's Discovery box asks the runtime to read the tree of one instance's source 
 
 | Status | Code | When | Core handling |
 |---|---|---|---|
-| 401 | `OPERATOR_AUTH_INVALID` | no or wrong token | retry |
+| 401 | `OPERATOR_AUTH_INVALID` | no or wrong token | stop (a retry feeds the lock-out limiter) |
 | 429 | `OPERATOR_AUTH_RATE_LIMITED` | limiter lock-out (`Retry-After`) | retry after `Retry-After` |
 | 404 | `INSTANCE_NOT_FOUND` / `NOT_FOUND` | unknown instance / malformed path | stop |
 | 409 | `INSTANCE_NOT_READY` | instance not `RUNNING`, connector not built, or no `source_code` setting [assumed: not checked for every adapter] | retry |
@@ -198,13 +202,13 @@ Core's Discovery box asks the runtime to read the tree of one instance's source 
 | 504 | `DISCOVERY_TIMEOUT` | walk limit reached; no partial snapshot is returned | retry (Core tries again after the fixed wait) |
 
 ### 8.4 The walk and the snapshot
-* One walk per instance at a time. Pages of `discover_nodes` with limit 200 (adapters allow 1000, [verified `connectors/bacnet_ip/connector.py:33`, `connectors/ebo_ews/connector.py:23`]); for each node with `holds_points` true, `discover_points` if the descriptor declares `discovery.points` (BACnet and EBO do [verified]); otherwise the snapshot carries `incomplete_reason:points_not_listed` (without points every node would look "no data").
+* One walk at a time across the whole runtime (a second request, for any instance, is `409 DISCOVERY_RUNNING`). Pages of `discover_nodes` with limit 200 (adapters allow 1000, [verified `connectors/bacnet_ip/connector.py:33`, `connectors/ebo_ews/connector.py:23`]); for each node with `holds_points` true, `discover_points` if the descriptor declares `discovery.points` (BACnet and EBO do [verified]); otherwise the snapshot carries `incomplete_reason:points_not_listed` (without points every node would look "no data").
 * **Limits:** walk time 600 s (`ANZMA_DISCOVERY_WALK_SECONDS`, 30 to 3600); 50,000 nodes and 200,000 points (Core's validator caps, [verified `app/boxes/ingestion/impl/inventory.py:33-34`], constants); reply 32 MiB (constant). The 32 MiB is reasoned, not measured [assumed]: a node is about 250 to 450 bytes of JSON and a point about 250, so 50,000 nodes is 12 to 22 MiB and the point cap alone would be about 50 MiB; a site over the byte cap is `DISCOVERY_TOO_LARGE`, never silently cut. Test 3 measures it.
 * **Request-rate ceiling:** the walk waits at least 100 ms between its own adapter calls (at most 10 calls per second from the runtime; requests the adapter makes inside one call are not paced) [proposal; the adapters' own limits not re-read].
-* **Minimum gap:** a new walk is refused (`429 DISCOVERY_TOO_SOON`) until 10 minutes after the END of the instance's last walk, whatever its outcome (memory only; a restart clears it). It protects the customer's system from a retry storm. [proposal]
-* The walk checks the instance's stop signal between pages; a stop of the instance during the walk ends it with `409 INSTANCE_NOT_READY`. A failed page or one node's failed point list does not fail the walk: it is counted and the snapshot is incomplete (`incomplete_reason:listing_failed`, a count); three in a row, or any authentication failure, fail it.
-* **Sensitive data:** each adapter drops node types on a deny list (personnel, credential and security-user objects, for BACnet the access-user, access-credential and credential-data-input object types as recalled from the standard [assumed: type names not checked in code]) before returning nodes, and BACnet node metadata no longer carries the device `address` (IP and port reveal network layout) unless Discovery needs it (it does not today). Both are tested in `discover_nodes`. [proposal]
-* **Snapshot fields**, all fixed by the runtime, none inferred: `inventory/1.2`; `snapshot_id` new `uuid4` per walk; `source_code` from the instance's `source_code` setting; `connector_id` the adapter id and `connector_version` the descriptor `adapter_version` (match Core's patterns, `inventory.py:48-50`); `scope` `local_server`; `coverage.local` `complete` only if `complete`, else `incomplete`; `coverage.site` `not_assessed`; `evidence_digest` null; `evidence_origin` `live_customer_site` (the runtime reads a live source, never a restored backup; a simulator-backed stack also says "live": [open O3]). Hash from `InventorySnapshotV12.build`.
+* **Minimum gap:** a new walk is refused (`429 DISCOVERY_TOO_SOON`) until 10 minutes (or the walk limit, if that is longer) after the END of the instance's last walk, whatever its outcome (memory only; a restart clears it). It protects the customer's system from a retry storm. [proposal]
+* The walk checks the instance's stop signal between pages; a stop of the instance during the walk ends it with `409 INSTANCE_NOT_READY`. A failed page or one node's failed point list does not fail the walk: it is counted and the snapshot is incomplete (`incomplete_reason:listing_failed`, a count; a failed node page is read again from the same cursor, never skipped); three in a row, or any authentication failure, fail it. A page the adapter marks `complete=false` is counted as `incomplete_reason:source_incomplete`.
+* **Sensitive data:** each adapter drops node types on a deny list (personnel, credential and security-user objects, for BACnet the access-user, access-credential and credential-data-input object types as recalled from the standard [assumed: type names not checked in code]) before returning nodes, and BACnet node metadata no longer carries the device `address` (IP and port reveal network layout) unless Discovery needs it (it does not today). Both are tested in `discover_nodes`. [proposal; PARKED by the owner, not part of steps 2b.4 to 2b.6]
+* **Snapshot fields**, all fixed by the runtime, none inferred: `inventory/1.2`; `snapshot_id` new `uuid4` per walk; `source_code` from the instance file's top-level `source_code` field (section 4); `connector_id` the adapter id and `connector_version` the descriptor `adapter_version` (match Core's patterns, `inventory.py:48-50`); `scope` `local_server`; `coverage.local` `complete` only if `complete`, else `incomplete`; `coverage.site` `not_assessed`; `evidence_digest` null; `evidence_origin` `live_customer_site` (the runtime reads a live source, never a restored backup; an instance with `"simulator": true` says `lab_restored_backup`, owner O3). Hash from `InventorySnapshotV12.build`.
 * Memory: one walk and one reply body per instance at a time, no global limit; instances are few on one site. Peak memory per walk at the caps is not measured [assumed]; measure in step 2b.12. After the reply is written nothing is kept except the end time of the walk.
 
 ### 8.5 Audit
@@ -232,7 +236,7 @@ It gives up: a long blocking request (up to the walk limit) that holds one handl
 1. The runtime binds loopback only and has one shared token (`make_handler` takes one `token`, `operator_api.py:154`): decisions 2 and 3 need the shared namespace and a second secret.
 2. `EBO_MAX_NODES` defaults to 5,000 (`connectors/ebo_ews/config.py:113`), below the 50,000 cap; how EBO reports hitting it was not re-read.
 3. Core's HTTP route caps a body at 5 MiB (`app/api/ingestion_api.py:127`), this hand-over at 32 MiB. See `docs/INGESTION_CONTRACT.md` section 11.2.
-4. **Existing bug, a test requirement for the new route:** for an unauthenticated `POST` with an invalid `Content-Length` (`411` then `401`) or an oversized body (`413` then `401`, `operator_api.py:214-216`), `do_POST` calls `_drain()` (which sends the error) and then `_deny()`: two responses on one connection (`operator_api.py:241-242`). The new route must authenticate first and send exactly one response (`401`) in both cases. Not fixed here.
+4. **Existing bug, a test requirement for the new route:** for an unauthenticated `POST` with an invalid `Content-Length` (`411` then `401`) or an oversized body (`413` then `401`, `operator_api.py:214-216`), `do_POST` calls `_drain()` (which sends the error) and then `_deny()`: two responses on one connection (`operator_api.py:241-242`). The new route authenticates first and sends exactly one response (`401`) in both cases; fixed in `do_POST` for every POST route and in the write-verb handler (a bad length is answered only for an authenticated caller), tested in `test_runtime_discovery_route.py`.
 5. `docs/CONNECTOR_ARCHITECTURE.md` sections 1 and 2 say Core never calls a connector; discovery adds a Core-to-runtime call (amended there).
 
 ## Verification status

@@ -3,6 +3,8 @@
 Every path except ``/livez`` (a bare liveness answer, no data) needs ``Authorization: Bearer <operator token>``. The surface only reads
 status and controls the runtime's OWN instances (start, stop, reset, connection test); it cannot write to any vendor system. Status is the
 service snapshot (see ``RuntimeService.snapshot``): it carries no credential, payload, host, point id or raw error message.
+A second secret, the discovery token, is valid ONLY on ``POST /v1/instances/{id}/discover`` (one blocking read of the source tree, answered as an
+inventory snapshot; docs/RUNTIME_DEPLOYMENT.md section 8); the operator token is accepted there too. The discovery token gets 403 anywhere else.
 
 Transport (owner decision D10): native TLS (standard library ``ssl``, TLS 1.2 or newer, certificate and key from mounted files, optional
 client-certificate verification). Plain HTTP is served only on loopback, or beyond it only with the explicit development-only insecure flag,
@@ -28,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from .config import INSTANCE_ID, ConfigurationError
+from .discovery import REPLY_CAP_BYTES, DiscoveryError
 
 log = logging.getLogger("anzma.connectors.runtime")
 audit_log = logging.getLogger("anzma.connectors.audit")
@@ -38,10 +41,11 @@ FAILURE_WINDOW_SECONDS = 60
 MAX_TRACKED_CLIENTS = 1024
 ACTIONS = ("start", "stop", "reset", "test-connection")
 ACTOR = "operator"
+DISCOVERY_ACTOR = "discovery"
 _INSTANCE_PATH = re.compile(r"/v1/instances/([^/]+)(?:/([a-z-]+))?")
 _SAFE_CALLER = re.compile(r"[^0-9A-Za-z.:_-]")
-_OUTCOME = {200: "ok", 401: "denied", 429: "rate_limited", 404: "not_found", 405: "rejected", 409: "conflict", 411: "rejected", 413: "rejected",
-            500: "error", 502: "failed"}
+_OUTCOME = {200: "ok", 401: "denied", 403: "denied", 429: "rate_limited", 404: "not_found", 405: "rejected", 409: "conflict", 411: "rejected",
+            413: "rejected", 422: "rejected", 500: "error", 502: "failed", 503: "unavailable", 504: "failed"}
 
 
 def is_loopback(host: str) -> bool:
@@ -151,22 +155,28 @@ class _Server(ThreadingHTTPServer):
         log.warning("operator connection error (%s)", type(sys.exc_info()[1]).__name__)
 
 
-def make_handler(service, token: str, limiter: FailureLimiter | None = None):
+def make_handler(service, token: str, limiter: FailureLimiter | None = None, discovery_token: str = ""):
     expected = token.encode("utf-8")
+    expected_discovery = discovery_token.encode("utf-8")      # empty = discovery disabled: nobody can authenticate with it
     limiter = limiter or FailureLimiter()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "AnzmaConnectorRuntime/1.0"
+        sys_version = ""       # no Python version in the Server header
         timeout = 10
         _route = "unknown"
         _status = 0
         _retry_after = 0
+        _role = ACTOR
+        _body = b""
 
         def log_message(self, fmt, *args):   # the library's own request line is not used: see _json (route label and status only)
             return
 
         def _json(self, status: int, value: Any) -> None:
             body = json.dumps(value, separators=(",", ":")).encode("utf-8")
+            if len(body) > REPLY_CAP_BYTES:          # only a discovery snapshot can be this large: refused whole, never cut
+                status, body = 413, json.dumps({"detail": {"code": "DISCOVERY_TOO_LARGE", "message": DiscoveryError("DISCOVERY_TOO_LARGE").message}}).encode()
             self._status = status
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -183,7 +193,7 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
 
         def _audit(self, event: str, action: str, instance: str = "-") -> None:
             caller = _SAFE_CALLER.sub("?", str(self.client_address[0]))
-            actor = ACTOR if event == "operator.action" else "-"
+            actor = self._role if event in ("operator.action", "operator.discover") else "-"
             audit_log.info("audit event=%s actor=%s action=%s instance=%s outcome=%s status=%d caller=%s", event, actor, action, instance,
                            _OUTCOME.get(self._status, "error"), self._status, caller)
 
@@ -194,10 +204,17 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
                 return False
             header = self.headers.get("Authorization", "")
             supplied = header[7:].encode("utf-8", "replace") if header.startswith("Bearer ") else b""
-            if hmac.compare_digest(supplied, expected):
+            is_operator = hmac.compare_digest(supplied, expected)                # both compared on every request, no early exit
+            is_discovery = hmac.compare_digest(supplied, expected_discovery) and bool(expected_discovery)
+            if is_operator or is_discovery:
+                self._role = ACTOR if is_operator else DISCOVERY_ACTOR
                 return True
             limiter.record_failure(address)
             return False
+
+        def _forbid(self) -> None:         # an authenticated discovery token on any route but discover: not a wrong-token failure
+            self._error(403, "TOKEN_SCOPE_DENIED", "This credential is not valid for this route.")
+            self._audit("operator.auth_failure", self._route.split(":")[0])
 
         def _deny(self) -> None:
             if self._retry_after:
@@ -206,15 +223,16 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
                 self._error(401, "OPERATOR_AUTH_INVALID", "Service credential missing or invalid.")
             self._audit("operator.auth_failure", self._route.split(":")[0])
 
-        def _drain(self) -> bool:
+        def _drain(self, reply: bool = True) -> bool:
+            """Read the (small) body. A bad length is answered 411/413 only when ``reply``: a request that is already refused gets ONE response."""
             length = self.headers.get("Content-Length", "0") or "0"
             if not re.fullmatch(r"[0-9]{1,9}", length):
-                self._error(411, "LENGTH_REQUIRED", "A valid Content-Length header is required.")
+                reply and self._error(411, "LENGTH_REQUIRED", "A valid Content-Length header is required.")
                 return False
             if int(length) > MAX_BODY_BYTES:
-                self._error(413, "REQUEST_TOO_LARGE", "No request body is expected.")
+                reply and self._error(413, "REQUEST_TOO_LARGE", "No request body is expected.")
                 return False
-            self.rfile.read(int(length))
+            self._body = self.rfile.read(int(length))
             return True
 
         def do_GET(self):
@@ -225,6 +243,8 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
             self._route = "instances" if self.path == "/v1/instances" else "instance" if match and match.group(2) is None else "unknown"
             if not self._authorised():
                 return self._deny()
+            if self._role == DISCOVERY_ACTOR:
+                return self._forbid()
             if self._route == "instances":
                 return self._json(200, service.snapshot())
             if self._route == "instance" and INSTANCE_ID.fullmatch(match.group(1)):
@@ -232,17 +252,40 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
                 return self._json(200, found) if found else self._error(404, "INSTANCE_NOT_FOUND", "No such instance.")
             self._error(404, "NOT_FOUND", "Not found.")
 
+        def _discover(self, instance: str) -> None:
+            try:
+                if not discovery_token:
+                    raise DiscoveryError("DISCOVERY_DISABLED")
+                if not self._drain():
+                    return
+                if self._body not in (b"", b"{}"):
+                    return self._error(422, "REQUEST_INVALID", "The request takes no parameters.")
+                self._json(200, {"snapshot": service.discover(instance)})
+            except KeyError:
+                self._error(404, "INSTANCE_NOT_FOUND", "No such instance.")
+            except DiscoveryError as exc:
+                self._retry_after = exc.retry_after
+                self._error(exc.status, exc.code, exc.message)
+            except Exception as exc:           # noqa: BLE001 - the type only: exception text could carry vendor text
+                log.error("operator discovery failed unexpectedly (%s)", type(exc).__name__)
+                self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the action.")
+
         def do_POST(self):
             match = _INSTANCE_PATH.fullmatch(self.path)
-            valid = bool(match and match.group(2) in ACTIONS and INSTANCE_ID.fullmatch(match.group(1)))
-            action, instance = (match.group(2), match.group(1)) if valid else ("unknown", "-")
-            self._route = f"action:{action}"
-            if not self._authorised():
-                self._drain()
-                return self._deny()
+            known = bool(match and INSTANCE_ID.fullmatch(match.group(1)))
+            discover = known and match.group(2) == "discover"       # matched before the action check; "discover" is deliberately not in ACTIONS
+            valid = known and match.group(2) in ACTIONS
+            action, instance = (match.group(2), match.group(1)) if valid or discover else ("unknown", "-")
+            self._route = "discover" if discover else f"action:{action}"
+            allowed = self._authorised()        # authentication first: the one response is the 401 / 429, whatever the length or body
+            if not allowed or (self._role == DISCOVERY_ACTOR and not discover):
+                self._drain(False)
+                return self._deny() if not allowed else self._forbid()
             try:
+                if discover:
+                    return self._discover(instance)
                 if not valid:
-                    self._drain()
+                    self._drain(False)
                     return self._error(404, "NOT_FOUND", "Not found.")
                 if not self._drain():
                     return
@@ -260,25 +303,30 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None):
                     log.error("operator action failed unexpectedly (%s)", type(exc).__name__)
                     self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the action.")
             finally:
-                if self._status not in (401, 429):        # a rejected or rate-limited credential was audited as an authentication failure
+                if discover:
+                    self._audit("operator.discover", "walk", instance)
+                else:
                     self._audit("operator.action", action, instance)
 
         def _other(self):     # no write verbs exist on this surface: authenticated callers get 405, everyone else 401
             self._route = "unknown"
-            self._drain()
-            if not self._authorised():
+            allowed = self._authorised()
+            self._drain(False)
+            if not allowed:
                 return self._deny()
+            if self._role == DISCOVERY_ACTOR:
+                return self._forbid()
             self._error(405, "METHOD_NOT_ALLOWED", "Method not allowed.")
             self._audit("operator.action", "unknown")
 
-        do_PUT = do_DELETE = do_PATCH = _other
+        do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _other
 
     return Handler
 
 
 class OperatorServer:
-    def __init__(self, service, token: str, bind: str, port: int, context: ssl.SSLContext | None = None):
-        self._httpd = _Server((bind, port), make_handler(service, token))
+    def __init__(self, service, token: str, bind: str, port: int, context: ssl.SSLContext | None = None, discovery_token: str = ""):
+        self._httpd = _Server((bind, port), make_handler(service, token, discovery_token=discovery_token))
         self._httpd.tls_context = context
         self._httpd.mutual = bool(context and context.verify_mode == ssl.CERT_REQUIRED)
         self._thread = threading.Thread(target=self._httpd.serve_forever, name="anzma-operator", daemon=True)

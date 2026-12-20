@@ -283,7 +283,7 @@ def test_the_core_key_and_the_operator_token_resolve_through_the_same_secret_sto
     cfg = ServiceConfig.from_env({**ENV, "ANZMA_RUNTIME_CONFIG_DIR": dirs["config"], "ANZMA_RUNTIME_STATE_DIR": dirs["state"],
                                   "ANZMA_RUNTIME_PORT": "0", "ANZMA_OPERATOR_TOKEN_REF": "custom-ref"})
     service = create_service(cfg, registry_of(stub_registration()), store)
-    assert resolved == ["core_api_key", "custom-ref"] and CORE_KEY not in repr(service.engine._sink)
+    assert resolved == ["core_api_key", "custom-ref", "discovery_token"] and CORE_KEY not in repr(service.engine._sink)
 
 
 def test_an_unresolvable_operator_token_refuses_to_start_without_naming_a_value(dirs):

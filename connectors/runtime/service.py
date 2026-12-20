@@ -20,6 +20,7 @@ from typing import Any, Callable, Mapping
 
 from .config import ConfigurationError, EnvSecretStore, SecretStore
 from .core_sink import CoreSink, HttpCoreSink
+from .discovery import Discoverer
 from .engine import RuntimeEngine
 from .instance_files import LoadError, load_directory
 from .lifecycle import State
@@ -62,6 +63,8 @@ class ServiceConfig:
     operator_tls_client_ca_file: str = ""
     operator_insecure_http: bool = False
     core_allow_http_hosts: tuple[str, ...] = ()      # internal hosts (e.g. the compose service name) that may be reached over plain HTTP
+    discovery_token_ref: str = "discovery_token"     # unresolved = discovery disabled (the discover route answers 503)
+    discovery_walk_seconds: int = 600
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "ServiceConfig":
@@ -82,6 +85,12 @@ class ServiceConfig:
             raise ServiceConfigError("ANZMA_RUNTIME_PORT, _MAX_WORKERS and _SHUTDOWN_SECONDS must be numbers") from None
         if not 0 <= port <= 65535 or not 1 <= workers <= 64 or not 1 <= shutdown <= 600:
             raise ServiceConfigError("ANZMA_RUNTIME_PORT must be 0-65535, _MAX_WORKERS 1-64 and _SHUTDOWN_SECONDS 1-600")
+        try:
+            walk = int(env.get("ANZMA_DISCOVERY_WALK_SECONDS", "600"))
+        except ValueError:
+            walk = 0
+        if not 30 <= walk <= 3600:
+            raise ServiceConfigError("ANZMA_DISCOVERY_WALK_SECONDS must be a number from 30 to 3600")
         flag = env.get("ANZMA_OPERATOR_INSECURE_HTTP", "").strip().lower()
         if flag not in ("", "0", "false", "1", "true"):
             raise ServiceConfigError("ANZMA_OPERATOR_INSECURE_HTTP must be 1, true, 0 or false")
@@ -90,7 +99,8 @@ class ServiceConfig:
                    mode, env.get("ANZMA_SECRETS_DIR", ""), env.get("ANZMA_RUNTIME_BIND", "127.0.0.1"), port, workers, shutdown,
                    env.get("ANZMA_OPERATOR_TLS_CERT_FILE", ""), env.get("ANZMA_OPERATOR_TLS_KEY_FILE", ""),
                    env.get("ANZMA_OPERATOR_TLS_CLIENT_CA_FILE", ""), flag in ("1", "true"),
-                   tuple(h.strip().lower() for h in env.get("ANZMA_CORE_ALLOW_HTTP_HOSTS", "").split(",") if h.strip()))
+                   tuple(h.strip().lower() for h in env.get("ANZMA_CORE_ALLOW_HTTP_HOSTS", "").split(",") if h.strip()),
+                   env.get("ANZMA_DISCOVERY_TOKEN_REF", "discovery_token"), walk)
 
     def secret_store(self) -> SecretStore:
         if self.secrets_mode == "files":
@@ -103,14 +113,20 @@ class RuntimeService:
     def __init__(self, config_dir: str, state_dir: str, registry: ConnectorRegistry, secrets: SecretStore, sink: CoreSink | None, *,
                  sink_factory: Callable[[str], CoreSink] | None = None, operator_token: str, bind: str = "127.0.0.1", port: int = 18113, max_workers: int = 4, shutdown_seconds: float = 30.0,
                  poll_seconds: float = 1.0, save_seconds: float = 1.0, clock: Callable[[], datetime] | None = None,
-                 tls_cert_file: str = "", tls_key_file: str = "", tls_client_ca_file: str = "", insecure_http: bool = False):
+                 tls_cert_file: str = "", tls_key_file: str = "", tls_client_ca_file: str = "", insecure_http: bool = False,
+                 discovery_token: str = "", discovery_walk_seconds: float = 600.0):
         if not isinstance(operator_token, str) or not operator_token.isascii() or len(operator_token) < MIN_TOKEN_LENGTH:
             raise ServiceConfigError(f"the operator token must be ASCII and at least {MIN_TOKEN_LENGTH} characters")
+        if discovery_token and (not isinstance(discovery_token, str) or not discovery_token.isascii() or len(discovery_token) < MIN_TOKEN_LENGTH):
+            raise ServiceConfigError(f"the discovery token must be ASCII and at least {MIN_TOKEN_LENGTH} characters")
+        if discovery_token and discovery_token == operator_token:
+            raise ServiceConfigError("the discovery token and the operator token must be different secrets")
         try:    # validated before anything starts: a bad transport setting never leaves a lock taken or an instance running
             self._transport, self._tls_context = prepare_transport(bind, tls_cert_file, tls_key_file, tls_client_ca_file, insecure_http)
         except ValueError as exc:
             raise ServiceConfigError(str(exc)) from None
         self._config_dir, self._token, self._bind, self._port = config_dir, operator_token, bind, port
+        self._discovery_token, self._discoverer = discovery_token, Discoverer(discovery_walk_seconds)
         self._registry, self._shutdown_seconds, self._save_seconds = registry, shutdown_seconds, save_seconds
         self.store = StateStore(state_dir)
         self.engine = RuntimeEngine(registry, secrets, sink, sink_factory=sink_factory, max_workers=max_workers, poll_seconds=poll_seconds,
@@ -152,7 +168,7 @@ class RuntimeService:
             for error in self._config_errors:
                 log.error("instance file %s skipped: %s", error.file, error.error)
             self._phase, self._started_at = "starting", datetime.now(timezone.utc)
-            self._operator = OperatorServer(self, self._token, self._bind, self._port, self._tls_context)
+            self._operator = OperatorServer(self, self._token, self._bind, self._port, self._tls_context, self._discovery_token)
             self._operator.start()
             if self._transport == "http-insecure":
                 log.warning("INSECURE: the operator surface is served over plain HTTP (insecure flag set); development only")
@@ -252,6 +268,10 @@ class RuntimeService:
         finally:
             self.persist_now()
 
+    def discover(self, instance_id: str) -> dict[str, Any]:
+        """One bounded read-only walk of the instance's source: the inventory/1.2 snapshot mapping. KeyError for an unknown instance, ``DiscoveryError`` otherwise."""
+        return self._discoverer.discover(self.engine._get(instance_id))
+
     @property
     def operator_port(self) -> int | None:
         return self._operator.port if self._operator else None
@@ -298,6 +318,11 @@ def create_service(cfg: ServiceConfig, registry: ConnectorRegistry, secrets: Sec
     except ConfigurationError:
         raise ServiceConfigError("the operator token reference could not be resolved") from None
     try:
+        discovery_token = secrets.resolve(cfg.discovery_token_ref).strip()      # the same strip Core applies to its copy of the file
+    except ConfigurationError:
+        discovery_token = ""         # no token file: discovery is disabled, the operator surface works as before
+        log.info("no discovery token (%s): the discover route is disabled", cfg.discovery_token_ref)
+    try:
         sink = HttpCoreSink(cfg.core_url, core_key, allow_http_hosts=hosts) if core_key else None
         HttpCoreSink(cfg.core_url, "x" * 8, allow_http_hosts=hosts)       # validates the Core URL even when there is no default key
     except ValueError as exc:
@@ -306,7 +331,8 @@ def create_service(cfg: ServiceConfig, registry: ConnectorRegistry, secrets: Sec
                           sink_factory=lambda key: HttpCoreSink(cfg.core_url, key, allow_http_hosts=hosts),
                           bind=cfg.bind, port=cfg.port, max_workers=cfg.max_workers, shutdown_seconds=cfg.shutdown_seconds,
                           tls_cert_file=cfg.operator_tls_cert_file, tls_key_file=cfg.operator_tls_key_file,
-                          tls_client_ca_file=cfg.operator_tls_client_ca_file, insecure_http=cfg.operator_insecure_http)
+                          tls_client_ca_file=cfg.operator_tls_client_ca_file, insecure_http=cfg.operator_insecure_http,
+                          discovery_token=discovery_token, discovery_walk_seconds=cfg.discovery_walk_seconds)
 
 
 def main(environ: Mapping[str, str] | None = None) -> int:

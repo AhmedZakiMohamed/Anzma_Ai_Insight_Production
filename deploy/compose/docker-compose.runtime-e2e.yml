@@ -15,6 +15,8 @@ services:
   connector-runtime:
     # The Reference REST vendor simulator runs on the runtime container's OWN loopback, which is the only plain-HTTP vendor address the
     # adapter accepts. It is a real HTTP server with bearer authentication, not an in-process fixture.
+    # The runtime shares the api container's network namespace (base file), so this loopback is Core's too. Ports in that namespace: 8000
+    # Core, 18111 this simulator, 18113 the runtime operator surface: no clash. NOT RUN after this change.
     entrypoint: ["sh", "-c", "python -m connectors.reference_rest.server & exec python -m connectors.runtime"]
     environment:
       REFERENCE_API_TOKEN: ${E2E_UPSTREAM_TOKEN:?run via tests/e2e/test_runtime_core_e2e.py}
