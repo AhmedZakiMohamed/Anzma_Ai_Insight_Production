@@ -148,6 +148,93 @@ container will report unhealthy: use another health mechanism in that mode.
   refused with 401; circuits restored after a runtime restart; no secret in any log.
   It generates every secret per run, publishes only one random `127.0.0.1` port and never touches another Compose project or database.
 
+## 8. Discovery call (contract for slice 2b: DESIGN, NOT BUILT)
+
+Written before the code (step 2b.1, small design chosen by the owner 2026-12-20). Nothing here exists in `connectors/runtime` yet. Labels: **[verified]** read in code or a doc (file named), **[decision]** owner decision, **[proposal]** my choice with the reason, **[open]** needs the owner (question text: `docs/plans/specs/discovery/discovery-box-design.md`, "Open questions").
+
+### 8.1 What it is, and the rules
+Core's Discovery box asks the runtime to read the tree of one instance's source system and gets the `inventory/1.2` snapshot in the same reply: ONE blocking route, no job, no polling. [decision]
+* Read-only: the walk calls only the adapter's `discover_nodes` and `discover_points` (capability `discovery.raw_tree`, `connectors/sdk/README.md`). No write, acknowledge or control call exists on this path. [decision]
+* Passive: the runtime never classifies a node. [decision]
+* Memory only: the tree is never written to disk or a log. It is SENSITIVE (device names, layout, network structure) and node names are untrusted vendor text. [proposal]
+* No vendor text, host, node id, node name or path in any error, status or audit line: fixed sentences per code. [verified rule today: `operator_api.py` docstring]
+
+### 8.2 Tokens
+| | Operator token (today) | Discovery token (new, [decision]) |
+|---|---|---|
+| Reference | `ANZMA_OPERATOR_TOKEN_REF`, default `operator_token` [verified `service.py:53`] | `ANZMA_DISCOVERY_TOKEN_REF`, default `discovery_token` |
+| Valid on | every route as today, plus the discover route [open O1, recommended yes] | ONLY `POST /v1/instances/{id}/discover`. `GET /livez` stays unauthenticated and needs no token (`operator_api.py:3,221`); a builder must not add auth there |
+| On any other route | unchanged | `403 TOKEN_SCOPE_DENIED` (general rule for other routes; not an error of the discover route) |
+* Both are ASCII and at least 32 characters (`MIN_TOKEN_LENGTH`, `service.py:32`). The service refuses to start when they are equal (`ServiceConfigError`, names the variables, never a value). [proposal]
+* The handler compares the supplied bearer value against BOTH secrets with `hmac.compare_digest` on every request (no early exit) and gets a role or none. Authentication stays first on every path (as `do_GET`/`do_POST` do today, `operator_api.py:226,240`); no role = the existing wrong-token path (limiter, `401 OPERATOR_AUTH_INVALID`; the code name is kept). A `403` does not count as a wrong-token failure. The limiter is unchanged (5 wrong per 60 s per client address, `operator_api.py:36-37`). [proposal/verified]
+* No reduced status view for the discovery token: it cannot read `GET /v1/instances`. [decision]
+* Missing token file = discovery DISABLED: the discover route answers `503 DISCOVERY_DISABLED` after authentication (the operator token still passes auth); an operator-only install behaves as today. This is a stop-class error for Core. [proposal]
+* Rotation: write the new file for the runtime and for Core, restart the runtime (read at start, `service.py:296-299`). Generate like the operator token (section 2).
+* This is two fixed roles, NOT item A5 (named tokens, `phase7-p72-plan.md:53`, not authorised, [verified] `phase7-p72-slice1-status.md:4`). [open O6, confirm]
+
+### 8.3 The route
+`POST /v1/instances/{id}/discover`. **Matching [verified, corrects an earlier draft]:** the existing `_INSTANCE_PATH` (`operator_api.py:41`) DOES match this path (`discover` fits `[a-z-]+`) and `do_POST` then answers 404 only because `discover` is not in `ACTIONS` (`:237`). The discover route must therefore be matched BEFORE that check, handled by its own function, and `discover` must NOT be added to `ACTIONS` (so it never reaches `RuntimeService.action`).
+* Request: no parameters. A missing `Content-Length` is read as 0 [verified `_drain`: `headers.get("Content-Length","0") or "0"`, `:210`]; only an invalid one is `411 LENGTH_REQUIRED`; a body must be empty or exactly `{}` (else `422 REQUEST_INVALID`); over 1024 bytes `413 REQUEST_TOO_LARGE`. The caller cannot widen a walk. [proposal]
+* `200`, `Content-Type: application/json`, `Cache-Control: no-store`, body `{"snapshot": {<inventory/1.2 body>}}`. The snapshot's own `complete` and `blocking_issues` say whether the walk was complete; an empty supported tree is a valid snapshot with 0 nodes (unsupported is `422`, never an empty answer).
+* Errors, body `{"detail": {"code", "message"}}` [verified `_error`, `:181`]; messages fixed, no detail:
+
+| Status | Code | When | Core handling |
+|---|---|---|---|
+| 401 | `OPERATOR_AUTH_INVALID` | no or wrong token | retry |
+| 429 | `OPERATOR_AUTH_RATE_LIMITED` | limiter lock-out (`Retry-After`) | retry after `Retry-After` |
+| 404 | `INSTANCE_NOT_FOUND` / `NOT_FOUND` | unknown instance / malformed path | stop |
+| 409 | `INSTANCE_NOT_READY` | instance not `RUNNING`, connector not built, or no `source_code` setting [assumed: not checked for every adapter] | retry |
+| 409 | `INSTANCE_BUSY` | the instance's own scheduled run is in flight (the walk takes the same one-at-a-time slot, `Instance._busy`, declared `lifecycle.py:84`, checked at `:226`, `:243`, `:299`) | retry |
+| 409 | `DISCOVERY_RUNNING` | a walk of this instance is already in progress; message fixed, no body detail | retry |
+| 411, 413 | `LENGTH_REQUIRED`, `REQUEST_TOO_LARGE` | body rules above | stop (bug) |
+| 413 | `DISCOVERY_TOO_LARGE` | over 50,000 nodes, 200,000 points or 32 MiB | stop |
+| 422 | `CAPABILITY_MISSING` | descriptor lacks `discovery.raw_tree` | stop |
+| 422 | `REQUEST_INVALID` | body not empty or `{}` | stop (bug) |
+| 429 | `DISCOVERY_TOO_SOON` | less than 10 min since the END of this instance's last walk (`Retry-After`) | retry after `Retry-After` |
+| 502 | `SOURCE_UNREACHABLE` | source unreachable, timed out or rate limited (SDK categories connection, timeout, rate limited) | retry |
+| 502 | `SOURCE_AUTH_FAILED` | source refused the read-only account (authentication, authorization) | stop (retrying could lock the customer's account) |
+| 502 | `SOURCE_ERROR` | any other classified source failure | retry |
+| 503 | `DISCOVERY_DISABLED` | no discovery token configured | stop |
+| 504 | `DISCOVERY_TIMEOUT` | walk limit reached; no partial snapshot is returned | retry (Core tries again after the fixed wait) |
+
+### 8.4 The walk and the snapshot
+* One walk per instance at a time. Pages of `discover_nodes` with limit 200 (adapters allow 1000, [verified `connectors/bacnet_ip/connector.py:33`, `connectors/ebo_ews/connector.py:23`]); for each node with `holds_points` true, `discover_points` if the descriptor declares `discovery.points` (BACnet and EBO do [verified]); otherwise the snapshot carries `incomplete_reason:points_not_listed` (without points every node would look "no data").
+* **Limits:** walk time 600 s (`ANZMA_DISCOVERY_WALK_SECONDS`, 30 to 3600); 50,000 nodes and 200,000 points (Core's validator caps, [verified `app/boxes/ingestion/impl/inventory.py:33-34`], constants); reply 32 MiB (constant). The 32 MiB is reasoned, not measured [assumed]: a node is about 250 to 450 bytes of JSON and a point about 250, so 50,000 nodes is 12 to 22 MiB and the point cap alone would be about 50 MiB; a site over the byte cap is `DISCOVERY_TOO_LARGE`, never silently cut. Test 3 measures it.
+* **Request-rate ceiling:** the walk waits at least 100 ms between its own adapter calls (at most 10 calls per second from the runtime; requests the adapter makes inside one call are not paced) [proposal; the adapters' own limits not re-read].
+* **Minimum gap:** a new walk is refused (`429 DISCOVERY_TOO_SOON`) until 10 minutes after the END of the instance's last walk, whatever its outcome (memory only; a restart clears it). It protects the customer's system from a retry storm. [proposal]
+* The walk checks the instance's stop signal between pages; a stop of the instance during the walk ends it with `409 INSTANCE_NOT_READY`. A failed page or one node's failed point list does not fail the walk: it is counted and the snapshot is incomplete (`incomplete_reason:listing_failed`, a count); three in a row, or any authentication failure, fail it.
+* **Sensitive data:** each adapter drops node types on a deny list (personnel, credential and security-user objects, for BACnet the access-user, access-credential and credential-data-input object types as recalled from the standard [assumed: type names not checked in code]) before returning nodes, and BACnet node metadata no longer carries the device `address` (IP and port reveal network layout) unless Discovery needs it (it does not today). Both are tested in `discover_nodes`. [proposal]
+* **Snapshot fields**, all fixed by the runtime, none inferred: `inventory/1.2`; `snapshot_id` new `uuid4` per walk; `source_code` from the instance's `source_code` setting; `connector_id` the adapter id and `connector_version` the descriptor `adapter_version` (match Core's patterns, `inventory.py:48-50`); `scope` `local_server`; `coverage.local` `complete` only if `complete`, else `incomplete`; `coverage.site` `not_assessed`; `evidence_digest` null; `evidence_origin` `live_customer_site` (the runtime reads a live source, never a restored backup; a simulator-backed stack also says "live": [open O3]). Hash from `InventorySnapshotV12.build`.
+* Memory: one walk and one reply body per instance at a time, no global limit; instances are few on one site. Peak memory per walk at the caps is not measured [assumed]; measure in step 2b.12. After the reply is written nothing is kept except the end time of the walk.
+
+### 8.5 Audit
+One line per `POST` on `anzma.connectors.audit`, from fixed vocabulary and validated values only (never the token, header, raw path, node or vendor value):
+`audit event=operator.discover actor=<discovery|operator> action=walk instance=<validated id or -> outcome=<ok|denied|rate_limited|not_found|conflict|rejected|unavailable|failed|error> status=<http status> caller=<sanitised address>`.
+Authentication failures and `403` use the existing `operator.auth_failure` event (action `discover`, or the refused route label). `_OUTCOME` (`operator_api.py:43`) gains 403, 422, 502, 503 and 504. [proposal]
+
+### 8.6 Network: Core and the runtime share one network namespace
+[decision] Core and the runtime share one network namespace, so the runtime keeps its loopback-only bind and Core calls `http://127.0.0.1:<runtime port>`. Compose: the `connector-runtime` service sets `network_mode: "service:api"` (it then cannot have its own `networks:` or `ports:`; its port 18113 must not collide with the API's 8000). Nothing changes in `prepare_transport`: plain HTTP beyond loopback is still refused, and no new bind, listener, certificate or TLS setting is needed. The existing health check (`connectors/runtime/Dockerfile:38-40`, `127.0.0.1`) keeps working [verified by reading; the instruction was never built or run, reported in the black-box work order Log 2026-12-17, item 9].
+* **Token mount:** Core's `api` service gets ONE read-only file mount, the discovery token only, e.g. `<host file>:/run/anzma-discovery/discovery_token:ro`. The whole runtime secrets volume is never mounted into Core, and the token is never an environment value. The runtime keeps its own secrets mount with both token files.
+* **Consequences, stated plainly:** (1) this fits same-site installs (the owner's case); a remote or multi-site runtime needs the TLS-on-internal-network design later. (2) Every process in the Core container can reach the runtime's operator surface on loopback; only the tokens protect it. (3) The limiter sees one client address, `127.0.0.1`, so a wrong token from Core or from an operator exec locks out both for 60 s. (4) Recreating the `api` container recreates the shared namespace; the runtime container must then be recreated too [assumed: standard Compose behaviour, not tested here]. (5) The operator example in section 5 is unchanged (same loopback).
+* **Side effects of `network_mode: service:api` [verified compose facts, effects of the mode as documented by Compose, not tested here]:**
+  (a) The runtime lives in the `api` container's namespace. A plain RESTART of `api` (it has `restart: unless-stopped`), not only a recreate, can leave the runtime in a dead namespace while its loopback health check (`Dockerfile:38-40`) still reports healthy: the runtime is then silently cut off from Core ingestion and discovery. The runtime must be restarted together with `api`, and the health check must prove Core is reachable from the runtime (for example a request to `http://127.0.0.1:8000/ready`), not only `/livez`. [proposal; step 2b.6 tests a restart]
+  (b) `ANZMA_CORE_URL` defaults to `http://api:8000` with `ANZMA_CORE_ALLOW_HTTP_HOSTS=api` (`docker-compose.yml:201-203`); the name `api` will not resolve in a shared namespace. New value: `http://127.0.0.1:8000`; loopback hosts already may use plain HTTP (section 2), so the allow-hosts value is no longer needed for this link. [proposal]
+  (c) Port clashes: the runtime e2e override puts the Reference REST simulator on `127.0.0.1:18111` inside the runtime container (`docker-compose.runtime-e2e.yml:22`), which would now be on Core's loopback too. Ports named in the repo are 8000 (Core), 18111 (simulator) and 18113 (runtime): no clash found by reading; any other process in the api container is not checked.
+  (d) Reverse direction: runtime processes can now reach Core's loopback. No loopback trust was found in `app/` (checked by the auditor, not by me).
+
+### 8.7 New runtime variables
+`ANZMA_DISCOVERY_TOKEN_REF` (default `discovery_token`; unresolved = disabled) and `ANZMA_DISCOVERY_WALK_SECONDS` (600, 30 to 3600). Core's timeout must be at least this plus 60 s (the reply transfer is not counted in the walk time); see the Discovery design section 6. Bad values are a `ServiceConfigError` naming the variable only (pattern of `ServiceConfig.from_env`, `service.py:67-93`).
+
+### 8.8 Trade-offs of the small design
+It gives up: a long blocking request (up to the walk limit) that holds one handler thread; any remote runtime (same site only); resume after a lost reply (the walk simply repeats, after the 10-minute gap); and any view of the discovery state from the runtime side (Core shows its own state). In return there is no job store, no polling, no second listener, no certificates and no second route.
+
+### 8.9 Conflicts and consequences (found by reading the code)
+1. The runtime binds loopback only and has one shared token (`make_handler` takes one `token`, `operator_api.py:154`): decisions 2 and 3 need the shared namespace and a second secret.
+2. `EBO_MAX_NODES` defaults to 5,000 (`connectors/ebo_ews/config.py:113`), below the 50,000 cap; how EBO reports hitting it was not re-read.
+3. Core's HTTP route caps a body at 5 MiB (`app/api/ingestion_api.py:127`), this hand-over at 32 MiB. See `docs/INGESTION_CONTRACT.md` section 11.2.
+4. **Existing bug, a test requirement for the new route:** for an unauthenticated `POST` with an invalid `Content-Length` (`411` then `401`) or an oversized body (`413` then `401`, `operator_api.py:214-216`), `do_POST` calls `_drain()` (which sends the error) and then `_deny()`: two responses on one connection (`operator_api.py:241-242`). The new route must authenticate first and send exactly one response (`401`) in both cases. Not fixed here.
+5. `docs/CONNECTOR_ARCHITECTURE.md` sections 1 and 2 say Core never calls a connector; discovery adds a Core-to-runtime call (amended there).
+
 ## Verification status
 
 See `docs/plans/specs/universal-connector/phase8-core-integration-status.md` for what was run, with results, and what remains unproven

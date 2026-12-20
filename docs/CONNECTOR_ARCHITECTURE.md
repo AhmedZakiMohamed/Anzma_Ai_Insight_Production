@@ -69,7 +69,7 @@ flowchart LR
     DB --> OPS
 ```
 
-The only coupling point is the contract. The Core never calls a vendor system, and a connector never touches the Core database.
+The only coupling point is the contract. The Core never calls a vendor system, and a connector never touches the Core database. Exception added for discovery (section 12): Core's Discovery box may call the connector RUNTIME (not a vendor system) (on the loopback of a shared network namespace, same site) to read a raw tree; the runtime still never touches the Core database.
 
 ---
 
@@ -306,5 +306,42 @@ A connector may be called ready when it:
 | C3 | Retry backoff parameters (1 s → 5 min, jitter) | Proposed |
 | C4 | Source `DEGRADED` threshold (20 % rejected over 10 batches) | Proposed |
 | C5 | Admin API vs file import for source registration and mappings | Open |
-| C6 | Core-side asset discovery (connector lists devices for approval) | Future |
+| C6 | Core-side asset discovery (connector lists its raw tree on request; Core's Discovery box classifies it; guided review) | **In progress** (slice 2a built on fixtures; slice 2b contracts written 2026-12-20, small design, code not built; section 12) |
 | C7 | Connector SDK or shared client library (Python reference) | Future |
+
+---
+
+## 12. Core-side asset discovery (C6, in progress)
+
+Labels: **[verified]** read in code or a doc, **[decision]** owner decision 2026-12-20, **[proposal]** design choice, **[open]** needs the owner. Details: runtime route in [`RUNTIME_DEPLOYMENT.md`](RUNTIME_DEPLOYMENT.md) section 8; Core side and open questions in `docs/plans/specs/discovery/discovery-box-design.md`; wire format in `INGESTION_CONTRACT.md` section 11.2.
+
+**What.** At install, Core's Discovery box reads the connected systems' raw tree (folders, devices, points) through the connector runtime, stores it, classifies it and shows it and its gaps. All steps are automatic. Re-running when the client changes a system or something in the dashboard is wanted [decision 1], but which Core event triggers it is [open O4] and is not decided here. [decision 1]
+
+**Roles (unchanged).** The connector is a passive translator for every protocol: it reads and returns the raw tree in one common shape (`inventory/1.2`) and classifies nothing. Read-only toward customer systems; no write, acknowledge or control path anywhere; connectors never import `app/`; Core never reads connector files from disk. [decision]
+
+**Capability `discovery.raw_tree`.** New, read-only SDK capability: `discover_nodes(*, cursor=None, limit=100) -> Page[ExternalNode]` (every listed node, folders included, vendor type unmodified, `holds_points` stated). Declared only if implemented; an adapter without it refuses with `UNSUPPORTED_CAPABILITY`, never an empty page. BACnet/IP has the method [verified `connectors/bacnet_ip/connector.py:231`]; EBO has `raw_nodes()` after a walk, to become `discover_nodes` (step 2b.3) [verified `connectors/ebo_ews/connector.py:112`]; MQTT and Reference REST have none. Declared in the adapter descriptor, not the manifest (a registered manifest version is immutable in Core). [proposal]
+
+**Flow (one blocking call).**
+```mermaid
+sequenceDiagram
+    participant T as Trigger (Core loop)
+    participant D as Core Discovery box
+    participant R as Connector runtime (shared namespace, loopback)
+    participant A as Adapter (passive)
+    participant V as Customer system (read-only)
+    participant I as Core Ingestion (trusted store)
+    T->>D: discover_now(source_code)
+    D->>R: POST /v1/instances/{id}/discover (discovery token)
+    R->>A: discover_nodes / discover_points, paged, rate-limited
+    A->>V: read-only requests
+    V-->>A: listings
+    A-->>R: nodes, points, complete flag
+    R-->>D: 200 {snapshot: inventory/1.2} (or a fixed error code)
+    D->>I: store snapshot (same validator, one write path)
+    D->>D: run_discovery_from_inventory (diff, gaps, audit)
+```
+On failure Discovery waits a fixed 5 minutes and tries again (stop-class errors do not retry), and shows the failure on the source-health node; a failed or never-run discovery is never shown as healthy; there is no attempts table. [decision 4, 5]
+
+**Why the runtime returns the result to Discovery.** Owner decision 1 and 8. It needs a trusted Ingestion method behind its own factory (not on the router-facing API), so the Ingestion owner needs a notice (the owner sends it). The runtime keeps no Core key for discovery and Core keeps no control right on the runtime (separate discovery-only token). [decision]
+
+**Conflicts and consequences.** Sections 1 and 2 above say Core never calls a connector; discovery adds one Core-to-runtime call (the runtime, not a vendor system), amended in section 2. Core reaches the runtime because they share a network namespace: same-site only; a remote runtime needs a TLS design later. Nothing is verified against a real client system.
