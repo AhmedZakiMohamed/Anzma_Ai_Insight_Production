@@ -33,7 +33,7 @@ When Anzma is installed at a client site and integrated with their systems, the 
 - Black-box rules: public `api.py` Protocol with `CONTRACT_VERSION`, `errors.py`, private `impl/`; all SQL in the DB box; wiring in `app/shell`; the import-guard allowlist may only shrink.
 - Connector runtime stays a separate process and imports nothing from `app/`.
 - Core, connector and dashboard run on the same client site, so Discovery may call the local connector runtime directly (token-protected, read-only).
-- Core accepts inventory contract versions exactly; v1.2 needs a matching, documented MINOR change first.
+- Core accepts inventory contract versions exactly; v1.2 needed a matching, documented MINOR change first (done in slice 2a: `docs/INGESTION_CONTRACT.md` section 11.2, Ingestion 1.4.0, DB 3.5.0, migration 028).
 - Tests never connect to a live database. Goldens are not re-recorded without the owner's decision.
 
 ## Approaches considered
@@ -64,7 +64,7 @@ Chat reaches the connector only through a typed Core tool (default, owner may ch
 
 ## Slices (each ends with tests and the owner's OK)
 1. Discovery box contract, tree-building from existing snapshot fixtures, run-to-run diff, gap detection, auto-approval audit. No connector or Core route change.
-2. Inventory v1.2 contract, runtime `discover` call, EBO and BACnet raw-tree output.
+2. Inventory v1.2 contract, runtime `discover` call, EBO and BACnet raw-tree output. **2a (done, on fixtures): the v1.2 contract, SDK, EBO and BACnet raw-tree output, Core acceptance and storage, adapter read; `no_data` now arises from real stored data. 2b (open): the runtime `discover` call and the connector gateway.**
 3. Classification engine, matching to our buildings, metric suggestions.
 4. Dashboards and alerts read the tree; gap display; unmapped counts.
 5. MQTT discovery and the database-schema driver.
@@ -74,3 +74,19 @@ Chat reaches the connector only through a typed Core tool (default, owner may ch
 - Nothing is verified against a real client system; slices 1 to 4 run on fixtures.
 - Owner's meeting changed the phase plan (EBO moved); the new plan has not been shared yet. Docs that say "EBO is Phase 1" are to be updated once it is.
 - Matching rules and the Core `1.0` version blocker also need Ahmed's review where they touch his files.
+
+## Owner decisions (Amr, 2026-12-20)
+Source: owner's answers in chat to the work-order questions (draft work order 2026-12-20). Items marked PENDING are not decided.
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Workflow: discovery runs automatically when the client sets the app up, and again whenever the client changes a system or something in the dashboard. Discovery tells the connector to read all systems and the database information; the connector returns the result to Discovery; Discovery hands the result to Core; Core analyses it and the dashboard shows it. All steps automatic. | decided |
+| 2 | Core uses a separate discovery-only token toward the runtime (never the operator control token). | decided |
+| 3 | Core reaches the runtime over TLS on the internal network. | decided |
+| 4 | The first discovery starts automatically when an instance is running and no discovery exists; if the runtime is not up yet, retry automatically with backoff. | decided |
+| 5 | No `discovery_attempts` table (migration 029). Failures are solved (automatic retry), not recorded. Residual risk to keep visible: a failed discovery must still not look healthy (anti-goal); show the failure in the source-health node from the runtime status. | decided, risk noted |
+| 6 | The source-to-runtime-instance link lives in Core config. | decided |
+| 7 | Mapping approval: option A (owner approved 2026-12-20). Auto-approve high-confidence, non-safety mappings with an audit line; the rest are shown as needs review and stay out of KPIs until confirmed; safety-relevant points (fire, life-safety, emergency power, access doors) always need review. A minimal approve/reject step (no free-form editing) is added inside slice 3. Customer-facing wording: automatic discovery, guided review. | decided |
+| 8 | How the raw tree travels (connector returns it to Discovery, per decision 1, versus the connector pushing it to Core's inventory route first). Needs a confirmed design: Discovery validates through an Ingestion public method. | PENDING |
+
+Not decided yet: node-kind vocabulary, matching to existing buildings (one building per source today), scope rules for the tree routes, retention, chat tool, MQTT listen window, which databases first. EBO phase position waits for the new plan from the owner's meeting.
