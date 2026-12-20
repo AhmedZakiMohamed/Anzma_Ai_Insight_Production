@@ -64,6 +64,14 @@ export interface RawDashboardSummary {
   is_default: boolean
   created_at: string
   updated_at: string
+  /** The caller's own access: owner, edit or view (Phase 3 sharing). */
+  access?: 'owner' | 'edit' | 'view'
+  owner_user_id?: number | null
+  owner_name?: string | null
+  /** Layout version: sent back as If-Match when saving. */
+  version?: number
+  /** Only for the owner: how many recipients (people and roles) the dashboard is shared with. */
+  shared_with_count?: number | null
 }
 
 export interface RawDashboardList {
@@ -75,6 +83,28 @@ export interface RawDashboardList {
 export interface RawDashboardDetail {
   dashboard: RawDashboardSummary
   layout: RawLayout
+  /** Stored widgets this viewer may not see (a count only). */
+  hidden_widget_count?: number
+}
+
+export interface RawDashboardGrant {
+  grant_id: number
+  grantee_type: 'user' | 'role'
+  grantee_id: number
+  name: string | null
+  email?: string | null
+  access: 'view' | 'edit'
+  created_at: string
+}
+
+export interface RawDashboardGrants {
+  grants: RawDashboardGrant[]
+  max_grants: number
+}
+
+export interface RawShareTargets {
+  users: { user_id: number; display_name: string; email: string }[]
+  roles: { role_id: number; name: string }[]
 }
 
 export interface RawDashboardDelete {

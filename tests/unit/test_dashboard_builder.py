@@ -128,9 +128,16 @@ class DashboardBuilderTests(unittest.TestCase):
         for path in (base, f"{base}/7"):                       # reading one's own dashboards: signed-in user only
             self.assertIsNone(route_permission("GET", path))
         writes = [("POST", base), ("PATCH", f"{base}/7"), ("DELETE", f"{base}/7"), ("PUT", f"{base}/7/layout"),
-                  ("POST", f"{base}/7/default"), ("POST", f"{base}/7/reset")]
+                  ("POST", f"{base}/7/reset")]
         for method, path in writes:
             self.assertEqual(route_permission(method, path), "dashboard.customize", (method, path))
+        # Phase 3: choosing one's own default is not customizing (a viewer of a shared dashboard may do it; the handler
+        # asks for dashboard.customize again when the dashboard is the caller's own). Sharing needs dashboard.share.
+        self.assertIsNone(route_permission("POST", f"{base}/7/default"))
+        for method, path in (("GET", f"{base}/share-targets"), ("GET", f"{base}/7/grants"), ("PUT", f"{base}/7/grants")):
+            self.assertEqual(route_permission(method, path), "dashboard.share", (method, path))
+        for method, path in (("POST", f"{base}/7/grants"), ("DELETE", f"{base}/7/grants"), ("PATCH", f"{base}/7/grants")):
+            self.assertNotIn(route_permission(method, path), ("dashboard.share", "dashboard.customize", None), (method, path))
         for method, path in (("DELETE", base), ("GET", f"{base}/x"), ("PUT", f"{base}/7"), ("POST", f"{base}/7/other"),
                              ("GET", f"{base}/7/layout")):    # anything else stays unmapped (fail closed)
             self.assertNotIn(route_permission(method, path), ("dashboard.customize", None), (method, path))

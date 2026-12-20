@@ -864,6 +864,9 @@ export interface AdminUser {
   canDisable: boolean
   canDelete: boolean
   disabledAt: string | null
+  /** Dashboards this account owns (deleting the account deletes them) and how many of those are shared with others. */
+  dashboardsOwned: number
+  dashboardsShared: number
 }
 export interface UserAccess {
   roleIds: number[]
@@ -906,6 +909,7 @@ export const normalizeAdminUser = (r: RawUser): AdminUser => ({
   expiresAt: r.expires_at ?? null, createdAt: r.created_at, lastLoginAt: r.last_login_at ?? null,
   roles: (r.roles ?? []).map((x) => ({ id: x.role_id, name: x.name })),
   canDisable: r.can_disable === true, canDelete: r.can_delete === true, disabledAt: r.disabled_at ?? null,
+  dashboardsOwned: r.dashboards_owned, dashboardsShared: r.dashboards_shared,
 })
 export const normalizeUserAccess = (r: RawUserAccess): UserAccess => ({
   roleIds: r.role_ids,
@@ -971,7 +975,7 @@ export function auditFiltersToQuery(f: AuditFilters) {
 }
 
 // ---- Dashboard builder: layout and widget catalogue (GETs sample-verified, writes not) ----
-import type { RawDashboardDetail, RawDashboardList, RawDashboardSummary, RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
+import type { RawDashboardDetail, RawDashboardGrants, RawDashboardList, RawShareTargets, RawDashboardSummary, RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
 
 /** Config values are stored as the server sent them. `systemCode` is a DB code (NETWORKING), which the server canonicalizes. */
 export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number; /** Custom title of this placement (layout version 2). */ title?: string; /** Config keys this app does not know; sent back unchanged. */ extra?: Record<string, unknown> }
@@ -1038,16 +1042,45 @@ export const fromLayout = (l: Layout): RawLayout => ({
 })
 
 // ---- Multiple dashboards: the user's own named dashboards ----
-export interface DashboardInfo { id: number; name: string; description: string | null; isDefault: boolean; createdAt: string; updatedAt: string }
+export type DashboardAccess = 'owner' | 'edit' | 'view'
+export interface DashboardInfo {
+  id: number; name: string; description: string | null; isDefault: boolean; createdAt: string; updatedAt: string
+  /** The signed-in user's own access to it. Only an owner can rename, delete, reset or share. */
+  access: DashboardAccess
+  ownerName: string | null
+  /** Layout version, sent back as If-Match on save. */
+  version: number
+  /** Owner only: people and roles it is shared with. */
+  sharedWithCount: number
+}
 export interface DashboardList { dashboards: DashboardInfo[]; defaultId: number | null; max: number }
-export interface DashboardView { info: DashboardInfo; layout: Layout }
+export interface DashboardView { info: DashboardInfo; layout: Layout; hiddenWidgetCount: number }
 export const normalizeDashboardInfo = (r: RawDashboardSummary): DashboardInfo => ({
   id: r.dashboard_id, name: r.name, description: r.description ?? null, isDefault: r.is_default, createdAt: r.created_at, updatedAt: r.updated_at,
+  access: r.access ?? 'owner', ownerName: r.owner_name ?? null, version: r.version ?? 1, sharedWithCount: r.shared_with_count ?? 0,
 })
+/** Dashboards you own count toward your limit and are the only ones you can rename, delete or share. */
+export const isOwned = (d: Pick<DashboardInfo, 'access'>) => d.access === 'owner'
 export const normalizeDashboardList = (r: RawDashboardList): DashboardList => ({
   dashboards: r.dashboards.map(normalizeDashboardInfo), defaultId: r.default_dashboard_id, max: r.max_dashboards,
 })
-export const normalizeDashboardView = (r: RawDashboardDetail): DashboardView => ({ info: normalizeDashboardInfo(r.dashboard), layout: normalizeLayout(r.layout) })
+export const normalizeDashboardView = (r: RawDashboardDetail): DashboardView =>
+  ({ info: normalizeDashboardInfo(r.dashboard), layout: normalizeLayout(r.layout), hiddenWidgetCount: r.hidden_widget_count ?? 0 })
+
+export interface DashboardGrant { id: number; type: 'user' | 'role'; targetId: number; name: string; email: string | null; access: 'view' | 'edit' }
+export interface DashboardGrants { grants: DashboardGrant[]; max: number }
+export const normalizeGrants = (r: RawDashboardGrants): DashboardGrants => ({
+  grants: r.grants.map((g) => ({ id: g.grant_id, type: g.grantee_type, targetId: g.grantee_id, name: g.name ?? '', email: g.email ?? null, access: g.access })),
+  max: r.max_grants,
+})
+export interface ShareTargets {
+  users: { id: number; name: string; email: string }[]
+  roles: { id: number; name: string }[]
+}
+export const normalizeShareTargets = (r: RawShareTargets): ShareTargets => ({
+  users: r.users.map((u) => ({ id: u.user_id, name: u.display_name, email: u.email })),
+  roles: r.roles.map((x) => ({ id: x.role_id, name: x.name })),
+})
 export const normalizeCatalog = (r: RawWidgetCatalog): CatalogWidget[] =>
   r.widgets.map((w) => ({
     id: w.widget_id, title: w.title, requiredPermission: w.required_permission,

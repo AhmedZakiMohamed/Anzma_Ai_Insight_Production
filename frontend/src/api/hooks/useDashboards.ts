@@ -6,12 +6,15 @@ import { request } from '../client'
 import { dashboardErrorMessage } from '../dashboardErrors'
 import type { ApiError } from '../errors'
 import { keys } from '../keys'
-import type { RawDashboardDelete, RawDashboardDetail, RawDashboardList } from '../models/dashboardBuilder'
-import { fromLayout, normalizeDashboardList, normalizeDashboardView, type DashboardList, type DashboardView, type Layout } from '../normalize'
+import type { RawDashboardDelete, RawDashboardDetail, RawDashboardGrants, RawDashboardList, RawShareTargets } from '../models/dashboardBuilder'
+import {
+  fromLayout, normalizeDashboardList, normalizeDashboardView, normalizeGrants, normalizeShareTargets,
+  type DashboardGrants, type DashboardList, type DashboardView, type Layout, type ShareTargets,
+} from '../normalize'
 
 const BASE = '/api/v1/dashboard/dashboards'
 
-/** GET /dashboards: the signed-in user's own dashboards, default first. Mock mode has no stored dashboards. */
+/** GET /dashboards: the dashboards the signed-in user owns and the ones shared with them, their own default first. Mock mode has no stored dashboards. */
 export function useDashboards() {
   const mock = isMock('dashboardBuilder')
   return useQuery({
@@ -21,7 +24,7 @@ export function useDashboards() {
   })
 }
 
-/** GET /dashboards/{id}: one dashboard with its layout (widgets the user may no longer use are already dropped). 404 for anyone else's. */
+/** GET /dashboards/{id}: one dashboard with its layout (widgets the user may no longer use are already dropped). 404 when it is neither yours nor shared with you. */
 export function useDashboard(id: number | undefined) {
   return useQuery({
     queryKey: [...keys.dashboardBuilder.dashboard(id ?? 0)],
@@ -65,11 +68,32 @@ export function useUpdateDashboard() {
   )
 }
 
-/** PUT /dashboards/{id}/layout. */
-export function useSaveDashboardLayout(id: number | undefined) {
+/** PUT /dashboards/{id}/layout. ``version`` (from GET) goes in If-Match, so a save over someone else's newer save is refused with 409. */
+export function useSaveDashboardLayout(id: number | undefined, version?: number) {
   return useDashboardMutation<Layout>(
-    (layout) => request(`${BASE}/${id}/layout`, { method: 'PUT', body: fromLayout(layout) }),
+    (layout) => request(`${BASE}/${id}/layout`, { method: 'PUT', body: fromLayout(layout), ...(version !== undefined ? { headers: { 'If-Match': String(version) } } : {}) }),
     t('builder.done.save'),
+  )
+}
+
+/**
+ * Keeps an unsaved draft after a conflict: creates a new dashboard of your own and saves the draft into it. The name is
+ * "<name> (my copy)", then "(2)", "(3)" ... when taken.
+ */
+export function useSaveDraftAsCopy() {
+  return useDashboardMutation<{ name: string; layout: Layout }, DashboardView>(
+    async ({ name, layout }) => {
+      for (let n = 1; ; n++) {
+        const label = tf('share.copy.name', { name }).slice(0, 80 - (n > 1 ? ` (${n})`.length : 0)).trim() + (n > 1 ? ` (${n})` : '')
+        try {
+          const made = normalizeDashboardView(await request<RawDashboardDetail>(BASE, { method: 'POST', body: { name: label } }))
+          return normalizeDashboardView(await request<RawDashboardDetail>(`${BASE}/${made.info.id}/layout`, { method: 'PUT', body: fromLayout(layout) }))
+        } catch (e) {
+          if (!(e instanceof Error && 'status' in e && (e as ApiError).status === 409 && n < 6) || /at most/i.test(e.message)) throw e   // 409 for a taken name: try the next; the dashboard limit is final
+        }
+      }
+    },
+    (r) => tf('share.copy.done', { name: r.info.name }),
   )
 }
 
@@ -86,4 +110,41 @@ export function useSetDefaultDashboard() {
 /** DELETE /dashboards/{id}. If it was the default, the server promotes another one. */
 export function useDeleteDashboard() {
   return useDashboardMutation<number, RawDashboardDelete>((id) => request<RawDashboardDelete>(`${BASE}/${id}`, { method: 'DELETE' }), t('dashboards.done.delete'))
+}
+
+/** GET /dashboards/{id}/grants (owner): who it is shared with. */
+export function useDashboardGrants(id: number | undefined) {
+  return useQuery({
+    queryKey: [...keys.dashboardBuilder.grants(id ?? 0)],
+    enabled: id !== undefined,
+    queryFn: async (): Promise<DashboardGrants> => normalizeGrants(await request<RawDashboardGrants>(`${BASE}/${id}/grants`)),
+  })
+}
+
+export interface GrantInput { type: 'user' | 'role'; targetId: number; access: 'view' | 'edit' }
+
+/** PUT /dashboards/{id}/grants: the complete list of recipients; anyone left out loses access. */
+export function useSaveGrants(id: number | undefined) {
+  const qc = useQueryClient()
+  return useMutation<DashboardGrants, ApiError, GrantInput[]>({
+    mutationFn: async (grants) => normalizeGrants(await request<RawDashboardGrants>(`${BASE}/${id}/grants`, {
+      method: 'PUT', body: { grants: grants.map((g) => ({ grantee_type: g.type, grantee_id: g.targetId, access: g.access })) },
+    })),
+    onSuccess: async () => {
+      toast.success(t('share.done'))
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.dashboardBuilder.dashboards }), qc.invalidateQueries({ queryKey: keys.dashboardBuilder.layout })])
+    },
+    onError: (e) => toast.error(dashboardErrorMessage(e)),
+  })
+}
+
+/** GET /dashboards/share-targets?q=: active people (name and work email) and roles matching a search of at least 2 characters; nothing is listed without one (needs dashboard.share). */
+export const SHARE_QUERY_MIN = 2
+export function useShareTargets(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.dashboardBuilder.shareTargets(q)],
+    enabled: enabled && q.trim().length >= SHARE_QUERY_MIN,
+    queryFn: async (): Promise<ShareTargets> => normalizeShareTargets(await request<RawShareTargets>(`${BASE}/share-targets`, { query: q ? { q } : undefined })),
+    staleTime: 30_000,
+  })
 }

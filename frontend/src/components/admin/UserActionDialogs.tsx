@@ -15,7 +15,9 @@ export function UserActionDialogs({ actions, onCloseFocus }: { actions: ReturnTy
         destructive
         expected={user.email}
         title={tf('users.delete.title', { name: user.displayName })}
-        body={t('users.delete.body')}
+        body={user.dashboardsOwned > 0
+          ? `${t('users.delete.body')} ${tf(user.dashboardsShared > 0 ? 'users.delete.dashboards.shared' : 'users.delete.dashboards', { n: user.dashboardsOwned, shared: user.dashboardsShared })}`
+          : t('users.delete.body')}
         confirmLabel={t('admin.action.deleteUser')}
       />
     )

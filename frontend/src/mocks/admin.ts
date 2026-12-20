@@ -46,6 +46,7 @@ const CATALOGUE: RawPerm[] = [
   P('sources.manage', 'sources', 'Change data sources', true),
   P('dashboard.view', 'dashboard', 'View the dashboard overview, trends and equipment health'),
   P('dashboard.customize', 'dashboard', 'Customize own dashboard layout and filters'),
+  P('dashboard.share', 'dashboard', 'Share own dashboards with users and roles (view or edit)'),
   P('equipment.view', 'equipment', 'See equipment health'),
   P('incidents.view', 'incidents', 'See incidents'),
   P('incidents.ack', 'incidents', 'Acknowledge incidents'),
@@ -73,7 +74,7 @@ let nextRoleId = 7
 // ---- Users ----
 const U = (user_id: number, email: string, display_name: string, status: string, roleIds: number[], extra: Partial<RawUser> = {}): RawUser => ({
   user_id, email, display_name, status, expires_at: null, created_at: iso((40 - user_id) * 86400_000), last_login_at: null,
-  roles: [], can_disable: true, can_delete: false, disabled_at: null, ...extra, ...{ _roleIds: roleIds },
+  roles: [], can_disable: true, can_delete: false, disabled_at: null, dashboards_owned: 0, dashboards_shared: 0, ...extra, ...{ _roleIds: roleIds },
 } as RawUser)
 type Stored = RawUser & { _roleIds?: number[] }
 let users: Stored[] = [
@@ -311,7 +312,7 @@ export async function mockDeleteUser(id: number, confirm_email: string): Promise
   if (u.status === 'active') fail(409, 'USER_MUST_BE_DISABLED_FIRST', 'Disable the user before deleting.')
   if (confirm_email.trim().toLowerCase() !== u.email.toLowerCase()) fail(422, 'DELETE_CONFIRMATION_REQUIRED', 'The email does not match.')
   users = users.filter((x) => x.user_id !== id)
-  const removed = { sessions: 0, tokens: u.status === 'pending' ? 1 : 0, layouts: 0, role_assignments: u._roleIds?.length ?? 0, personal_access: { roles: 1, permissions: personal.get(id)?.permission_codes.length ?? 0, scopes: personal.get(id)?.scopes.length ?? 0 } }
+  const removed = { sessions: 0, tokens: u.status === 'pending' ? 1 : 0, layouts: 0, dashboards: 0, dashboards_shared: 0, dashboard_shares: 0, role_assignments: u._roleIds?.length ?? 0, personal_access: { roles: 1, permissions: personal.get(id)?.permission_codes.length ?? 0, scopes: personal.get(id)?.scopes.length ?? 0 } }
   log('user.deleted', 'user', id, { email: u.email, removed })
   return { status: 'deleted', user_id: id, removed }
 }

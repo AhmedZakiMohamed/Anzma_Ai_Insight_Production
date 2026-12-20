@@ -185,6 +185,8 @@ class AdminUserResponse(_Wire):
     can_disable: bool
     can_delete: bool
     disabled_at: WireDatetime | None
+    dashboards_owned: int = 0    # deleting the account deletes these dashboards
+    dashboards_shared: int = 0   # ...of which this many are shared with others
 
 
 class AdminUserListResponse(_Wire):
@@ -206,6 +208,9 @@ class AdminUserRemovedCounts(_Wire):
     tokens: int
     layouts: int
     role_assignments: int
+    dashboards: int = 0
+    dashboards_shared: int = 0
+    dashboard_shares: int = 0
     personal_access: AdminUserPersonalAccessRemoved
 
 
@@ -318,13 +323,19 @@ class DashboardDefaultLayoutResponse(_Wire):
 
 
 class DashboardSummary(_Wire):
-    """One of the caller's own dashboards (no layout)."""
+    """A dashboard the caller can open (no layout). ``access`` is the caller's own: owner, edit or view. ``is_default`` is the
+    caller's own default. ``version`` is the layout version to send back as If-Match. ``shared_with_count`` is only for the owner."""
     dashboard_id: int
     name: str
     description: str | None
     is_default: bool
     created_at: str
     updated_at: str
+    access: str = "owner"
+    owner_user_id: int | None = None
+    owner_name: str | None = None
+    version: int = 1
+    shared_with_count: int | None = None
 
 
 class DashboardListResponse(_Wire):
@@ -338,8 +349,40 @@ class DashboardDetailResponse(_Wire):
     """One dashboard with its layout, already filtered by the caller's own permissions and data scope."""
     dashboard: DashboardSummary
     layout: DashboardLayoutDocument
+    hidden_widget_count: int = 0   # stored widgets this caller may not see (neutral notice only; never says which)
 
 
 class DashboardDeleteResponse(_Wire):
     deleted_dashboard_id: int
     default_dashboard_id: int | None
+
+
+class DashboardGrant(_Wire):
+    grant_id: int
+    grantee_type: str   # user | role
+    grantee_id: int
+    name: str | None
+    email: str | None = None
+    access: str         # view | edit
+    created_at: str
+
+
+class DashboardGrantsResponse(_Wire):
+    grants: list[DashboardGrant]
+    max_grants: int
+
+
+class DashboardShareUser(_Wire):
+    user_id: int
+    display_name: str
+    email: str
+
+
+class DashboardShareRole(_Wire):
+    role_id: int
+    name: str   # nothing else: never members, scope or permissions
+
+
+class DashboardShareTargetsResponse(_Wire):
+    users: list[DashboardShareUser]
+    roles: list[DashboardShareRole]

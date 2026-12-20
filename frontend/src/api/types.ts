@@ -1021,7 +1021,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save Dashboard Layout */
+        /**
+         * Save Dashboard Layout
+         * @description Owner or editor. ``If-Match: <version>`` (the dashboard's ``version``) makes the save conditional: if someone saved
+         *     first the answer is 409 DASHBOARD_CONFLICT and nothing is written. An editor must send it (428 otherwise).
+         */
         put: operations["save_dashboard_layout_api_v1_dashboard_dashboards__dashboard_id__layout_put"];
         post?: never;
         delete?: never;
@@ -1039,7 +1043,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set Default Dashboard */
+        /**
+         * Set Default Dashboard
+         * @description Sets the CALLER's default. Own dashboard: as before (and any preference for a shared one is cleared). Shared
+         *     dashboard: stored as the caller's own preference only, so it never changes anyone else's default (decision D8).
+         *     Choosing a default is not customizing, so a person without dashboard.customize may pick a shared one.
+         */
         post: operations["set_default_dashboard_api_v1_dashboard_dashboards__dashboard_id__default_post"];
         delete?: never;
         options?: never;
@@ -1058,6 +1067,41 @@ export interface paths {
         put?: never;
         /** Reset Dashboard */
         post: operations["reset_dashboard_api_v1_dashboard_dashboards__dashboard_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/dashboards/share-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Share Targets */
+        get: operations["share_targets_api_v1_dashboard_dashboards_share_targets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/dashboards/{dashboard_id}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Grants */
+        get: operations["get_grants_api_v1_dashboard_dashboards__dashboard_id__grants_get"];
+        /** Put Grants */
+        put: operations["put_grants_api_v1_dashboard_dashboards__dashboard_id__grants_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1352,6 +1396,21 @@ export interface components {
             layouts: number;
             /** Role Assignments */
             role_assignments: number;
+            /**
+             * Dashboards
+             * @default 0
+             */
+            dashboards: number;
+            /**
+             * Dashboards Shared
+             * @default 0
+             */
+            dashboards_shared: number;
+            /**
+             * Dashboard Shares
+             * @default 0
+             */
+            dashboard_shares: number;
             personal_access: components["schemas"]["AdminUserPersonalAccessRemoved"];
         } & {
             [key: string]: unknown;
@@ -1380,6 +1439,16 @@ export interface components {
             can_delete: boolean;
             /** Disabled At */
             disabled_at: string | null;
+            /**
+             * Dashboards Owned
+             * @default 0
+             */
+            dashboards_owned: number;
+            /**
+             * Dashboards Shared
+             * @default 0
+             */
+            dashboards_shared: number;
         } & {
             [key: string]: unknown;
         };
@@ -3080,7 +3149,8 @@ export interface components {
         };
         /**
          * DashboardSummary
-         * @description One of the caller's own dashboards (no layout).
+         * @description A dashboard the caller can open (no layout). ``access`` is the caller's own: owner, edit or view. ``is_default`` is the
+         *     caller's own default. ``version`` is the layout version to send back as If-Match. ``shared_with_count`` is only for the owner.
          */
         DashboardSummary: {
             /** Dashboard Id */
@@ -3095,6 +3165,22 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            /**
+             * Access
+             * @default owner
+             */
+            access: string;
+            /** Owner User Id */
+            owner_user_id?: number | null;
+            /** Owner Name */
+            owner_name?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Shared With Count */
+            shared_with_count?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -3128,6 +3214,11 @@ export interface components {
         DashboardDetailResponse: {
             dashboard: components["schemas"]["DashboardSummary"];
             layout: components["schemas"]["DashboardLayoutDocument"];
+            /**
+             * Hidden Widget Count
+             * @default 0
+             */
+            hidden_widget_count: number;
         } & {
             [key: string]: unknown;
         };
@@ -3169,6 +3260,86 @@ export interface components {
             building_code?: string | null;
             /** System Type */
             system_type?: string | null;
+        };
+        /** DashboardGrant */
+        DashboardGrant: {
+            /** Grant Id */
+            grant_id: number;
+            /** Grantee Type */
+            grantee_type: string;
+            /** Grantee Id */
+            grantee_id: number;
+            /** Name */
+            name: string | null;
+            /** Email */
+            email?: string | null;
+            /** Access */
+            access: string;
+            /** Created At */
+            created_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardGrantsResponse */
+        DashboardGrantsResponse: {
+            /** Grants */
+            grants: components["schemas"]["DashboardGrant"][];
+            /** Max Grants */
+            max_grants: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardShareRole */
+        DashboardShareRole: {
+            /** Role Id */
+            role_id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardShareTargetsResponse */
+        DashboardShareTargetsResponse: {
+            /** Users */
+            users: components["schemas"]["DashboardShareUser"][];
+            /** Roles */
+            roles: components["schemas"]["DashboardShareRole"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** DashboardShareUser */
+        DashboardShareUser: {
+            /** User Id */
+            user_id: number;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** GrantIn */
+        GrantIn: {
+            /**
+             * Grantee Type
+             * @enum {string}
+             */
+            grantee_type: "user" | "role";
+            /** Grantee Id */
+            grantee_id: number;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "view" | "edit";
+        };
+        /**
+         * GrantsReplace
+         * @description The complete list of recipients. Whoever is not listed loses access.
+         */
+        GrantsReplace: {
+            /** Grants */
+            grants: components["schemas"]["GrantIn"][];
         };
     };
     responses: never;
@@ -5120,7 +5291,9 @@ export interface operations {
     save_dashboard_layout_api_v1_dashboard_dashboards__dashboard_id__layout_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
             path: {
                 dashboard_id: number;
             };
@@ -5201,6 +5374,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_targets_api_v1_dashboard_dashboards_share_targets_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardShareTargetsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_grants_api_v1_dashboard_dashboards__dashboard_id__grants_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardGrantsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_grants_api_v1_dashboard_dashboards__dashboard_id__grants_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantsReplace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardGrantsResponse"];
                 };
             };
             /** @description Validation Error */

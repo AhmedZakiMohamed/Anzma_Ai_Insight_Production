@@ -5,8 +5,12 @@ import { useDashboardFilters } from '@/api/hooks/useDashboard'
 import { useModules } from '@/api/hooks/useModules'
 import { usePermissions } from '@/api/hooks/usePermissions'
 import { useRestoreDefaultLayout, useSaveLayout, useWidgetCatalog } from '@/api/hooks/useDashboardBuilder'
-import { useResetDashboard, useSaveDashboardLayout } from '@/api/hooks/useDashboards'
-import { dashboardErrorMessage } from '@/api/dashboardErrors'
+import { useDashboards, useResetDashboard, useSaveDashboardLayout, useSaveDraftAsCopy } from '@/api/hooks/useDashboards'
+import { isOwned } from '@/api/normalize'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { keys } from '@/api/keys'
+import { dashboardErrorMessage, isSaveConflict } from '@/api/dashboardErrors'
 import { isForbidden } from '@/api/errors'
 import { systemToDb, type DashboardFilters, type Layout, type LayoutFilters, type LayoutSource, type LayoutWidget, type WidgetConfig } from '@/api/normalize'
 import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
@@ -43,7 +47,7 @@ function blockText(b: Block, id: string, resize: boolean, titleOf: (id: string) 
 }
 
 /** Customize mode: a local draft of the layout, edited with buttons only (no dragging), saved or discarded as a whole. */
-export function CustomizeMode({ layout, source, global, onExit, dashboardId, title, extra, onFiltersSaved }: {
+export function CustomizeMode({ layout, source, global, onExit, dashboardId, title, extra, onFiltersSaved, access = 'owner', version, hiddenCount = 0, ownerName }: {
   layout: Layout; source: LayoutSource; global: DashboardFilters; onExit: () => void
   /** Edit this dashboard. Without it the default dashboard is edited through the original single-layout routes. */
   dashboardId?: number
@@ -51,6 +55,12 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
   extra?: React.ReactNode
   /** Called INSTEAD of onExit after a save that changed the dashboard's saved filters: the page shows them and leaves customize mode in one step. */
   onFiltersSaved?: (filters: LayoutFilters) => void
+  /** Your access: an editor changes the layout only (no reset), and cannot save while content is hidden from them. */
+  access?: 'owner' | 'edit' | 'view'
+  /** The dashboard version you opened; sent as If-Match so a save over someone else's newer save is refused. */
+  version?: number
+  hiddenCount?: number
+  ownerName?: string
 }) {
   const [widgets, setWidgets] = useState<LayoutWidget[]>(() => safeLayout(layout.widgets))
   const [filters, setFilters] = useState<LayoutFilters>(() => layout.filters)
@@ -62,7 +72,14 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
   const shown = (id: string) => isModuleEnabled(WIDGET_MODULE[id])
   const legacySave = useSaveLayout()
   const legacyRestore = useRestoreDefaultLayout()
-  const idSave = useSaveDashboardLayout(dashboardId)
+  const idSave = useSaveDashboardLayout(dashboardId, version)
+  const saveCopy = useSaveDraftAsCopy()
+  const dashList = useDashboards()
+  const sharedCount = dashList.data?.dashboards.find((d) => d.id === dashboardId)?.sharedWithCount ?? 0
+  const atLimit = dashList.data ? dashList.data.dashboards.filter(isOwned).length >= dashList.data.max : false
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const editor = access === 'edit'
   const idReset = useResetDashboard(dashboardId)
   const save = dashboardId === undefined ? legacySave : idSave
   const restore = dashboardId === undefined ? legacyRestore : idReset
@@ -75,7 +92,7 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
   const [denied, setDenied] = useState(false)
   const focusTarget = useRef<{ id: string; action: string } | null>(null)
   const noPermission = usePermissions().denyReason('dashboard.customize')
-  const busy = save.isPending || restore.isPending
+  const busy = save.isPending || restore.isPending || saveCopy.isPending
 
   // `widgets` is the whole draft, including widgets of disabled modules: they are not drawn or editable here, but they
   // stay in the draft, so Save sends them unchanged and add/move never overlap them.
@@ -165,7 +182,8 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
   const doRestore = () => restore.mutate(undefined, { onSuccess: () => { setConfirmRestore(false); onExit() }, onError })
   const cancel = () => (dirty ? setConfirmCancel(true) : onExit())
 
-  const saveReason = noPermission ?? (denied ? t('builder.denied') : !dirty ? t('builder.save.nothing') : undefined)
+  const hiddenBlock = hiddenCount > 0   // owners and editors alike: the server refuses this save too (nothing hidden is ever deleted)
+  const saveReason = noPermission ?? (denied ? t('builder.denied') : hiddenBlock ? t('share.hiddenBlock.title') : !dirty ? t('builder.save.nothing') : undefined)
   const restoreReason = noPermission ?? (denied ? t('builder.denied') : source === 'default' && !dirty ? t('builder.restore.already') : undefined)
 
   const actions = (
@@ -178,9 +196,11 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
       </DisabledReason>
       <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>{t('builder.action.cancel')}</Button>
       <AppearancePanel />
-      <DisabledReason reason={restoreReason}>
-        <Button variant="outline" size="sm" disabled={!!restoreReason || busy} onClick={() => setConfirmRestore(true)}>{t('builder.action.restore')}</Button>
-      </DisabledReason>
+      {!editor && (
+        <DisabledReason reason={restoreReason}>
+          <Button variant="outline" size="sm" disabled={!!restoreReason || busy} onClick={() => setConfirmRestore(true)}>{t('builder.action.restore')}</Button>
+        </DisabledReason>
+      )}
     </div>
   )
 
@@ -189,10 +209,34 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
       <OverviewHeader
         source={source}
         title={title}
-        extra={<>{extra}{dirty ? <span className="inline-flex h-5 items-center rounded-sm border border-primary px-1.5 text-xs text-primary">{t('builder.unsaved')}</span> : null}</>}
+        extra={<>{extra}{access !== 'owner' && <span className="inline-flex h-5 items-center rounded-sm border border-border-strong bg-surface-2 px-1.5 text-xs text-muted">{ownerName ? `${ownerName} · ${t('dashboards.access.edit')}` : t('dashboards.access.edit')}</span>}{dirty ? <span className="inline-flex h-5 items-center rounded-sm border border-primary px-1.5 text-xs text-primary">{t('builder.unsaved')}</span> : null}</>}
         actions={actions}
       />
-      {serverError && !isForbidden(serverError) && (
+      {hiddenBlock && !isSaveConflict(save.error) && (
+        <div role="status" className="space-y-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
+          <p>{tf('share.hidden', { n: hiddenCount })} {t('share.hidden.edit')}</p>
+          <Button variant="outline" size="sm" disabled={busy || atLimit} title={atLimit ? tf('dashboards.limit', { max: dashList.data?.max ?? 20 }) : undefined} aria-busy={saveCopy.isPending}
+            onClick={() => saveCopy.mutate({ name: title ?? t('page.overview.title'), layout: { ...layout, widgets: trimmed(safeLayout(widgets)), filters } }, { onSuccess: (r) => { onExit(); navigate(`/dashboards/${r.info.id}`) } })}>
+            {t('share.conflict.copy')}
+          </Button>
+          {atLimit && <p className="text-xs">{tf('dashboards.limit', { max: dashList.data?.max ?? 20 })}</p>}
+        </div>
+      )}
+      {isSaveConflict(save.error) && (
+        <div role="alert" className="space-y-2 rounded-md border border-critical bg-critical-bg px-3 py-2 text-sm text-critical">
+          <p className="flex items-start gap-2 font-medium"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{save.error.code === 'DASHBOARD_HIDDEN_CONTENT' ? t('share.hiddenBlock.title') : t('share.conflict.title')}</p>
+          <p>{dashboardErrorMessage(save.error)}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => { void qc.invalidateQueries({ queryKey: keys.dashboardBuilder.dashboards }); onExit() }}>{t('share.conflict.reload')}</Button>
+            <Button variant="outline" size="sm" disabled={busy || atLimit} title={atLimit ? tf('dashboards.limit', { max: dashList.data?.max ?? 20 }) : undefined} aria-busy={saveCopy.isPending}
+              onClick={() => saveCopy.mutate({ name: title ?? t('page.overview.title'), layout: { ...layout, widgets: trimmed(safeLayout(widgets)), filters } }, { onSuccess: (r) => { onExit(); navigate(`/dashboards/${r.info.id}`) } })}>
+              {t('share.conflict.copy')}
+            </Button>
+          </div>
+          {atLimit && <p className="text-xs">{tf('dashboards.limit', { max: dashList.data?.max ?? 20 })}</p>}
+        </div>
+      )}
+      {serverError && !isForbidden(serverError) && !isSaveConflict(serverError) && (
         <p role="alert" className="flex items-start gap-2 rounded-md border border-critical bg-critical-bg px-3 py-2 text-sm text-critical">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {dashboardErrorMessage(serverError)}
@@ -231,7 +275,7 @@ export function CustomizeMode({ layout, source, global, onExit, dashboardId, tit
         open={confirmRestore}
         pending={restore.isPending}
         title={t('builder.restore.title')}
-        body={t(dashboardId === undefined ? 'builder.restore.body' : 'dashboards.reset.body')}
+        body={t(dashboardId === undefined ? 'builder.restore.body' : 'dashboards.reset.body') + (sharedCount > 0 ? ` ${tf('dashboards.reset.shared', { n: sharedCount })}` : '')}
         confirmLabel={t('builder.action.restore')}
         destructive
         onOpenChange={setConfirmRestore}

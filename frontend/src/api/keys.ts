@@ -52,6 +52,8 @@ export const keys = {
     /** The user's dashboards: the list and, under the same prefix, each dashboard (so one invalidation refreshes both). */
     dashboards: ['dashboard-builder', 'dashboards'] as const,
     dashboard: (id: number) => ['dashboard-builder', 'dashboards', id] as const,
+    grants: (id: number) => ['dashboard-builder', 'dashboards', id, 'grants'] as const,
+    shareTargets: (q: string) => ['dashboard-builder', 'share-targets', q] as const,
   },
   admin: {
     all: ['admin'] as const,

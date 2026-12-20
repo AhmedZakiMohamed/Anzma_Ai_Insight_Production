@@ -192,6 +192,10 @@ def _user_summary(cur, row: dict, *, actor_id: int, active_admin_count: int) -> 
     cur.execute("""SELECT r.role_id,r.name FROM user_roles ur JOIN roles r USING(role_id)
                     WHERE ur.user_id=%s AND r.personal_user_id IS NULL ORDER BY lower(r.name)""", (row["user_id"],))
     roles = cur.fetchall()
+    cur.execute("""SELECT count(*) AS owned,
+                          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM dashboard_grants g WHERE g.dashboard_id=d.dashboard_id)) AS shared
+                     FROM dashboards d WHERE d.owner_user_id=%s""", (row["user_id"],))
+    dashboards = cur.fetchone()
     is_self = actor_id == row["user_id"]
     is_active_last_admin = (row["status"] == "active" and row["is_administrator"]
                             and active_admin_count <= 1)
@@ -200,6 +204,8 @@ def _user_summary(cur, row: dict, *, actor_id: int, active_admin_count: int) -> 
             "last_login_at": row["last_login_at"], "roles": roles,
             "can_disable": not is_self and row["status"] != "disabled" and not is_active_last_admin,
             "can_delete": not is_self and row["status"] in {"disabled", "pending"},
+            # Deleting the account deletes these dashboards (and every share of them): shown to the administrator first.
+            "dashboards_owned": dashboards["owned"], "dashboards_shared": dashboards["shared"],
             "disabled_at": row["disabled_at"] if row["status"] == "disabled" else None}
 
 
@@ -717,6 +723,10 @@ def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip:
             cur.execute("""SELECT count(*) AS n FROM dashboard_layouts
                              WHERE user_id=%s OR role_id=ANY(%s)""", (user_id, personal_role_ids))
             layouts_removed = cur.fetchone()["n"]
+            cur.execute("""SELECT d.dashboard_id, d.name, count(g.grant_id) AS recipients FROM dashboards d
+                             LEFT JOIN dashboard_grants g USING(dashboard_id)
+                            WHERE d.owner_user_id=%s GROUP BY d.dashboard_id, d.name ORDER BY d.dashboard_id""", (user_id,))
+            owned_dashboards = cur.fetchall()
             cur.execute("SELECT count(*) AS n FROM user_roles WHERE user_id=%s", (user_id,))
             assignments_removed = cur.fetchone()["n"]
             if personal_role_ids:
@@ -732,6 +742,9 @@ def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip:
                 "sessions": sessions_removed,
                 "tokens": tokens_removed,
                 "layouts": layouts_removed,
+                "dashboards": len(owned_dashboards),
+                "dashboards_shared": sum(1 for d in owned_dashboards if d["recipients"]),
+                "dashboard_shares": sum(d["recipients"] for d in owned_dashboards),
                 "role_assignments": assignments_removed,
                 "personal_access": {"roles": len(personal_roles),
                                     "permissions": personal_permissions_removed,
@@ -743,6 +756,11 @@ def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip:
                            "previous_status": user["status"], "role_names": role_names,
                            "removed": removed},
                    source_ip=source_ip)
+            for shared in (d for d in owned_dashboards if d["recipients"]):
+                _audit(cur, principal, action="dashboard.deleted_with_owner", target_type="dashboard",
+                       target_id=shared["dashboard_id"],
+                       detail={"dashboard_name": shared["name"], "owner_user_id": user_id, "recipients": shared["recipients"]},
+                       source_ip=source_ip)
             cur.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
         conn.commit()
         return {"status": "deleted", "user_id": user_id, "removed": removed}

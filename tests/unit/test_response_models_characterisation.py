@@ -25,7 +25,8 @@ T1_S, T2_S, T_PLUS2_S = "2026-12-02T10:40:33.716512+00:00", "2026-12-12T22:32:42
 
 USER = {"user_id": 7, "email": "user1@example.test", "display_name": "Person 1", "status": "active", "expires_at": None,
         "created_at": T1, "last_login_at": T2, "roles": [{"role_id": 1, "name": "Administrator"}],
-        "can_disable": False, "can_delete": False, "disabled_at": None}
+        "can_disable": False, "can_delete": False, "disabled_at": None,
+        "dashboards_owned": 0, "dashboards_shared": 0}   # Phase 3: additive fields, always sent by the Identity box
 USER_S = {**USER, "created_at": T1_S, "last_login_at": T2_S}
 USER_PENDING = {**USER, "user_id": 9, "status": "pending", "last_login_at": None, "expires_at": T_PLUS2,
                 "can_disable": True, "can_delete": True, "future_field": {"kept": [1, None]}}
@@ -51,6 +52,7 @@ AUDIT_SYSTEM = {**AUDIT, "audit_id": 3, "actor_user_id": None, "actor_email": No
                 "target_type": None, "target_id": None, "detail": None, "source_ip": None}
 AUDIT_SYSTEM_S = {**AUDIT_SYSTEM, "occurred_at": T2_S}
 REMOVED = {"sessions": 2, "tokens": 1, "layouts": 0, "role_assignments": 1,
+           "dashboards": 0, "dashboards_shared": 0, "dashboard_shares": 0,
            "personal_access": {"roles": 1, "permissions": 3, "scopes": 1}}
 LINK = {"user_id": 9, "status": "pending", "url": "http://core.test/accept-invite#token=SECRET", "expires_at": T1_S,
         "email_status": "sent"}

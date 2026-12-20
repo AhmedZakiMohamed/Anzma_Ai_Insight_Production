@@ -162,11 +162,18 @@ _POLICIES = (
     # Multiple dashboards: reading one's own dashboards needs only a signed-in user (each widget is still filtered by the
     # caller's own permissions and scope); every change needs dashboard.customize, and the handler checks it again.
     ("GET", re.compile(r"^/api/v1/dashboard/dashboards(?:/\d+)?$"), None),
+    # Sharing (Phase 3): the owner shares with dashboard.share; the handlers also check ownership and the recipients.
+    ("GET", re.compile(r"^/api/v1/dashboard/dashboards/share-targets$"), "dashboard.share"),
+    ("GET", re.compile(r"^/api/v1/dashboard/dashboards/\d+/grants$"), "dashboard.share"),
+    ("PUT", re.compile(r"^/api/v1/dashboard/dashboards/\d+/grants$"), "dashboard.share"),
     ("POST", re.compile(r"^/api/v1/dashboard/dashboards$"), "dashboard.customize"),
     ("PATCH", re.compile(r"^/api/v1/dashboard/dashboards/\d+$"), "dashboard.customize"),
     ("DELETE", re.compile(r"^/api/v1/dashboard/dashboards/\d+$"), "dashboard.customize"),
     ("PUT", re.compile(r"^/api/v1/dashboard/dashboards/\d+/layout$"), "dashboard.customize"),
-    ("POST", re.compile(r"^/api/v1/dashboard/dashboards/\d+/(?:default|reset)$"), "dashboard.customize"),
+    ("POST", re.compile(r"^/api/v1/dashboard/dashboards/\d+/reset$"), "dashboard.customize"),
+    # Choosing one's own default is not customizing: a viewer of a shared dashboard may do it. The handler requires
+    # dashboard.customize again when the dashboard is the caller's own.
+    ("POST", re.compile(r"^/api/v1/dashboard/dashboards/\d+/default$"), None),
     ("POST", re.compile(r"^/api/v1/connectors/test-connection$"), "connectors.test"),
     ("GET", re.compile(r"^/api/v1/connectors(?:/manifests|/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:status|mapping-review))?$"), "sources.view"),
     ("POST", re.compile(r"^/events$"), "sources.manage"),

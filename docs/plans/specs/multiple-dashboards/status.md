@@ -1,10 +1,10 @@
 # Multiple Dashboards: status
 
-Status: Phase 1 ACCEPTED as COMPLETE by the owner on 2026-12-20. Phase 2 IMPLEMENTED and verified on 2026-12-20 (uncommitted on `main`; see "Phase 2" below). P0 Baseline stays PARTIAL. Phase 3 NOT STARTED.
+Status: Phase 1 COMPLETE (accepted by the owner 2026-12-20; committed locally as `9df8c08`). Phase 2 COMPLETE (declared complete by the owner 2026-12-20; implemented, tested and committed locally on `main` as `1e27af4`; see "Phase 2" below). P0 Baseline stays PARTIAL. Phase 3 IMPLEMENTED and verified 2026-12-20 (uncommitted on `main`; see "Phase 3" below). Nothing is pushed: local, GitHub, development database and test databases are separate states.
 
 Source of the plan: `docs/ANZMA_AI_INSIGHT_PLATFORM_EVOLUTION_PROPOSAL.md` sections 3.4 (roadmap) and 3.7 (acceptance criteria). This file records status and evidence only. It is not a spec.
 
-All Phase 1 work is **uncommitted on `main`** (nothing committed or pushed). Local, GitHub, development database and test databases are separate states; see "Environment state" below.
+Phase 1 is committed locally on `main` (`9df8c08`), not pushed. Local, GitHub, development database and test databases are separate states; see "Environment state" below.
 
 ## Status table
 
@@ -15,8 +15,8 @@ All Phase 1 work is **uncommitted on `main`** (nothing committed or pushed). Loc
 | P1-B Backend | COMPLETE | Dashboard management APIs, backward-compatible legacy `/layout*` APIs |
 | P1-C Frontend | COMPLETE | Dashboards workspace, switcher, create / rename / duplicate / delete / set default, per-dashboard Customize Mode, default-dashboard deletion warning |
 | Phase 1 | COMPLETE | Multiple Dashboard Foundation |
-| Phase 2 | IMPLEMENTED, verified (uncommitted) | Independent customization: layout v2, widget instance IDs, custom titles, per-dashboard saved filters, repeatable widgets (migration `029_dashboard_layout_v2.sql`) |
-| Phase 3 | NOT STARTED | Personal / shared / role-based dashboards |
+| Phase 2 | COMPLETE (committed locally, `1e27af4`) | Independent customization: layout v2, widget instance IDs, custom titles, per-dashboard saved filters, repeatable widgets (migration `029_dashboard_layout_v2.sql`) |
+| Phase 3 | IMPLEMENTED, verified (uncommitted) | Personal / shared / role-based dashboards: grants to users and roles (view or edit), per-user default, version conflict check, `dashboard.share` (migration `030_dashboard_sharing.sql`) |
 
 ## P0 Baseline: unresolved items (retained)
 
@@ -54,9 +54,9 @@ All results were observed on throwaway stacks (new PostgreSQL 16 container, API 
 
 - Development database (`anzma-insight-db-1`): backed up first to `~/anzma_backups/anzma_20261220_084020.dump` (checksum verified). Migrations `025` to `028` applied with the Compose `migrate` service; `scripts/verify_schema.sql` returned OK on every check; row counts and the Administrator role and permissions were unchanged.
 - Development API (`anzma-insight-api-1`) recreated on the image built from the working tree at that time (`261d43c7`). It does **not** include the later Duplicate and deletion-warning changes, which are frontend-only and are served by Vite.
-- Git: branch `main`, all Phase 1 files uncommitted, two existing stashes untouched.
+- Git: branch `main`, Phase 1 committed locally (`9df8c08`), Phase 2 committed locally (`1e27af4`), nothing pushed, two existing stashes untouched. (Earlier text in this file saying Phase 1 was uncommitted described the state before that commit.)
 
-## Phase 2: Independent Widget Customization (2026-12-20, uncommitted on `main`)
+## Phase 2: Independent Widget Customization (2026-12-20, COMPLETE, committed locally as `1e27af4`)
 
 Owner decisions D1-D5 (2026-12-20): frontend-generated instance IDs validated by the backend; precedence widget config > URL filters > saved dashboard filters > system defaults; role defaults stay layout v1; a v1 save that would lose v2 content is refused (409), never silently dropped; custom titles yes; Overview and Assistant (chat) cannot repeat, every other type can.
 
@@ -70,3 +70,40 @@ Owner decisions D1-D5 (2026-12-20): frontend-generated instance IDs validated by
 5. Development environment: backed up first (`~/anzma_backups/anzma_20261220_104031.dump`, checksum verified, 53 table-data entries), migration 029 applied with the Compose `migrate` service, API recreated on a new image; `scripts/verify_schema.sql` OVERALL OK; row counts unchanged apart from the new `schema_migrations` row and one `audit_log` row.
 
 **Known limits.** Alerts supports System only (endpoint limit), Incidents/Freshness/Gaps no hours; choosing the default 24 h is not written to the address, so a shared link on a dashboard with a saved period falls back to it; a view-only user can still open `?customize=1` (Save stays disabled); building markers on cards show the raw code; roll-back to pre-029 code cannot read a dashboard saved as v2; no automated frontend tests.
+
+## Phase 3: Personal / Shared / Role-Based Dashboards (2026-12-20, uncommitted on `main`)
+
+Owner decisions D1-D9 (2026-12-20), implemented as approved: view sharing first, then edit and conflicts (D1); separate `dashboard.share` permission seeded to every role that holds `dashboard.customize`, share targets limited to what the owner may see (D2); role defaults in `dashboard_layouts` unchanged, role sharing uses grants (D3); widgets outside the viewer's permissions or scope are hidden with a neutral count (D4); an editor's save is refused with 409 if their view hides content (D5); editors change the layout only, rename/delete/reset/share are owner-only (D6); deleting an owner deletes their dashboards and grants by cascade, the admin is warned and it is audited, disabled users keep theirs (D7); per-user default in `dashboard_user_prefs` (D8); shared dashboards do not count toward the 20 limit (D9).
+
+**Slices.**
+- 3A backend: migration 030 (`dashboards.version`, `dashboard_grants`, `dashboard_user_prefs`, permission `dashboard.share`); `app/api/dashboard_sharing.py` (access resolution, listing, grants, share targets, audit); routes `GET/PUT /dashboards/{id}/grants`, `GET /dashboards/share-targets`; shared dashboards in the list and detail (`access`, `owner_name`, `version`, `hidden_widget_count`); copy of a shared dashboard becomes the caller's own; `POST /dashboards/{id}/default` stores the caller's own preference for shared ones.
+- 3B edit and concurrency: `PUT /dashboards/{id}/layout` with `If-Match: <version>` (428 for an editor without it, 409 `DASHBOARD_CONFLICT` when stale, 409 `DASHBOARD_HIDDEN_CONTENT` for D5); the owner may still save without it (older clients).
+- 3C frontend: Shared with me section, share dialog, read-only mode and "Save as my copy", editor mode, conflict banner (reload, or keep my changes as my own copy), hidden-widget notice, shared-aware delete warning, switcher groups, admin user-delete warning; contract and types regenerated for the dashboard and admin-user schemas only.
+- 3D: this section.
+
+**Audit actions written:** `dashboard.shared`, `dashboard.access_changed`, `dashboard.unshared`, `dashboard.deleted`, `dashboard.edited_by_editor`, `dashboard.hidden_content_dropped_by_owner`, `dashboard.deleted_with_owner`.
+
+**Evidence (disposable stacks only, then the development database).**
+1. Backend unit: 2458 passed, 1 skipped, 0 failed (host Python, full `tests/unit`, after the final code change).
+2. Integration on disposable PostgreSQL 16 (API image with the working tree mounted): 60 pass = 14 Phase 1 + 12 Phase 2 + 34 Phase 3 (`tests/integration/test_dashboard_sharing_api.py`: user and role grants, membership changes, best-of grants, data-scope hiding, filters, copy, limit, per-user default and its fallbacks, grants audit, validation, share-target rules, delete, D5, conflicts incl. a real concurrent race, editor limits, legacy routes, D7 delete counts and audit, DB constraints, migration 030 repeatable and data-preserving, permission seeding).
+3. Frontend: `tsc -b --noEmit` 0, `oxlint` 0, `npm run build` OK, `check:appearance` OK.
+4. Browser acceptance (headless Chrome, one context per user, production build, isolated database; owner side run as an Administrator because of defect 1 below): view recipient, data-scope hiding notice, edit + conflict banner and copy, per-user defaults, revocation, role sharing, delete warning, 20-limit with shared items, admin delete warning, no unexpected 4xx/5xx from `/api/v1/dashboard/*`. No cross-user data leak was found.
+5. Independent read-only security review: no critical or high findings. Fixed from it: the old `POST /layout/restore-default` route no longer deletes a shared dashboard (M1), a non-ASCII digit in `If-Match` is a 400 not a 500 (L1), a recipient's default change no longer locks the owner's row (L5), an owner save that drops content an editor added is audited (M2, audit only).
+6. Development database: backed up first (`~/anzma_backups/anzma_20261220_131839.dump`, checksum verified, 53 table-data entries, no existing backup removed), migration 030 applied with the Compose `migrate` service, API recreated on a new image (healthy), `scripts/verify_schema.sql` OVERALL OK (its table/column/index lists were extended for the new objects). Row counts unchanged except `role_permissions` +6 (the new permission on the 6 roles holding `dashboard.customize`), `schema_migrations` +1, and the audit rows those changes wrote.
+
+**Owner decisions of 2026-12-21 (implemented).**
+- D2 revised: any user with `dashboard.share` finds any ACTIVE user (not themselves) and any ordinary (non-personal) role by a search of at least 2 characters; nothing is listed without a query; users return display name and work email only, roles name only; max 20 per kind; 30 searches per user per minute (429); control characters are a 422. A new or changed grant is re-checked by id (active user / ordinary role). Data stays filtered by the recipient's own permissions and scope.
+- D5 revised: a layout save by ANYONE (owner or editor, new and legacy routes) that would drop content their own permissions or scope hide is refused with 409 `DASHBOARD_HIDDEN_CONTENT`, nothing changes, and each refusal is audited as `dashboard.save_rejected_hidden_content`. Explicit reset / restore-default remain allowed.
+- From the security re-review: once a dashboard has any grant, even the owner must send `If-Match` (428 otherwise), and the old single-layout save refuses (409) a shared default, so a blind save can never overwrite an editor's work. The home page opens a shared default by id.
+
+**Final evidence (2026-12-21).** Unit 2458 passed / 1 skipped; integration 65 passed (Phase 1+2+3); `tsc`, `oxlint`, build, appearance check clean; two full browser rounds plus a targeted round on headless Chrome per user (A-M incl. all 11 scenarios, the three earlier fixes, the new rules); second independent security review: no critical/high; dev database re-verified with `verify_schema.sql` all OK and the dev API rebuilt on the final code. Browser-verified earlier but not re-run after the very last two UI tweaks: share-search error text, own-copy button disabled at the 20 limit while customizing (build, types and lint are green).
+
+**Known limits (not blocking).**
+- A 2-character search can match most people when everyone shares an email domain. The system Administrator ROLE is not a share target (individual administrator users are). It is rate limited and returns only name and email, per the approved D2; tighten (prefix match, 3 characters) only if you want it.
+- Reset of a shared dashboard (owner only, explicit) is not audited and can remove editor-added content; the confirmation dialog now warns of this and names how many people or roles share it. Added on owner approval: a reset of a dashboard that has recipients (new route and old restore-default) writes a `dashboard.reset` audit row with widget counts before and after and the recipient count.
+- A dashboard whose widget references a deleted building or removed widget type counts that content as hidden and cannot be saved by anyone (copy or reset are the ways out; nothing is lost).
+- Grants stay in force if the owner later loses `dashboard.share`; data stays filtered per viewer. Copying a shared dashboard and choosing a shared default are not audited. An open page keeps showing a revoked dashboard until reload. Every refused save writes one audit row (no throttle).
+- Seen, not caused by sharing: tiles a user may open but cannot use show "no access" and are not counted as hidden; the first-dashboard "blank" option starts from the role layout; direct `/admin/users` shows JSON on the test nginx (the real deployment's routing was not checked); the walkthrough database lacked incident tables so overview/alerts answered 500 there.
+- No automated frontend tests exist. The migration has not run on production data.
+
+**Final checks (2026-12-21).** Administrator ROLE excluded from share targets (new integration test covers role search, grant by id refused with 422, administrator users still shareable); share-search error text, the own-copy button disabled with visible reason at the 20 limit (customize notice and conflict banner), and the shared-reset warning were verified in headless Chrome. Unit 2458 passed / 1 skipped; integration 66 passed.

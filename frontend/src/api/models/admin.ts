@@ -42,6 +42,9 @@ export interface RawUser {
   roles: { role_id: number; name: string }[]
   can_disable: boolean
   can_delete: boolean
+  /** Deleting the account deletes these dashboards (and every share of them). */
+  dashboards_owned: number
+  dashboards_shared: number
   disabled_at: string | null
 }
 export interface RawUsersList {
@@ -79,6 +82,9 @@ export interface RawDeleteUserResult {
     tokens: number
     layouts: number
     role_assignments: number
+    dashboards: number
+    dashboards_shared: number
+    dashboard_shares: number
     personal_access: { roles: number; permissions: number; scopes: number }
   }
 }

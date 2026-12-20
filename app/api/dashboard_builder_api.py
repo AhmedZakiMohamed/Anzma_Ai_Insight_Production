@@ -5,12 +5,13 @@ import json
 import re
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api import dashboard_sharing as sharing
 from app.api.response_models import (
-    DashboardDefaultLayoutResponse, DashboardDeleteResponse, DashboardDetailResponse, DashboardLayoutResponse,
-    DashboardListResponse, DashboardWidgetsResponse,
+    DashboardDefaultLayoutResponse, DashboardDeleteResponse, DashboardDetailResponse, DashboardGrantsResponse,
+    DashboardLayoutResponse, DashboardListResponse, DashboardShareTargetsResponse, DashboardWidgetsResponse,
 )
 from app.boxes.identity.api import Authorization, Scope
 
@@ -320,16 +321,23 @@ def _default_layout(cur, authz: Authorization, role_ids: list[int]) -> dict[str,
     return {"version": 1, "theme": selected_theme, "widgets": widgets}
 
 
-def _visible_layout(cur, authz: Authorization, raw: Any) -> dict[str, Any]:
-    """A stored layout as this caller may see it. Permission and scope changes take effect immediately, including on old
-    saved layouts: a widget the caller may no longer use, or whose building/system is outside their scope, is dropped."""
+def _visibility(cur, authz: Authorization, raw: Any) -> tuple[dict[str, Any], int, bool]:
+    """A stored layout as this caller may see it, how many stored widgets are hidden from them, and whether a saved filter is.
+    Permission and scope changes take effect immediately, including on old saved layouts: a widget the caller may no longer
+    use, or whose building/system is outside their scope, is dropped. Always the VIEWING caller's rights, never the owner's."""
     layout = DashboardLayout.model_validate(raw)
+    stored = len(layout.widgets)
     allowed = {w["widget_id"] for w in _available_widgets(cur, authz)}
     layout.widgets = [w for w in layout.widgets
                       if w.widget_id in allowed and _widget_scope_allowed(cur, w, authz)]
     out = _as_v2(_layout_dict(layout))
-    out["filters"] = _visible_filters(cur, authz, out["filters"])
-    return out
+    stored_filters = out["filters"]
+    out["filters"] = _visible_filters(cur, authz, stored_filters)
+    return out, stored - len(layout.widgets), out["filters"] != stored_filters
+
+
+def _visible_layout(cur, authz: Authorization, raw: Any) -> dict[str, Any]:
+    return _visibility(cur, authz, raw)[0]
 
 
 def _visible_filters(cur, authz: Authorization, filters: dict[str, Any]) -> dict[str, Any]:
@@ -379,9 +387,6 @@ def _dashboard_id():
     """Path rule for {dashboard_id}: beyond bigint the driver would fail, so refuse it before any query."""
     return Path(ge=1, le=2**63 - 1)
 
-_COLUMNS = "dashboard_id, name, description, is_default, layout_json, created_at, updated_at"
-
-
 class DashboardCreate(BaseModel):
     """Blank by default. ``copy_from`` copies one of the caller's own dashboards; ``from_role_default`` starts from the role default."""
     model_config = ConfigDict(extra="forbid")
@@ -415,13 +420,39 @@ def _iso(value: Any) -> str:
 
 
 def _summary(row: dict[str, Any]) -> dict[str, Any]:
+    """``access`` is the caller's own (owner, edit or view). ``is_default`` is the caller's own default."""
     return {"dashboard_id": row["dashboard_id"], "name": row["name"], "description": row["description"],
-            "is_default": row["is_default"], "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"])}
+            "is_default": row.get("effective_default", row["is_default"]),
+            "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
+            "access": row.get("access", "owner"), "owner_user_id": row["owner_user_id"],
+            "owner_name": row["owner_name"], "version": row["version"],
+            "shared_with_count": row["shared_with_count"] if row.get("access", "owner") == "owner" else None}
 
 
 def _require_customize(authz: Authorization) -> None:
     if not authz.allows("dashboard.customize"):
         raise HTTPException(403, "Dashboard customization is not permitted.")
+
+
+def _require_share(authz: Authorization) -> None:
+    if not authz.allows("dashboard.share"):
+        raise HTTPException(403, "Sharing dashboards is not permitted.")
+
+
+def _parse_if_match(raw: str | None) -> int | None:
+    if raw is None or not raw.strip():
+        return None
+    text = raw.strip()
+    if text.startswith("W/"):
+        text = text[2:]
+    text = text.strip('"')
+    if not re.fullmatch(r"[0-9]{1,10}", text) or not 1 <= int(text) <= 2**31 - 1:
+        raise HTTPException(400, "If-Match must be the dashboard version number.")
+    return int(text)
+
+
+def _conflict(code: str, message: str, current_version: int) -> HTTPException:
+    return HTTPException(409, detail={"code": code, "message": message, "current_version": current_version})
 
 
 def _lock_owner(cur, authz: Authorization) -> None:
@@ -432,13 +463,9 @@ def _lock_owner(cur, authz: Authorization) -> None:
 
 
 def _own(cur, authz: Authorization, dashboard_id: int, *, lock: bool = False) -> dict[str, Any]:
-    """The caller's own dashboard. Someone else's, or a missing one, is the same 404: existence is never revealed."""
-    cur.execute(f"SELECT {_COLUMNS} FROM dashboards WHERE dashboard_id=%s AND owner_user_id=%s"
-                + (" FOR UPDATE" if lock else ""), (dashboard_id, authz.user_id))
-    row = cur.fetchone()
-    if row is None:
-        raise HTTPException(404, "Dashboard not found.")
-    return row
+    """The caller's OWN dashboard. Someone else's, shared or not, is a 403 for people who can open it and a 404 for
+    everyone else: existence is never revealed to someone with no access."""
+    return sharing.load(cur, authz, dashboard_id, need="owner", lock=lock)[0]
 
 
 def _name_free(cur, owner_id: int, name: str, except_id: int | None) -> None:
@@ -448,8 +475,18 @@ def _name_free(cur, owner_id: int, name: str, except_id: int | None) -> None:
         raise HTTPException(409, "You already have a dashboard with this name.")
 
 
-def _detail(cur, authz: Authorization, row: dict[str, Any]) -> dict[str, Any]:
-    return {"dashboard": _summary(row), "layout": _visible_layout(cur, authz, row["layout_json"])}
+def _detail(cur, authz: Authorization, row: dict[str, Any], access: str | None = None) -> dict[str, Any]:
+    """One dashboard for the caller: its layout as the caller may see it, with how many widgets are hidden from them."""
+    row = dict(row)
+    row["effective_default"] = row["dashboard_id"] == sharing.listing(cur, authz)[1]   # the CALLER's default, never the owner's
+    row["access"] = access or row.get("access") or sharing.access_for(cur, authz, row["dashboard_id"], row["owner_user_id"])
+    layout, hidden, _ = _visibility(cur, authz, row["layout_json"])
+    return {"dashboard": _summary(row), "layout": layout, "hidden_widget_count": hidden}
+
+
+def _reload(cur, authz: Authorization, dashboard_id: int) -> dict[str, Any]:
+    row, access = sharing.load(cur, authz, dashboard_id)
+    return _detail(cur, authz, row, access)
 
 
 def _role_default(cur, authz: Authorization) -> dict[str, Any]:
@@ -508,9 +545,15 @@ def create_router(db, db_errors=()):
             current = cur.fetchone()
             if current:
                 _refuse_lossy_v1_save(payload, current["layout_json"])
+                if sharing.has_grants(cur, current["dashboard_id"]):   # this route has no version check: never blind-overwrite a shared board
+                    raise HTTPException(409, "This dashboard is shared. Save it from the Dashboards page, which checks for changes made by others.")
+                _, hidden, filters_hidden = _visibility(cur, authz, current["layout_json"])
+                if hidden or filters_hidden:   # decision D5: the same protection on the original single-layout route
+                    cur.execute(sharing.SELECT_DASHBOARD + " WHERE d.dashboard_id=%s", (current["dashboard_id"],))
+                    sharing.reject_hidden_content(conn, cur, authz, request, cur.fetchone(), hidden, filters_hidden, "legacy_layout_save")
             layout = _as_v2(layout)   # user dashboards are always stored as version 2
             if current:   # writes the default dashboard; the caller's other dashboards are never touched
-                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, version=version+1, updated_at=now() "
                             "WHERE dashboard_id=%s RETURNING layout_json", (json.dumps(layout), current["dashboard_id"]))
             else:         # first customization of someone who still follows the role default
                 cur.execute("""INSERT INTO dashboards(owner_user_id, name, is_default, layout_json, schema_version, created_by)
@@ -532,10 +575,16 @@ def create_router(db, db_errors=()):
                         (authz.user_id,))
             rows = cur.fetchall()
             layout = _role_default(cur, authz)
+            shared = False
             if len(rows) == 1:
+                cur.execute("SELECT 1 FROM dashboard_grants WHERE dashboard_id=%s LIMIT 1", (rows[0]["dashboard_id"],))
+                shared = cur.fetchone() is not None
+            if len(rows) == 1 and not shared:   # a shared dashboard is never deleted through this old route (recipients would lose it silently)
                 cur.execute("DELETE FROM dashboards WHERE dashboard_id=%s", (rows[0]["dashboard_id"],))
-            elif len(rows) > 1:
-                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+            elif rows:
+                cur.execute(sharing.SELECT_DASHBOARD + " WHERE d.dashboard_id=%s", (rows[0]["dashboard_id"],))
+                sharing.audit_reset_if_shared(cur, authz, request, cur.fetchone(), _as_v2(layout))
+                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, version=version+1, updated_at=now() "
                             "WHERE owner_user_id=%s AND is_default", (json.dumps(_as_v2(layout)), authz.user_id))
             return {"layout": layout, "source": "role_default"}
         return db_call(restore)
@@ -558,18 +607,23 @@ def create_router(db, db_errors=()):
             return {"role_id": role_id, "layout": cur.fetchone()["layout_json"]}
         return db_call(save)
 
-    # ---- Dashboards: the caller's own, independent dashboards -----------------------------------------------------------
+    # ---- Dashboards: the caller's own and the ones shared with them ----------------------------------------------------
     @router.get("/dashboards", response_model=DashboardListResponse)
     def list_dashboards(request: Request, authz: Authorization = Depends(_authz)):
         def read(conn, cur):
-            cur.execute("""SELECT dashboard_id, name, description, is_default, created_at, updated_at FROM dashboards
-                            WHERE owner_user_id=%s ORDER BY is_default DESC, updated_at DESC, dashboard_id""",
-                        (authz.user_id,))
-            rows = cur.fetchall()
-            return {"dashboards": [_summary(r) for r in rows],
-                    "default_dashboard_id": next((r["dashboard_id"] for r in rows if r["is_default"]), None),
+            rows, default_id = sharing.listing(cur, authz)
+            return {"dashboards": [_summary(r) for r in rows], "default_dashboard_id": default_id,
                     "max_dashboards": MAX_DASHBOARDS}
         return db_call(read)
+
+    @router.get("/dashboards/share-targets", response_model=DashboardShareTargetsResponse)
+    def share_targets(request: Request, q: str | None = Query(default=None, max_length=80),
+                      authz: Authorization = Depends(_authz)):
+        _require_share(authz)
+        if q is not None and any(ord(c) < 32 for c in q):
+            raise HTTPException(422, "The search text contains invalid characters.")
+        sharing.throttle_search(authz.user_id)
+        return db_call(lambda conn, cur: sharing.share_targets(cur, authz, q))
 
     @router.post("/dashboards", status_code=201, response_model=DashboardDetailResponse)
     def create_dashboard(payload: DashboardCreate, request: Request, authz: Authorization = Depends(_authz)):
@@ -580,26 +634,28 @@ def create_router(db, db_errors=()):
         def create(conn, cur):
             _lock_owner(cur, authz)
             cur.execute("SELECT count(*) AS n FROM dashboards WHERE owner_user_id=%s", (authz.user_id,))
-            existing = cur.fetchone()["n"]
+            existing = cur.fetchone()["n"]   # only dashboards the caller OWNS count; shared ones never do (decision D9)
             if existing >= MAX_DASHBOARDS:
                 raise HTTPException(409, f"You can have at most {MAX_DASHBOARDS} dashboards.")
             _name_free(cur, authz.user_id, name, None)
-            if payload.copy_from is not None:   # a copy is re-validated for the caller, so it can never carry more access than they have
-                source = _own(cur, authz, payload.copy_from)
+            if payload.copy_from is not None:
+                # A copy of anything the caller can open (own or shared) becomes the caller's own personal dashboard. It is
+                # re-validated for the caller, so it can never carry more access than they have; hidden widgets are not copied.
+                source, _ = sharing.load(cur, authz, payload.copy_from)
                 layout = _validate_layout(cur, DashboardLayout.model_validate(_visible_layout(cur, authz, source["layout_json"])), authz)
             elif payload.from_role_default:
                 layout = _role_default(cur, authz)
             else:
                 layout = dict(EMPTY_LAYOUT)
-            cur.execute(f"""INSERT INTO dashboards(owner_user_id, name, description, is_default, layout_json, schema_version, created_by)
-                             VALUES (%s, %s, %s, %s, %s::jsonb, 2, %s) RETURNING {_COLUMNS}""",
+            cur.execute("""INSERT INTO dashboards(owner_user_id, name, description, is_default, layout_json, schema_version, created_by)
+                             VALUES (%s, %s, %s, %s, %s::jsonb, 2, %s) RETURNING dashboard_id""",
                         (authz.user_id, name, description, existing == 0, json.dumps(_as_v2(layout)), authz.user_id))
-            return _detail(cur, authz, cur.fetchone())
+            return _reload(cur, authz, cur.fetchone()["dashboard_id"])
         return db_call(create)
 
     @router.get("/dashboards/{dashboard_id}", response_model=DashboardDetailResponse)
     def get_dashboard(request: Request, dashboard_id: int = _dashboard_id(), authz: Authorization = Depends(_authz)):
-        return db_call(lambda conn, cur: _detail(cur, authz, _own(cur, authz, dashboard_id)))
+        return db_call(lambda conn, cur: _reload(cur, authz, dashboard_id))
 
     @router.patch("/dashboards/{dashboard_id}", response_model=DashboardDetailResponse)
     def update_dashboard(payload: DashboardUpdate, request: Request, dashboard_id: int = _dashboard_id(),
@@ -612,42 +668,74 @@ def create_router(db, db_errors=()):
             raise HTTPException(422, "Dashboard name cannot be empty.")
         def update(conn, cur):
             _lock_owner(cur, authz)
-            row = _own(cur, authz, dashboard_id, lock=True)
+            row = sharing.load(cur, authz, dashboard_id, need="owner", lock=True,
+                               owner_only_message="Only the owner can rename this dashboard.")[0]
             name = _clean_name(payload.name) if "name" in sent else row["name"]
             description = _clean_description(payload.description) if "description" in sent else row["description"]
             if "name" in sent:
                 _name_free(cur, authz.user_id, name, dashboard_id)
-            cur.execute(f"UPDATE dashboards SET name=%s, description=%s, updated_at=now() WHERE dashboard_id=%s "
-                        f"RETURNING {_COLUMNS}", (name, description, dashboard_id))
-            return _detail(cur, authz, cur.fetchone())
+            cur.execute("UPDATE dashboards SET name=%s, description=%s, updated_at=now() WHERE dashboard_id=%s",
+                        (name, description, dashboard_id))
+            return _reload(cur, authz, dashboard_id)
         return db_call(update)
 
     @router.put("/dashboards/{dashboard_id}/layout", response_model=DashboardDetailResponse)
     def save_dashboard_layout(payload: DashboardLayout, request: Request, dashboard_id: int = _dashboard_id(),
+                              if_match: str | None = Header(default=None),
                               authz: Authorization = Depends(_authz)):
+        """Owner or editor. ``If-Match: <version>`` (the dashboard's ``version``) makes the save conditional: if someone saved
+        first the answer is 409 DASHBOARD_CONFLICT and nothing is written. An editor must send it (428 otherwise)."""
         _require_customize(authz)
+        expected = _parse_if_match(if_match)
         def save(conn, cur):
-            _lock_owner(cur, authz)
-            stored = _own(cur, authz, dashboard_id, lock=True)
+            cur.execute("SELECT owner_user_id FROM dashboards WHERE dashboard_id=%s", (dashboard_id,))
+            probe = cur.fetchone()
+            if probe and probe["owner_user_id"] == authz.user_id:
+                _lock_owner(cur, authz)   # the owner's own changes are serialized, as before
+            stored, access = sharing.load(cur, authz, dashboard_id, need="edit", lock=True)
+            if expected is None and (access != "owner" or sharing.has_grants(cur, dashboard_id)):
+                # editors always, and the owner once anyone else can edit: a blind save could overwrite their changes
+                raise HTTPException(428, "Send the dashboard version you opened in the If-Match header.")
+            if expected is not None and expected != stored["version"]:
+                raise _conflict("DASHBOARD_CONFLICT", "Someone else saved this dashboard after you opened it.", stored["version"])
             layout = _validate_layout(cur, payload, authz)
             _refuse_lossy_v1_save(payload, stored["layout_json"])
-            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
-                        f"WHERE dashboard_id=%s RETURNING {_COLUMNS}", (json.dumps(_as_v2(layout)), dashboard_id))
-            return _detail(cur, authz, cur.fetchone())
+            _, hidden, filters_hidden = _visibility(cur, authz, stored["layout_json"])
+            if hidden or filters_hidden:   # decision D5, for owners and editors alike: never silently delete what the saver cannot see
+                sharing.reject_hidden_content(conn, cur, authz, request, stored, hidden, filters_hidden, "layout_save")
+            cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, version=version+1, updated_at=now() "
+                        "WHERE dashboard_id=%s", (json.dumps(_as_v2(layout)), dashboard_id))
+            if access != "owner":
+                sharing.audit(cur, authz, request, "dashboard.edited_by_editor", dashboard_id,
+                              {"dashboard_id": dashboard_id, "dashboard_name": stored["name"],
+                               "owner_user_id": stored["owner_user_id"], "version_before": stored["version"],
+                               "widgets": len(layout.get("widgets", []))})
+            return _reload(cur, authz, dashboard_id)
         return db_call(save)
 
     @router.post("/dashboards/{dashboard_id}/default", response_model=DashboardDetailResponse)
     def set_default_dashboard(request: Request, dashboard_id: int = _dashboard_id(), authz: Authorization = Depends(_authz)):
-        _require_customize(authz)
+        """Sets the CALLER's default. Own dashboard: as before (and any preference for a shared one is cleared). Shared
+        dashboard: stored as the caller's own preference only, so it never changes anyone else's default (decision D8).
+        Choosing a default is not customizing, so a person without dashboard.customize may pick a shared one."""
         def make_default(conn, cur):
             _lock_owner(cur, authz)
-            row = _own(cur, authz, dashboard_id, lock=True)
-            if not row["is_default"]:   # one statement at a time: the partial unique index allows a single default per owner
-                cur.execute("UPDATE dashboards SET is_default=false WHERE owner_user_id=%s AND is_default", (authz.user_id,))
-                cur.execute(f"UPDATE dashboards SET is_default=true WHERE dashboard_id=%s RETURNING {_COLUMNS}",
-                            (dashboard_id,))
-                row = cur.fetchone()
-            return _detail(cur, authz, row)
+            row, access = sharing.load(cur, authz, dashboard_id)
+            if access == "owner":
+                row = sharing.load(cur, authz, dashboard_id, lock=True)[0]   # only the owner's own change locks the row
+                _require_customize(authz)
+                if not row["is_default"]:   # one statement at a time: the partial unique index allows a single default per owner
+                    cur.execute("UPDATE dashboards SET is_default=false WHERE owner_user_id=%s AND is_default", (authz.user_id,))
+                    cur.execute("UPDATE dashboards SET is_default=true WHERE dashboard_id=%s", (dashboard_id,))
+                cur.execute("DELETE FROM dashboard_user_prefs WHERE user_id=%s", (authz.user_id,))
+            else:
+                cur.execute("""INSERT INTO dashboard_user_prefs(user_id, default_dashboard_id) VALUES (%s,%s)
+                               ON CONFLICT (user_id) DO UPDATE SET default_dashboard_id=EXCLUDED.default_dashboard_id,
+                                                                    updated_at=now()""", (authz.user_id, dashboard_id))
+            rows, _ = sharing.listing(cur, authz)
+            mine = next(r for r in rows if r["dashboard_id"] == dashboard_id)
+            return {"dashboard": _summary(mine), "layout": _visible_layout(cur, authz, mine["layout_json"]),
+                    "hidden_widget_count": _visibility(cur, authz, mine["layout_json"])[1]}
         return db_call(make_default)
 
     @router.post("/dashboards/{dashboard_id}/reset", response_model=DashboardDetailResponse)
@@ -655,11 +743,13 @@ def create_router(db, db_errors=()):
         _require_customize(authz)
         def reset(conn, cur):
             _lock_owner(cur, authz)
-            _own(cur, authz, dashboard_id, lock=True)
-            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
-                        f"WHERE dashboard_id=%s RETURNING {_COLUMNS}",
-                        (json.dumps(_as_v2(_role_default(cur, authz))), dashboard_id))
-            return _detail(cur, authz, cur.fetchone())
+            row = sharing.load(cur, authz, dashboard_id, need="owner", lock=True,
+                               owner_only_message="Only the owner can reset this dashboard.")[0]
+            fresh = _as_v2(_role_default(cur, authz))
+            sharing.audit_reset_if_shared(cur, authz, request, row, fresh)
+            cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, version=version+1, updated_at=now() "
+                        "WHERE dashboard_id=%s", (json.dumps(fresh), dashboard_id))
+            return _reload(cur, authz, dashboard_id)
         return db_call(reset)
 
     @router.delete("/dashboards/{dashboard_id}", response_model=DashboardDeleteResponse)
@@ -667,15 +757,40 @@ def create_router(db, db_errors=()):
         _require_customize(authz)
         def delete(conn, cur):
             _lock_owner(cur, authz)
-            row = _own(cur, authz, dashboard_id, lock=True)
-            cur.execute("DELETE FROM dashboards WHERE dashboard_id=%s", (dashboard_id,))
+            row = sharing.load(cur, authz, dashboard_id, need="owner", lock=True,
+                               owner_only_message="Only the owner can delete this dashboard.")[0]
+            recipients = sharing.grants_of(cur, dashboard_id)
+            cur.execute("DELETE FROM dashboards WHERE dashboard_id=%s", (dashboard_id,))   # grants and preferences cascade
+            sharing.audit(cur, authz, request, "dashboard.deleted", dashboard_id,
+                          {"dashboard_id": dashboard_id, "dashboard_name": row["name"], "was_default": row["is_default"],
+                           "recipients": len(recipients),
+                           "recipient_list": [{"type": g["grantee_type"], "id": g["grantee_id"], "name": g["name"],
+                                               "access": g["access"]} for g in recipients]})
             cur.execute("SELECT dashboard_id, is_default FROM dashboards WHERE owner_user_id=%s "
                         "ORDER BY is_default DESC, updated_at DESC, dashboard_id DESC LIMIT 1", (authz.user_id,))
             nxt = cur.fetchone()
             if nxt is not None and not nxt["is_default"]:   # the default was deleted: the most recently changed one takes over
                 cur.execute("UPDATE dashboards SET is_default=true WHERE dashboard_id=%s", (nxt["dashboard_id"],))
-            return {"deleted_dashboard_id": row["dashboard_id"],
-                    "default_dashboard_id": nxt["dashboard_id"] if nxt is not None else None}
+            return {"deleted_dashboard_id": row["dashboard_id"], "default_dashboard_id": sharing.listing(cur, authz)[1]}
         return db_call(delete)
+
+    # ---- Sharing: the owner decides who else may open or edit a dashboard -----------------------------------------------
+    @router.get("/dashboards/{dashboard_id}/grants", response_model=DashboardGrantsResponse)
+    def get_grants(request: Request, dashboard_id: int = _dashboard_id(), authz: Authorization = Depends(_authz)):
+        _require_share(authz)
+        def read(conn, cur):
+            sharing.load(cur, authz, dashboard_id, need="owner", owner_only_message="Only the owner can see who has access.")
+            return {"grants": sharing.grants_of(cur, dashboard_id), "max_grants": sharing.MAX_GRANTS}
+        return db_call(read)
+
+    @router.put("/dashboards/{dashboard_id}/grants", response_model=DashboardGrantsResponse)
+    def put_grants(payload: sharing.GrantsReplace, request: Request, dashboard_id: int = _dashboard_id(),
+                   authz: Authorization = Depends(_authz)):
+        _require_share(authz)
+        def write(conn, cur):
+            row = sharing.load(cur, authz, dashboard_id, need="owner", lock=True,
+                               owner_only_message="Only the owner can share this dashboard.")[0]
+            return {"grants": sharing.replace_grants(cur, authz, request, row, payload.grants), "max_grants": sharing.MAX_GRANTS}
+        return db_call(write)
 
     return router
