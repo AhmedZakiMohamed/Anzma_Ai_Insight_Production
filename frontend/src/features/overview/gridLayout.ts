@@ -28,6 +28,20 @@ export function overrideText(c: WidgetConfig, filters: DashboardFilters): string
  */
 const WIDGET_TITLES: Partial<Record<string, MessageKey>> = { overview: 'builder.widget.overview.display' }
 
-/** Display name of a widget; ids this app does not know are named after the id. */
-export const widgetTitle = (id: string) =>
-  WIDGETS[id] ? t(WIDGET_TITLES[id] ?? WIDGETS[id].titleKey) : `${t('builder.unsupported.title')} (${id})`
+/** Display name of a widget TYPE; types this app does not know are named after the type. */
+export const widgetTitle = (type: string) =>
+  WIDGETS[type] ? t(WIDGET_TITLES[type] ?? WIDGETS[type].titleKey) : `${t('builder.unsupported.title')} (${type})`
+
+/**
+ * Name of every placement, by instance id: its own title when it has one, otherwise the type's name. When a type is placed more
+ * than once, placements without their own title are numbered "Alerts (2)" in layout order, so cards and announcements stay distinguishable.
+ */
+export function instanceTitles(widgets: LayoutWidget[]): Map<string, string> {
+  const perType = new Map<string, LayoutWidget[]>()
+  for (const w of widgets) perType.set(w.type, [...(perType.get(w.type) ?? []), w])
+  const out = new Map<string, string>()
+  for (const [type, list] of perType) {
+    list.forEach((w, i) => out.set(w.instanceId, w.config.title ?? (list.length > 1 ? `${widgetTitle(type)} (${i + 1})` : widgetTitle(type))))
+  }
+  return out
+}

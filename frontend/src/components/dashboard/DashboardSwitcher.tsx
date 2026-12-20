@@ -3,14 +3,14 @@ import type { DashboardList } from '@/api/normalize'
 import { t, tf } from '@/lib/i18n'
 import { dashboardPath } from './dashboardPath'
 
-/** Switch between your dashboards. Each keeps its own layout; the data filters in the address stay, customize mode does not. */
+/** Switch between your dashboards. Each keeps its own layout and its own saved filters, so the filters in the address and customize mode do not carry over. */
 export function DashboardSwitcher({ list, currentId }: { list: DashboardList; currentId: number | null }) {
   const navigate = useNavigate()
   const { search } = useLocation()
   if (list.dashboards.length < 2) return null
   const go = (id: number) => {
     const params = new URLSearchParams(search)
-    params.delete('customize')
+    for (const k of ['customize', 'hours', 'system', 'building']) params.delete(k)
     const q = params.toString()
     navigate(`${dashboardPath(id, list.defaultId)}${q ? `?${q}` : ''}`)
   }

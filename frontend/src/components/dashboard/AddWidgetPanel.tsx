@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t, tf } from '@/lib/i18n'
 
-export interface Addable { id: string; title: string }
+export interface Addable { id: string; title: string; /** Already on the dashboard (it can be added again). */ placed?: boolean }
 
-/** Catalogue entries that are not on the grid yet. New widgets land in the first free slot. */
+/** Catalogue entries that can be added. Most types can be added more than once; new widgets land in the first free slot. */
 export function AddWidgetPanel({ pending, error, items, full, blocked, onAdd, onRetry }: {
   pending: boolean
   error: Error | null
@@ -31,9 +31,9 @@ export function AddWidgetPanel({ pending, error, items, full, blocked, onAdd, on
               <ul className="flex flex-wrap gap-2">
                 {items.map((w) => (
                   <li key={w.id}>
-                    <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => onAdd(w.id)} aria-label={tf('builder.add.label', { title: w.title })}>
+                    <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => onAdd(w.id)} aria-label={tf(w.placed ? 'builder.add.again' : 'builder.add.label', { title: w.title })}>
                       <Plus aria-hidden />
-                      {w.title}
+                      {w.placed ? tf('builder.add.again', { title: w.title }) : w.title}
                     </Button>
                   </li>
                 ))}

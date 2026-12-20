@@ -218,8 +218,8 @@ class _Cursor:
             self.one = self.db.user_layout
         elif "select user_id from users where user_id=%s for update" in q:
             self.one = {"user_id": 14}
-        elif "select dashboard_id from dashboards where owner_user_id=%s and is_default for update" in q:
-            self.one = {"dashboard_id": 1} if self.db.user_layout else None
+        elif "select dashboard_id, layout_json from dashboards where owner_user_id=%s and is_default for update" in q:
+            self.one = {"dashboard_id": 1, "layout_json": self.db.user_layout["layout_json"]} if self.db.user_layout else None
         elif "select dashboard_id from dashboards where owner_user_id=%s order by is_default desc limit 2" in q:
             self.many = [{"dashboard_id": 1}] if self.db.user_layout else []
         elif q.startswith("update dashboards set layout_json"):
@@ -273,6 +273,12 @@ def _layout(*items, theme="dark"):
     return {"version": 1, "theme": theme, "widgets": list(items)}
 
 
+def _v2(layout):
+    return {**layout, "version": 2, "filters": {},
+            "widgets": [{"widget_id": w["widget_id"], "instance_id": w["widget_id"],
+                        **{k: v for k, v in w.items() if k != "widget_id"}} for w in layout["widgets"]]}
+
+
 def _w(widget_id, x=0, y=0, w=6, h=4, config=None):
     return {"widget_id": widget_id, "x": x, "y": y, "w": w, "h": h, "config": {} if config is None else config}
 
@@ -324,13 +330,15 @@ class DashboardBuilderRoutes(unittest.TestCase):
     def test_layout_with_a_saved_user_layout(self):
         db = _Db()
         db.user_layout = {"layout_json": _layout(_w("overview", 0, 0, 12, 4, {"hours": 6}), _w("chat", 0, 4))}
+        # A stored version 1 layout is read as version 2 (instance id = widget type, empty filters); the content is unchanged.
         self.check(self.client(db).get("/api/v1/dashboard/layout"),
-                   {"layout": _layout(_w("overview", 0, 0, 12, 4, {"hours": 6})), "source": "user"})
+                   {"layout": _v2(_layout(_w("overview", 0, 0, 12, 4, {"hours": 6}))), "source": "user"})
 
     def test_save_layout(self):
         body = _layout(_w("overview", 0, 0, 6, 4, {"hours": 24, "system_type": "hvac", "building_code": "MAIN-TOWER"}), _w("alerts", 6, 0))
         expected = _layout(_w("overview", 0, 0, 6, 4, {"hours": 24, "system_type": "HVAC", "building_code": "MAIN-TOWER"}), _w("alerts", 6, 0))
-        self.check(self.client().put("/api/v1/dashboard/layout", json=body), {"layout": expected, "source": "user"})
+        # A user layout is always stored (and answered) as version 2.
+        self.check(self.client().put("/api/v1/dashboard/layout", json=body), {"layout": _v2(expected), "source": "user"})
 
     def test_restore_default(self):
         self.check(self.client().post("/api/v1/dashboard/layout/restore-default"), {"layout": _layout(

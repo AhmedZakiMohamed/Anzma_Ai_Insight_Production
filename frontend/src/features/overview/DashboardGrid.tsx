@@ -8,7 +8,7 @@ import { UnsupportedWidget } from '@/components/dashboard/UnsupportedWidget'
 import { WidgetFrame } from '@/components/dashboard/WidgetFrame'
 import { HealthPanel } from './OverviewPanels'
 import { hardFailed } from './panelState'
-import { CELL_CLASS, cellStyle, overrideText, widgetTitle } from './gridLayout'
+import { CELL_CLASS, cellStyle, instanceTitles, overrideText } from './gridLayout'
 import { safeLayout } from './layoutEdit'
 import { WIDGET_MODULE } from '@/lib/widgetModules'
 import { ROW_UNIT_PX, usableConfig, WIDGETS } from './widgets'
@@ -32,7 +32,8 @@ function HealthBand({ filters }: { filters: DashboardFilters }) {
 /** 12-column grid with a fixed row unit. Each widget scrolls inside its own card; below md the widgets stack. */
 export function DashboardGrid({ layout, global }: { layout: Layout; global: DashboardFilters }) {
   const { isModuleEnabled } = useModules()
-  const overview = layout.widgets.find((w) => w.id === 'overview')
+  const overview = layout.widgets.find((w) => w.type === 'overview')
+  const titles = instanceTitles(layout.widgets)
   const bandFilters = overview && widgetFilters(usableConfig(overview.config, WIDGETS.overview.supportsConfig), global)
   return (
     <div className="space-y-4">
@@ -42,17 +43,17 @@ export function DashboardGrid({ layout, global }: { layout: Layout; global: Dash
         style={{ '--row': `${ROW_UNIT_PX}px` } as CSSProperties}
       >
         {/* Widgets of a disabled module stay in the saved layout but are not drawn; the others keep their cells (gaps are not closed). */}
-        {safeLayout(layout.widgets).filter((w) => isModuleEnabled(WIDGET_MODULE[w.id])).map((w) => {
-          const def = WIDGETS[w.id]
+        {safeLayout(layout.widgets).filter((w) => isModuleEnabled(WIDGET_MODULE[w.type])).map((w) => {
+          const def = WIDGETS[w.type]
           const cell = cellStyle(w)
           const place = CELL_CLASS
-          if (!def) return <div key={w.id} style={cell} className={place}><UnsupportedWidget id={w.id} /></div>
+          if (!def) return <div key={w.instanceId} style={cell} className={place}><UnsupportedWidget id={w.type} /></div>
           const config = usableConfig(w.config, def.supportsConfig)
           const filters = widgetFilters(config, global)
-          const title = widgetTitle(w.id)
+          const title = titles.get(w.instanceId) ?? w.type
           const Body = def.component
           return (
-            <div key={w.id} style={cell} className={place}>
+            <div key={w.instanceId} style={cell} className={place}>
               <WidgetFrame
                 title={title}
                 overrides={overrideText(config, filters)}

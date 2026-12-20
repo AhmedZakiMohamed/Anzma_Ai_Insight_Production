@@ -27,6 +27,10 @@ async function gate(write = false) {
 
 const GRID = 12
 const HOURS = [6, 12, 24, 48, 168]
+const FILTER_HOURS = [1, 6, 12, 24, 48, 72, 168]
+/** Placed at most once (Overview drives the health band, the Assistant is one conversation); same list as the server. */
+const SINGLE = ['overview', 'chat']
+const INSTANCE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const CHAT_SYSTEMS = ['ACCESS_CONTROL', 'NETWORKING', 'CCTV']
 const BUILDINGS = filtersJson.buildings
 const SYSTEMS = filtersJson.systems.map((s) => s.code)
@@ -92,12 +96,18 @@ function visible(layout: RawLayout): RawLayout {
   return { ...layout, widgets: layout.widgets.filter((w) => ids.has(w.widget_id)) }
 }
 
+/** A layout as version 2: instance id = widget type for a version 1 widget (what the server does when it reads one). */
+const asV2 = (l: RawLayout): RawLayout => ({
+  ...l, version: 2, filters: l.filters ?? {},
+  widgets: l.widgets.map((w) => ({ ...w, instance_id: w.instance_id ?? w.widget_id })),
+})
+
 function current(): RawLayoutResponse {
   let base = saved ?? roleDefault()
   if (mode() === 'unknown' && !base.widgets.some((w) => w.widget_id === FUTURE)) {
     base = { ...base, widgets: [...base.widgets, { widget_id: FUTURE, x: 0, y: Math.max(0, ...base.widgets.map((w) => w.y + w.h)), w: 6, h: 4, config: {} }] }
   }
-  return { layout: visible(base), source: saved ? 'user' : 'role_default' }
+  return { layout: saved ? asV2(visible(base)) : visible(base), source: saved ? 'user' : 'role_default' }
 }
 
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max
@@ -105,22 +115,41 @@ const keysOk = (o: object, allowed: string[]) => Object.keys(o).every((k) => all
 
 /** Server rules: 12-column grid, x+w <= 12, no overlap, no duplicate widget_id, allowed hours, scope-limited building/system, no extra fields. */
 function validate(layout: RawLayout): void {
-  if (!layout || typeof layout !== 'object' || !keysOk(layout, ['version', 'theme', 'widgets'])) fail(422, 'Dashboard layout has unsupported fields.')
-  if (layout.version !== 1) fail(422, 'Dashboard layout version must be 1.')
+  if (!layout || typeof layout !== 'object' || !keysOk(layout, ['version', 'theme', 'widgets', 'filters'])) fail(422, 'Dashboard layout has unsupported fields.')
+  if (layout.version !== 1 && layout.version !== 2) fail(422, 'Dashboard layout version must be 1 or 2.')
+  const v2 = layout.version === 2
+  if (!v2 && layout.filters) fail(422, 'Dashboard filters need a version 2 layout.')
+  if (layout.filters) {
+    const f = layout.filters
+    if (!keysOk(f, ['hours', 'building_code', 'system_type'])) fail(422, 'Dashboard filters have unsupported fields.')
+    if (f.hours != null && !FILTER_HOURS.includes(f.hours)) fail(422, 'Dashboard hours must be one of 1, 6, 12, 24, 48, 72 or 168.')
+    if (f.building_code != null && !BUILDINGS.some((b) => b.building_code === f.building_code)) fail(422, `Building "${f.building_code}" does not exist.`)
+    if (f.system_type != null && !SYSTEMS.includes(f.system_type === 'NETWORK' ? 'NETWORKING' : f.system_type === 'ACCESS' ? 'ACCESS_CONTROL' : f.system_type)) fail(422, `System "${f.system_type}" does not exist.`)
+  }
   if (!['system', 'light', 'dark'].includes(layout.theme)) fail(422, 'Dashboard theme must be system, light or dark.')
   if (!Array.isArray(layout.widgets) || layout.widgets.length > 50) fail(422, 'A dashboard may hold at most 50 widgets.')
   const catalog = new Map(available().map((w) => [w.widget_id, w]))
   const seen = new Set<string>()
+  const instances = new Set<string>()
   for (const w of layout.widgets) {
-    if (!keysOk(w, ['widget_id', 'x', 'y', 'w', 'h', 'config'])) fail(422, 'Dashboard widget has unsupported fields.')
+    if (!keysOk(w, ['widget_id', 'instance_id', 'x', 'y', 'w', 'h', 'config'])) fail(422, 'Dashboard widget has unsupported fields.')
     const known = catalog.get(w.widget_id)
     if (!known && !(mode() === 'unknown' && w.widget_id === FUTURE)) fail(422, `Dashboard widget "${w.widget_id}" is not available.`)
-    if (seen.has(w.widget_id)) fail(422, `Dashboard widget "${w.widget_id}" appears more than once.`)
+    if (v2) {
+      if (!w.instance_id || !INSTANCE_ID.test(w.instance_id)) fail(422, 'Every widget needs an instance_id of 1 to 64 letters, digits, "-" or "_".')
+      if (instances.has(w.instance_id)) fail(422, `Duplicate widget instance: ${w.instance_id}.`)
+      instances.add(w.instance_id)
+      if (SINGLE.includes(w.widget_id) && seen.has(w.widget_id)) fail(422, `Widget ${w.widget_id} can appear only once on a dashboard.`)
+    } else {
+      if (w.instance_id) fail(422, 'instance_id needs a version 2 layout.')
+      if (seen.has(w.widget_id)) fail(422, `Dashboard widget "${w.widget_id}" appears more than once.`)
+    }
     seen.add(w.widget_id)
     if (!isInt(w.x, 0, GRID - 1) || !isInt(w.y, 0, 1000) || !isInt(w.w, 1, GRID) || !isInt(w.h, 1, 20)) fail(422, `Dashboard widget "${w.widget_id}" has a position or size outside the grid.`)
     if (w.x + w.w > GRID) fail(422, `Dashboard widget "${w.widget_id}" extends past the 12-column grid.`)
     const c = w.config ?? {}
-    if (!keysOk(c, ['building_code', 'system_type', 'hours'])) fail(422, `Dashboard widget "${w.widget_id}" has unsupported settings.`)
+    if (!keysOk(c, v2 ? ['building_code', 'system_type', 'hours', 'title'] : ['building_code', 'system_type', 'hours'])) fail(422, `Dashboard widget "${w.widget_id}" has unsupported settings.`)
+    if (c.title !== undefined && (typeof c.title !== 'string' || !c.title.trim() || c.title.trim().length > 80)) fail(422, 'Widget title must be 1 to 80 characters.')
     if (c.hours !== undefined && !HOURS.includes(c.hours)) fail(422, 'Dashboard widget hours must be one of 6, 12, 24, 48 or 168.')
     if (c.building_code !== undefined && !BUILDINGS.some((b) => b.building_code === c.building_code)) fail(422, `Building "${c.building_code}" does not exist.`)
     const system = c.system_type === 'NETWORK' ? 'NETWORKING' : c.system_type === 'ACCESS' ? 'ACCESS_CONTROL' : c.system_type
@@ -140,7 +169,7 @@ function validate(layout: RawLayout): void {
 }
 
 /** Server canonicalizes system aliases to DB codes. */
-const canonical = (layout: RawLayout): RawLayout => ({
+const canonical = (layout: RawLayout): RawLayout => asV2({
   ...layout,
   widgets: layout.widgets.map((w) => {
     const s = w.config?.system_type

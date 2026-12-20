@@ -974,10 +974,16 @@ export function auditFiltersToQuery(f: AuditFilters) {
 import type { RawDashboardDetail, RawDashboardList, RawDashboardSummary, RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
 
 /** Config values are stored as the server sent them. `systemCode` is a DB code (NETWORKING), which the server canonicalizes. */
-export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number; /** Config keys this app does not know; sent back unchanged. */ extra?: Record<string, unknown> }
-export interface LayoutWidget { id: string; x: number; y: number; w: number; h: number; config: WidgetConfig }
-/** `theme` and `version` belong to the server and the ThemeToggle: carried through untouched. */
-export interface Layout { version: number; theme: string; widgets: LayoutWidget[] }
+export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number; /** Custom title of this placement (layout version 2). */ title?: string; /** Config keys this app does not know; sent back unchanged. */ extra?: Record<string, unknown> }
+/**
+ * One placed widget. `type` is the kind of widget (a key of WIDGETS and of the catalogue); `instanceId` names this placement,
+ * so the same type can be placed more than once. Everything that edits, keys or looks up a placement uses `instanceId`.
+ */
+export interface LayoutWidget { instanceId: string; type: string; x: number; y: number; w: number; h: number; config: WidgetConfig }
+/** A dashboard's own saved filters: the starting values when it is opened (the address can override them). `systemCode` is a DB code. */
+export interface LayoutFilters { hours?: number; buildingCode?: string; systemCode?: string }
+/** `theme` belongs to the server and the ThemeToggle: carried through untouched. The server always answers version 2; a role default is still version 1. */
+export interface Layout { version: number; theme: string; widgets: LayoutWidget[]; filters: LayoutFilters }
 export type LayoutSource = 'custom' | 'default'
 export interface LayoutResult { layout: Layout; source: LayoutSource }
 export interface CatalogScope { buildingId: number | null; buildingCode: string | null; systemCode: string | null }
@@ -986,36 +992,49 @@ export interface CatalogWidget { id: string; title: string; requiredPermission: 
 export const HOURS_CHOICES = [6, 12, 24, 48, 168]
 
 const normalizeWidget = (w: RawLayoutWidget): LayoutWidget => {
-  const { building_code, system_type, hours, ...rest } = w.config ?? {}
+  const { building_code, system_type, hours, title, ...rest } = w.config ?? {}
   return {
-    id: w.widget_id, x: w.x, y: w.y, w: w.w, h: w.h,
+    // A version 1 layout has no instance id: the widget type was its identity, and stays the instance id when it is saved.
+    instanceId: w.instance_id || w.widget_id, type: w.widget_id, x: w.x, y: w.y, w: w.w, h: w.h,
     config: {
       buildingCode: (building_code as string | null | undefined) ?? undefined,
       systemCode: (system_type as string | null | undefined) ?? undefined,
       hours: (hours as number | null | undefined) ?? undefined,
+      title: typeof title === 'string' && title ? title : undefined,
       ...(Object.keys(rest).length ? { extra: rest } : {}),
     },
   }
 }
-export const normalizeLayout = (r: RawLayout): Layout => ({ version: r.version, theme: r.theme, widgets: r.widgets.map(normalizeWidget) })
+const normalizeFilters = (f: RawLayout['filters']): LayoutFilters => ({
+  hours: f?.hours ?? undefined, buildingCode: f?.building_code ?? undefined, systemCode: f?.system_type ?? undefined,
+})
+export const normalizeLayout = (r: RawLayout): Layout => ({
+  version: r.version, theme: r.theme, widgets: r.widgets.map(normalizeWidget), filters: normalizeFilters(r.filters),
+})
 export const normalizeLayoutResult = (r: RawLayoutResponse): LayoutResult => ({
   layout: normalizeLayout(r.layout),
   // Only 'role_default' is sample-verified; the saved-layout value ('user') is not. Anything else that is present means a saved layout.
   source: r.source && r.source !== 'role_default' ? 'custom' : 'default', // absent (GET /layout/default) = default
 })
-/** Back to the wire shape; empty config keys are omitted (the server rejects extra fields). */
+/** Back to the wire shape; empty config keys are omitted (the server rejects extra fields). Always version 2 (instance ids, titles, filters). */
 export const fromLayout = (l: Layout): RawLayout => ({
-  version: l.version,
+  version: 2,
   theme: l.theme,
   widgets: l.widgets.map((w) => ({
-    widget_id: w.id, x: w.x, y: w.y, w: w.w, h: w.h,
+    widget_id: w.type, instance_id: w.instanceId, x: w.x, y: w.y, w: w.w, h: w.h,
     config: {
       ...w.config.extra,
       ...(w.config.buildingCode ? { building_code: w.config.buildingCode } : {}),
       ...(w.config.systemCode ? { system_type: w.config.systemCode } : {}),
       ...(w.config.hours ? { hours: w.config.hours } : {}),
+      ...(w.config.title ? { title: w.config.title } : {}),
     },
   })),
+  filters: {
+    ...(l.filters.hours ? { hours: l.filters.hours } : {}),
+    ...(l.filters.buildingCode ? { building_code: l.filters.buildingCode } : {}),
+    ...(l.filters.systemCode ? { system_type: l.filters.systemCode } : {}),
+  },
 })
 
 // ---- Multiple dashboards: the user's own named dashboards ----

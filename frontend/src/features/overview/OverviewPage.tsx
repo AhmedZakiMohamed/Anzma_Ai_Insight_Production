@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link, useParams } from 'react-router'
 import { useLayout, useWidgetCatalog } from '@/api/hooks/useDashboardBuilder'
 import { useDashboard, useDashboards } from '@/api/hooks/useDashboards'
@@ -16,6 +17,7 @@ import { DashboardGrid } from './DashboardGrid'
 import { OverviewHeader } from './OverviewHeader'
 import { QueryError } from './QueryError'
 import { StaticOverview } from './StaticOverview'
+import { useApplySavedFilters } from './savedFilters'
 import { useCustomizeParam } from './useCustomizeParam'
 
 function EmptyLayout({ onCustomize }: { onCustomize: () => void }) {
@@ -45,11 +47,22 @@ export function OverviewPage() {
   const detail = useDashboard(typeof dashboardId === 'number' ? dashboardId : undefined)
   const list = useDashboards()
   const [customize, setCustomize] = useCustomizeParam()
+  const applySaved = useApplySavedFilters()
 
   const query = byId ? detail : legacy
   const data: LayoutResult | undefined = byId ? (detail.data && { layout: detail.data.layout, source: 'custom' }) : legacy.data
   const currentId = byId ? (typeof dashboardId === 'number' ? dashboardId : null) : list.data?.defaultId ?? null
   const title = list.data?.dashboards.find((d) => d.id === currentId)?.name
+
+  // Opening a dashboard starts from its saved filters for whatever the address does not set (once per dashboard per visit).
+  const seededFor = useRef<string | null>(null)
+  const openKey = byId ? `id:${currentId}` : 'home'
+  const opened = data?.layout
+  useEffect(() => {
+    if (!opened || seededFor.current === openKey) return
+    seededFor.current = openKey
+    applySaved(opened.filters, 'missing')
+  }, [opened, openKey, applySaved])
   const switcher = list.data && <DashboardSwitcher list={list.data} currentId={currentId} />
 
   if (byId && (dashboardId === null || (detail.isError && isApiError(detail.error) && detail.error.status === 404))) {
@@ -68,7 +81,8 @@ export function OverviewPage() {
 
   if (customize && data) {
     return <CustomizeMode layout={data.layout} source={data.source} global={filters} onExit={() => setCustomize(false)}
-      dashboardId={byId ? currentId ?? undefined : undefined} title={title} extra={switcher} />
+      dashboardId={byId ? currentId ?? undefined : undefined} title={title} extra={switcher}
+      onFiltersSaved={(saved) => applySaved(saved, 'all', true)} />
   }
 
   return (

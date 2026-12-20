@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema, model_validator
+from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema, model_serializer, model_validator
 
 WireDatetime = Annotated[
     datetime,
@@ -278,17 +278,33 @@ class DashboardWidgetsResponse(_Wire):
 
 class DashboardLayoutWidgetPlacement(_Wire):
     widget_id: str
+    instance_id: str | None = None   # version 2 layouts; a version 1 layout has none (the widget type was its identity)
     x: int
     y: int
     w: int
     h: int
     config: dict[str, Any]
 
+    @model_serializer(mode="wrap")
+    def _omit_absent_instance_id(self, handler):
+        out = handler(self)
+        if out.get("instance_id") is None:   # version 1 placements keep their original wire shape
+            out.pop("instance_id", None)
+        return out
+
 
 class DashboardLayoutDocument(_Wire):
     version: int
     theme: str
     widgets: list[DashboardLayoutWidgetPlacement]
+    filters: dict[str, Any] | None = None   # version 2: the dashboard's saved filters (hours, building_code, system_type)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_filters(self, handler):
+        out = handler(self)
+        if out.get("filters") is None:   # version 1 documents keep their original wire shape
+            out.pop("filters", None)
+        return out
 
 
 class DashboardLayoutResponse(_Wire):

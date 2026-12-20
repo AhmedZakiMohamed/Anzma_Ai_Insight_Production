@@ -10,7 +10,10 @@ import { DEFAULT_HOURS, HOURS_OPTIONS, useDashboardParams } from './useDashboard
 
 /** System, building and period for dashboard screens (Overview, Equipment), URL-synced. Rendered in the top bar. */
 export function GlobalFilters() {
-  const onOverview = useMatch({ path: '/', end: true })
+  // The Overview home and every dashboard of the user share one filter bar (a dashboard's saved filters start in it).
+  const onHome = useMatch({ path: '/', end: true })
+  const onDashboard = useMatch({ path: '/dashboards/:id', end: true })
+  const onOverview = !!onHome || !!onDashboard
   const onEquipment = useMatch({ path: '/equipment', end: true })
   const onIncidents = useMatch({ path: '/incidents', end: true })
   const onFreshness = useMatch({ path: '/freshness', end: true })

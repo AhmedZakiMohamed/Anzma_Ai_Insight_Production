@@ -3,7 +3,8 @@ import unittest
 from fastapi import HTTPException
 
 from app.api.dashboard_builder_api import (
-    DashboardLayout, _available_widgets, _validate_layout, WIDGETS,
+    DashboardLayout, SINGLE_INSTANCE, WIDGETS, _as_v2, _available_widgets, _needs_v2, _refuse_lossy_v1_save,
+    _validate_layout, _visible_filters,
 )
 from app.boxes.identity.impl.rbac import Authorization, Scope, route_permission
 
@@ -144,6 +145,119 @@ class DashboardBuilderTests(unittest.TestCase):
         self.assertEqual(DashboardUpdate.model_validate({"description": None}).model_fields_set, {"description"})
         with self.assertRaises(Exception):
             DashboardUpdate.model_validate({"unknown": 1})
+
+
+class LayoutVersion2Tests(DashboardBuilderTests):
+    """Phase 2: widget instance ids, repeated widgets, titles and dashboard filters (layout version 2)."""
+
+    def v2(self, *widgets, filters=None):
+        body = {"version": 2, "theme": "system", "widgets": list(widgets)}
+        if filters is not None:
+            body["filters"] = filters
+        return DashboardLayout.model_validate(body)
+
+    def inst(self, instance_id, widget_id="alerts", **kwargs):
+        return self.widget(widget_id, instance_id=instance_id, **kwargs)
+
+    def rejected(self, layout, status):
+        with self.assertRaises(HTTPException) as raised:
+            _validate_layout(self.cur, layout, self.authz)
+        self.assertEqual(raised.exception.status_code, status)
+
+    def test_the_same_widget_type_can_repeat_with_different_settings(self):
+        result = _validate_layout(self.cur, self.v2(
+            self.inst("a1", x=0, config={"building_code": "MAIN-TOWER", "system_type": "HVAC", "hours": 6}),
+            self.inst("a2", x=6, config={"building_code": "MAIN-TOWER", "system_type": "hvac", "title": "  HVAC alerts  "}),
+            self.inst("a3", y=4)), self.authz)
+        self.assertEqual([w["instance_id"] for w in result["widgets"]], ["a1", "a2", "a3"])
+        self.assertEqual(result["widgets"][1]["config"],
+                         {"building_code": "MAIN-TOWER", "system_type": "HVAC", "title": "HVAC alerts"})
+        self.assertEqual(result["filters"], {})
+
+    def test_every_instance_needs_a_valid_unique_id(self):
+        self.rejected(self.v2(self.widget("alerts")), 422)                                   # missing
+        self.rejected(self.v2(self.inst("bad id!")), 422)                                    # characters
+        with self.assertRaises(Exception):                                                   # too long (the model refuses it)
+            self.v2(self.inst("x" * 65))
+        self.rejected(self.v2(self.inst("a"), self.inst("a", x=6)), 422)                     # duplicate
+
+    def test_overview_and_assistant_cannot_repeat(self):
+        self.assertEqual(SINGLE_INSTANCE, {"overview", "chat"})
+        self.rejected(self.v2(self.inst("o1", "overview"), self.inst("o2", "overview", x=6)), 422)
+
+    def test_each_instance_is_checked_against_permission_and_scope(self):
+        self.rejected(self.v2(self.inst("a1"), self.inst("e1", "equipment_health", x=6)), 403)
+        self.rejected(self.v2(self.inst("a1"), self.inst("a2", x=6, config={"building_code": "OTHER"})), 422)
+        self.rejected(self.v2(self.inst("a1"), self.inst("a2", x=6, config={"system_type": "NETWORKING"})), 403)
+        self.rejected(self.v2(self.inst("a1"), self.inst("a2", x=6, config={"building_code": "MAIN-TOWER", "system_type": "NETWORKING"})), 403)
+
+    def test_instances_still_may_not_overlap_or_leave_the_grid(self):
+        self.rejected(self.v2(self.inst("a1"), self.inst("a2", x=3)), 422)
+        self.rejected(self.v2(self.inst("a1", x=8, w=5)), 422)
+
+    def test_titles_are_text_of_one_to_eighty_characters(self):
+        for title in ("", "   ", "x" * 81, "two\nlines", 7, None):
+            with self.subTest(title=title):
+                self.rejected(self.v2(self.inst("a1", config={"title": title})), 422)
+        ok = _validate_layout(self.cur, self.v2(self.inst("a1", config={"title": "x" * 80})), self.authz)
+        self.assertEqual(len(ok["widgets"][0]["config"]["title"]), 80)
+
+    def test_dashboard_filters_are_validated_canonicalized_and_scoped(self):
+        ok = _validate_layout(self.cur, self.v2(self.inst("a1"), filters={
+            "hours": 72, "building_code": "MAIN-TOWER", "system_type": "hvac"}), self.authz)
+        self.assertEqual(ok["filters"], {"hours": 72, "building_code": "MAIN-TOWER", "system_type": "HVAC"})
+        for filters, status in (({"hours": 7}, 422), ({"hours": True}, 422), ({"building_code": "OTHER"}, 422),
+                                ({"system_type": "NOPE"}, 422), ({"system_type": "NETWORKING"}, 403)):
+            with self.subTest(filters=filters):
+                try:
+                    layout = self.v2(self.inst("a1"), filters=filters)
+                except Exception:
+                    continue   # rejected by the model itself (strict types)
+                self.rejected(layout, status)
+        with self.assertRaises(Exception):
+            self.v2(filters={"arbitrary": 1})
+
+    def test_version_1_cannot_carry_version_2_content(self):
+        self.rejected(self.layout(self.widget("alerts", instance_id="a1")), 422)
+        self.rejected(self.layout(self.widget("alerts", config={"title": "T"})), 422)
+        self.rejected(DashboardLayout.model_validate({"version": 1, "widgets": [], "filters": {}}), 422)
+
+    def test_role_default_layouts_stay_version_1(self):
+        with self.assertRaises(HTTPException) as raised:
+            _validate_layout(self.cur, self.v2(self.inst("a1")), self.authz, role_default=True)
+        self.assertEqual(raised.exception.status_code, 422)
+        _validate_layout(self.cur, self.layout(self.widget()), self.authz, role_default=True)
+
+    def test_a_version_1_layout_reads_as_version_2_without_changing_content(self):
+        v1 = {"version": 1, "theme": "dark", "widgets": [self.widget("alerts", config={"hours": 6})]}
+        up = _as_v2(v1)
+        self.assertEqual(up["version"], 2)
+        self.assertEqual(up["widgets"], [{**v1["widgets"][0], "instance_id": "alerts"}])
+        self.assertEqual(up["filters"], {})
+
+    def test_a_version_1_save_is_refused_when_it_would_drop_version_2_content(self):
+        v1_save = self.layout(self.widget("alerts"))
+        plain = _as_v2({"version": 1, "theme": "system", "widgets": [self.widget("alerts")]})
+        _refuse_lossy_v1_save(v1_save, plain)                    # nothing version 2 specific: allowed
+        _refuse_lossy_v1_save(v1_save, {"version": 1, "widgets": []})
+        for stored in (
+            {**plain, "widgets": plain["widgets"] + [{**plain["widgets"][0], "instance_id": "a2", "x": 6}]},
+            {**plain, "filters": {"hours": 6}},
+            {**plain, "widgets": [{**plain["widgets"][0], "config": {"title": "T"}}]},
+            {**plain, "widgets": [{**plain["widgets"][0], "instance_id": "custom"}]},
+        ):
+            with self.subTest(stored=stored):
+                self.assertTrue(_needs_v2(stored))
+                with self.assertRaises(HTTPException) as raised:
+                    _refuse_lossy_v1_save(v1_save, stored)
+                self.assertEqual(raised.exception.status_code, 409)
+        _refuse_lossy_v1_save(self.v2(self.inst("a1")), stored)  # a version 2 client may always save
+
+    def test_saved_filters_outside_the_viewers_scope_are_dropped_on_read(self):
+        kept = _visible_filters(self.cur, self.authz, {"hours": 6, "building_code": "MAIN-TOWER", "system_type": "HVAC"})
+        self.assertEqual(kept, {"hours": 6, "building_code": "MAIN-TOWER", "system_type": "HVAC"})
+        dropped = _visible_filters(self.cur, self.authz, {"hours": 6, "system_type": "NETWORKING"})
+        self.assertEqual(dropped, {"hours": 6})
 
 
 if __name__ == "__main__":

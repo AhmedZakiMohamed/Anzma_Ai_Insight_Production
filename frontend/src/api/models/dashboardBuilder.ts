@@ -9,6 +9,8 @@ export interface RawWidgetConfig {
 
 export interface RawLayoutWidget {
   widget_id: string
+  /** Version 2 layouts. Absent on version 1 (role defaults): the widget type was the identity. */
+  instance_id?: string | null
   x: number
   y: number
   w: number
@@ -16,10 +18,19 @@ export interface RawLayoutWidget {
   config?: RawWidgetConfig | null
 }
 
+/** Version 2: a dashboard's own saved filters. */
+export interface RawLayoutFilters {
+  hours?: number | null
+  building_code?: string | null
+  system_type?: string | null
+}
+
 export interface RawLayout {
   version: number
   theme: string
   widgets: RawLayoutWidget[]
+  /** Version 2 only. */
+  filters?: RawLayoutFilters | null
 }
 
 export interface RawLayoutResponse {

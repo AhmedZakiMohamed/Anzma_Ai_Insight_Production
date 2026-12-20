@@ -1,6 +1,7 @@
 import { Settings2 } from 'lucide-react'
 import { HOURS_CHOICES, hasOverrides, type WidgetConfig } from '@/api/normalize'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -48,9 +49,12 @@ function Field({ id, label, value, options, inheritAllowed = true, note, onChang
  * Settings for one widget. Offers only the keys the widget supports and only the buildings and systems the catalogue allows.
  * Keys the widget cannot use are never touched, so values stored by the server are sent back unchanged.
  */
-export function WidgetSettings({ widgetId, title, config, support, scopes, buildings, systems, onChange }: {
+export function WidgetSettings({ widgetId, title, defaultTitle, config, support, scopes, buildings, systems, onChange }: {
+  /** The placement's instance id (unique on the dashboard): only used to make the field ids unique. */
   widgetId: string
   title: string
+  /** Shown in the title field while the placement has no title of its own. */
+  defaultTitle: string
   config: WidgetConfig
   support: ConfigSupport
   /** Catalogue scope pairs for this widget; undefined while the catalogue loads (everything is offered, the server decides). */
@@ -87,6 +91,11 @@ export function WidgetSettings({ widgetId, title, config, support, scopes, build
         <p className="mb-1 text-sm font-semibold">{tf('builder.settings.title', { title })}</p>
         <p className="mb-3 text-xs text-muted">{t('builder.settings.help')}</p>
         <div className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor={id('title')}>{t('builder.settings.titleLabel')}</Label>
+            <Input id={id('title')} value={config.title ?? ''} maxLength={80} placeholder={defaultTitle} className="h-8"
+              onChange={(e) => onChange({ ...config, title: e.target.value.trim() ? e.target.value : undefined })} />
+          </div>
           {support.hours && (
             <Field id={id('hours')} label={t('filter.hours')} value={config.hours === undefined ? undefined : String(config.hours)}
               options={hours.map((h) => ({ value: String(h), label: formatHours(h) }))}

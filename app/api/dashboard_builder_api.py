@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -16,9 +17,15 @@ from app.boxes.identity.api import Authorization, Scope
 ANALYTICS_SYSTEMS = frozenset({"ACCESS_CONTROL", "NETWORKING", "CCTV"})
 
 
+INSTANCE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 class WidgetSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     widget_id: str = Field(min_length=1, max_length=64)
+    # Version 2 only: names this placement, so the same widget type can appear more than once. Version 1 has none
+    # (the widget type was its identity); reading a version 1 layout sets it to the widget type.
+    instance_id: str | None = Field(default=None, max_length=64)
     x: int = Field(ge=0, le=11, strict=True)
     y: int = Field(ge=0, le=1000, strict=True)
     w: int = Field(ge=1, le=12, strict=True)
@@ -26,11 +33,20 @@ class WidgetSpec(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
 
 
+class LayoutFilters(BaseModel):
+    """Version 2: a dashboard's own saved filters. Every key is optional (absent = no saved choice)."""
+    model_config = ConfigDict(extra="forbid")
+    hours: int | None = Field(default=None, strict=True)
+    building_code: str | None = Field(default=None, max_length=64)
+    system_type: str | None = Field(default=None, max_length=32)
+
+
 class DashboardLayout(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    version: Literal[1] = 1
+    version: Literal[1, 2] = 1
     theme: Literal["system", "light", "dark"] = "system"
     widgets: list[WidgetSpec] = Field(max_length=50)
+    filters: LayoutFilters | None = None   # version 2 only
 
 
 # This is an allowlist of data capabilities already exposed by Core. Each
@@ -49,6 +65,12 @@ WIDGETS: dict[str, dict[str, Any]] = {
 }
 SYSTEM_ALIASES = {"NETWORK": "NETWORKING", "ACCESS": "ACCESS_CONTROL"}
 ALLOWED_CONFIG = {"building_code", "system_type", "hours"}
+V2_ONLY_CONFIG = {"title"}                 # custom widget title (version 2 layouts only)
+# One instance at most: Overview drives the health band and Assistant is a single conversation surface (decision D5).
+SINGLE_INSTANCE = frozenset({"overview", "chat"})
+WIDGET_HOURS = {6, 12, 24, 48, 168}
+FILTER_HOURS = {1, 6, 12, 24, 48, 72, 168}   # the same choices as the dashboard filter bar
+TITLE_MAX = 80
 
 
 def _authz(request: Request) -> Authorization:
@@ -94,29 +116,89 @@ def _available_widgets(cur, authz: Authorization) -> list[dict[str, Any]]:
 
 
 def _layout_dict(layout: DashboardLayout) -> dict[str, Any]:
-    return layout.model_dump(mode="json")
+    return layout.model_dump(mode="json", exclude_none=True)
 
 
-def _validate_layout(cur, payload: DashboardLayout, authz: Authorization) -> dict[str, Any]:
+def _clean_title(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise HTTPException(422, "Widget title must be text.")
+    title = raw.strip()
+    if not 1 <= len(title) <= TITLE_MAX or any(ord(c) < 32 or ord(c) == 127 for c in title):
+        raise HTTPException(422, f"Widget title must be 1 to {TITLE_MAX} characters on one line.")
+    return title
+
+
+def _canonical_system(cur, raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise HTTPException(422, "system_type must be a string.")
+    system = SYSTEM_ALIASES.get(raw.upper(), raw.upper())
+    cur.execute("SELECT code FROM system_types WHERE code=%s", (system,))
+    if cur.fetchone() is None:
+        raise HTTPException(422, "Unknown system_type in widget settings.")
+    return system
+
+
+def _validate_filters(cur, filters: LayoutFilters, authz: Authorization) -> None:
+    """A dashboard's saved filters: known values, and a building/system the saver may see. Canonicalizes system_type."""
+    if filters.hours is not None and filters.hours not in FILTER_HOURS:
+        raise HTTPException(422, "Dashboard hours must be one of 1, 6, 12, 24, 48, 72, or 168.")
+    system = _canonical_system(cur, filters.system_type) if filters.system_type is not None else None
+    building_id = None
+    if filters.building_code is not None:
+        cur.execute("SELECT building_id FROM buildings WHERE building_code=%s", (filters.building_code,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(422, "Unknown building_code in dashboard filters.")
+        building_id = row["building_id"]
+    # A filter only narrows what widgets show (the data endpoints enforce scope again), so it is enough that some scope of
+    # the saver overlaps it: a building-only filter is fine for someone scoped to one system in that building.
+    if (system is not None or building_id is not None) and not any(
+            (building_id is None or sc.building_id is None or sc.building_id == building_id)
+            and (system is None or sc.system_type_code is None or sc.system_type_code == system)
+            for sc in authz.scopes):
+        raise HTTPException(403, "Dashboard filters exceed the assigned building or system scope.")
+    filters.system_type = system
+
+
+def _validate_layout(cur, payload: DashboardLayout, authz: Authorization, *, role_default: bool = False) -> dict[str, Any]:
+    v2 = payload.version == 2
+    if role_default and v2:
+        raise HTTPException(422, "Role default layouts use version 1.")
+    if not v2 and payload.filters is not None:
+        raise HTTPException(422, "Dashboard filters need a version 2 layout.")
     allowed = {item["widget_id"] for item in _available_widgets(cur, authz)}
     seen: set[str] = set()
+    instances: set[str] = set()
     boxes: list[tuple[int, int, int, int]] = []
     for widget in payload.widgets:
         if widget.widget_id not in WIDGETS:
             raise HTTPException(422, f"Unknown dashboard widget: {widget.widget_id}.")
         if widget.widget_id not in allowed:
             raise HTTPException(403, f"Dashboard widget is not permitted: {widget.widget_id}.")
-        if widget.widget_id in seen:
-            raise HTTPException(422, f"Duplicate dashboard widget: {widget.widget_id}.")
+        if v2:
+            if widget.instance_id is None or not INSTANCE_ID_RE.match(widget.instance_id):
+                raise HTTPException(422, "Every widget needs an instance_id of 1 to 64 letters, digits, '-' or '_'.")
+            if widget.instance_id in instances:
+                raise HTTPException(422, f"Duplicate widget instance: {widget.instance_id}.")
+            instances.add(widget.instance_id)
+            if widget.widget_id in SINGLE_INSTANCE and widget.widget_id in seen:
+                raise HTTPException(422, f"Widget {widget.widget_id} can appear only once on a dashboard.")
+        else:
+            if widget.instance_id is not None:
+                raise HTTPException(422, "instance_id needs a version 2 layout.")
+            if widget.widget_id in seen:
+                raise HTTPException(422, f"Duplicate dashboard widget: {widget.widget_id}.")
         seen.add(widget.widget_id)
         if widget.x + widget.w > 12:
             raise HTTPException(422, "Widget exceeds the 12-column dashboard grid.")
         for key in widget.config:
-            if key not in ALLOWED_CONFIG:
+            if key not in ALLOWED_CONFIG and not (v2 and key in V2_ONLY_CONFIG):
                 raise HTTPException(422, f"Unsupported widget setting: {key}.")
+        if "title" in widget.config:
+            widget.config["title"] = _clean_title(widget.config["title"])
         hours = widget.config.get("hours")
         if hours is not None and (isinstance(hours, bool) or not isinstance(hours, int)
-                                  or hours not in {6, 12, 24, 48, 168}):
+                                  or hours not in WIDGET_HOURS):
             raise HTTPException(422, "Widget hours must be one of 6, 12, 24, 48, or 168.")
         building_code = widget.config.get("building_code")
         system = widget.config.get("system_type")
@@ -151,6 +233,9 @@ def _validate_layout(cur, payload: DashboardLayout, authz: Authorization) -> dic
                box[1] < other[3] and box[3] > other[1] for other in boxes):
             raise HTTPException(422, "Dashboard widgets may not overlap.")
         boxes.append(box)
+    if v2:
+        payload.filters = payload.filters or LayoutFilters()
+        _validate_filters(cur, payload.filters, authz)
     return _layout_dict(payload)
 
 
@@ -218,7 +303,7 @@ def _default_layout(cur, authz: Authorization, role_ids: list[int]) -> dict[str,
                 if (item.widget_id not in {w["widget_id"] for w in widgets}
                         and _widget_available(item.widget_id, authz)
                         and _widget_scope_allowed(cur, item, authz)):
-                    widgets.append(item.model_dump(mode="json"))
+                    widgets.append(item.model_dump(mode="json", exclude_none=True))
     if not any_saved:
         available = _available_widgets(cur, authz)
         widgets = [{"widget_id": item["widget_id"], "x": (idx % 2) * 6, "y": (idx // 2) * 4,
@@ -242,7 +327,48 @@ def _visible_layout(cur, authz: Authorization, raw: Any) -> dict[str, Any]:
     allowed = {w["widget_id"] for w in _available_widgets(cur, authz)}
     layout.widgets = [w for w in layout.widgets
                       if w.widget_id in allowed and _widget_scope_allowed(cur, w, authz)]
-    return _layout_dict(layout)
+    out = _as_v2(_layout_dict(layout))
+    out["filters"] = _visible_filters(cur, authz, out["filters"])
+    return out
+
+
+def _visible_filters(cur, authz: Authorization, filters: dict[str, Any]) -> dict[str, Any]:
+    """Saved dashboard filters the caller may still use; a building or system outside their scope is dropped."""
+    out = dict(filters)
+    for key in ("building_code", "system_type"):
+        if key not in out:
+            continue
+        probe = LayoutFilters(**{key: out[key]})
+        try:
+            _validate_filters(cur, probe, authz)
+        except HTTPException:
+            del out[key]
+    return out
+
+
+def _as_v2(layout: dict[str, Any]) -> dict[str, Any]:
+    """The same layout as version 2: instance ids default to the widget type (what a version 1 widget was identified by)."""
+    return {**layout, "version": 2, "filters": layout.get("filters") or {},
+            "widgets": [{**w, "instance_id": w.get("instance_id") or w["widget_id"]} for w in layout.get("widgets", [])]}
+
+
+def _needs_v2(raw: Any) -> bool:
+    """True when a stored layout holds something a version 1 layout cannot say: repeated types, titles, saved filters, or
+    instance ids other than the widget type."""
+    if not isinstance(raw, dict) or raw.get("version") != 2:
+        return False
+    widgets = [w for w in raw.get("widgets", []) if isinstance(w, dict)]
+    types = [w.get("widget_id") for w in widgets]
+    return (bool(raw.get("filters")) or len(types) != len(set(types))
+            or any(isinstance(w.get("config"), dict) and "title" in w["config"] for w in widgets)
+            or any(w.get("instance_id") not in (None, w.get("widget_id")) for w in widgets))
+
+
+def _refuse_lossy_v1_save(payload: DashboardLayout, stored_raw: Any) -> None:
+    """A version 1 client replaces the whole layout and cannot express version 2 content: refuse instead of dropping it."""
+    if payload.version == 1 and _needs_v2(stored_raw):
+        raise HTTPException(409, "This dashboard uses repeated widgets, titles or filters that an older client cannot save. "
+                                 "Reload the page to edit it.")
 
 
 # ---- Multiple dashboards (Phase 1): every dashboard belongs to one owner and has its own independent layout ----------------
@@ -377,15 +503,18 @@ def create_router(db, db_errors=()):
         def save(conn, cur):
             _lock_owner(cur, authz)
             layout = _validate_layout(cur, payload, authz)
-            cur.execute("SELECT dashboard_id FROM dashboards WHERE owner_user_id=%s AND is_default FOR UPDATE",
+            cur.execute("SELECT dashboard_id, layout_json FROM dashboards WHERE owner_user_id=%s AND is_default FOR UPDATE",
                         (authz.user_id,))
             current = cur.fetchone()
+            if current:
+                _refuse_lossy_v1_save(payload, current["layout_json"])
+            layout = _as_v2(layout)   # user dashboards are always stored as version 2
             if current:   # writes the default dashboard; the caller's other dashboards are never touched
-                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, updated_at=now() WHERE dashboard_id=%s "
-                            "RETURNING layout_json", (json.dumps(layout), current["dashboard_id"]))
+                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+                            "WHERE dashboard_id=%s RETURNING layout_json", (json.dumps(layout), current["dashboard_id"]))
             else:         # first customization of someone who still follows the role default
-                cur.execute("""INSERT INTO dashboards(owner_user_id, name, is_default, layout_json, created_by)
-                                VALUES (%s, %s, true, %s::jsonb, %s) RETURNING layout_json""",
+                cur.execute("""INSERT INTO dashboards(owner_user_id, name, is_default, layout_json, schema_version, created_by)
+                                VALUES (%s, %s, true, %s::jsonb, 2, %s) RETURNING layout_json""",
                             (authz.user_id, DEFAULT_DASHBOARD_NAME, json.dumps(layout), authz.user_id))
             return {"layout": cur.fetchone()["layout_json"], "source": "user"}
         return db_call(save)
@@ -406,8 +535,8 @@ def create_router(db, db_errors=()):
             if len(rows) == 1:
                 cur.execute("DELETE FROM dashboards WHERE dashboard_id=%s", (rows[0]["dashboard_id"],))
             elif len(rows) > 1:
-                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, updated_at=now() "
-                            "WHERE owner_user_id=%s AND is_default", (json.dumps(layout), authz.user_id))
+                cur.execute("UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+                            "WHERE owner_user_id=%s AND is_default", (json.dumps(_as_v2(layout)), authz.user_id))
             return {"layout": layout, "source": "role_default"}
         return db_call(restore)
 
@@ -420,7 +549,7 @@ def create_router(db, db_errors=()):
             target = _role_authorization(cur, role_id)
             if not _actor_covers_role(authz, target):
                 raise HTTPException(403, "You cannot configure a default for scopes outside your own.")
-            layout = _validate_layout(cur, payload, target)
+            layout = _validate_layout(cur, payload, target, role_default=True)
             cur.execute("""INSERT INTO dashboard_layouts(role_id, layout_json, created_by)
                             VALUES (%s, %s::jsonb, %s)
                             ON CONFLICT (role_id) WHERE role_id IS NOT NULL
@@ -462,9 +591,9 @@ def create_router(db, db_errors=()):
                 layout = _role_default(cur, authz)
             else:
                 layout = dict(EMPTY_LAYOUT)
-            cur.execute(f"""INSERT INTO dashboards(owner_user_id, name, description, is_default, layout_json, created_by)
-                             VALUES (%s, %s, %s, %s, %s::jsonb, %s) RETURNING {_COLUMNS}""",
-                        (authz.user_id, name, description, existing == 0, json.dumps(layout), authz.user_id))
+            cur.execute(f"""INSERT INTO dashboards(owner_user_id, name, description, is_default, layout_json, schema_version, created_by)
+                             VALUES (%s, %s, %s, %s, %s::jsonb, 2, %s) RETURNING {_COLUMNS}""",
+                        (authz.user_id, name, description, existing == 0, json.dumps(_as_v2(layout)), authz.user_id))
             return _detail(cur, authz, cur.fetchone())
         return db_call(create)
 
@@ -499,10 +628,11 @@ def create_router(db, db_errors=()):
         _require_customize(authz)
         def save(conn, cur):
             _lock_owner(cur, authz)
-            _own(cur, authz, dashboard_id, lock=True)
+            stored = _own(cur, authz, dashboard_id, lock=True)
             layout = _validate_layout(cur, payload, authz)
-            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, updated_at=now() WHERE dashboard_id=%s "
-                        f"RETURNING {_COLUMNS}", (json.dumps(layout), dashboard_id))
+            _refuse_lossy_v1_save(payload, stored["layout_json"])
+            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+                        f"WHERE dashboard_id=%s RETURNING {_COLUMNS}", (json.dumps(_as_v2(layout)), dashboard_id))
             return _detail(cur, authz, cur.fetchone())
         return db_call(save)
 
@@ -526,8 +656,9 @@ def create_router(db, db_errors=()):
         def reset(conn, cur):
             _lock_owner(cur, authz)
             _own(cur, authz, dashboard_id, lock=True)
-            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, updated_at=now() WHERE dashboard_id=%s "
-                        f"RETURNING {_COLUMNS}", (json.dumps(_role_default(cur, authz)), dashboard_id))
+            cur.execute(f"UPDATE dashboards SET layout_json=%s::jsonb, schema_version=2, updated_at=now() "
+                        f"WHERE dashboard_id=%s RETURNING {_COLUMNS}",
+                        (json.dumps(_as_v2(_role_default(cur, authz))), dashboard_id))
             return _detail(cur, authz, cur.fetchone())
         return db_call(reset)
 

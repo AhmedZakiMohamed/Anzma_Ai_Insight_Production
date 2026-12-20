@@ -2084,9 +2084,9 @@ export interface components {
             /**
              * Version
              * @default 1
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
             /**
              * Theme
              * @default system
@@ -2095,6 +2095,7 @@ export interface components {
             theme: "system" | "light" | "dark";
             /** Widgets */
             widgets: components["schemas"]["WidgetSpec"][];
+            filters?: components["schemas"]["LayoutFilters"] | null;
         };
         /** DashboardLayoutDocument */
         DashboardLayoutDocument: {
@@ -2104,6 +2105,10 @@ export interface components {
             theme: string;
             /** Widgets */
             widgets: components["schemas"]["DashboardLayoutWidgetPlacement"][];
+            /** Filters */
+            filters?: {
+                [key: string]: unknown;
+            } | null;
         } & {
             [key: string]: unknown;
         };
@@ -2122,6 +2127,8 @@ export interface components {
         DashboardLayoutWidgetPlacement: {
             /** Widget Id */
             widget_id: string;
+            /** Instance Id */
+            instance_id?: string | null;
             /** X */
             x: number;
             /** Y */
@@ -3056,6 +3063,8 @@ export interface components {
         WidgetSpec: {
             /** Widget Id */
             widget_id: string;
+            /** Instance Id */
+            instance_id?: string | null;
             /** X */
             x: number;
             /** Y */
@@ -3148,6 +3157,18 @@ export interface components {
             name?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /**
+         * LayoutFilters
+         * @description Version 2: a dashboard's own saved filters. Every key is optional (absent = no saved choice).
+         */
+        LayoutFilters: {
+            /** Hours */
+            hours?: number | null;
+            /** Building Code */
+            building_code?: string | null;
+            /** System Type */
+            system_type?: string | null;
         };
     };
     responses: never;
