@@ -16,7 +16,7 @@ def box(request):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.2.0"
+    assert api.CONTRACT_VERSION == "2.3.0"
     assert list(inspect.signature(api.ConfigAPI.load_settings).parameters) == ["self", "environ"]
     assert list(inspect.signature(api.ConfigAPI.health).parameters) == ["self"]
 
@@ -25,7 +25,7 @@ def test_load_settings_returns_frozen_settings_with_every_section(box):
     s = box.load_settings()
     assert isinstance(s, api.Settings)
     for section in ("db", "model", "auth", "login", "rate_limit", "cors", "freshness", "loops", "chat",
-                    "analytics", "connectors"):
+                    "analytics", "connectors", "discovery"):
         assert hasattr(s, section)
     with pytest.raises(Exception):
         s.db = None

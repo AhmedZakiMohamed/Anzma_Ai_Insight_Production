@@ -1,8 +1,8 @@
 """Public contract of the Discovery box (docs/plans/specs/discovery/discovery-box-design.md). The only module other code may import.
 
 Discovery reads what a source system lists (raw nodes), builds and stores the logical tree, compares runs and reports gaps. It never
-talks to a vendor and imports no connector code. Slice 1: every node kind is ``unclassified`` (classification is slice 3); there is
-no HTTP route and no runtime call yet. Callers authorize: this box applies no user or building scope.
+talks to a vendor and imports no connector code. Runs store every node ``unclassified``; ``classify_latest`` then proposes a kind per node (slice 3, rules only, proposals
+never change Core rows); there is no HTTP route yet. Callers authorize: this box applies no user or building scope.
 
 Rules every method keeps: a node that disappears is kept and marked ``missing``, never deleted (``DiscoveryRun.missing_count`` = ALL
 nodes currently marked missing; ``RunDiff.missing`` = the nodes that went missing IN that run; a missing node that is listed again
@@ -10,25 +10,42 @@ is ``RunDiff.returned``, not new); an incomplete listing is shown as a
 gap (``discovery_incomplete``), never hidden; every run writes one audit line "auto-approved by discovery" (counts only).
 
 Typed errors (``errors.DiscoveryError``: status, code): 422 NODES_INVALID / TOO_MANY_NODES / EVIDENCE_ORIGIN_INVALID /
-RUN_SELECTION_INVALID, 404 SOURCE_NOT_FOUND / NO_INVENTORY / NO_DISCOVERY_RUN / RUN_NOT_FOUND, 503 DISCOVERY_SCHEMA_NOT_APPLIED /
+RUN_SELECTION_INVALID / VIEW_INVALID, 404 SOURCE_NOT_FOUND / NO_INVENTORY / NO_DISCOVERY_RUN / RUN_NOT_FOUND, 503 DISCOVERY_SCHEMA_NOT_APPLIED /
 SERVICE_UNAVAILABLE. Trusted store (2b.8): 422 SNAPSHOT_REJECTED (scope, origin, connector or time check failed; nothing stored).
+discover_now (2b.10): 404 SOURCE_NOT_MAPPED, 503 RUNTIME_NOT_CONFIGURED, 502 DISCOVERY_FAILED (``reason``), 409 DISCOVERY_IN_PROGRESS, 403 SOURCE_DISABLED.
 """
 from __future__ import annotations
 
 from typing import Mapping, Protocol, Sequence
 
 from app.boxes.db.api import ConnectionProvider
-from app.boxes.discovery.errors import DiscoveryError  # noqa: F401  (re-exported)
-from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, MAX_NODES, DiscoveryRun,  # noqa: F401  (re-exported)
-                                       DiscoveryTree, Gap, RawNode, RunDiff, TreeNode)
+from app.boxes.config.api import DiscoverySettings
+from app.boxes.discovery.errors import DiscoveryError, GatewayError  # noqa: F401  (re-exported)
+from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, KINDS, MAX_NODES, PROPOSAL_STATES,  # noqa: F401  (re-exported)
+                                       AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, TreeNode)
 
-CONTRACT_VERSION = "1.1.0"   # 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "1.4.0"   # 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
     """Port for storing a fetched inventory snapshot; the Container passes the Ingestion trusted store (Discovery never imports that box)."""
 
     def store(self, source_code: str, body: dict) -> object: ...
+
+
+class ConnectorGateway(Protocol):
+    """Port to the connector runtime: one blocking read that returns the inventory/1.2 snapshot of one instance. Raises
+    ``GatewayError`` (fixed ``code``, ``retry`` class, ``retry_after`` for 429); never carries runtime or vendor text."""
+
+    def discover(self, instance_id: str) -> dict: ...
+
+
+def http_connector_gateway(settings: DiscoverySettings) -> ConnectorGateway | None:
+    """The HTTP gateway for the configured runtime, or None when discovery is not configured (no runtime URL)."""
+    if not settings.runtime_url:
+        return None
+    from app.boxes.discovery.impl.gateway import HttpConnectorGateway   # lazy: impl imports api.py
+    return HttpConnectorGateway(settings)
 
 
 class DiscoveryAPI(Protocol):
@@ -44,8 +61,10 @@ class DiscoveryAPI(Protocol):
         points counted, their Core mapping checked). A snapshot that is not complete marks every node ``discovery_incomplete``.
         Raises DiscoveryError (422 EVIDENCE_ORIGIN_INVALID, 404 SOURCE_NOT_FOUND / NO_INVENTORY, 503, and the above)."""
 
-    def latest_tree(self, source_code: str) -> DiscoveryTree:
-        """The newest run's full tree (active and missing nodes), by external_id. Raises DiscoveryError (404 NO_DISCOVERY_RUN)."""
+    def latest_tree(self, source_code: str, view: str = "physical") -> DiscoveryTree:
+        """The newest run's full tree (active and missing nodes), by external_id. ``view``: ``physical`` (the stored parent tree) or ``logical``
+        (the same nodes plus a derived ``source:<code>`` root; a node with no trustworthy link sits under a derived ``unlinked`` group; no link is
+        invented, see the design doc). Raises DiscoveryError (404 NO_DISCOVERY_RUN, 422 VIEW_INVALID)."""
 
     def diff_runs(self, source_code: str, base_run_id: int | None = None, other_run_id: int | None = None) -> RunDiff:
         """New / returned / changed / missing between two runs of the source (``other`` against ``base``; ``returned`` = marked missing
@@ -57,11 +76,53 @@ class DiscoveryAPI(Protocol):
         """One Gap per (active node, reason) of the newest run: a node stores every reason that applies (``GAP_REASONS`` order; an
         incomplete listing never claims ``no_data``). Missing nodes are reported by their status and by ``diff_runs``. Raises DiscoveryError (404 NO_DISCOVERY_RUN)."""
 
+    def classify_latest(self, source_code: str) -> ClassificationRun:
+        """Classify every node of the newest discovery run by deterministic rules and store one proposal per node (kind, confidence,
+        reason, state, safety flag, Core asset candidates, metric suggestions). Confidence >= 0.85 and not safety-relevant = ``auto_approved``
+        (one audit line, counts only); everything else ``needs_review`` and stays out of KPIs until approved. A source with several
+        building nodes is flagged ``multi_building`` ("needs review: multi-building source"). Proposes only: no Core row is written.
+        Keeps the newest 20 classification runs per source; nodes are never deleted. Callable on its own or after a run.
+        Raises DiscoveryError (404 SOURCE_NOT_FOUND / NO_DISCOVERY_RUN, 422 TOO_MANY_ASSETS, 503 incl. DISCOVERY_SCHEMA_NOT_APPLIED)."""
+
+    def proposals(self, source_code: str, state: str | None = None) -> list[Proposal]:
+        """The proposals of the newest classification run, by external_id, optionally one state. Raises DiscoveryError (404 SOURCE_NOT_FOUND /
+        NO_CLASSIFICATION, 422 STATE_INVALID, 503)."""
+
+    def decide(self, proposal_id: int, approve: bool, decided_by: int) -> Proposal:
+        """Approve or reject one ``needs_review`` proposal; records ``decided_by`` (the caller's authenticated user id) and one durable audit row.
+        No editing. The box applies no permission: the route and its policy come with slice 4. Raises DiscoveryError (404 PROPOSAL_NOT_FOUND,
+        409 PROPOSAL_NOT_REVIEWABLE for an auto-approved or already decided proposal, 422 DECISION_INVALID / DECIDED_BY_INVALID, 503)."""
+
+    def discover_now(self, source_code: str) -> DiscoveryRun:
+        """ONE blocking attempt (up to the runtime walk limit; never call it from a request thread that must answer fast): the gateway walks
+        the source, the snapshot passes the four trusted-path checks and the trusted Ingestion store, then ``run_discovery_from_inventory``
+        builds the tree and classifies it (a classification failure never fails the discovery: it is logged by code and shown as a degraded
+        ``classification`` health check). If the store fails after a fetch the copy is kept in memory and the next attempt stores it without walking again.
+        Records the outcome in ``discovery_state``: a retry-class failure waits 5 minutes (a 429 Retry-After wins if longer, cap 15 min);
+        a stop-class failure waits for an explicit call; TIMEOUT / SOURCE_ERROR stop after 3 in a row; an incomplete tree is retried once
+        after 1 hour. Raises DiscoveryError (404 SOURCE_NOT_MAPPED, 503 RUNTIME_NOT_CONFIGURED, 502 DISCOVERY_FAILED with ``reason`` = the fixed
+        gateway code, 409 DISCOVERY_IN_PROGRESS, 422 SNAPSHOT_REJECTED, 404 SOURCE_NOT_FOUND, 403 SOURCE_DISABLED, and the run errors)."""
+
+    def discovery_state(self, source_code: str) -> DiscoveryState:
+        """Plain data, never raises. ``ok`` only after a success in THIS process with no incomplete node; after a Core restart a source with a
+        run is ``unverified`` (no refresh walk at start); a source with no run is never ``ok``; ``failed`` and ``retrying`` carry the fixed
+        ``last_error_code``. The previous tree stays readable through ``latest_tree``."""
+
+    def sources_due(self) -> list[str]:
+        """Mapped sources that need an attempt now: no run yet (even with the runtime down) or a scheduled retry whose time has come.
+        Not yet selected: a source whose runtime was restarted after its newest run (the discovery token has no status view)."""
+
+    def run_due(self) -> dict[str, str]:
+        """One tick of the periodic trigger: ``discover_now`` for each due source, one at a time; returns source -> "ok" or the fixed code.
+        Blocking: call it from a worker thread."""
+
     def health(self) -> dict:
-        """Plain data, never raises: {"box": "discovery", "status", "contract_version", "checks"}."""
+        """Plain data, never raises: {"box": "discovery", "status", "contract_version", "checks"}. ``degraded`` while a source is retrying or failed, or its classification after a discovery failed."""
 
 
-def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None) -> DiscoveryAPI:
-    """The real implementation over the operational connections. ``inventory_store`` is the trusted store port (slice 2b)."""
+def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None,
+                  gateway: ConnectorGateway | None = None, source_map: Sequence[tuple[str, str, str]] = ()) -> DiscoveryAPI:
+    """The real implementation over the operational connections. ``inventory_store`` and ``gateway`` are the slice 2b ports (None =
+    that link is not configured); ``source_map`` is (source_code, instance_id, connector_id) triples."""
     from app.boxes.discovery.impl.box import DiscoveryImpl   # lazy: impl imports api.py
-    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store)
+    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store, gateway, source_map)

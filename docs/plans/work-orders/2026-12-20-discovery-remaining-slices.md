@@ -51,11 +51,19 @@ One step = one reviewable change. Docs/contracts first, tests first. Implementer
 | 2b.13 | security-reviewer | Whole-slice review: token separation, shared-namespace exposure, no control path, no secrets in logs, fixed URL from config | no High/Critical open | 2b.11 |
 | 2b.14 | qa-gatekeeper | Slice PASS/FAIL | verdict with commit and counts | 2b.12, 2b.13 |
 
+**Steps 2b.7 and 2b.9 status (2026-12-20): built with fakes only, awaiting audit.** Config 2.3.0 settings (`app/boxes/config/impl/settings.py`) and `HttpConnectorGateway` (`app/boxes/discovery/impl/gateway.py`); tests `tests/unit/test_discovery_settings.py`, `tests/unit/test_discovery_gateway.py`. Deviation from the design: an `https://` runtime URL is also accepted (http only on loopback). Details: design doc, same heading.
+
+**Steps 2b.10 / 2b.11 status (2026-12-20): built (Discovery 1.3.0), awaiting audit; fakes only.** `impl/attempts.py`, tick in `app/shell/app.py`, tests `tests/unit/test_discovery_attempts.py`. Install trigger = 'no run' only; the runtime-restart trigger is not built (no gateway call for `started_at`). 2b.12 (runner run) not done.
+
 **Step 2b.8 status (2026-12-20): built, awaiting audit.** `trusted_inventory_store` (Ingestion 1.5.0, not on `IngestAPI`, built only in `app/shell/container.py`), the four trusted-path checks in `app/boxes/discovery/impl/trusted.py`, tests `tests/unit/test_trusted_inventory.py`. Fakes only; no database run. The notice to Ahmed is still the owner's to send. Discovery's own MINOR bump stays with 2b.10.
 
 **Step 2b.1 status (2026-12-20): docs rewritten to the SMALL design (owner choice), awaiting audit.** Files: `docs/RUNTIME_DEPLOYMENT.md` (section 8), `docs/CONNECTOR_ARCHITECTURE.md` (C6, section 12), `connectors/sdk/README.md`, `docs/INGESTION_CONTRACT.md` (section 11.2), `docs/plans/specs/discovery/discovery-box-design.md` (section "Runtime discover call and the connector gateway"). Open owner questions O1 to O6 are written out in that design doc, section 12. Slice 2b has no TLS, listener or job-store step.
 
 ## Slice 3: classification, matching, metric suggestions, approve/reject
+
+**Steps 3.6 to 3.8 status (2026-12-20): built with fakes only, awaiting audit (Discovery 1.4.0, no migration).** Classification runs after each successful `discover_now`; `latest_tree(view=physical|logical)`. 3.7 needs no `discovery_links` table and 3.8 derives no links beyond the stated parent and source membership: the raw nodes carry no stated feeds/serves relation (adapters parked). Design doc: "Automatic classification and the two views".
+
+**Slice 3 status (2026-12-20): built with fakes only, awaiting audit; steps 3.14 and 3.15 (runner) not done.** Done as one change instead of the step order: rules (3.5), migration 029 (3.4, 3.9), proposal storage, matching (3.10), metric suggestions (3.12), `classify_latest` / `proposals` / `decide` (3.6, 3.13 without the route). Not done: rules document and fixtures files (3.1, 3.2: the rules live in `impl/classify.py` and tests), links (3.7, 3.8), the route and permission (slice 4), automatic call after a run. Details: design doc, "Classification, matching and review".
 | # | Agent | Task | Done when | Depends on |
 |---|---|---|---|---|
 | 3.1 | iot-engineer | Rules document `docs/plans/specs/discovery/classification-rules.md`: kinds, rule table per protocol, confidence per rule, safety-relevant list, what each protocol really exposes about links | each rule has id, signal, kind, confidence, fixture example; claims marked spec or unverified | 2b.1 |

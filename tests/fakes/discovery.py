@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryTree, RunDiff
+from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.4.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -31,9 +31,9 @@ class FakeDiscovery:
         self._go("run_discovery_from_inventory", source_code, evidence_origin=evidence_origin)
         return RUN
 
-    def latest_tree(self, source_code):
-        self._go("latest_tree", source_code)
-        return DiscoveryTree(RUN, ())
+    def latest_tree(self, source_code, view="physical"):
+        self._go("latest_tree", source_code, view)
+        return DiscoveryTree(RUN, (), view)
 
     def diff_runs(self, source_code, base_run_id=None, other_run_id=None):
         self._go("diff_runs", source_code, base_run_id, other_run_id)
@@ -42,6 +42,34 @@ class FakeDiscovery:
     def gaps(self, source_code):
         self._go("gaps", source_code)
         return []
+
+    def classify_latest(self, source_code):
+        self._go("classify_latest", source_code)
+        return ClassificationRun(1, 1, source_code, NOW, 1, False, 0, 0, 0)
+
+    def proposals(self, source_code, state=None):
+        self._go("proposals", source_code, state)
+        return []
+
+    def decide(self, proposal_id, approve, decided_by):
+        self._go("decide", proposal_id, approve, decided_by)
+        return Proposal(proposal_id, "x", "unknown", 0.0, "fake", "approved" if approve else "rejected", False, (), (), decided_by, NOW)
+
+    def discover_now(self, source_code):
+        self._go("discover_now", source_code)
+        return RUN
+
+    def discovery_state(self, source_code):
+        self._go("discovery_state", source_code)
+        return DiscoveryState("never_run", None, None, None, None, None, 0)
+
+    def sources_due(self):
+        self._go("sources_due")
+        return []
+
+    def run_due(self):
+        self._go("run_due")
+        return {}
 
     def health(self) -> dict:
         return {"box": "discovery", "status": "down" if self.down else "ok", "contract_version": CONTRACT_VERSION,

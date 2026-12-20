@@ -17,13 +17,15 @@ from app.boxes.config.impl.freshness_defaults import (BUILDING_TIMEZONE, NON_WOR
 from app.boxes.config.impl.reference_data import (ALERT_THRESHOLDS, FAULT_EVENTS, FAULT_RECOVERY_PAIRS,  # noqa: F401
                                                   NOT_COUNTED_EVENTS, SYSTEM_CODES)
 from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings, AuthSettings,  # noqa: F401
-                                            ChatSettings, ConnectorSettings, DbSettings, FreshnessSettings,
-                                            LoginSettings, LoopSettings, MailSettings, ModelSettings,
+                                            ChatSettings, ConnectorSettings, DbSettings, DiscoverySettings,
+                                            FreshnessSettings, LoginSettings, LoopSettings, MailSettings, ModelSettings,
                                             RateLimits, RateLimitSettings, Settings, SourceLivenessConfig,
-                                            auth_off_warning, load_settings, snapshot_max_age_seconds,
+                                            auth_off_warning, load_settings,
+                                            snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "2.2.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+CONTRACT_VERSION = "2.3.0"   # 2.3.0: Settings.discovery + discovery() reader (ANZMA_DISCOVERY_*, MINOR)
+#                              2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
 #                              2.2.0: ALERT_THRESHOLDS + fault-event reference constants re-exported (G-68/G-69, MINOR)
 #                              2.1.0: ModelSettings.provider (MODEL_PROVIDER, default "ollama") for the Model box (MINOR)
 
@@ -39,6 +41,8 @@ class ConfigAPI(Protocol):
     def auth(self, environ: Mapping[str, str] | None = None) -> AuthSettings: ...
 
     def connectors(self, environ: Mapping[str, str] | None = None) -> ConnectorSettings: ...
+
+    def discovery(self, environ: Mapping[str, str] | None = None) -> DiscoverySettings: ...
 
     def login_rate_limit(self, environ: Mapping[str, str] | None = None) -> RateLimitSettings: ...
 

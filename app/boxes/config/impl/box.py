@@ -44,6 +44,9 @@ class ConfigBox:
     def connectors(self, environ=None) -> s.ConnectorSettings:
         return s.load_connector_settings(self._env(environ))
 
+    def discovery(self, environ=None) -> s.DiscoverySettings:
+        return s.load_discovery_settings(self._env(environ))
+
     def login_rate_limit(self, environ=None) -> s.RateLimitSettings:
         return s.load_login_rate_limit(self._env(environ))
 

@@ -3,10 +3,11 @@ record out. Nothing here knows a vendor; slice 1 classifies nothing (every kind 
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any, Collection, Mapping, Sequence
 
 from app.boxes.discovery.errors import DiscoveryError
-from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, MAX_ID_LENGTH, MAX_NODES, MAX_TEXT_LENGTH,
+from app.boxes.discovery.types import (GAP_REASONS, KIND_SOURCE, KIND_UNCLASSIFIED, MAX_ID_LENGTH, MAX_NODES, MAX_TEXT_LENGTH,
                                        STATUS_ACTIVE, STATUS_MISSING, Gap, RawNode, RunDiff, TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
@@ -82,6 +83,25 @@ def build_tree(nodes: Sequence[RawNode], unmapped_points: Mapping[str, int] | No
         out.append(TreeNode(i, parent[i], KIND_UNCLASSIFIED, 0.0, STATUS_ACTIVE, gaps, n.vendor_type, n.name, n.path,
                             n.point_count))
     return out
+
+
+def logical_view(source_code: str, tree: Sequence[TreeNode]) -> list[TreeNode]:
+    """The system view: every node of ``tree`` kept once, plus a derived source node on top. A stated parent is kept; a root hangs under
+    the source (membership); a node whose parent is missing or whose cycle was cut has no trustworthy link and hangs under a derived
+    ``unlinked`` group (present only when used). No link is invented. Design: section "Automatic classification and the two views"."""
+    taken = {n.external_id for n in tree}
+    ids = []
+    for stem in ("source:", "unlinked:"):
+        i = stem + source_code
+        while i in taken:
+            i = "~" + i       # never clash with a vendor id
+        ids.append(i)
+    src, loose = ids
+    out = [replace(n, parent_external_id=n.parent_external_id if n.parent_external_id is not None
+                   else loose if {"orphan_parent_missing", "parent_cycle"} & set(n.gap_reasons) else src) for n in tree]
+    extra = [TreeNode(loose, src, "folder", 1.0, STATUS_ACTIVE, (), "unlinked", "unlinked", None, 0)] if any(
+        n.parent_external_id == loose for n in out) else []
+    return [TreeNode(src, None, KIND_SOURCE, 1.0, STATUS_ACTIVE, (), "source", source_code, None, 0), *extra, *out]
 
 
 def _fingerprint(n: RawNode) -> tuple:

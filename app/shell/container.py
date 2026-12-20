@@ -16,7 +16,7 @@ from app.boxes.chat.api import chat_box
 from app.boxes.config.api import ConfigAPI, Settings, config_box
 from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
-from app.boxes.discovery.api import discovery_box
+from app.boxes.discovery.api import discovery_box, http_connector_gateway
 from app.boxes.identity.api import InMemoryTokenBucket, identity_box
 from app.boxes.ingestion.api import ingestion_box, trusted_inventory_store
 from app.boxes.model.api import model_box
@@ -69,7 +69,9 @@ class Container:
         self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
         # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)
         self.discovery = discovery if discovery is not None else discovery_box(self.operational_db,
-                                                                                    inventory_store=trusted_inventory_store(self.operational_db))
+                                                                                    inventory_store=trusted_inventory_store(self.operational_db),
+                                                                                    gateway=http_connector_gateway(settings.discovery),
+                                                                                    source_map=settings.discovery.source_map)
 
     @property
     def db(self):

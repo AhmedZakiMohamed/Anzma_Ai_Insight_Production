@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.config.api import Settings, load_settings
 
-CONTRACT_VERSION = "2.2.0"
+CONTRACT_VERSION = "2.3.0"
 
 
 class FakeConfig:
@@ -24,6 +24,9 @@ class FakeConfig:
 
     def connectors(self, environ=None):
         return self._settings.connectors
+
+    def discovery(self, environ=None):
+        return self._settings.discovery
 
     def login_rate_limit(self, environ=None):
         return self._settings.rate_limit.login

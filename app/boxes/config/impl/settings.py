@@ -466,6 +466,75 @@ def load_connector_settings(environ: Mapping[str, str] | None = None) -> Connect
         runner_timeout_seconds=_ranged_int(v.get("ANZMA_RUNNER_TIMEOUT_SECONDS", "15"), 15, 11, 60))
 
 
+_SOURCE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+_INSTANCE_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
+_CONNECTOR_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
+DISCOVERY_MIN_TIMEOUT = 660    # the runtime walk limit default (600 s) + 60 s; Config cannot see the runtime's own setting
+
+
+@dataclass(frozen=True)
+class DiscoverySettings:
+    """Link from Core's Discovery to the connector runtime. Empty ``runtime_url`` = discovery not configured."""
+    runtime_url: str = ""
+    token_file: str = field(default="", repr=False)    # a path, read by the gateway at each call; never the token itself
+    source_map: tuple = ()                             # ((source_code, instance_id, connector_id), ...)
+    timeout_seconds: int = 700
+
+
+def _discovery_url(raw: str) -> str:
+    name = "ANZMA_DISCOVERY_RUNTIME_URL"
+    try:
+        p = urlsplit(raw)
+        host = (p.hostname or "").lower()
+        _ = p.port
+    except ValueError:
+        raise InvalidSetting(f"{name} is not a valid URL.") from None
+    if (p.scheme not in ("http", "https") or not host or p.username is not None or p.password is not None
+            or p.query or p.fragment or p.path not in ("", "/") or raw.endswith("?") or "#" in raw):
+        raise InvalidSetting(f"{name} must be an http(s) URL with a host and no credentials, path, query or fragment.")
+    if p.scheme == "http" and host not in ("127.0.0.1", "localhost", "::1"):
+        raise InvalidSetting(f"{name} must use https unless the host is loopback.")
+    return raw.rstrip("/")
+
+
+def _discovery_map(raw: str) -> tuple:
+    name = "ANZMA_DISCOVERY_SOURCE_MAP"
+    if not raw:
+        return ()
+    entries = []
+    for item in raw.split(","):
+        source, _, rest = item.strip().partition("=")
+        instance, _, connector = rest.partition("/")
+        if not (_SOURCE_RE.fullmatch(source) and _INSTANCE_RE.fullmatch(instance) and _CONNECTOR_RE.fullmatch(connector)):
+            raise InvalidSetting(f"{name} entries must be source=instance/connector_id.")
+        entries.append((source, instance, connector))
+    if len(entries) > 200 or len({e[0] for e in entries}) != len(entries) or len({e[1] for e in entries}) != len(entries):
+        raise InvalidSetting(f"{name} allows at most 200 entries and no duplicate source or instance.")
+    return tuple(entries)
+
+
+def load_discovery_settings(environ: Mapping[str, str] | None = None) -> DiscoverySettings:
+    """Invalid values raise InvalidSetting (a half-configured discovery must not look disabled); messages name only the variable."""
+    v = _env(environ)
+    url = v.get("ANZMA_DISCOVERY_RUNTIME_URL", "").strip()
+    token_file = v.get("ANZMA_DISCOVERY_TOKEN_FILE", "").strip()
+    source_map = _discovery_map(v.get("ANZMA_DISCOVERY_SOURCE_MAP", "").strip())
+    try:
+        timeout = int(v.get("ANZMA_DISCOVERY_TIMEOUT_SECONDS", "700"))
+    except ValueError:
+        timeout = 0
+    if not 660 <= timeout <= 3700:
+        raise InvalidSetting(f"ANZMA_DISCOVERY_TIMEOUT_SECONDS must be an integer from {DISCOVERY_MIN_TIMEOUT} "
+                             "(runtime walk limit 600 s + 60 s) to 3700.")
+    if not url:
+        if token_file or source_map:
+            raise InvalidSetting("ANZMA_DISCOVERY_RUNTIME_URL is required when the other discovery settings are set.")
+        return DiscoverySettings(timeout_seconds=timeout)
+    if not token_file:
+        raise InvalidSetting("ANZMA_DISCOVERY_TOKEN_FILE is required when ANZMA_DISCOVERY_RUNTIME_URL is set.")
+    return DiscoverySettings(_discovery_url(url), token_file, source_map, timeout)
+
+
 # ---------------------------------------------------------------- the whole object
 @dataclass(frozen=True)
 class Settings:
@@ -482,6 +551,7 @@ class Settings:
     chat: ChatSettings
     analytics: AnalyticsSettings
     connectors: ConnectorSettings
+    discovery: DiscoverySettings
 
 
 def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
@@ -495,4 +565,4 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         loops=LoopSettings(_strict_int(v, "DETECT_INTERVAL", "60"), _strict_int(v, "ALERT_POLL_INTERVAL", "3")),
         chat=ChatSettings(v.get("CHAT_USE_LLM", "true").lower() == "true"),
         analytics=AnalyticsSettings(load_coverage_attestations_file(v)),
-        connectors=load_connector_settings(v))
+        connectors=load_connector_settings(v), discovery=load_discovery_settings(v))

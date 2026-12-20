@@ -1,0 +1,101 @@
+"""Classification run, proposal list and the approve/reject step. Each function runs on the box's open session (connection, cursor).
+
+Discovery only PROPOSES: nothing here writes Core assets, buildings or mappings. A decision records who made it (``decided_by`` is
+the caller's authenticated user id; the box applies no permission, the route policy comes with slice 4) and writes one durable audit row.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.boxes.db import api as db_api
+from app.boxes.discovery.errors import DiscoveryError
+from app.boxes.discovery.impl import classify, engine
+from app.boxes.discovery.impl.classify import AUTO, REVIEW
+from app.boxes.discovery.types import (PROPOSAL_STATES, AssetCandidate, ClassificationRun, Proposal, RawNode)
+
+MAX_USER_ID = 2**63 - 1    # BIGINT
+KEEP_CLASS_RUNS = 20     # classification runs kept per source (owner decision); nodes are never deleted
+
+
+def _ready(cur) -> None:
+    if not db_api.discovery_class_schema_ready(cur):
+        raise DiscoveryError(503, "DISCOVERY_SCHEMA_NOT_APPLIED", "Apply database migration 029 before using classification.")
+
+
+def _proposal(row: dict[str, Any]) -> Proposal:
+    return Proposal(row["proposal_id"], row["external_id"], row["kind"], row["confidence"], row["reason"], row["state"], row["safety"],
+                    tuple(AssetCandidate(c["asset_id"], c["score"]) for c in row["asset_candidates"]),
+                    tuple(row["metric_suggestions"]), row["decided_by"], row["decided_at"])
+
+
+def _class_run(source_code: str, row: dict[str, Any]) -> ClassificationRun:
+    return ClassificationRun(row["class_run_id"], row["run_id"], source_code, row["created_at"], row["building_id"], row["multi_building"],
+                             row["node_count"], row["auto_approved_count"], row["needs_review_count"])
+
+
+def classify_latest(conn, cur, source_id: int, source_code: str) -> ClassificationRun:
+    _ready(cur)
+    db_api.lock_discovery_source(cur, source_id)
+    runs = db_api.recent_discovery_runs(cur, source_id, 1)
+    if not runs:
+        raise DiscoveryError(404, "NO_DISCOVERY_RUN", "The source has no discovery run yet.")
+    nodes = [RawNode(r["external_id"], r["parent_external_id"], r["vendor_type"], r["name"], r["path"], r["point_count"], r["listing_complete"])
+             for r in db_api.discovery_raw_nodes(cur, runs[0]["run_id"])]
+    building_id = db_api.source_building_id(cur, source_id)
+    assets = db_api.building_assets(cur, building_id)
+    if len(assets) >= db_api.MAX_BUILDING_ASSETS:
+        raise DiscoveryError(422, "TOO_MANY_ASSETS", "The building has too many assets to match.")
+    rows, multi = classify.classify_nodes(nodes, assets)
+    previous = db_api.latest_class_run(cur, source_id)   # read before this run is inserted
+    if previous:   # carry an earlier decision over only when the node's kind is unchanged; a changed kind goes back to review
+        kept = {d["external_id"]: d for d in db_api.decided_proposals(cur, previous["class_run_id"])}
+        for r in rows:
+            d = kept.get(r["external_id"])
+            if d and d["kind"] == r["kind"] and r["state"] == REVIEW:
+                r.update(state=d["state"], decided_by=d["decided_by"], decided_at=d["decided_at"])
+    counts = {"nodes": len(rows), "auto_approved": sum(r["state"] == AUTO for r in rows), "needs_review": sum(r["state"] == REVIEW for r in rows)}
+    made = db_api.insert_class_run(cur, source_id, runs[0]["run_id"], building_id, multi, counts)
+    db_api.insert_proposals(cur, made["class_run_id"], rows)
+    entry = engine.audit_entry(runs[0]["run_id"], {**counts, "safety": sum(r["safety"] for r in rows)})
+    message = engine.AUDIT_MESSAGE if counts["auto_approved"] else "classified by discovery"   # claim auto-approval only when it happened
+    db_api.insert_discovery_audit(cur, runs[0]["run_id"], {**entry, "action": "classified", "message": message})
+    db_api.prune_class_runs(cur, source_id, KEEP_CLASS_RUNS)
+    conn.commit()
+    engine.logger.info("%s: classified run=%s nodes=%s auto_approved=%s needs_review=%s", message, runs[0]["run_id"],
+                       counts["nodes"], counts["auto_approved"], counts["needs_review"])
+    return ClassificationRun(made["class_run_id"], runs[0]["run_id"], source_code, made["created_at"], building_id, multi,
+                             counts["nodes"], counts["auto_approved"], counts["needs_review"])
+
+
+def list_proposals(cur, source_id: int, state: str | None) -> list[Proposal]:
+    if state is not None and state not in PROPOSAL_STATES:
+        raise DiscoveryError(422, "STATE_INVALID", "state must be one of: " + ", ".join(PROPOSAL_STATES) + ".")
+    _ready(cur)
+    latest = db_api.latest_class_run(cur, source_id)
+    if latest is None:
+        raise DiscoveryError(404, "NO_CLASSIFICATION", "The source has no classification yet.")
+    return [_proposal(r) for r in db_api.class_proposals(cur, latest["class_run_id"], state)]
+
+
+def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Proposal:
+    if not isinstance(approve, bool):
+        raise DiscoveryError(422, "DECISION_INVALID", "approve must be true or false.")
+    if not isinstance(decided_by, int) or isinstance(decided_by, bool) or not 1 <= decided_by <= MAX_USER_ID:
+        raise DiscoveryError(422, "DECIDED_BY_INVALID", "decided_by must be a user id (a whole number, 1 or more).")
+    _ready(cur)
+    found = db_api.lock_proposal(cur, proposal_id) if isinstance(proposal_id, int) and not isinstance(proposal_id, bool) and proposal_id > 0 else None
+    if found is None:
+        raise DiscoveryError(404, "PROPOSAL_NOT_FOUND", "The proposal was not found.")
+    if found["state"] != REVIEW:
+        raise DiscoveryError(409, "PROPOSAL_NOT_REVIEWABLE", "Only a proposal that needs review can be decided.")
+    state = "approved" if approve else "rejected"
+    row = db_api.set_proposal_state(cur, proposal_id, state, decided_by)
+    if not row:   # another decision won between the read and the update
+        raise DiscoveryError(409, "PROPOSAL_NOT_REVIEWABLE", "Only a proposal that needs review can be decided.")
+    # external_id is the vendor's opaque node id, not a name or path; it (with class_run_id) keeps the row meaningful after the proposal is
+    # deleted by retention.
+    db_api.insert_discovery_audit(cur, found["run_id"], {"actor": f"user:{decided_by}", "action": f"proposal_{state}", "message": f"{state} by user",
+                                                         "counts": {"proposal_id": proposal_id, "user_id": decided_by,
+                                                                    "class_run_id": found["class_run_id"], "external_id": found["external_id"]}})
+    conn.commit()
+    return _proposal(row)

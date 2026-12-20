@@ -427,3 +427,13 @@ def test_checker_flags_bare_package_names_and_non_empty_box_init():
     assert ("R0-PUBLIC", "app/boxes/db/api.py", "app.boxes.config.load_settings") in got  # the bare-package name form
     assert not [v for v in got if v[1] == "app/api/chat_lite.py" and "api" in v[2].split(".")[-1:]]
     assert not [v for v in got if v[1] == "app/boxes/config/impl/own.py"]
+
+
+def test_the_trusted_inventory_store_is_named_only_by_the_container_and_the_ingestion_box():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    pat = re.compile(r"trusted_inventory_store|TrustedInventoryStore")
+    allowed = ("app/shell/container.py", "app/boxes/ingestion/")
+    hits = [p.relative_to(root).as_posix() for p in (root / "app").rglob("*.py") if pat.search(p.read_text(encoding="utf-8"))]
+    assert not [h for h in hits if not h.startswith(allowed)], hits

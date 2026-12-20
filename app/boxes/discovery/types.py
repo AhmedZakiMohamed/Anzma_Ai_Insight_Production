@@ -9,6 +9,8 @@ MAX_NODES = 50_000            # one run; a larger listing is refused, never cut
 MAX_ID_LENGTH = 128           # same bound as the inventory tables (migration 025)
 MAX_TEXT_LENGTH = 2048        # vendor_type, name, path
 KIND_UNCLASSIFIED = "unclassified"   # slice 1 classifies nothing; slice 3 adds building / floor / system / asset
+KIND_SOURCE = "source"
+VIEWS = ("physical", "logical")      # latest_tree views; physical is the default
 STATUS_ACTIVE, STATUS_MISSING = "active", "missing"
 # Gap reasons. A node stores EVERY reason that applies, in this order.
 GAP_REASONS = ("orphan_parent_missing", "parent_cycle", "discovery_incomplete", "no_data", "unmapped_points")
@@ -66,6 +68,7 @@ class DiscoveryRun:
 class DiscoveryTree:
     run: DiscoveryRun
     nodes: tuple[TreeNode, ...]
+    view: str = "physical"            # physical | logical (logical adds a derived source node and maybe an "unlinked" group)
 
 
 @dataclass(frozen=True)
@@ -74,3 +77,55 @@ class Gap:
     name: str | None
     path: str | None
     reason: str
+
+
+# Slice 3: classification proposals (Discovery only proposes; it never creates or changes Core rows).
+KINDS = ("building", "floor", "zone", "equipment", "point", "source", "folder", "unknown")
+PROPOSAL_STATES = ("auto_approved", "needs_review", "approved", "rejected")
+
+
+@dataclass(frozen=True)
+class AssetCandidate:
+    asset_id: int
+    score: float                      # 1.0 = exact name or code
+
+
+@dataclass(frozen=True)
+class Proposal:
+    proposal_id: int
+    external_id: str
+    kind: str
+    confidence: float
+    reason: str
+    state: str
+    safety: bool
+    asset_candidates: tuple[AssetCandidate, ...]
+    metric_suggestions: tuple[str, ...]
+    decided_by: int | None
+    decided_at: datetime | None
+
+
+@dataclass(frozen=True)
+class ClassificationRun:
+    class_run_id: int
+    run_id: int                       # the discovery run that was classified
+    source_code: str
+    created_at: datetime
+    building_id: int                  # proposed building: the source's own (one source = one building)
+    multi_building: bool              # True = "needs review: multi-building source"
+    node_count: int
+    auto_approved_count: int
+    needs_review_count: int
+
+
+@dataclass(frozen=True)
+class DiscoveryState:
+    """Where discovery of one source stands (memory of this process plus whether a run exists). ``status``: never_run | retrying |
+    failed | unverified | ok. ``last_error_code`` is a fixed token (a gateway code, a Discovery code, or INCOMPLETE)."""
+    status: str
+    last_run_id: int | None
+    last_good_run_at: datetime | None
+    last_attempt_at: datetime | None
+    next_attempt_at: datetime | None
+    last_error_code: str | None
+    attempts: int                     # consecutive failed attempts with the same code

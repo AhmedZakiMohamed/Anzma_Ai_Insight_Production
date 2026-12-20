@@ -9,8 +9,10 @@ from typing import Any, Mapping, Sequence
 from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
 from app.boxes.discovery.errors import DiscoveryError
-from app.boxes.discovery.impl import adapter, engine
-from app.boxes.discovery.types import STATUS_MISSING, DiscoveryRun, DiscoveryTree, Gap, RawNode, RunDiff, TreeNode
+from app.boxes.discovery.impl import adapter, engine, review
+from app.boxes.discovery.impl.attempts import Attempts
+from app.boxes.discovery.types import (STATUS_MISSING, VIEWS, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff,
+                                       TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
@@ -41,10 +43,13 @@ def _row(node: Any) -> dict[str, Any]:
 
 
 class DiscoveryImpl:
-    def __init__(self, db: ConnectionProvider, contract_version: str, inventory_store: Any = None):
+    def __init__(self, db: ConnectionProvider, contract_version: str, inventory_store: Any = None, gateway: Any = None,
+                 source_map: Sequence[tuple[str, str, str]] = ()):
         self.db = db
-        self._inventory_store = inventory_store   # used by discover_now (step 2b.10) through trusted.store_checked
         self._version = contract_version
+        # discover_now / retry / state / due selection (step 2b.10); gateway or store None = runtime link not configured
+        self._attempts = Attempts(gateway, inventory_store, source_map, self.run_discovery_from_inventory, self._last_run,
+                                 classify=self.classify_latest)
 
     @contextmanager
     def _session(self):
@@ -105,12 +110,15 @@ class DiscoveryImpl:
                                                            complete=snap["complete"])
             return self._store(conn, cur, source_id, source_code, nodes, unmapped)
 
-    def latest_tree(self, source_code) -> DiscoveryTree:
+    def latest_tree(self, source_code, view="physical") -> DiscoveryTree:
+        if view not in VIEWS:
+            raise DiscoveryError(422, "VIEW_INVALID", "view must be one of: " + ", ".join(VIEWS) + ".")
         with self._session() as (_, cur):
             runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1)
             if not runs:
                 raise _not_found("NO_DISCOVERY_RUN", "The source has no discovery run yet.")
-            return DiscoveryTree(_run(source_code, runs[0]), tuple(_tree(r) for r in db_api.discovery_tree_nodes(cur, runs[0]["run_id"])))
+            nodes = [_tree(r) for r in db_api.discovery_tree_nodes(cur, runs[0]["run_id"])]
+            return DiscoveryTree(_run(source_code, runs[0]), tuple(engine.logical_view(source_code, nodes) if view == "logical" else nodes), view)
 
     def diff_runs(self, source_code, base_run_id=None, other_run_id=None) -> RunDiff:
         if (base_run_id is None) != (other_run_id is None):
@@ -132,8 +140,38 @@ class DiscoveryImpl:
     def gaps(self, source_code) -> list[Gap]:
         return engine.gap_list(self.latest_tree(source_code).nodes)
 
+    def classify_latest(self, source_code) -> ClassificationRun:
+        with self._session() as (conn, cur):
+            return review.classify_latest(conn, cur, self._source_id(cur, source_code), source_code)
+
+    def proposals(self, source_code, state=None) -> list[Proposal]:
+        with self._session() as (_, cur):
+            return review.list_proposals(cur, self._source_id(cur, source_code), state)
+
+    def decide(self, proposal_id, approve, decided_by) -> Proposal:
+        with self._session() as (conn, cur):
+            return review.decide(conn, cur, proposal_id, approve, decided_by)
+
+    def _last_run(self, source_code):
+        with self._session() as (_, cur):
+            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1)
+            return (runs[0]["run_id"], runs[0]["created_at"]) if runs else None
+
+    def discover_now(self, source_code) -> DiscoveryRun:
+        return self._attempts.discover_now(source_code)
+
+    def discovery_state(self, source_code) -> DiscoveryState:
+        return self._attempts.state(source_code)
+
+    def sources_due(self) -> list[str]:
+        return self._attempts.sources_due()
+
+    def run_due(self) -> dict[str, str]:
+        return self._attempts.run_due()
+
     def health(self) -> dict:
-        """Never raises; plain data; the message names the failure type only. Checks the discovery schema (027)."""
+        """Never raises; plain data; the message names the failure type only. Checks the discovery schema (027); a source whose discovery
+        is retrying or failed makes the box ``degraded`` (counts only in the message)."""
         start = perf_counter()
         try:
             conn = self.db.connection(connect_timeout=2)
@@ -146,5 +184,12 @@ class DiscoveryImpl:
                      "message": "discovery schema applied" if ready else "migration 027 not applied"}
         except Exception as exc:
             check = {"name": "schema", "ok": False, "latency_ms": None, "message": type(exc).__name__}
-        return {"box": "discovery", "status": "ok" if check["ok"] else "down", "contract_version": self._version,
-                "checks": [check]}
+        checks, status = [check], "ok" if check["ok"] else "down"
+        failed, retrying = self._attempts.counts()
+        if failed or retrying:
+            checks.append({"name": "sources", "ok": False, "latency_ms": None, "message": f"discovery failed: {failed}, retrying: {retrying}"})
+            status = "degraded" if status == "ok" else status
+        if bad := self._attempts.class_failures():
+            checks.append({"name": "classification", "ok": False, "latency_ms": None, "message": f"classification failed after discovery: {bad}"})
+            status = "degraded" if status == "ok" else status
+        return {"box": "discovery", "status": status, "contract_version": self._version, "checks": checks}
