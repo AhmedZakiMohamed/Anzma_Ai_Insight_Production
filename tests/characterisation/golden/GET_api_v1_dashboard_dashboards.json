@@ -1,0 +1,74 @@
+{
+  "admin-none": {
+    "body": {
+      "dashboards": [],
+      "default_dashboard_id": null,
+      "max_dashboards": 20
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "admin-two": {
+    "body": {
+      "dashboards": [
+        {
+          "created_at": "<now>",
+          "dashboard_id": "<dashboard-id>",
+          "description": "Shift view",
+          "is_default": true,
+          "name": "Operations",
+          "updated_at": "<now>"
+        },
+        {
+          "created_at": "<now>",
+          "dashboard_id": "<dashboard-id>",
+          "description": null,
+          "is_default": false,
+          "name": "Operations copy",
+          "updated_at": "<now>"
+        }
+      ],
+      "default_dashboard_id": "<dashboard-id>",
+      "max_dashboards": 20
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "restricted-one": {
+    "body": {
+      "dashboards": [
+        {
+          "created_at": "<now>",
+          "dashboard_id": "<dashboard-id>",
+          "description": null,
+          "is_default": true,
+          "name": "My view",
+          "updated_at": "<now>"
+        }
+      ],
+      "default_dashboard_id": "<dashboard-id>",
+      "max_dashboards": 20
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

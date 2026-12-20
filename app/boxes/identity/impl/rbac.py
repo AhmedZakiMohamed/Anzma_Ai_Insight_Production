@@ -159,6 +159,14 @@ _POLICIES = (
     ("PUT", re.compile(r"^/api/v1/dashboard/layout$"), "dashboard.customize"),
     ("POST", re.compile(r"^/api/v1/dashboard/layout/restore-default$"), "dashboard.customize"),
     ("PUT", re.compile(r"^/api/v1/dashboard/layout/default/\d+$"), "roles.manage"),
+    # Multiple dashboards: reading one's own dashboards needs only a signed-in user (each widget is still filtered by the
+    # caller's own permissions and scope); every change needs dashboard.customize, and the handler checks it again.
+    ("GET", re.compile(r"^/api/v1/dashboard/dashboards(?:/\d+)?$"), None),
+    ("POST", re.compile(r"^/api/v1/dashboard/dashboards$"), "dashboard.customize"),
+    ("PATCH", re.compile(r"^/api/v1/dashboard/dashboards/\d+$"), "dashboard.customize"),
+    ("DELETE", re.compile(r"^/api/v1/dashboard/dashboards/\d+$"), "dashboard.customize"),
+    ("PUT", re.compile(r"^/api/v1/dashboard/dashboards/\d+/layout$"), "dashboard.customize"),
+    ("POST", re.compile(r"^/api/v1/dashboard/dashboards/\d+/(?:default|reset)$"), "dashboard.customize"),
     ("POST", re.compile(r"^/api/v1/connectors/test-connection$"), "connectors.test"),
     ("GET", re.compile(r"^/api/v1/connectors(?:/manifests|/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:status|mapping-review))?$"), "sources.view"),
     ("POST", re.compile(r"^/events$"), "sources.manage"),

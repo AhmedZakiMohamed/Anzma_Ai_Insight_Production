@@ -14,7 +14,8 @@ WITH expected_tables(name) AS (VALUES
   ('connector_source_secrets'),('connector_sync_runs'),('connector_discovered_assets'),('connector_setup_audit'),
   ('inventory_snapshots'),('inventory_snapshot_issues'),('inventory_snapshot_assets'),('inventory_snapshot_points'),('inventory_authority'),
   ('connector_manifests'),
-  ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit')),
+  ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit'),
+  ('dashboards')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),
@@ -36,7 +37,9 @@ expected_indexes(name) AS (VALUES
   ('uq_buildings_building_code_all'),('account_tokens_pkey'),('uq_account_tokens_one_open_invite'),
   ('idx_account_tokens_user_purpose'),('idx_account_tokens_expiry'),('dashboard_layouts_pkey'),
   ('uq_dashboard_layouts_user'),('uq_dashboard_layouts_role'),('idx_dashboard_layouts_updated'),
-  ('uq_roles_personal_user')),
+  ('uq_roles_personal_user'),
+  ('dashboards_pkey'),('uq_dashboards_owner_name'),('uq_dashboards_owner_default'),('uq_dashboards_migrated_from'),
+  ('idx_dashboards_owner_updated')),
 expected_columns(tbl, col) AS (VALUES
   ('alerts','incident_id'),('alerts','evidence'),('alerts','resolved_ts'),('alerts','explanation'),
   ('alerts','explanation_source'),('alerts','explained_at'),('incidents','grouping_rule'),
@@ -106,6 +109,10 @@ expected_columns(tbl, col) AS (VALUES
   ('dashboard_layouts','dashboard_layout_id'),('dashboard_layouts','user_id'),('dashboard_layouts','role_id'),
   ('dashboard_layouts','layout_json'),('dashboard_layouts','schema_version'),('dashboard_layouts','created_by'),
   ('dashboard_layouts','created_at'),('dashboard_layouts','updated_at'),
+  ('dashboards','dashboard_id'),('dashboards','owner_user_id'),('dashboards','name'),('dashboards','description'),
+  ('dashboards','is_default'),('dashboards','layout_json'),('dashboards','schema_version'),
+  ('dashboards','migrated_from_layout_id'),('dashboards','created_by'),('dashboards','created_at'),
+  ('dashboards','updated_at'),
   ('roles','personal_user_id'),
   ('source_credentials','credential_id'),('source_credentials','source_id'),('source_credentials','key_prefix'),
   ('source_credentials','key_hash'),('source_credentials','scopes'),('source_credentials','created_at'),
@@ -194,7 +201,9 @@ expected_constraints(name) AS (VALUES
   ('dashboard_layouts_user_id_fkey'),('dashboard_layouts_role_id_fkey'),('dashboard_layouts_created_by_fkey'),
   ('dashboard_layouts_layout_json_check'),('dashboard_layouts_schema_version_check'),
   ('ck_dashboard_layouts_one_owner'),('fk_roles_personal_user'),('ck_personal_roles_not_system'),
-  ('asset_state_history_baseline_check')),
+  ('asset_state_history_baseline_check'),
+  ('dashboards_owner_user_id_fkey'),('dashboards_migrated_from_layout_id_fkey'),('dashboards_created_by_fkey'),
+  ('ck_dashboards_name'),('ck_dashboards_description'),('ck_dashboards_layout_object'),('ck_dashboards_schema_version')),
 checks AS (
   SELECT 1 AS n, 'tables missing' AS check_name, '0' AS expected,
          (SELECT count(*) FROM expected_tables e WHERE NOT EXISTS

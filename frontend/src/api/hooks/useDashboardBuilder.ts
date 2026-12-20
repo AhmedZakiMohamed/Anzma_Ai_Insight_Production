@@ -23,10 +23,11 @@ export function useWidgetCatalog() {
 }
 
 /** GET /layout: the saved layout, or the role default. It may be shorter than what was saved (widgets the user lost access to are dropped). */
-export function useLayout() {
+export function useLayout(enabled = true) {
   const mock = isMock('dashboardBuilder')
   return useQuery({
     queryKey: [...keys.dashboardBuilder.layout, mock ? 'mock' : 'real'],
+    enabled,
     queryFn: async () => normalizeLayoutResult(mock ? await mockLayout() : await request<RawLayoutResponse>(`${BASE}/layout`)),
     staleTime: 5 * 60_000, // one fetch per view; a save or restore invalidates it. 4xx is never retried (queryClient).
   })
@@ -38,7 +39,7 @@ function useLayoutMutation<V>(fn: (v: V) => Promise<RawLayoutResponse>, done: st
     mutationFn: fn, // the write response shape is not verified, so it is not parsed: the refetch after invalidation is the source of truth
     onSuccess: async () => {
       toast.success(done)
-      await qc.invalidateQueries({ queryKey: keys.dashboardBuilder.layout })
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.dashboardBuilder.layout }), qc.invalidateQueries({ queryKey: keys.dashboardBuilder.dashboards })])
     },
     onError: (e) => toast.error(dashboardErrorMessage(e)),
   })

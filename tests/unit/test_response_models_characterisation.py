@@ -213,18 +213,27 @@ class _Cursor:
             self.many = [{"building_id": 7, "building_code": "MAIN-TOWER"}]
         elif "select role_id from user_roles" in q:
             self.many = [{"role_id": 1}]
-        elif "select layout_json from dashboard_layouts where user_id" in q:
+        # The legacy /layout routes now read and write the caller's DEFAULT dashboard (migration 028); their answers are unchanged.
+        elif "select layout_json from dashboards where owner_user_id=%s and is_default" in q:
             self.one = self.db.user_layout
+        elif "select user_id from users where user_id=%s for update" in q:
+            self.one = {"user_id": 14}
+        elif "select dashboard_id from dashboards where owner_user_id=%s and is_default for update" in q:
+            self.one = {"dashboard_id": 1} if self.db.user_layout else None
+        elif "select dashboard_id from dashboards where owner_user_id=%s order by is_default desc limit 2" in q:
+            self.many = [{"dashboard_id": 1}] if self.db.user_layout else []
+        elif q.startswith("update dashboards set layout_json"):
+            self.one = {"layout_json": json.loads(params[0])}
+        elif q.startswith("insert into dashboards"):
+            self.one = {"layout_json": json.loads(params[2])}
+        elif q.startswith("delete from dashboards"):
+            pass
         elif "select layout_json from dashboard_layouts where role_id" in q:
             self.one = self.db.role_layout
         elif "select code from system_types" in q:
             self.one = {"code": params[0]}
         elif "select building_id from buildings" in q:
             self.one = {"building_id": 7}
-        elif q.startswith("insert into dashboard_layouts"):
-            self.one = {"layout_json": json.loads(params[1])}
-        elif q.startswith("delete from dashboard_layouts"):
-            pass
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
 

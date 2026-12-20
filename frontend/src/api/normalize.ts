@@ -971,7 +971,7 @@ export function auditFiltersToQuery(f: AuditFilters) {
 }
 
 // ---- Dashboard builder: layout and widget catalogue (GETs sample-verified, writes not) ----
-import type { RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
+import type { RawDashboardDetail, RawDashboardList, RawDashboardSummary, RawLayout, RawLayoutResponse, RawLayoutWidget, RawWidgetCatalog } from './models/dashboardBuilder'
 
 /** Config values are stored as the server sent them. `systemCode` is a DB code (NETWORKING), which the server canonicalizes. */
 export interface WidgetConfig { buildingCode?: string; systemCode?: string; hours?: number; /** Config keys this app does not know; sent back unchanged. */ extra?: Record<string, unknown> }
@@ -1017,6 +1017,18 @@ export const fromLayout = (l: Layout): RawLayout => ({
     },
   })),
 })
+
+// ---- Multiple dashboards: the user's own named dashboards ----
+export interface DashboardInfo { id: number; name: string; description: string | null; isDefault: boolean; createdAt: string; updatedAt: string }
+export interface DashboardList { dashboards: DashboardInfo[]; defaultId: number | null; max: number }
+export interface DashboardView { info: DashboardInfo; layout: Layout }
+export const normalizeDashboardInfo = (r: RawDashboardSummary): DashboardInfo => ({
+  id: r.dashboard_id, name: r.name, description: r.description ?? null, isDefault: r.is_default, createdAt: r.created_at, updatedAt: r.updated_at,
+})
+export const normalizeDashboardList = (r: RawDashboardList): DashboardList => ({
+  dashboards: r.dashboards.map(normalizeDashboardInfo), defaultId: r.default_dashboard_id, max: r.max_dashboards,
+})
+export const normalizeDashboardView = (r: RawDashboardDetail): DashboardView => ({ info: normalizeDashboardInfo(r.dashboard), layout: normalizeLayout(r.layout) })
 export const normalizeCatalog = (r: RawWidgetCatalog): CatalogWidget[] =>
   r.widgets.map((w) => ({
     id: w.widget_id, title: w.title, requiredPermission: w.required_permission,

@@ -5,6 +5,7 @@ import { useDashboardFilters } from '@/api/hooks/useDashboard'
 import { useModules } from '@/api/hooks/useModules'
 import { usePermissions } from '@/api/hooks/usePermissions'
 import { useRestoreDefaultLayout, useSaveLayout, useWidgetCatalog } from '@/api/hooks/useDashboardBuilder'
+import { useResetDashboard, useSaveDashboardLayout } from '@/api/hooks/useDashboards'
 import { dashboardErrorMessage } from '@/api/dashboardErrors'
 import { isForbidden } from '@/api/errors'
 import { systemToDb, type DashboardFilters, type Layout, type LayoutSource, type LayoutWidget, type WidgetConfig } from '@/api/normalize'
@@ -39,13 +40,23 @@ function blockText(b: Block, id: string, resize: boolean, titleOf: (id: string) 
 }
 
 /** Customize mode: a local draft of the layout, edited with buttons only (no dragging), saved or discarded as a whole. */
-export function CustomizeMode({ layout, source, global, onExit }: { layout: Layout; source: LayoutSource; global: DashboardFilters; onExit: () => void }) {
+export function CustomizeMode({ layout, source, global, onExit, dashboardId, title, extra }: {
+  layout: Layout; source: LayoutSource; global: DashboardFilters; onExit: () => void
+  /** Edit this dashboard. Without it the default dashboard is edited through the original single-layout routes. */
+  dashboardId?: number
+  title?: string
+  extra?: React.ReactNode
+}) {
   const [widgets, setWidgets] = useState<LayoutWidget[]>(() => safeLayout(layout.widgets))
   const dirty = !sameWidgets(widgets, layout.widgets)
   const { isModuleEnabled } = useModules()
   const shown = (id: string) => isModuleEnabled(WIDGET_MODULE[id])
-  const save = useSaveLayout()
-  const restore = useRestoreDefaultLayout()
+  const legacySave = useSaveLayout()
+  const legacyRestore = useRestoreDefaultLayout()
+  const idSave = useSaveDashboardLayout(dashboardId)
+  const idReset = useResetDashboard(dashboardId)
+  const save = dashboardId === undefined ? legacySave : idSave
+  const restore = dashboardId === undefined ? legacyRestore : idReset
   const catalog = useWidgetCatalog()
   const options = useDashboardFilters()
   const [notice, setNotice] = useState('')
@@ -160,7 +171,8 @@ export function CustomizeMode({ layout, source, global, onExit }: { layout: Layo
     <div className="space-y-4">
       <OverviewHeader
         source={source}
-        extra={dirty ? <span className="inline-flex h-5 items-center rounded-sm border border-primary px-1.5 text-xs text-primary">{t('builder.unsaved')}</span> : undefined}
+        title={title}
+        extra={<>{extra}{dirty ? <span className="inline-flex h-5 items-center rounded-sm border border-primary px-1.5 text-xs text-primary">{t('builder.unsaved')}</span> : null}</>}
         actions={actions}
       />
       {serverError && !isForbidden(serverError) && (
@@ -191,7 +203,7 @@ export function CustomizeMode({ layout, source, global, onExit }: { layout: Layo
         open={confirmRestore}
         pending={restore.isPending}
         title={t('builder.restore.title')}
-        body={t('builder.restore.body')}
+        body={t(dashboardId === undefined ? 'builder.restore.body' : 'dashboards.reset.body')}
         confirmLabel={t('builder.action.restore')}
         destructive
         onOpenChange={setConfirmRestore}

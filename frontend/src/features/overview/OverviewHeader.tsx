@@ -9,12 +9,12 @@ import { formatHours } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
 
 /** Title, source label (Custom / Role default), data window and the page actions. */
-export function OverviewHeader({ source, extra, actions }: { source?: LayoutSource; extra?: ReactNode; actions: ReactNode }) {
+export function OverviewHeader({ source, extra, actions, title }: { source?: LayoutSource; extra?: ReactNode; actions: ReactNode; /** The dashboard's own name; defaults to Overview. */ title?: string }) {
   const { filters } = useDashboardParams()
   const overview = useOverview(filters)
   return (
     <PageHeader
-      title={t('page.overview.title')}
+      title={title ?? t('page.overview.title')}
       // The badge follows whichever Overview module really serves mock data (the layout or the figures).
       mockModule={isMock('overview') ? 'overview' : 'dashboardBuilder'}
       titleAddon={<>{source && <SourceBadge source={source} />}{extra}</>}

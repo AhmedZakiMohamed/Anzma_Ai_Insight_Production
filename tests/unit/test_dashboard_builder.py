@@ -122,6 +122,29 @@ class DashboardBuilderTests(unittest.TestCase):
                          "dashboard.customize")
         self.assertEqual(route_permission("PUT", "/api/v1/dashboard/layout/default/4"), "roles.manage")
 
+    def test_multiple_dashboard_routes_are_registered_with_the_right_permissions(self):
+        base = "/api/v1/dashboard/dashboards"
+        for path in (base, f"{base}/7"):                       # reading one's own dashboards: signed-in user only
+            self.assertIsNone(route_permission("GET", path))
+        writes = [("POST", base), ("PATCH", f"{base}/7"), ("DELETE", f"{base}/7"), ("PUT", f"{base}/7/layout"),
+                  ("POST", f"{base}/7/default"), ("POST", f"{base}/7/reset")]
+        for method, path in writes:
+            self.assertEqual(route_permission(method, path), "dashboard.customize", (method, path))
+        for method, path in (("DELETE", base), ("GET", f"{base}/x"), ("PUT", f"{base}/7"), ("POST", f"{base}/7/other"),
+                             ("GET", f"{base}/7/layout")):    # anything else stays unmapped (fail closed)
+            self.assertNotIn(route_permission(method, path), ("dashboard.customize", None), (method, path))
+
+    def test_dashboard_request_models_are_strict(self):
+        from app.api.dashboard_builder_api import DashboardCreate, DashboardUpdate
+        self.assertEqual(DashboardCreate(name="Ops").copy_from, None)
+        for bad in ({"name": ""}, {"name": "x" * 81}, {"name": "ok", "copy_from": 0}, {"name": "ok", "extra": 1},
+                    {"name": "ok", "description": "d" * 201}):
+            with self.assertRaises(Exception):
+                DashboardCreate.model_validate(bad)
+        self.assertEqual(DashboardUpdate.model_validate({"description": None}).model_fields_set, {"description"})
+        with self.assertRaises(Exception):
+            DashboardUpdate.model_validate({"unknown": 1})
+
 
 if __name__ == "__main__":
     unittest.main()

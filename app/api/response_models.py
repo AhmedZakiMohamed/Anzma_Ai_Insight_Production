@@ -299,3 +299,31 @@ class DashboardLayoutResponse(_Wire):
 
 class DashboardDefaultLayoutResponse(_Wire):
     layout: DashboardLayoutDocument
+
+
+class DashboardSummary(_Wire):
+    """One of the caller's own dashboards (no layout)."""
+    dashboard_id: int
+    name: str
+    description: str | None
+    is_default: bool
+    created_at: str
+    updated_at: str
+
+
+class DashboardListResponse(_Wire):
+    """GET /dashboards. ``default_dashboard_id`` is null while the caller still follows the role default (no stored dashboard)."""
+    dashboards: list[DashboardSummary]
+    default_dashboard_id: int | None
+    max_dashboards: int
+
+
+class DashboardDetailResponse(_Wire):
+    """One dashboard with its layout, already filtered by the caller's own permissions and data scope."""
+    dashboard: DashboardSummary
+    layout: DashboardLayoutDocument
+
+
+class DashboardDeleteResponse(_Wire):
+    deleted_dashboard_id: int
+    default_dashboard_id: int | None

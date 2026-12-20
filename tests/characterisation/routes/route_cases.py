@@ -68,6 +68,15 @@ def _analytics(**over):
 
 
 LAYOUT = {"version": 1, "theme": "dark", "widgets": [{"widget_id": "overview", "x": 0, "y": 0, "w": 6, "h": 4}]}
+DASH = "/api/v1/dashboard/dashboards"
+ADMIN_MAIL, RESTRICTED_MAIL = "char-admin@example.test", "char-restricted@example.test"
+
+
+def _nth(c, email, n):
+    """Id of the n-th (oldest first) dashboard of a seeded user; ids are chosen by the database, so cases look them up."""
+    row = c.q("""SELECT d.dashboard_id AS i FROM dashboards d JOIN users u ON u.user_id=d.owner_user_id
+                  WHERE u.email=%s ORDER BY d.dashboard_id OFFSET %s LIMIT 1""", email, n)
+    return row["i"] if row else 999999   # the no-credentials checks run after the user was deleted: any id answers 401
 ALERT = {"rule_id": "HVAC_HIGH_TEMP", "asset_id": 1, "severity": "warning", "summary": "characterisation alert",
          "first_ts": FIXED_TS}
 EVENT = {"asset_id": 1, "event_type": "hvac_fault", "ts": FIXED_TS, "severity": "warning"}
@@ -217,6 +226,56 @@ CASES = [
          lambda c: f"/api/v1/dashboard/layout/default/{c.restricted_role}", 403, {"json": LAYOUT}),
     Case("PUT /api/v1/dashboard/layout/default/{role_id}", "unknown-role", "admin", "PUT",
          "/api/v1/dashboard/layout/default/999999", 404, {"json": LAYOUT}),
+    # --- multiple dashboards (each caller's own; admin starts with none because restore-default above removed the only one)
+    Case("GET /api/v1/dashboard/dashboards", "admin-none", "admin", "GET", DASH, 200, {}),
+    Case("POST /api/v1/dashboard/dashboards", "admin-blank", "admin", "POST", DASH, 201,
+         {"json": {"name": "Operations", "description": "Shift view"}}),
+    Case("POST /api/v1/dashboard/dashboards", "duplicate-name-ignores-case", "admin", "POST", DASH, 409,
+         {"json": {"name": "operations"}}),
+    Case("POST /api/v1/dashboard/dashboards", "validation-empty-name", "admin", "POST", DASH, 422, {"json": {"name": ""}}),
+    Case("POST /api/v1/dashboard/dashboards", "validation-both-sources", "admin", "POST", DASH, 422,
+         lambda c: {"json": {"name": "Both", "copy_from": _nth(c, ADMIN_MAIL, 0), "from_role_default": True}}),
+    Case("POST /api/v1/dashboard/dashboards", "admin-copy", "admin", "POST", DASH, 201,
+         lambda c: {"json": {"name": "Operations copy", "copy_from": _nth(c, ADMIN_MAIL, 0)}}),
+    Case("POST /api/v1/dashboard/dashboards", "copy-of-someone-elses-is-404", "restricted", "POST", DASH, 404,
+         lambda c: {"json": {"name": "Stolen", "copy_from": _nth(c, ADMIN_MAIL, 0)}}),
+    Case("POST /api/v1/dashboard/dashboards", "restricted-first-is-default", "restricted", "POST", DASH, 201,
+         {"json": {"name": "My view", "from_role_default": True}}),
+    Case("GET /api/v1/dashboard/dashboards", "admin-two", "admin", "GET", DASH, 200, {}),
+    Case("GET /api/v1/dashboard/dashboards", "restricted-one", "restricted", "GET", DASH, 200, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}", "admin", "admin", "GET",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 200, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}", "unknown", "admin", "GET", f"{DASH}/999999", 404, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}", "someone-elses-is-404", "restricted", "GET",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 404, {}),
+    Case("PATCH /api/v1/dashboard/dashboards/{dashboard_id}", "admin-rename", "admin", "PATCH",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 200, {"json": {"name": "Operations (night)", "description": None}}),
+    Case("PATCH /api/v1/dashboard/dashboards/{dashboard_id}", "rename-conflict", "admin", "PATCH",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 409, {"json": {"name": "Operations copy"}}),
+    Case("PATCH /api/v1/dashboard/dashboards/{dashboard_id}", "validation-nothing-to-change", "admin", "PATCH",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 422, {"json": {}}),
+    Case("PATCH /api/v1/dashboard/dashboards/{dashboard_id}", "someone-elses-is-404", "restricted", "PATCH",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 404, {"json": {"name": "Hijacked"}}),
+    Case("PUT /api/v1/dashboard/dashboards/{dashboard_id}/layout", "admin", "admin", "PUT",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/layout", 200, {"json": LAYOUT}),
+    Case("PUT /api/v1/dashboard/dashboards/{dashboard_id}/layout", "validation-widget", "admin", "PUT",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/layout", 422,
+         {"json": {"widgets": [{"widget_id": "overview", "x": 99, "y": 0, "w": 6, "h": 4}]}}),
+    Case("PUT /api/v1/dashboard/dashboards/{dashboard_id}/layout", "someone-elses-is-404", "restricted", "PUT",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/layout", 404, {"json": LAYOUT}),
+    Case("POST /api/v1/dashboard/dashboards/{dashboard_id}/default", "admin", "admin", "POST",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 1)}/default", 200, {}),
+    Case("POST /api/v1/dashboard/dashboards/{dashboard_id}/default", "someone-elses-is-404", "restricted", "POST",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/default", 404, {}),
+    Case("POST /api/v1/dashboard/dashboards/{dashboard_id}/reset", "admin", "admin", "POST",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/reset", 200, {}),
+    Case("POST /api/v1/dashboard/dashboards/{dashboard_id}/reset", "someone-elses-is-404", "restricted", "POST",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/reset", 404, {}),
+    Case("DELETE /api/v1/dashboard/dashboards/{dashboard_id}", "someone-elses-is-404", "restricted", "DELETE",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 404, {}),
+    Case("DELETE /api/v1/dashboard/dashboards/{dashboard_id}", "admin-default-promotes-the-other", "admin", "DELETE",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 1)}", 200, {}),
+    Case("DELETE /api/v1/dashboard/dashboards/{dashboard_id}", "unknown", "admin", "DELETE", f"{DASH}/999999", 404, {}),
     # --- admin: reads
     Case("GET /admin/permissions", "admin", "admin", "GET", "/admin/permissions", 200, {}),
     Case("GET /admin/permissions", "forbidden-no-permission", "restricted", "GET", "/admin/permissions", 403, {}),

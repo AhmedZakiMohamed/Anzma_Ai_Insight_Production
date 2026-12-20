@@ -49,6 +49,9 @@ export const keys = {
     all: ['dashboard-builder'] as const,
     catalog: ['dashboard-builder', 'widgets'] as const,
     layout: ['dashboard-builder', 'layout'] as const,
+    /** The user's dashboards: the list and, under the same prefix, each dashboard (so one invalidation refreshes both). */
+    dashboards: ['dashboard-builder', 'dashboards'] as const,
+    dashboard: (id: number) => ['dashboard-builder', 'dashboards', id] as const,
   },
   admin: {
     all: ['admin'] as const,

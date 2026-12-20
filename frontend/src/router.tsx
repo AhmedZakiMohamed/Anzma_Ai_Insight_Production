@@ -15,6 +15,7 @@ import { ChatPage } from '@/features/chat/ChatPage'
 import { FreshnessPage } from '@/features/freshness/FreshnessPage'
 import { EquipmentPage } from '@/features/equipment/EquipmentPage'
 import { IncidentsPage } from '@/features/incidents/IncidentsPage'
+import { DashboardsPage } from '@/features/dashboards/DashboardsPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
 import { ModuleGuard } from '@/features/shared/ModuleGuard'
 import { PlaceholderPage } from '@/features/shared/PlaceholderPage'
@@ -35,6 +36,8 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <OverviewPage /> },
+          { path: 'dashboards', element: <DashboardsPage /> },
+          { path: 'dashboards/:id', element: <OverviewPage /> },
           { path: 'alerts', element: <ModuleGuard module="alerts"><AlertsPage /></ModuleGuard> },
           { path: 'incidents', element: <ModuleGuard module="incidents"><IncidentsPage /></ModuleGuard> },
           { path: 'equipment', element: <ModuleGuard module="equipment"><EquipmentPage /></ModuleGuard> },

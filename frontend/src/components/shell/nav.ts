@@ -1,4 +1,4 @@
-import { Activity, Bell, Clock, LayoutDashboard, FileBarChart, MessageSquare, ScrollText, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, ScrollText, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import type { MessageKey } from '@/lib/i18n'
 import type { ModuleId } from '@/lib/modules'
 
@@ -11,6 +11,7 @@ export const navGroups: NavGroup[] = [
     label: 'nav.operate',
     items: [
       { to: '/', label: 'nav.overview', icon: LayoutDashboard, end: true },
+      { to: '/dashboards', label: 'nav.dashboards', icon: LayoutGrid, end: true },
       { to: '/alerts', label: 'nav.alerts', icon: Bell, module: 'alerts' },
       { to: '/incidents', label: 'nav.incidents', icon: Activity, module: 'incidents' },
       { to: '/analytics', label: 'nav.analytics', icon: FileBarChart, module: 'analytics' },

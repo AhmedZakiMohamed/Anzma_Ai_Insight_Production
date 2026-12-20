@@ -23,6 +23,7 @@ VOLATILE_KEYS = {"token", "raw_token", "invite_url", "reset_url", "link", "url",
                  "elapsed_ms", "duration_ms", "request_id", "trace_id", "audit_id", "key_prefix", "session_id"}
 USER_KEYS = {"user_id", "actor_user_id", "created_by", "assigned_by", "updated_by"}
 ROLE_KEYS = {"role_id"}
+DASHBOARD_KEYS = {"dashboard_id", "deleted_dashboard_id", "default_dashboard_id"}  # database identity values: not stable labels
 _ISO = re.compile(r"^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)?$")
 KEY_HEADERS = ("content-type", "www-authenticate", "cache-control", "retry-after", "idempotent-replay", "location")
 
@@ -65,6 +66,8 @@ def normalise(value, ids: dict | None = None, key: str | None = None):
     if isinstance(value, bool) or value is None:
         return value
     if isinstance(value, int):
+        if key in DASHBOARD_KEYS:
+            return "<dashboard-id>"
         kind = "user" if key in USER_KEYS else "role" if key in ROLE_KEYS else None
         return ids.get(kind, {}).get(value, value) if kind else value
     if isinstance(value, str):

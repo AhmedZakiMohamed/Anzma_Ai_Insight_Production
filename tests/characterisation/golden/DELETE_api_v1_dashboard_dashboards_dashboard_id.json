@@ -1,0 +1,43 @@
+{
+  "admin-default-promotes-the-other": {
+    "body": {
+      "default_dashboard_id": "<dashboard-id>",
+      "deleted_dashboard_id": "<dashboard-id>"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "someone-elses-is-404": {
+    "body": {
+      "detail": "Dashboard not found."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  },
+  "unknown": {
+    "body": {
+      "detail": "Dashboard not found."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

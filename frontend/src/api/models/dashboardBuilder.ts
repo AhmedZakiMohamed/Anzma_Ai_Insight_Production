@@ -44,3 +44,29 @@ export interface RawCatalogWidget {
 export interface RawWidgetCatalog {
   widgets: RawCatalogWidget[]
 }
+
+// Multiple dashboards (GET/POST/PATCH/PUT/DELETE /api/v1/dashboard/dashboards...). Shapes follow the OpenAPI contract (DashboardSummary etc. in types.ts).
+export interface RawDashboardSummary {
+  dashboard_id: number
+  name: string
+  description: string | null
+  is_default: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface RawDashboardList {
+  dashboards: RawDashboardSummary[]
+  default_dashboard_id: number | null
+  max_dashboards: number
+}
+
+export interface RawDashboardDetail {
+  dashboard: RawDashboardSummary
+  layout: RawLayout
+}
+
+export interface RawDashboardDelete {
+  deleted_dashboard_id: number
+  default_dashboard_id: number | null
+}
