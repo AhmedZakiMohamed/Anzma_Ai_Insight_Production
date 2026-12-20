@@ -58,6 +58,17 @@ def authenticate(cur, authorization: str | None) -> dict[str, Any]:
     return dict(row)
 
 
+def enabled_source(cur, source_code: str) -> dict[str, Any]:
+    """Trusted in-process path (no key): the source must exist and not be DISABLED or ERROR."""
+    cur.execute("SELECT source_id, source_code, status FROM data_sources WHERE source_code = %s", (source_code,))
+    row = cur.fetchone()
+    if not row:
+        raise IngestionError(404, "SOURCE_NOT_FOUND", "Source was not found.")
+    if row["status"] in {"DISABLED", "ERROR"}:
+        raise IngestionError(403, "SOURCE_DISABLED", "This source is disabled.")
+    return dict(row)
+
+
 def parse_timestamp(value: Any, label: str, received_at: datetime) -> datetime:
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z", value):
         raise RecordRejected("INVALID_TIMESTAMP", f"{label} must be RFC 3339 UTC with a trailing Z.")

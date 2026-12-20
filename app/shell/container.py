@@ -18,7 +18,7 @@ from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
 from app.boxes.discovery.api import discovery_box
 from app.boxes.identity.api import InMemoryTokenBucket, identity_box
-from app.boxes.ingestion.api import ingestion_box
+from app.boxes.ingestion.api import ingestion_box, trusted_inventory_store
 from app.boxes.model.api import model_box
 from app.shell.health import BoxHealth
 
@@ -68,7 +68,8 @@ class Container:
         # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
         self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
         # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)
-        self.discovery = discovery if discovery is not None else discovery_box(self.operational_db)
+        self.discovery = discovery if discovery is not None else discovery_box(self.operational_db,
+                                                                                    inventory_store=trusted_inventory_store(self.operational_db))
 
     @property
     def db(self):

@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.4.0"   # 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
+CONTRACT_VERSION = "1.5.0"   # 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
@@ -111,6 +111,20 @@ def ingestion_box(db: ConnectionProvider, limiter: AdmissionLimiter) -> IngestAP
     """The real implementation over the operational connections and the per-source ingestion rate limiter."""
     from app.boxes.ingestion.impl.box import IngestionImpl   # lazy: impl imports api.py
     return IngestionImpl(db, limiter, CONTRACT_VERSION)
+
+
+class TrustedInventoryStore(Protocol):
+    """Inventory store for trusted in-process callers (Discovery). Deliberately NOT part of ``IngestAPI``: only the Container builds it."""
+
+    def store(self, source_code: str, body: dict[str, Any]) -> InventoryOutcome:
+        """Same validator (``validate_snapshot``) and write path as ``submit_inventory_snapshot``, with no source key, scope or rate
+        limit. The source must exist and be enabled. Raises IngestionError (404 SOURCE_NOT_FOUND, 403 SOURCE_DISABLED, 422 inventory
+        codes, 409 SNAPSHOT_ID_REUSED, 503)."""
+
+
+def trusted_inventory_store(db: ConnectionProvider) -> TrustedInventoryStore:
+    from app.boxes.ingestion.impl.box import TrustedInventoryImpl   # lazy: impl imports api.py
+    return TrustedInventoryImpl(db)
 
 
 def register_manifest_on(cursor: Any, body: dict[str, Any]) -> ManifestOutcome:

@@ -167,6 +167,8 @@ A source with no run is never `ok`. While retrying or failed, `latest_tree` keep
 ### 10. Versions
 Discovery 1.1.0 -> 1.2.0; Ingestion 1.4.0 -> 1.5.0; Config 2.2.0 -> 2.3.0; DB unchanged (no SQL, no migration).
 
+**Step 2b.8 status (2026-12-20):** Ingestion 1.5.0 is built (`trusted_inventory_store`, fakes only). The port in Discovery's `api.py` is `InventoryStore`, passed as `discovery_box(db, inventory_store=)`; the four checks of section 5 are `store_checked` in `app/boxes/discovery/impl/trusted.py` (in Discovery, as section 5 says). `discover_now` and the Discovery 1.2.0 bump are still step 2b.10.
+
 ### 11. Trade-offs of the small design
 A long blocking request (up to the walk limit) holds one runtime thread and one Core worker thread; the runtime must be on the same site and namespace as Core (a remote or multi-site runtime needs the TLS design later); after a lost reply the walk repeats (after the 10-minute gap) instead of resuming; the runtime shows no discovery state of its own, so Core's state is the only view; every process in the Core container can reach the operator surface on loopback and the limiter sees one address (`docs/RUNTIME_DEPLOYMENT.md` section 8.6).
 

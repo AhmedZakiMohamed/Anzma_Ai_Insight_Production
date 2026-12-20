@@ -49,6 +49,35 @@ def _inventory_result(row: dict[str, Any], *, issues: bool = False) -> dict[str,
     return out
 
 
+def _store_snapshot(conn, cur, source_id: int, snap: inventory.ValidSnapshot) -> InventoryOutcome:
+    """The one write path of an inventory snapshot (HTTP submit and the trusted store): lock, replay check, promotion, insert, commit."""
+    db_api.lock_inventory_source(cur, source_id)
+    stored = db_api.find_inventory_snapshot(cur, source_id, snap.snapshot_id)
+    if stored is not None:
+        if stored["content_hash"] != snap.content_hash:
+            raise IngestionError(409, "SNAPSHOT_ID_REUSED", "This snapshot_id was already stored with different content.")
+        conn.rollback()
+        return InventoryOutcome(_inventory_result(stored), True)
+    current = db_api.authoritative_generated_at(cur, source_id, snap.evidence_origin, snap.scope) \
+        if snap.scope == "local_server" else None
+    decision = inventory.promotion_decision(snap, current_authoritative_generated_at=current)
+    row = {"snapshot_id": snap.snapshot_id, "contract_version": snap.contract_version, "connector_id": snap.connector_id,
+           "connector_version": snap.connector_version, "generated_at": snap.generated_at,
+           "evidence_origin": snap.evidence_origin, "scope": snap.scope, "complete": snap.complete,
+           "local_coverage": snap.local_coverage, "site_coverage": snap.site_coverage,
+           "content_hash": snap.content_hash, "evidence_digest": snap.evidence_digest,
+           "issues": snap.issues, "assets": snap.assets, "points": snap.points}
+    pk = db_api.insert_inventory_snapshot(
+        cur, source_id, row, authority="authoritative_local" if decision.authoritative else "observed",
+        authority_reason=decision.reason)
+    if decision.authoritative:
+        db_api.set_inventory_authority(cur, source_id, snap.evidence_origin, snap.scope, pk)
+    conn.commit()
+    return InventoryOutcome(_inventory_result(
+        {**row, "authority": "authoritative_local" if decision.authoritative else "observed",
+         "authority_reason": decision.reason}), False)
+
+
 class IngestionImpl:
     def __init__(self, db: ConnectionProvider, limiter: AdmissionLimiter, contract_version: str):
         self.db = db
@@ -160,32 +189,7 @@ class IngestionImpl:
                         snap = inventory.validate_snapshot(body, source_code=source["source_code"])
                     except inventory.InventoryRejected as exc:
                         raise IngestionError(422, exc.code, exc.message) from None
-                    source_id = source["source_id"]
-                    db_api.lock_inventory_source(cur, source_id)
-                    stored = db_api.find_inventory_snapshot(cur, source_id, snap.snapshot_id)
-                    if stored is not None:
-                        if stored["content_hash"] != snap.content_hash:
-                            raise IngestionError(409, "SNAPSHOT_ID_REUSED", "This snapshot_id was already stored with different content.")
-                        conn.rollback()
-                        return InventoryOutcome(_inventory_result(stored), True)
-                    current = db_api.authoritative_generated_at(cur, source_id, snap.evidence_origin, snap.scope) \
-                        if snap.scope == "local_server" else None
-                    decision = inventory.promotion_decision(snap, current_authoritative_generated_at=current)
-                    row = {"snapshot_id": snap.snapshot_id, "contract_version": snap.contract_version, "connector_id": snap.connector_id,
-                           "connector_version": snap.connector_version, "generated_at": snap.generated_at,
-                           "evidence_origin": snap.evidence_origin, "scope": snap.scope, "complete": snap.complete,
-                           "local_coverage": snap.local_coverage, "site_coverage": snap.site_coverage,
-                           "content_hash": snap.content_hash, "evidence_digest": snap.evidence_digest,
-                           "issues": snap.issues, "assets": snap.assets, "points": snap.points}
-                    pk = db_api.insert_inventory_snapshot(
-                        cur, source_id, row, authority="authoritative_local" if decision.authoritative else "observed",
-                        authority_reason=decision.reason)
-                    if decision.authoritative:
-                        db_api.set_inventory_authority(cur, source_id, snap.evidence_origin, snap.scope, pk)
-                    conn.commit()
-                    return InventoryOutcome(_inventory_result(
-                        {**row, "authority": "authoritative_local" if decision.authoritative else "observed",
-                         "authority_reason": decision.reason}), False)
+                    return _store_snapshot(conn, cur, source["source_id"], snap)
             finally:
                 conn.close()
         except DB_ERRORS as exc:
@@ -341,3 +345,31 @@ class IngestionImpl:
             check = {"name": "schema", "ok": False, "latency_ms": None, "message": type(exc).__name__}
         return {"box": "ingestion", "status": "ok" if check["ok"] else "down", "contract_version": self._version,
                 "checks": [check]}
+
+
+class TrustedInventoryImpl:
+    """Same validator and write path as ``IngestionImpl.submit_inventory_snapshot``, without a source key: the caller is trusted in-process code."""
+
+    def __init__(self, db: ConnectionProvider):
+        self.db = db
+
+    def store(self, source_code: str, body: dict[str, Any]) -> InventoryOutcome:
+        try:
+            conn = self.db.connection()
+            try:
+                with conn.cursor() as cur:
+                    if not db_api.inventory_schema_ready(cur):
+                        raise IngestionError(503, "INVENTORY_SCHEMA_NOT_APPLIED", "Apply database migration 025 before using Core inventory.",
+                                             retryable=False)
+                    source = batches.enabled_source(cur, source_code)
+                    try:
+                        snap = inventory.validate_snapshot(body, source_code=source["source_code"])
+                    except inventory.InventoryRejected as exc:
+                        raise IngestionError(422, exc.code, exc.message) from None
+                    return _store_snapshot(conn, cur, source["source_id"], snap)
+            finally:
+                conn.close()
+        except DB_ERRORS as exc:
+            logger.warning("inventory database unavailable: %s", type(exc).__name__)
+            raise IngestionError(503, "SERVICE_UNAVAILABLE", "Database is unavailable; retry the same snapshot.",
+                                 retryable=True) from exc

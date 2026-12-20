@@ -51,6 +51,8 @@ One step = one reviewable change. Docs/contracts first, tests first. Implementer
 | 2b.13 | security-reviewer | Whole-slice review: token separation, shared-namespace exposure, no control path, no secrets in logs, fixed URL from config | no High/Critical open | 2b.11 |
 | 2b.14 | qa-gatekeeper | Slice PASS/FAIL | verdict with commit and counts | 2b.12, 2b.13 |
 
+**Step 2b.8 status (2026-12-20): built, awaiting audit.** `trusted_inventory_store` (Ingestion 1.5.0, not on `IngestAPI`, built only in `app/shell/container.py`), the four trusted-path checks in `app/boxes/discovery/impl/trusted.py`, tests `tests/unit/test_trusted_inventory.py`. Fakes only; no database run. The notice to Ahmed is still the owner's to send. Discovery's own MINOR bump stays with 2b.10.
+
 **Step 2b.1 status (2026-12-20): docs rewritten to the SMALL design (owner choice), awaiting audit.** Files: `docs/RUNTIME_DEPLOYMENT.md` (section 8), `docs/CONNECTOR_ARCHITECTURE.md` (C6, section 12), `connectors/sdk/README.md`, `docs/INGESTION_CONTRACT.md` (section 11.2), `docs/plans/specs/discovery/discovery-box-design.md` (section "Runtime discover call and the connector gateway"). Open owner questions O1 to O6 are written out in that design doc, section 12. Slice 2b has no TLS, listener or job-store step.
 
 ## Slice 3: classification, matching, metric suggestions, approve/reject

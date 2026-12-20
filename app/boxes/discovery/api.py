@@ -11,7 +11,7 @@ gap (``discovery_incomplete``), never hidden; every run writes one audit line "a
 
 Typed errors (``errors.DiscoveryError``: status, code): 422 NODES_INVALID / TOO_MANY_NODES / EVIDENCE_ORIGIN_INVALID /
 RUN_SELECTION_INVALID, 404 SOURCE_NOT_FOUND / NO_INVENTORY / NO_DISCOVERY_RUN / RUN_NOT_FOUND, 503 DISCOVERY_SCHEMA_NOT_APPLIED /
-SERVICE_UNAVAILABLE.
+SERVICE_UNAVAILABLE. Trusted store (2b.8): 422 SNAPSHOT_REJECTED (scope, origin, connector or time check failed; nothing stored).
 """
 from __future__ import annotations
 
@@ -23,6 +23,12 @@ from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, MAX_NODES
                                        DiscoveryTree, Gap, RawNode, RunDiff, TreeNode)
 
 CONTRACT_VERSION = "1.1.0"   # 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+
+
+class InventoryStore(Protocol):
+    """Port for storing a fetched inventory snapshot; the Container passes the Ingestion trusted store (Discovery never imports that box)."""
+
+    def store(self, source_code: str, body: dict) -> object: ...
 
 
 class DiscoveryAPI(Protocol):
@@ -55,7 +61,7 @@ class DiscoveryAPI(Protocol):
         """Plain data, never raises: {"box": "discovery", "status", "contract_version", "checks"}."""
 
 
-def discovery_box(db: ConnectionProvider) -> DiscoveryAPI:
-    """The real implementation over the operational connections."""
+def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None) -> DiscoveryAPI:
+    """The real implementation over the operational connections. ``inventory_store`` is the trusted store port (slice 2b)."""
     from app.boxes.discovery.impl.box import DiscoveryImpl   # lazy: impl imports api.py
-    return DiscoveryImpl(db, CONTRACT_VERSION)
+    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store)

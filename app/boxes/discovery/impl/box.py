@@ -41,8 +41,9 @@ def _row(node: Any) -> dict[str, Any]:
 
 
 class DiscoveryImpl:
-    def __init__(self, db: ConnectionProvider, contract_version: str):
+    def __init__(self, db: ConnectionProvider, contract_version: str, inventory_store: Any = None):
         self.db = db
+        self._inventory_store = inventory_store   # used by discover_now (step 2b.10) through trusted.store_checked
         self._version = contract_version
 
     @contextmanager
