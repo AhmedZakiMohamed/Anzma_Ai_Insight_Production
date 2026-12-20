@@ -341,3 +341,16 @@ def test_the_adapter_conforms_to_the_sdk_suite(site):
         error_cases={"timeout": (ConnectorFailure(ErrorCategory.TIMEOUT, "x"), ErrorCategory.TIMEOUT)})
     assert "read_only" in report.checked
     c.close()
+
+
+def test_raw_tree_is_a_flat_list_of_devices_with_no_folder_level(conn):
+    """inventory/1.2: BACnet has no folder, network or router level in this connector, so the nodes are the devices only."""
+    from connectors.sdk import ExternalNode
+    page = conn.discover_nodes(limit=2)
+    rest = conn.discover_nodes(cursor=page.next_cursor, limit=2)
+    nodes = list(page.items) + list(rest.items)
+    assert [n.external_id for n in nodes] == [a.external_id for a in conn.discover_assets().items] and rest.next_cursor is None
+    assert all(isinstance(n, ExternalNode) and n.parent_external_id is None and n.location is None and n.holds_points for n in nodes)
+    assert all(n.asset_type == "bacnet_device" for n in nodes)                      # the vendor type, unmodified
+    assert page.next_cursor == "2" and page.complete and rest.complete
+

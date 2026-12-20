@@ -1,4 +1,4 @@
-"""SQL of the inventory snapshot store (migration 025). Cursor functions: they run on the caller's cursor, never commit and
+"""SQL of the inventory snapshot store (migrations 025 and 028: inventory/1.2 adds ``holds_points``, NULL for 1.1). Cursor functions: they run on the caller's cursor, never commit and
 return plain data. They take and return plain dicts (the DB box imports no other box).
 
 These functions only INSERT into the ``inventory_*`` tables (the tables refuse UPDATE and DELETE) and upsert the
@@ -43,15 +43,15 @@ def authoritative_generated_at(cur, source_id: int, evidence_origin: str, scope:
 
 
 def insert_inventory_snapshot(cur, source_id: int, snap: dict[str, Any], *, authority: str, authority_reason: str) -> int:
-    """``snap`` keys: snapshot_id, connector_id, connector_version, generated_at, evidence_origin, scope, complete,
+    """``snap`` keys: snapshot_id, contract_version (inventory/1.1 or 1.2; 1.1 when absent), connector_id, connector_version, generated_at, evidence_origin, scope, complete,
     local_coverage, site_coverage, content_hash, evidence_digest, issues [(kind, code, count)], assets, points."""
     cur.execute(
         """INSERT INTO inventory_snapshots
            (source_id, snapshot_id, contract_version, connector_id, connector_version, generated_at, evidence_origin,
             scope, complete, local_coverage, site_coverage, content_hash, evidence_digest, asset_count, point_count,
             authority, authority_reason)
-           VALUES (%s,%s,'inventory/1.1',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING snapshot_pk""",
-        (source_id, snap["snapshot_id"], snap["connector_id"], snap["connector_version"], snap["generated_at"],
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING snapshot_pk""",
+        (source_id, snap["snapshot_id"], snap.get("contract_version", "inventory/1.1"), snap["connector_id"], snap["connector_version"], snap["generated_at"],
          snap["evidence_origin"], snap["scope"], snap["complete"], snap["local_coverage"], snap["site_coverage"],
          snap["content_hash"], snap["evidence_digest"], len(snap["assets"]), len(snap["points"]), authority,
          authority_reason))
@@ -62,10 +62,10 @@ def insert_inventory_snapshot(cur, source_id: int, snap: dict[str, Any], *, auth
     if snap["assets"]:
         cur.executemany(
             """INSERT INTO inventory_snapshot_assets
-               (snapshot_pk, external_id, asset_type, name, parent_external_id, location, metadata)
-               VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+               (snapshot_pk, external_id, asset_type, name, parent_external_id, location, metadata, holds_points)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
             [(pk, a["external_id"], a["asset_type"], a["name"], a["parent_external_id"], a["location"],
-              json_param(cur, a["metadata"]) if a["metadata"] is not None else None) for a in snap["assets"]])
+              json_param(cur, a["metadata"]) if a["metadata"] is not None else None, a.get("holds_points")) for a in snap["assets"]])
     if snap["points"]:
         cur.executemany(
             """INSERT INTO inventory_snapshot_points

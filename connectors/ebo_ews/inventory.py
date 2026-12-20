@@ -14,11 +14,13 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from functools import partial
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping
 
-from connectors.sdk import BlockingIssue, ExternalAsset, ExternalPoint, InventorySnapshot, InventorySnapshotV11
+from connectors.sdk import (BlockingIssue, ExternalAsset, ExternalNode, ExternalPoint, InventorySnapshot, InventorySnapshotV11,
+                            InventorySnapshotV12, InventoryValidationError)
 from connectors.sdk.inventory_v11 import SUBORDINATE_UNAVAILABLE
 
 from .connector import MANIFEST
@@ -63,7 +65,7 @@ def build_snapshot(assets, points, report: DiscoveryReport, *, discovery_complet
 def build_snapshot_v11(assets, points, report: DiscoveryReport, *, discovery_complete: bool, evidence_origin: str,
                        evidence_digest: str | None = None, subordinate_server_timeouts: int = 0,
                        source_code: str = DEFAULT_SOURCE_CODE, generated_at: str | None = None,
-                       snapshot_id: str | None = None) -> InventorySnapshotV11:
+                       snapshot_id: str | None = None, snapshot_cls=InventorySnapshotV11) -> InventorySnapshotV11:
     """An ``inventory/1.1`` snapshot of ONE EBO server (scope is always ``local_server``: a single-server walk can never
     claim the site).
 
@@ -75,6 +77,8 @@ def build_snapshot_v11(assets, points, report: DiscoveryReport, *, discovery_com
 
     Coverage is conservative: ``local`` is ``complete`` only when no blocking issue exists; the site claim is
     ``incomplete`` when subordinate servers were unavailable and ``not_assessed`` otherwise."""
+    if snapshot_cls is InventorySnapshotV11 and any(isinstance(a, ExternalNode) for a in assets):
+        raise InventoryValidationError("raw tree nodes (folders) belong in an inventory/1.2 snapshot, not in 1.1")
     issues = list(blocking_issues(report, discovery_complete=discovery_complete))
     n = subordinate_server_timeouts
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
@@ -85,12 +89,16 @@ def build_snapshot_v11(assets, points, report: DiscoveryReport, *, discovery_com
         kind, code = SUBORDINATE_UNAVAILABLE
         issues.append(BlockingIssue(kind, code, n))
     complete = bool(discovery_complete) and not issues
-    return InventorySnapshotV11.build(
+    return snapshot_cls.build(
         snapshot_id=snapshot_id or str(uuid.uuid4()), source_code=source_code, connector_id=MANIFEST.id,
         connector_version=MANIFEST.version, generated_at=generated_at or datetime.now(timezone.utc).isoformat(),
         complete=complete, evidence_origin=evidence_origin, scope="local_server",
         local_coverage="complete" if complete else "incomplete", site_coverage="incomplete" if n else "not_assessed",
         blocking_issues=tuple(issues), assets=tuple(assets), points=tuple(points), evidence_digest=evidence_digest)
+
+
+# inventory/1.2: the same snapshot, but ``assets`` are the RAW TREE (``connector.raw_nodes()``: folders and vendor types kept)
+build_snapshot_v12 = partial(build_snapshot_v11, snapshot_cls=InventorySnapshotV12)
 
 
 def write_snapshot(snapshot: InventorySnapshot | InventorySnapshotV11, out: Path) -> None:

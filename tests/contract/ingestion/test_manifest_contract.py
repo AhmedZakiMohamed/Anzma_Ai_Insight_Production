@@ -48,7 +48,7 @@ def test_core_is_stricter_than_the_sdk_on_the_contract_name_only():
 
 
 def test_the_new_methods_are_part_of_the_contract_and_the_fake_has_them_too():
-    assert api.CONTRACT_VERSION == "1.3.0"
+    assert api.CONTRACT_VERSION == "1.4.0"
     shape = {n: list(inspect.signature(getattr(api.IngestAPI, n)).parameters)
              for n in ("register_manifest", "list_manifests", "get_manifest", "source_status", "mapping_review")}
     assert shape == {"register_manifest": ["self", "authorization", "body"], "list_manifests": ["self"],

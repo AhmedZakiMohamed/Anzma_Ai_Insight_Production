@@ -38,6 +38,7 @@ expected_indexes(name) AS (VALUES
   ('uq_dashboard_layouts_user'),('uq_dashboard_layouts_role'),('idx_dashboard_layouts_updated'),
   ('uq_roles_personal_user')),
 expected_columns(tbl, col) AS (VALUES
+  ('inventory_snapshot_assets','holds_points'),
   ('alerts','incident_id'),('alerts','evidence'),('alerts','resolved_ts'),('alerts','explanation'),
   ('alerts','explanation_source'),('alerts','explained_at'),('incidents','grouping_rule'),
   ('telemetry_records','value'),('telemetry_records','quality'),('telemetry_records','source_id'),

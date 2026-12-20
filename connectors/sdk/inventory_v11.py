@@ -31,8 +31,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
-from typing import Any, Mapping
+from dataclasses import dataclass, fields
+from typing import Any, ClassVar, Mapping
 
 from .contracts import ExternalAsset, ExternalPoint, _require_utc
 from .inventory import (CONTRACT_VERSION as CONTRACT_VERSION_1_0, MAX_ID_LENGTH, BlockingIssue, InventorySnapshot,
@@ -88,12 +88,14 @@ def check_coverage_rules(*, complete: bool, issues: tuple[BlockingIssue, ...], e
 def compute_content_hash(*, source_code: str, connector_id: str, connector_version: str, complete: bool,
                          blocking_issues: tuple[BlockingIssue, ...], assets: tuple[ExternalAsset, ...],
                          points: tuple[ExternalPoint, ...], evidence_origin: str, scope: str, local: str, site: str,
-                         evidence_digest: str | None) -> str:
+                         evidence_digest: str | None, contract_version: str = CONTRACT_VERSION,
+                         asset_map=_asset_mapping) -> str:
+    # contract_version and asset_map are the two hooks inventory/1.2 uses; the defaults hash exactly as 1.1 always did
     body = {
-        "contract_version": CONTRACT_VERSION, "source_code": source_code, "connector_id": connector_id,
+        "contract_version": contract_version, "source_code": source_code, "connector_id": connector_id,
         "connector_version": connector_version, "complete": complete,
         "blocking_issues": [i.to_mapping() for i in sorted(blocking_issues, key=lambda i: (i.kind, i.code))],
-        "assets": [_asset_mapping(a) for a in sorted(assets, key=lambda a: str(a.external_id))],
+        "assets": [asset_map(a) for a in sorted(assets, key=lambda a: str(a.external_id))],
         "points": [_point_mapping(p) for p in sorted(points, key=lambda p: str(p.external_id))],
         "evidence_origin": evidence_origin, "scope": scope,
         "coverage": {"local": local, "site": site}, "evidence_digest": evidence_digest,
@@ -122,10 +124,15 @@ class InventorySnapshotV11:
     coverage: Mapping[str, str]
     evidence_digest: str | None
     content_hash: str
+    # hooks for inventory/1.2 (inventory_v12.py), which differs only in these four things
+    _LABEL: ClassVar[str] = CONTRACT_VERSION
+    _asset_cls: ClassVar[type] = ExternalAsset
+    _asset_map = staticmethod(_asset_mapping)
+    _hash = staticmethod(compute_content_hash)
 
     def __post_init__(self) -> None:
-        if self.contract_version != CONTRACT_VERSION:
-            _fail(f"contract_version must be {CONTRACT_VERSION}")
+        if self.contract_version != self._LABEL:
+            _fail(f"contract_version must be {self._LABEL}")
         _check_id("snapshot_id", self.snapshot_id)
         if not isinstance(self.source_code, str) or not _SOURCE_CODE.fullmatch(self.source_code):
             _fail("source_code must match the Core source code pattern")
@@ -162,7 +169,7 @@ class InventorySnapshotV11:
 
     def expected_hash(self) -> str:
         local, site = _coverage_tuple(self.coverage)
-        return compute_content_hash(
+        return self._hash(
             source_code=self.source_code, connector_id=self.connector_id, connector_version=self.connector_version,
             complete=self.complete, blocking_issues=self.blocking_issues, assets=self.assets, points=self.points,
             evidence_origin=self.evidence_origin, scope=self.scope, local=local, site=site,
@@ -186,11 +193,11 @@ class InventorySnapshotV11:
         # validate the coverage words first so the hash is never computed over an invalid value
         check_coverage_rules(complete=complete, issues=issues, evidence_origin=evidence_origin, scope=scope,
                              local=local_coverage, site=site_coverage, evidence_digest=evidence_digest)
-        digest = compute_content_hash(
+        digest = cls._hash(
             source_code=source_code, connector_id=connector_id, connector_version=connector_version,
             complete=complete, blocking_issues=issues, assets=assets, points=points, evidence_origin=evidence_origin,
             scope=scope, local=local_coverage, site=site_coverage, evidence_digest=evidence_digest)
-        return cls(CONTRACT_VERSION, snapshot_id, source_code, connector_id, connector_version, generated_at, complete,
+        return cls(cls._LABEL, snapshot_id, source_code, connector_id, connector_version, generated_at, complete,
                    issues, assets, points, evidence_origin, scope, {"local": local_coverage, "site": site_coverage},
                    evidence_digest, digest)
 
@@ -199,7 +206,7 @@ class InventorySnapshotV11:
                 "source_code": self.source_code, "connector_id": self.connector_id,
                 "connector_version": self.connector_version, "generated_at": self.generated_at,
                 "complete": self.complete, "blocking_issues": [i.to_mapping() for i in self.blocking_issues],
-                "assets": [_asset_mapping(a) for a in self.assets], "points": [_point_mapping(p) for p in self.points],
+                "assets": [self._asset_map(a) for a in self.assets], "points": [_point_mapping(p) for p in self.points],
                 "evidence_origin": self.evidence_origin, "scope": self.scope, "coverage": dict(self.coverage),
                 "evidence_digest": self.evidence_digest, "content_hash": self.content_hash}
 
@@ -207,7 +214,7 @@ class InventorySnapshotV11:
     def from_mapping(cls, value: Mapping[str, Any]) -> "InventorySnapshotV11":
         if not isinstance(value, Mapping):
             _fail("inventory snapshot must be an object")
-        expected = set(cls.__dataclass_fields__)
+        expected = {f.name for f in fields(cls)}   # fields() leaves out the ClassVar hooks
         if set(value) != expected:
             _fail(f"snapshot fields mismatch; missing={sorted(expected - set(value))}, extra={sorted(set(value) - expected)}")
         for name in ("blocking_issues", "assets", "points"):
@@ -216,7 +223,7 @@ class InventorySnapshotV11:
         _coverage_tuple(value["coverage"])
         try:
             issues = tuple(BlockingIssue(**dict(r)) for r in value["blocking_issues"])
-            assets = tuple(ExternalAsset(**dict(r)) for r in value["assets"])
+            assets = tuple(cls._asset_cls(**dict(r)) for r in value["assets"])
             points = tuple(ExternalPoint(**dict(r)) for r in value["points"])
         except TypeError:
             _fail("a record has missing or unknown fields")

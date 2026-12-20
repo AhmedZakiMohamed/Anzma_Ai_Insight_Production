@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from connectors.sdk import (ConnectionTest, ConnectorFailure, ConnectorHealth, ConnectorManifest, ErrorCategory,
-                            ExternalAsset, ExternalPoint, Page, load_manifest)
+                            ExternalAsset, ExternalNode, ExternalPoint, Page, load_manifest)
 
 from .client import AuthenticationFailed, EwsClient, EwsError, EwsTimeout, ZeepEwsClient
 from .config import EboConfig
@@ -108,6 +108,11 @@ class EboEwsConnector:
         items, next_cursor, complete = self._run(self._discoverer.discover_assets, cursor, limit)
         log.info("discover_assets: %d assets, complete=%s, reasons=%s", len(items), complete, self.report.reasons_text())
         return Page(items, next_cursor, complete)
+
+    def raw_nodes(self) -> tuple[ExternalNode, ...]:
+        """The raw tree of the walk so far (inventory/1.2): every listed container with EBO's own type, folders included.
+        The ``discover_assets`` result is unchanged; this is the same walk seen without the value-holder filter."""
+        return tuple(self._discoverer.raw_nodes)
 
     def discover_points(self, asset_external_id: str, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalPoint]:
         self._guard(limit)

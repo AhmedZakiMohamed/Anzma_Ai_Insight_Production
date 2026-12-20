@@ -171,7 +171,7 @@ class IngestionImpl:
                     current = db_api.authoritative_generated_at(cur, source_id, snap.evidence_origin, snap.scope) \
                         if snap.scope == "local_server" else None
                     decision = inventory.promotion_decision(snap, current_authoritative_generated_at=current)
-                    row = {"snapshot_id": snap.snapshot_id, "connector_id": snap.connector_id,
+                    row = {"snapshot_id": snap.snapshot_id, "contract_version": snap.contract_version, "connector_id": snap.connector_id,
                            "connector_version": snap.connector_version, "generated_at": snap.generated_at,
                            "evidence_origin": snap.evidence_origin, "scope": snap.scope, "complete": snap.complete,
                            "local_coverage": snap.local_coverage, "site_coverage": snap.site_coverage,

@@ -1,9 +1,13 @@
-"""Core side of inventory/1.1: deterministic receipt validation, hashing and the promotion rule. No SQL, no I/O.
+"""Core side of inventory/1.1 and inventory/1.2 (negotiated by ``contract_version``): deterministic receipt validation, hashing and the promotion rule. No SQL, no I/O.
 
 Core owns its own copy of the wire rules (it must not import ``connectors``; ``tests/contract/ingestion`` checks that this
 validator and ``connectors/sdk/inventory_v11.py`` agree on shared vectors, including the content hash).
 
 Nothing here is decided by a model: completeness, coverage and promotion are fixed rules.
+
+inventory/1.2 is additive (docs/INGESTION_CONTRACT.md section 11.2): ``assets`` is the raw tree and each asset carries a required
+boolean ``holds_points`` (inside the hash); a point may reference only a node with ``holds_points`` true. A 1.1 snapshot behaves
+exactly as before (``holds_points`` stays absent, stored as NULL).
 
 Promotion rule (``promotion_decision``), in this phase:
   * a snapshot is authoritative for ``local_server`` scope only, and only when it is complete (no blocking issue at all),
@@ -23,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping
 
 CONTRACT_VERSION = "inventory/1.1"
+CONTRACT_VERSION_1_2 = "inventory/1.2"
 CONTRACT_VERSION_1_0 = "inventory/1.0"
 MAX_ID_LENGTH = 128
 MAX_ASSETS = 50_000
@@ -38,6 +43,8 @@ FORBIDDEN_METADATA_KEYS = frozenset({
 FIELDS_1_1 = frozenset({
     "contract_version", "snapshot_id", "source_code", "connector_id", "connector_version", "generated_at", "complete",
     "blocking_issues", "assets", "points", "evidence_origin", "scope", "coverage", "evidence_digest", "content_hash"})
+ASSET_KEYS = ("external_id", "asset_type", "name", "parent_external_id", "location", "metadata")
+ASSET_KEYS_1_2 = ASSET_KEYS + ("holds_points",)
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")   # = data_sources.source_code (ingest 1.0 envelope)
 _CONNECTOR_ID = re.compile(r"[a-z0-9][a-z0-9._-]{1,127}")
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -101,18 +108,20 @@ class ValidSnapshot:
     site_coverage: str
     evidence_digest: str | None
     content_hash: str
+    contract_version: str = CONTRACT_VERSION
 
 
 def content_hash(body: Mapping[str, Any]) -> str:
-    """sha256 over canonical JSON of exactly the hashed fields (the SDK 1.1 rule): everything except ``content_hash``,
-    ``snapshot_id`` and ``generated_at``; issues, assets and points are sorted."""
+    """sha256 over canonical JSON of exactly the hashed fields (the SDK 1.1 / 1.2 rule, chosen by the body's contract_version):
+    everything except ``content_hash``, ``snapshot_id`` and ``generated_at``; issues, assets and points are sorted."""
+    v12 = body.get("contract_version") == CONTRACT_VERSION_1_2
+    asset_keys = ASSET_KEYS_1_2 if v12 else ASSET_KEYS
     hashed = {
-        "contract_version": CONTRACT_VERSION, "source_code": body["source_code"], "connector_id": body["connector_id"],
+        "contract_version": CONTRACT_VERSION_1_2 if v12 else CONTRACT_VERSION, "source_code": body["source_code"], "connector_id": body["connector_id"],
         "connector_version": body["connector_version"], "complete": body["complete"],
         "blocking_issues": sorted(({"kind": i["kind"], "code": i["code"], "count": i["count"]}
                                    for i in body["blocking_issues"]), key=lambda i: (i["kind"], i["code"])),
-        "assets": sorted(({k: a.get(k) for k in ("external_id", "asset_type", "name", "parent_external_id", "location",
-                                                  "metadata")} for a in body["assets"]),
+        "assets": sorted(({k: a.get(k) for k in asset_keys} for a in body["assets"]),
                          key=lambda a: str(a["external_id"])),
         "points": sorted(({k: p.get(k) for k in ("external_id", "asset_external_id", "data_type", "name", "unit",
                                                   "metadata")} for p in body["points"]),
@@ -126,15 +135,16 @@ def content_hash(body: Mapping[str, Any]) -> str:
 
 
 def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
-    """Strict receipt check of an ``inventory/1.1`` body for the authenticated source. Raises InventoryRejected."""
+    """Strict receipt check of an ``inventory/1.1`` or ``inventory/1.2`` body for the authenticated source. Raises InventoryRejected."""
     if not isinstance(body, Mapping):
         _bad("inventory snapshot must be an object")
     version = body.get("contract_version")
     if version == CONTRACT_VERSION_1_0:
         _bad("inventory/1.0 carries no evidence_origin; upgrade it to inventory/1.1 with the stated origin",
              "ORIGIN_REQUIRED")
-    if version != CONTRACT_VERSION:
-        _bad("unsupported inventory contract_version (supported: inventory/1.1)", "CONTRACT_VERSION_UNSUPPORTED")
+    if version not in (CONTRACT_VERSION, CONTRACT_VERSION_1_2):
+        _bad("unsupported inventory contract_version (supported: inventory/1.1, inventory/1.2)", "CONTRACT_VERSION_UNSUPPORTED")
+    v12 = version == CONTRACT_VERSION_1_2
     if set(body) != FIELDS_1_1:
         _bad(f"snapshot fields mismatch; missing={sorted(FIELDS_1_1 - set(body))}, extra={sorted(set(body) - FIELDS_1_1)}")
     _check_id("snapshot_id", body["snapshot_id"])
@@ -204,8 +214,10 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
 
     asset_ids: set[str] = set()
     for a in body["assets"]:
-        if set(a) != {"external_id", "asset_type", "name", "parent_external_id", "location", "metadata"}:
+        if set(a) != set(ASSET_KEYS_1_2 if v12 else ASSET_KEYS):
             _bad("an asset has missing or unknown fields")
+        if v12 and not isinstance(a["holds_points"], bool):
+            _bad("asset holds_points must be a boolean")
         _check_id("asset external_id", a["external_id"])
         if a["external_id"] in asset_ids:
             _bad("asset ids must be unique")
@@ -232,6 +244,7 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
                 _bad("asset parent references form a cycle")
             seen.add(node)
             node = parents.get(node)
+    holders = {a["external_id"] for a in body["assets"] if v12 and a["holds_points"]}
     point_ids: set[str] = set()
     for p in body["points"]:
         if set(p) != {"external_id", "asset_external_id", "data_type", "name", "unit", "metadata"}:
@@ -243,6 +256,8 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
         _check_id("point asset_external_id", p["asset_external_id"])
         if p["asset_external_id"] not in asset_ids:
             _bad("every point must reference a listed asset")
+        if v12 and p["asset_external_id"] not in holders:
+            _bad("a point may reference only a node with holds_points = true")
         if not _is_text(p["data_type"]) or not p["data_type"].strip():
             _bad("point data_type must be a non-empty string")
         for f in ("name", "unit"):
@@ -261,7 +276,7 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
         connector_version=body["connector_version"], generated_at=generated_at, complete=body["complete"],
         issues=tuple(sorted(issues)), assets=tuple(dict(a) for a in body["assets"]),
         points=tuple(dict(p) for p in body["points"]), evidence_origin=origin, scope=scope, local_coverage=local,
-        site_coverage=site, evidence_digest=digest, content_hash=body["content_hash"])
+        site_coverage=site, evidence_digest=digest, content_hash=body["content_hash"], contract_version=version)
 
 
 @dataclass(frozen=True)

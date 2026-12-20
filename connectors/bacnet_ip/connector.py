@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from connectors.sdk import (ConnectionTest, ConnectorFailure, ConnectorHealth, ConnectorManifest, ErrorCategory, ExternalAsset,
-                            ExternalPoint, Page, TelemetryReading, load_manifest)
+                            ExternalNode, ExternalPoint, Page, TelemetryReading, load_manifest)
 
 from . import constants as k
 from .client import BacnetClient
@@ -227,6 +227,14 @@ class BacnetIpConnector:
                                        None, None, {k_: v for k_, v in meta.items() if v is not None}))
         end = start + limit
         return Page(tuple(items), str(end) if end < len(ordered) else None, self.report.complete)
+
+    def discover_nodes(self, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalNode]:
+        """The raw tree (inventory/1.2). BACnet has NO folder, network or router level in this connector: the tree is the flat
+        list of devices, each with parent None and its BACnet type unchanged. A device is by BACnet's own model the holder of its
+        objects, so ``holds_points`` is True; whether any point is then found is ``discover_points`` and Discovery's business."""
+        page = self.discover_assets(cursor=cursor, limit=limit)
+        return Page(tuple(ExternalNode(a.external_id, a.asset_type, a.name, a.parent_external_id, a.location, a.metadata,
+                                       holds_points=True) for a in page.items), page.next_cursor, page.complete)
 
     def discover_points(self, asset_external_id: str, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalPoint]:
         self._limit(limit)
