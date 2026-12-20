@@ -54,6 +54,22 @@ def test_there_is_no_write_or_control_capability_in_the_vocabulary():
     assert not [c for c in CAPABILITIES if c.split(".")[0] in {"write", "control", "command", "actuate"}]
 
 
+def test_raw_tree_is_a_read_only_capability_with_a_keyword_only_paged_method():
+    import inspect
+    from connectors.sdk.capabilities import CAPABILITY_METHODS
+    from connectors.bacnet_ip.connector import BacnetIpConnector
+    assert CAPABILITY_METHODS["discovery.raw_tree"] == ("discover_nodes",)
+    params = inspect.signature(BacnetIpConnector.discover_nodes).parameters
+    assert [p for p in params if p != "self"] == ["cursor", "limit"]
+    assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in ("cursor", "limit")) and params["limit"].default == 100
+
+
+def test_only_bacnet_declares_raw_tree_so_far():
+    for name in ("bacnet_ip", "ebo_ews", "mqtt", "reference_rest"):
+        d = load_descriptor(REPO / "connectors" / name / "descriptor.json")
+        assert ("discovery.raw_tree" in d.capability_names) == (name == "bacnet_ip"), name
+
+
 def test_core_connector_id_is_the_validated_manifest_id():
     from app.api import connector_setup_api as api
     assert declared_names(load_manifest(REST / "manifest.json")) == frozenset({"history.events"})   # what the runtime registers in Core

@@ -17,12 +17,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping
 
-from .capabilities import (CAPABILITY_METHODS, DISCOVERY_ASSETS, DISCOVERY_POINTS, EVENTS_HISTORY, EVENTS_SUBSCRIPTION,
+from .capabilities import (CAPABILITY_METHODS, DISCOVERY_ASSETS, DISCOVERY_POINTS, DISCOVERY_RAW_TREE, EVENTS_HISTORY, EVENTS_SUBSCRIPTION,
                            READING_CAPABILITIES, STATE_CURRENT, TELEMETRY_CURRENT, TELEMETRY_HISTORY, UnknownCapability,
                            manifest_capabilities)
 from .contracts import (CanonicalEvent, ConnectorLifecycle, ConnectorManifest, ExternalAsset, ExternalPoint, Page,
                         StateObservation, TelemetryReading)
 from .descriptor import AdapterDescriptor, DescriptorError
+from .inventory_v12 import ExternalNode
 from .errors import ConnectorFailure, ErrorCategory, classify_exception
 from .quality import CORE_QUALITIES, SDK_QUALITIES, UNKNOWN, quality_for_core
 
@@ -129,10 +130,10 @@ def check_read_only(adapter: object, descriptor: AdapterDescriptor, allow: Itera
 
 
 # ------------------------------------------------------------------------------------------------------- typed contracts
-_ITEM_TYPE: Mapping[str, type] = {DISCOVERY_ASSETS: ExternalAsset, DISCOVERY_POINTS: ExternalPoint,
+_ITEM_TYPE: Mapping[str, type] = {DISCOVERY_ASSETS: ExternalAsset, DISCOVERY_POINTS: ExternalPoint, DISCOVERY_RAW_TREE: ExternalNode,
                                   TELEMETRY_HISTORY: TelemetryReading, EVENTS_HISTORY: CanonicalEvent,
                                   TELEMETRY_CURRENT: TelemetryReading, STATE_CURRENT: StateObservation}
-_PAGED = {DISCOVERY_ASSETS, DISCOVERY_POINTS, TELEMETRY_HISTORY, EVENTS_HISTORY}
+_PAGED = {DISCOVERY_ASSETS, DISCOVERY_POINTS, DISCOVERY_RAW_TREE, TELEMETRY_HISTORY, EVENTS_HISTORY}
 
 
 def check_typed_responses(descriptor: AdapterDescriptor, probes: Mapping[str, Callable[[], object]]) -> tuple[list[Violation], dict[str, list]]:

@@ -30,7 +30,7 @@ Nothing above changed: `connector-manifest/1.0` still loads exactly as before an
 - **Quality vocabulary** (`quality.py`): Core ingestion 1.0 accepts only `GOOD`, `UNCERTAIN`, `BAD`. The SDK default `UNKNOWN` means "the source did not say"; it is never sent and never turned into `GOOD`. **Limitation:** ingest 1.0 cannot store an unknown quality, so such a reading is dropped and counted by the engine, and Core treats an omitted telemetry quality as `GOOD`, so a connector must always send an explicit one.
 - **Conformance** (`conformance.py`): `assert_conforms(adapter, manifest, descriptor, probes=..., error_cases=..., ...)` checks manifest/descriptor agreement, declared-vs-implemented capabilities, refusal of undeclared ones, the read-only policy (name scan is a heuristic; the adapter's reviewed operation allowlist is the real control), typed results, error classification and credential redaction, timestamp/quality honesty and Core ingestion 1.0 compatibility. Applied to both adapters in `tests/unit/test_connector_conformance.py`.
 
-## Capability `discovery.raw_tree` (contract written in step 2b.1; NOT yet in `capabilities.py`)
+## Capability `discovery.raw_tree` (contract written in step 2b.1; in `capabilities.py` since step 2b.2)
 
 Labels: [verified] read in code, [proposal] design choice, [decision] owner decision 2026-12-20. Steps 2b.2 (SDK and BACnet) and 2b.3 (EBO) build and test it.
 

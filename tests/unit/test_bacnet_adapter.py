@@ -337,6 +337,7 @@ def test_the_adapter_conforms_to_the_sdk_suite(site):
     ids = (pid(1001, k.ANALOG_INPUT, 1), pid(2002, k.ANALOG_INPUT, 1))
     report = assert_conforms(c, c.manifest, descriptor, probes={
         "discovery.assets": lambda: c.discover_assets(), "discovery.points": lambda: c.discover_points("bacnet-device:1001"),
+        "discovery.raw_tree": lambda: c.discover_nodes(),
         "telemetry.current": lambda: c.read_current(ids)},
         error_cases={"timeout": (ConnectorFailure(ErrorCategory.TIMEOUT, "x"), ErrorCategory.TIMEOUT)})
     assert "read_only" in report.checked

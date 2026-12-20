@@ -110,6 +110,16 @@ def test_a_declared_capability_must_be_implemented_and_an_implemented_one_must_b
     assert rules(found) == {"capability.missing", "capability.undeclared"}
 
 
+def test_raw_tree_needs_discover_nodes_and_discover_nodes_needs_the_declaration():
+    class WithMethod(_Base):
+        def discover_nodes(self, *, cursor=None, limit=100):
+            return Page((), None, True)
+
+    assert rules(cf.check_capabilities_implemented(_Base(), descriptor("discovery.raw_tree"))) == {"capability.missing"}
+    assert rules(cf.check_capabilities_implemented(WithMethod(), descriptor("events.history"))) == {"capability.missing", "capability.undeclared"}
+    assert cf.check_capabilities_implemented(WithMethod(), descriptor("discovery.raw_tree")) == []
+
+
 def test_an_exposed_but_undeclared_capability_must_refuse_not_return_empty():
     class Silent(_Base):
         def discover_assets(self, *, cursor=None, limit=100):
