@@ -318,6 +318,13 @@ CASES = [
     Case("GET /api/v1/connectors/{source}/mapping-review", "admin-no-snapshot", "admin", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 200, {}),
     Case("GET /api/v1/connectors/{source}/mapping-review", "validation-bad-status", "admin", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 422, {"params": {"status": "zzz"}}),
     Case("GET /api/v1/connectors/{source}/mapping-review", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/connectors/{c.source_code}/mapping-review", 403, {}),
+    # Discovery routes (slice 4). The admin cases need the rbac policy rows (Identity owner) and a source with a run; goldens for these are
+    # recorded inside the isolated runner, never by hand.
+    Case("GET /api/v1/discovery/{source}/tree", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/tree", 403, {}),
+    Case("GET /api/v1/discovery/{source}/gaps", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/gaps", 403, {}),
+    Case("GET /api/v1/discovery/{source}/proposals", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/proposals", 403, {}),
+    Case("POST /api/v1/discovery/{source}/proposals/{proposal_id}/decision", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/proposals/1/decision", 403, {"json": {"decision": "approve"}}),
+    Case("POST /api/v1/discovery/{source}/discover-now", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/discover-now", 403, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "source-key", "source", "GET", f"/api/v1/ingest/batches/{BATCH_ID}", 200, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "unknown-batch", "source", "GET", "/api/v1/ingest/batches/00000000-0000-4000-8000-000000000000", 404, {}),
     # --- the destructive user routes last

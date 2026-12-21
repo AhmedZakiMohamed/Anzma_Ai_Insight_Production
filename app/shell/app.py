@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
-                     connector_status_api, dashboard_builder_api, frontend_api, freshness_api, ingestion_api)
+                     connector_status_api, dashboard_builder_api, discovery_api, frontend_api, freshness_api, ingestion_api)
 from app.api.auth_middleware import create_middleware
 from app.api.operational_response_models import HealthResponse, ReadyResponse
 from app.boxes.config.api import auth_off_warning, validate_security
@@ -145,6 +145,7 @@ def create_app(container) -> FastAPI:
     api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
     api.include_router(connector_setup_api.create_router(container.identity, container.ingest))
     api.include_router(connector_status_api.create_router(container.ingest))
+    api.include_router(discovery_api.create_router(container.ingest, container.discovery))
     api.include_router(freshness_api.create_router(container.alerts))
     api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=db_errors))
     api.include_router(alert_stream_api.create_router(container.alerts))

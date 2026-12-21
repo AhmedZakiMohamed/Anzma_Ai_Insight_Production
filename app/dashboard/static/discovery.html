@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Discovery · Anzma AI Insight</title>
+  <style>
+    :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#14213d;background:#f5f7fc}*{box-sizing:border-box}
+    body{margin:0}.wrap{max-width:1000px;margin:0 auto;padding:24px 16px 60px}h1{font-size:28px;margin:0 0 6px}h2{font-size:18px;margin:0 0 12px}
+    .intro{color:#526078;margin:0 0 18px}.card{background:#fff;border:1px solid #e1e6f0;border-radius:12px;padding:18px;margin-bottom:16px}
+    .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select,button{font:inherit;padding:9px 12px;border:1px solid #ccd3e1;border-radius:8px;background:#fff;color:#17233e}
+    button{background:#3d50d9;color:#fff;border-color:#3d50d9;font-weight:700;cursor:pointer}button.alt{background:#fff;color:#3d50d9}button:disabled{opacity:.55;cursor:not-allowed}
+    :focus-visible{outline:3px solid #7266ed;outline-offset:2px}
+    .badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid #98a2b3;background:#f2f4f7;margin-right:6px}
+    .bad{border-color:#b42318;background:#fef3f2;color:#7a271a}.warn{border-color:#b54708;background:#fffaeb;color:#7a2e0e}.good{border-color:#067647;background:#ecfdf3;color:#054f31}
+    .banner{padding:12px 14px;border-radius:8px;border:1px solid;margin:0 0 12px}.muted{color:#526078;font-size:13px}
+    ul.list{list-style:none;margin:0;padding:0}ul.list li{padding:8px 0;border-top:1px solid #eef1f6;overflow-wrap:anywhere}
+    .dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}.dl dt{font-weight:650}.dl dd{margin:0;overflow-wrap:anywhere}
+    @media(max-width:560px){.dl{grid-template-columns:1fr}.dl dd{margin-bottom:6px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p><a href="/dashboard">&larr; Dashboard</a></p>
+    <h1>Discovery</h1>
+    <p class="intro">Automatic discovery, guided review. Anzma reads what your connected systems list and proposes where each item belongs. Nothing is changed in your systems.</p>
+    <section class="card bar" aria-label="Source">
+      <label for="source">Source</label>
+      <select id="source"></select>
+      <button id="refresh" type="button" class="alt">Refresh</button>
+      <button id="discover" type="button" disabled>Discover now</button>
+      <span id="discover-hint" class="muted"></span>
+    </section>
+    <div id="message" role="status" aria-live="polite"></div>
+    <section class="card" id="state-card" hidden aria-labelledby="h-state"><h2 id="h-state">Discovery health</h2><div id="state"></div></section>
+    <section class="card" id="review-card" hidden aria-labelledby="h-review"><h2 id="h-review">Needs review</h2><ul class="list" id="review"></ul><div id="review-more"></div></section>
+    <section class="card" id="gaps-card" hidden aria-labelledby="h-gaps"><h2 id="h-gaps">Gaps</h2><ul class="list" id="gaps"></ul><div id="gaps-more"></div></section>
+    <section class="card" id="tree-card" hidden aria-labelledby="h-tree"><h2 id="h-tree">Discovered estate</h2>
+      <div class="bar"><label for="view">View</label><select id="view"><option value="physical">Physical (buildings, floors, zones, equipment)</option><option value="logical">Logical (source systems and their equipment)</option></select></div>
+      <ul class="list" id="tree"></ul><div id="tree-more"></div></section>
+  </main>
+  <script src="/static/auth.js"></script>
+  <script src="/static/discovery.js"></script>
+</body>
+</html>

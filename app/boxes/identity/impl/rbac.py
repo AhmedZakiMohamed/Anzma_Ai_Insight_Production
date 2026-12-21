@@ -161,6 +161,8 @@ _POLICIES = (
     ("PUT", re.compile(r"^/api/v1/dashboard/layout/default/\d+$"), "roles.manage"),
     ("POST", re.compile(r"^/api/v1/connectors/test-connection$"), "connectors.test"),
     ("GET", re.compile(r"^/api/v1/connectors(?:/manifests|/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:status|mapping-review))?$"), "sources.view"),
+    ("GET", re.compile(r"^/api/v1/discovery/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:tree|gaps|proposals)$"), "sources.view"),
+    ("POST", re.compile(r"^/api/v1/discovery/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:proposals/\d+/decision|discover-now)$"), "sources.manage"),
     ("POST", re.compile(r"^/events$"), "sources.manage"),
     ("POST", re.compile(r"^/admin/users/invitations$"), "users.manage"),
     ("POST", re.compile(r"^/admin/users/\d+/invitation/resend$"), "users.manage"),

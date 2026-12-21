@@ -35,7 +35,7 @@ def box(store):
 
 
 def test_version_and_method_shapes_match_the_fake():
-    assert api.CONTRACT_VERSION == "1.4.0"
+    assert api.CONTRACT_VERSION == "1.5.0"
     for name, params in METHODS.items():
         assert list(inspect.signature(getattr(api.DiscoveryAPI, name)).parameters) == params
         assert list(inspect.signature(getattr(FakeDiscovery, name)).parameters) == params
@@ -125,7 +125,7 @@ def test_schema_missing_and_database_down_are_typed_503s(monkeypatch):
     down = api.discovery_box(FakeDb(down=True))
     expect("SERVICE_UNAVAILABLE", 503, lambda: down.latest_tree("S1"))
     health = down.health()
-    assert health["status"] == "down" and health["checks"][0]["message"] == "DbUnavailable" and health["contract_version"] == "1.4.0"
+    assert health["status"] == "down" and health["checks"][0]["message"] == "DbUnavailable" and health["contract_version"] == "1.5.0"
 
 
 def test_health_ok_when_the_schema_is_there(box):

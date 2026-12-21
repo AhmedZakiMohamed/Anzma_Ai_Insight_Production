@@ -14,7 +14,7 @@ import logging
 import re
 
 from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired, ChatUnavailable
-from app.boxes.chat.impl import tool_router
+from app.boxes.chat.impl import discovery_tool, tool_router
 from dataclasses import dataclass
 
 from app.boxes.config.api import ALERT_THRESHOLDS
@@ -452,6 +452,15 @@ def _match_text(text: str) -> str:
     return _TASHKEEL.sub("", text).lower()
 
 
+def _door_offline_intent(low: str) -> tuple[bool, bool]:
+    door = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
+        word in low for word in ("open", "opened", "after", "8 pm", "20:00", "مساء", "فتح"))
+    offline = ("offline" in low or "غير متصل" in low or "انقطاع" in low) and any(
+        word in low for word in ("device", "devices", "asset", "assets", "most", "highest", "incident",
+                                 "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
+    return door, offline
+
+
 def _operational_query(text: str, lang: str, *, analytics, model_provider=None, use_llm=True,
                        building_code_override: str | None = None,
                        allowed_systems: list[str] | tuple[str, ...] | None = None,
@@ -460,11 +469,7 @@ def _operational_query(text: str, lang: str, *, analytics, model_provider=None, 
     from datetime import date, time
 
     low = _match_text(text)
-    door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
-        word in low for word in ("open", "opened", "after", "8 pm", "20:00", "مساء", "فتح"))
-    offline_intent = ("offline" in low or "غير متصل" in low or "انقطاع" in low) and any(
-        word in low for word in ("device", "devices", "asset", "assets", "most", "highest", "incident",
-                                 "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
+    door_intent, offline_intent = _door_offline_intent(low)
     if not door_intent and not offline_intent:
         return None
     if allowed_systems is not None:
@@ -744,7 +749,8 @@ def _unknown_building_reply(lang):
                   lang, "DATABASE", False, sufficient=False)
 
 
-def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
+def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None,
+           discovery=None, source_status=None):
     """POST /chat: one question -> one answer dict. Raises ChatInvalid (blank message), ChatScopeRequired (a restricted
     user asked something no scoped tool answers), ChatUnavailable (a database error; only its type name is logged)."""
     text = body.message.strip()
@@ -753,6 +759,14 @@ def answer(body, *, analytics, model_provider, use_llm_default, identity, db_err
     low = _match_text(text)
     lang = _lang(text)
     session_state = body.session_state or {}
+    if (discovery is not None and source_status is not None and discovery_tool.is_question(low)
+            and not any(_door_offline_intent(low))):         # the door / offline analyses keep their questions
+        # Keyword-routed, never the model: discovery node names must not reach a prompt (discovery_tool docstring)
+        text_out, result, cites = discovery_tool.answer_question(low, body, discovery=discovery, source_status=source_status,
+                                                                 identity=identity, authorization=authorization)
+        return _reply(text_out, lang, "DISCOVERY", bool(result["rows"]), cites, sufficient=result["status"] == "COMPLETE",
+                      extra={"result": result, "limitations": result["limitations"], "data_as_of": result["data_as_of"],
+                             "tool_routing": "DETERMINISTIC_TOOL"})
 
     def run_operational(*args, **kwargs):
         # The Analytics API owns its database access; chat passes no cursor (G-70).

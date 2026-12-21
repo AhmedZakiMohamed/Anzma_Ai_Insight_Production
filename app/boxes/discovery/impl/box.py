@@ -144,6 +144,10 @@ class DiscoveryImpl:
         with self._session() as (conn, cur):
             return review.classify_latest(conn, cur, self._source_id(cur, source_code), source_code)
 
+    def latest_classification(self, source_code) -> ClassificationRun:
+        with self._session() as (_, cur):
+            return review.latest_classification(cur, self._source_id(cur, source_code), source_code)
+
     def proposals(self, source_code, state=None) -> list[Proposal]:
         with self._session() as (_, cur):
             return review.list_proposals(cur, self._source_id(cur, source_code), state)

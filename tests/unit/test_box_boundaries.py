@@ -74,6 +74,7 @@ _M: dict[str, tuple[str, ...]] = {
     # step 16: the Chat box is under app/boxes/chat/ (assigned by folder); chat_lite.py is its HTTP edge.
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py",),
+    "discovery": ("app/api/discovery_api.py",),   # slice 4: its HTTP edge (a router: it also reads Ingestion for the source -> building scope)
     # app/security.py = the CORS helpers left after the authentication half moved to Identity (doc 8: Config/shell, step 22).
     "shell": ("app/main.py", "app/security.py", "app/api/wire_validation.py",
               "app/api/response_models.py", "app/api/operational_response_models.py"),   # G-84: validators shared by two routers; response models of the identity / dashboard-builder and the operational routers (OpenAPI typing only)

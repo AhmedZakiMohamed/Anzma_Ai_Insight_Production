@@ -67,6 +67,14 @@ def classify_latest(conn, cur, source_id: int, source_code: str) -> Classificati
                              counts["nodes"], counts["auto_approved"], counts["needs_review"])
 
 
+def latest_classification(cur, source_id: int, source_code: str) -> ClassificationRun:
+    _ready(cur)
+    latest = db_api.latest_class_run(cur, source_id)
+    if latest is None:
+        raise DiscoveryError(404, "NO_CLASSIFICATION", "The source has no classification yet.")
+    return _class_run(source_code, latest)
+
+
 def list_proposals(cur, source_id: int, state: str | None) -> list[Proposal]:
     if state is not None and state not in PROPOSAL_STATES:
         raise DiscoveryError(422, "STATE_INVALID", "state must be one of: " + ", ".join(PROPOSAL_STATES) + ".")
@@ -92,6 +100,9 @@ def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Propo
     found = db_api.lock_proposal(cur, proposal_id) if source_id is not None else None   # re-read under both locks: state may have changed
     if found is None:
         raise DiscoveryError(404, "PROPOSAL_NOT_FOUND", "The proposal was not found.")
+    latest = db_api.latest_class_run(cur, source_id)   # a classification that finished after the caller listed the proposals replaced this one
+    if latest is None or latest["class_run_id"] != found["class_run_id"]:
+        raise DiscoveryError(409, "PROPOSAL_NOT_CURRENT", "The proposal is not part of the latest classification of this source.")
     if found["state"] != REVIEW:
         raise DiscoveryError(409, "PROPOSAL_NOT_REVIEWABLE", "Only a proposal that needs review can be decided.")
     state = "approved" if approve else "rejected"
@@ -102,6 +113,7 @@ def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Propo
     # deleted by retention.
     db_api.insert_discovery_audit(cur, found["run_id"], {"actor": f"user:{decided_by}", "action": f"proposal_{state}", "message": f"{state} by user",
                                                          "counts": {"proposal_id": proposal_id, "user_id": decided_by,
-                                                                    "class_run_id": found["class_run_id"], "external_id": found["external_id"]}})
+                                                                    "class_run_id": found["class_run_id"], "external_id": found["external_id"],
+                                                                    "safety": found["safety"]}})
     conn.commit()
     return _proposal(row)

@@ -60,18 +60,20 @@ class Container:
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,
                                                                    settings.loops)
-        # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
-        # chat route) so a database failure becomes its typed ChatUnavailable
-        self.chat = chat if chat is not None else chat_box(self.model, self.analytics, identity=self.identity,
-                                                           use_llm_default=settings.chat.use_llm_default,
-                                                           db_errors=(*OPERATIONAL_ERRORS, DbUnavailable))
-        # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
-        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
         # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)
         self.discovery = discovery if discovery is not None else discovery_box(self.operational_db,
                                                                                     inventory_store=trusted_inventory_store(self.operational_db),
                                                                                     gateway=http_connector_gateway(settings.discovery),
                                                                                     source_map=settings.discovery.source_map)
+        # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
+        # chat route) so a database failure becomes its typed ChatUnavailable. Its discovery tool gets the Discovery API and Ingestion's
+        # source_status (Chat may not import either box); Discovery is built first for this
+        self.chat = chat if chat is not None else chat_box(self.model, self.analytics, identity=self.identity,
+                                                           use_llm_default=settings.chat.use_llm_default,
+                                                           db_errors=(*OPERATIONAL_ERRORS, DbUnavailable),
+                                                           discovery=self.discovery, source_status=self.ingest.source_status)
+        # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
+        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
 
     @property
     def db(self):
@@ -98,8 +100,8 @@ class Container:
 
 
 def build_container(settings: Settings | None = None, *, overrides: Mapping[str, object] | None = None) -> Container:
-    """Build order follows the import matrix, bottom up: config -> db -> identity -> model -> ingestion -> analytics -> alerts -> chat ->
-    dashboards -> discovery. ``overrides`` swaps in fakes (keys "config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat",
+    """Build order follows the import matrix, bottom up: config -> db -> identity -> model -> ingestion -> analytics -> alerts -> discovery ->
+    chat -> dashboards (Chat's discovery tool needs the Discovery box). ``overrides`` swaps in fakes (keys "config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat",
     "dashboards", "discovery")."""
     overrides = dict(overrides or {})
     unknown = set(overrides) - {"config", "db", "identity", "model", "ingestion", "analytics", "alerts", "chat", "dashboards", "discovery"}

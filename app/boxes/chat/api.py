@@ -6,12 +6,17 @@ model only picks one of the two bounded tools (``ModelAPI.complete`` with the ve
 ``chat_tool_router`` options); a model failure falls back deterministically and says so. ``Refused`` is not emitted.
 Typed errors are in ``errors.py`` and re-exported here. ``health()`` is plain data and never raises.
 
+Discovery (slice 4): one typed, read-only tool ``discovery_assets_and_gaps`` (``impl/discovery_tool.py``; parameters source_code?,
+view summary | gaps | tree_top, limit 1..100) answers "which assets and gaps exist" from the Discovery tree, gaps and approved
+classifications only, with run evidence; routed only by the whole word discover / discovery (no model; door and offline analyses keep their questions), ``sources.view`` + building-wide scope, "insufficient data" with
+no run, NOT verified unless status ok, complete run and classification ok (the /gaps route's rule); no vendor paths; node names are data fields only.
+
 Known violation kept (doc section 4, O2): the playbook answer imports the Alerts api (``recommendations``, ``alert_config``);
 the authorized-building lookup is the Identity box's ``building_codes`` (step 11; the Chat -> DB edge is gone).
 """
 from __future__ import annotations
 
-from typing import Any, Protocol, Sequence
+from typing import Any, Callable, Protocol, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -20,7 +25,7 @@ from app.boxes.chat.errors import ChatError, ChatInvalid, ChatScopeRequired, Cha
 from app.boxes.identity.api import IdentityAPI
 from app.boxes.model.api import ModelAPI
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"   # 1.1.0 (slice 4): answer source DISCOVERY (discovery_assets_and_gaps) and the optional chat_box discovery= / source_status= (MINOR, additive)
 
 
 class ChatIn(BaseModel):
@@ -52,10 +57,13 @@ class ChatAnalytics(AnalyticsAPI, ChatReads, Protocol):
 
 
 def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, identity: IdentityAPI, use_llm_default: bool,
-             db_errors: tuple[type[BaseException], ...] = ()) -> ChatAPI:
+             db_errors: tuple[type[BaseException], ...] = (), discovery: Any = None,
+             source_status: Callable[..., list[dict]] | None = None) -> ChatAPI:
     """The real implementation. ``model`` None = deterministic only. ``db_errors``: the DB box's error classes (the Container
     passes ``OPERATIONAL_ERRORS`` + ``DbUnavailable``); Chat may not import the DB box, so it is told what a database
-    failure looks like and turns it into ChatUnavailable."""
+    failure looks like and turns it into ChatUnavailable. ``discovery`` (the Discovery API; only its read methods are called) and
+    ``source_status`` (Ingestion's ``source_status``) are handed in by the Container because Chat may not import those boxes;
+    either None = the discovery tool is off."""
     from app.boxes.chat.impl.box import ChatImpl   # lazy: impl imports the DTOs above
     return ChatImpl(model, analytics, identity, use_llm_default=use_llm_default, db_errors=tuple(db_errors),
-                    contract_version=CONTRACT_VERSION)
+                    contract_version=CONTRACT_VERSION, discovery=discovery, source_status=source_status)

@@ -71,7 +71,7 @@ def box(request):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"
     shape = {n: list(inspect.signature(getattr(api.ChatAPI, n)).parameters)
              for n in ("suggested_questions", "answer", "health")}
     assert shape == {"suggested_questions": ["self", "authorization"],
@@ -82,7 +82,7 @@ def test_contract_version_and_protocol_shape():
 
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("chat", "ok", "1.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("chat", "ok", "1.1.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 

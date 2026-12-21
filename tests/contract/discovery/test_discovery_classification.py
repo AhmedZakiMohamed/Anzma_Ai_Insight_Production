@@ -45,7 +45,7 @@ def expect(code, status, fn):
 
 
 def test_method_shapes_match_the_fake_and_the_version_is_bumped():
-    assert api.CONTRACT_VERSION == "1.4.0"
+    assert api.CONTRACT_VERSION == "1.5.0"
     for name, params in METHODS.items():
         assert list(inspect.signature(getattr(api.DiscoveryAPI, name)).parameters) == params
         assert list(inspect.signature(getattr(FakeDiscovery, name)).parameters) == params
@@ -88,9 +88,25 @@ def test_decide_records_the_user_and_an_audit_row(box, store):
     rejected = box.decide(got["s"].proposal_id, False, 43)
     assert (rejected.state, rejected.decided_by) == ("rejected", 43)
     assert [(a[1]["actor"], a[1]["action"], a[1]["counts"]) for a in store.audits] == [
-        ("user:42", "proposal_approved", {"proposal_id": got["z"].proposal_id, "user_id": 42, "class_run_id": 1, "external_id": "z"}),
-        ("user:43", "proposal_rejected", {"proposal_id": got["s"].proposal_id, "user_id": 43, "class_run_id": 1, "external_id": "s"})]
+        ("user:42", "proposal_approved", {"proposal_id": got["z"].proposal_id, "user_id": 42, "class_run_id": 1, "external_id": "z", "safety": got["z"].safety}),
+        ("user:43", "proposal_rejected", {"proposal_id": got["s"].proposal_id, "user_id": 43, "class_run_id": 1, "external_id": "s", "safety": got["s"].safety})]
+    assert got["s"].safety and not got["z"].safety
     assert {p.external_id for p in box.proposals("S1", "rejected")} == {"s"}   # a rejected item stays visible
+
+
+def test_decide_refuses_a_proposal_replaced_by_a_newer_classification(box):
+    box.classify_latest("S1")
+    old = next(p.proposal_id for p in box.proposals("S1") if p.state == "needs_review")
+    box.classify_latest("S1")   # finishes after the caller listed the proposals
+    expect("PROPOSAL_NOT_CURRENT", 409, lambda: box.decide(old, True, 1))
+    assert not {p.state for p in box.proposals("S1")} & {"approved", "rejected"}   # nothing was decided
+
+
+def test_latest_classification_names_the_discovery_run_it_was_made_from(box):
+    expect("NO_CLASSIFICATION", 404, lambda: box.latest_classification("S1"))
+    made = box.classify_latest("S1")
+    assert box.latest_classification("S1") == made and made.run_id == box.latest_tree("S1").run.run_id
+    expect("SOURCE_NOT_FOUND", 404, lambda: box.latest_classification("NOPE"))
 
 
 def test_decide_refuses_auto_approved_decided_unknown_and_bad_input(box):

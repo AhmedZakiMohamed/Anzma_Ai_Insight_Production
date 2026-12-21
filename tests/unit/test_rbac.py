@@ -76,7 +76,8 @@ class RoutePermissionMatrixTests(unittest.TestCase):
             if path in skipped or path.startswith("/static/") or path.startswith("/api/v1/ingest/"):
                 continue
             concrete = (path.replace("{incident_id}", "1").replace("{alert_id}", "1")
-                        .replace("{user_id}", "1").replace("{role_id}", "1").replace("{source}", "SRC"))
+                        .replace("{user_id}", "1").replace("{role_id}", "1").replace("{source}", "SRC")
+                        .replace("{proposal_id}", "1"))
             for method in getattr(route, "methods", set()) or set():
                 if method in {"HEAD", "OPTIONS"}:
                     continue
