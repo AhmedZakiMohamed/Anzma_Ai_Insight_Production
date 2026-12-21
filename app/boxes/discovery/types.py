@@ -129,3 +129,13 @@ class DiscoveryState:
     next_attempt_at: datetime | None
     last_error_code: str | None
     attempts: int                     # consecutive failed attempts with the same code
+
+
+@dataclass(frozen=True)
+class SourceHealth:
+    """The one health answer of a source. ``healthy`` only when ``discovery.status`` is ok AND the newest run is complete AND ``classification``
+    is ok. ``classification``: not_run (no proposals) | ok | degraded (a box-wide classification or schema check failing). ``run`` is None for a source that never ran."""
+    discovery: DiscoveryState
+    healthy: bool
+    classification: str
+    run: DiscoveryRun | None

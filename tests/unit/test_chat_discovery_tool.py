@@ -47,7 +47,7 @@ class Disco(FakeDiscovery):
         return [Gap("AHU1", EVIL, None, "no_data")]
 
     def health(self):
-        return {"box": "discovery", "status": "ok", "contract_version": "1.5.0",
+        return {"box": "discovery", "status": "ok", "contract_version": "1.6.0",
                 "checks": [{"name": "classification", "ok": self.classification_ok, "latency_ms": None, "message": "fake"}]}
 
     def proposals(self, source_code, state=None):

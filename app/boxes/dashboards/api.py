@@ -20,7 +20,8 @@ from app.boxes.dashboards.errors import (DashboardsAuthorizationError, Dashboard
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.identity.api import IdentityAPI
 
-CONTRACT_VERSION = "1.1.0"   # 1.1.0: summary() takes an optional authorization (MINOR, step 22b, G-5)
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: an empty site answers ``window: None`` + empty payloads instead of DashboardsNoData (MAJOR, step 4.5);
+#                              1.1.0: summary() takes an optional authorization (MINOR, step 22b, G-5)
 
 SYSTEM_TO_UI = {"HVAC": "HVAC", "NETWORKING": "NETWORK", "ACCESS_CONTROL": "ACCESS", "CCTV": "CCTV", "FIRE_ALARM": "FIRE_ALARM"}
 SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM_TO_UI}
@@ -29,7 +30,7 @@ SYSTEM_FROM_UI = {v: k for k, v in SYSTEM_TO_UI.items()} | {k: k for k in SYSTEM
 class DashboardsAPI(Protocol):
     def filter_options(self, authorization: Any = None) -> dict:
         """The page's filter choices; a restricted ``authorization`` (rbac Authorization) gets only its scope.
-        Raises DashboardsNoData, DashboardsUnavailable."""
+        An empty site (no telemetry, no events) gives ``data_start`` / ``data_end_exclusive`` null. Raises DashboardsUnavailable."""
 
     def summary(self, *, system_type: str | None = None, building_id: int | None = None, start_time: str | None = None,
                 end_time: str | None = None, authorization: Any = None) -> dict:
@@ -42,8 +43,9 @@ class DashboardsAPI(Protocol):
     def overview(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
                  authorization: Any = None) -> dict:
         """System tiles, KPI cards and incident bars for the last ``hours`` (1..168) up to the latest stored record.
-        ``system_code`` is a database code; ``authorization`` None = auth off / deployment token. Raises
-        DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable."""
+        ``system_code`` is a database code; ``authorization`` None = auth off / deployment token. An empty site (no telemetry,
+        no events) answers ``window`` None with empty lists (the building is not checked then). Raises
+        DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsUnavailable."""
 
     def trends(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
                authorization: Any = None) -> dict:
@@ -51,8 +53,9 @@ class DashboardsAPI(Protocol):
 
     def equipment_health(self, hours: int, *, system_code: str | None = None, building_code: str | None = None,
                          authorization: Any = None) -> dict:
-        """{"window", "items"}: one row per asset, worst first, system names as the page uses them. Raises
-        DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid, DashboardsNoData, DashboardsUnavailable."""
+        """{"window", "items"}: one row per asset, worst first, system names as the page uses them. ``window`` None and no
+        items on an empty site. Raises DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid,
+        DashboardsUnavailable."""
 
     def health(self) -> dict:
         """Plain data, never raises: {"box": "dashboards", "status", "contract_version", "checks"}."""

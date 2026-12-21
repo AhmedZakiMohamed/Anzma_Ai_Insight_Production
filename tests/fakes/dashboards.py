@@ -7,7 +7,7 @@ from __future__ import annotations
 from app.boxes.dashboards.errors import DashboardsInvalid
 from . import wire_shapes
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "2.0.0"
 
 
 class FakeDashboards:

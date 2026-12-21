@@ -32,7 +32,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE = ["-f", str(ROOT / "deploy/compose/docker-compose.yml"), "-f", str(ROOT / "deploy/compose/docker-compose.runtime-e2e.yml")]
+COMPOSE = ["-f", str(ROOT / "deploy/compose/docker-compose.yml"), "-f", str(ROOT / "deploy/compose/docker-compose.demo-seed.yml"),
+           "-f", str(ROOT / "deploy/compose/docker-compose.runtime-e2e.yml")]   # the e2e maps seeded assets (MAIN-TOWER)
 PROJECT = "anzma-rt-e2e-" + secrets.token_hex(4)
 BUILDING = "MAIN-TOWER"
 MAPPINGS = ["door-north-01=ACS-RDR-01", "door-south-01=ACS-RDR-02", "ahu-03=HVAC-AHU-01", "camera-02=CCTV-CAM-01", "switch-02=NET-SW-01"]

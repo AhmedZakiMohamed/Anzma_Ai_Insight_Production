@@ -12,7 +12,7 @@ from app.boxes.discovery.errors import DiscoveryError
 from app.boxes.discovery.impl import adapter, engine, review
 from app.boxes.discovery.impl.attempts import Attempts
 from app.boxes.discovery.types import (STATUS_MISSING, VIEWS, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff,
-                                       TreeNode)
+                                       SourceHealth, TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
@@ -166,6 +166,28 @@ class DiscoveryImpl:
 
     def discovery_state(self, source_code) -> DiscoveryState:
         return self._attempts.state(source_code)
+
+    def source_health(self, source_code) -> SourceHealth:
+        try:
+            state = self.discovery_state(source_code)
+        except Exception:   # never healthy on an unreadable state
+            logger.exception("discovery state read failed")
+            state = DiscoveryState("unverified", None, None, None, None, None, 0)
+        try:
+            run = self.latest_tree(source_code).run
+        except DiscoveryError as exc:
+            if exc.code != "NO_DISCOVERY_RUN":
+                raise
+            return SourceHealth(state, False, "not_run", None)
+        classification = "not_run"
+        try:
+            self.proposals(source_code)
+            bad = any(not c["ok"] for c in self.health()["checks"] if c["name"] in ("classification", "schema"))
+            classification = "degraded" if bad else "ok"
+        except DiscoveryError as exc:
+            if exc.code != "NO_CLASSIFICATION":
+                raise
+        return SourceHealth(state, state.status == "ok" and run.complete and classification == "ok", classification, run)
 
     def sources_due(self) -> list[str]:
         return self._attempts.sources_due()

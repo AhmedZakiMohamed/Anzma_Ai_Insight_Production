@@ -48,7 +48,7 @@ def real(analytics_box=None, db=None, ids=None):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.1.0"
+    assert api.CONTRACT_VERSION == "2.0.0"
     shape = {n: list(inspect.signature(getattr(api.DashboardsAPI, n)).parameters)
              for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "health")}
     assert shape == {"filter_options": ["self", "authorization"],
@@ -121,9 +121,9 @@ def test_database_and_domain_failures_become_typed_errors_without_driver_text():
         with pytest.raises(api.DashboardsUnavailable) as e:
             real().overview(24)
     assert SECRET not in str(e.value) and e.value.message == "Database unavailable"
-    with mock.patch(f"{DB}.get_dashboard_filter_options", side_effect=frontend_error("NoDataError", "no data")):
+    with mock.patch(f"{DB}.get_dashboard_summary", side_effect=frontend_error("NoDataError", "no data")):   # summary still says so (400)
         with pytest.raises(api.DashboardsNoData, match="no data"):
-            real().filter_options()
+            real().summary()
     with mock.patch(f"{DB}.get_dashboard_summary", side_effect=frontend_error("DashboardError", "bad time")):
         with pytest.raises(api.DashboardsInvalid, match="bad time") as e:
             real().summary()
@@ -147,7 +147,6 @@ def test_equipment_health_shapes_and_sorts_rows():
 @pytest.mark.parametrize("raised, expected", [
     (AnalyticsAuthorizationError("BUILDING_SCOPE_REQUIRED", "Select one"), api.DashboardsAuthorizationError),
     (AnalyticsBuildingNotFound("Unknown building_code: X."), api.DashboardsBuildingNotFound),
-    (AnalyticsDataUnavailable("The database has no telemetry or events."), api.DashboardsNoData),
     (DbUnavailable(f"password={SECRET}"), api.DashboardsUnavailable),
     (ValueError("hours must be between 1 and 168."), api.DashboardsInvalid)])
 def test_equipment_health_maps_analytics_errors(raised, expected):
@@ -175,12 +174,51 @@ def _client(box, authz=None):
     (api.DashboardsAuthorizationError("DASHBOARD_SCOPE_DENIED", "no"), 403, {"detail": {"code": "DASHBOARD_SCOPE_DENIED", "message": "no"}}),
     (api.DashboardsBuildingNotFound("Unknown building_code: X."), 400, {"detail": "Unknown building_code: X."}),
     (api.DashboardsInvalid("hours must be between 1 and 168."), 400, {"detail": "hours must be between 1 and 168."}),
-    (api.DashboardsNoData("The database has no telemetry or events."), 503, {"detail": "The database has no telemetry or events."}),
     (api.DashboardsUnavailable(), 503, {"detail": "Database unavailable"})])
 @pytest.mark.parametrize("path", ["/dashboard/overview", "/dashboard/trends", "/dashboard/equipment-health"])
 def test_wire_status_codes_and_bodies(path, error, status, body):
     r = _client(FakeDashboards(fail_with=error)).get(path)
     assert (r.status_code, r.json()) == (status, body)
+
+
+# ---- empty site (2.0.0): no telemetry and no events is 200 with window null, a database failure stays 503 ----
+EMPTY_OVERVIEW = {"window": None, "systems": [], "kpis": [], "incident_bars": []}
+EMPTY_EQUIPMENT = {"window": None, "items": []}
+
+
+def _empty_trends(bucket_minutes):
+    return {"window": None, "bucket_minutes": bucket_minutes, "buckets": [], "events_by_system": {}, "hvac_avg_temp": [],
+            "bandwidth_avg": [], "bandwidth_peak": [], "bandwidth_unit": "%", "access_granted": None, "access_denied": None,
+            "top_assets": {"labels": [], "values": []}}
+
+
+def test_empty_site_answers_empty_payloads_not_an_error():
+    no_data = frontend_error("NoDataError", "The database has no telemetry or events.")
+    with mock.patch(f"{DB}.get_dashboard_overview", side_effect=no_data):
+        assert real().overview(24) == EMPTY_OVERVIEW
+    with mock.patch(f"{DB}.get_dashboard_trends", side_effect=no_data):
+        assert real().trends(24) == _empty_trends(60)
+        assert real().trends(168)["bucket_minutes"] == 420     # the populated path's formula
+    empty = AnalyticsDataUnavailable("The database has no telemetry or events.")
+    assert real(analytics(fail_with=empty)).equipment_health(24) == EMPTY_EQUIPMENT
+
+
+def test_empty_site_does_not_hide_a_denied_scope_or_a_database_failure():
+    no_data = frontend_error("NoDataError", "no data")
+    with mock.patch(f"{DB}.get_dashboard_overview", side_effect=no_data):
+        with pytest.raises(api.DashboardsAuthorizationError):
+            real().overview(24, authorization=Authorization(1, "n@x", frozenset(), ()))
+    with mock.patch(f"{DB}.get_dashboard_trends", side_effect=DbUnavailable("down")):
+        with pytest.raises(api.DashboardsUnavailable):
+            real().trends(24)
+
+
+@pytest.mark.parametrize("path, body", [("/dashboard/overview", EMPTY_OVERVIEW), ("/dashboard/trends", _empty_trends(60)),
+                                        ("/dashboard/equipment-health", EMPTY_EQUIPMENT)])
+def test_wire_empty_site_is_200_with_window_null(path, body):
+    key = {"/dashboard/overview": "overview", "/dashboard/trends": "trends", "/dashboard/equipment-health": "equipment"}[path]
+    r = _client(FakeDashboards(**{key: body})).get(path)
+    assert (r.status_code, r.json()) == (200, body)
 
 
 def test_wire_passes_arguments_and_translates_page_names():
@@ -248,3 +286,15 @@ def test_summary_scoped_caller_outside_scope_is_denied_before_any_read():
                 real().summary(system_type=system, building_id=building, authorization=HVAC_11)
             assert e.value.code == "DASHBOARD_SCOPE_DENIED" and str(e.value) == "The requested dashboard scope is not allowed."
     q.assert_not_called()
+
+
+def test_db_filter_options_on_an_empty_site_have_null_extent():
+    from app.boxes.db.impl import dashboard_core as core
+
+    class Conn:
+        def execute(self, sql, *a):
+            return iter([])
+
+    with mock.patch.object(core, "_data_extent", side_effect=core.NoDataError("none")):
+        out = core.get_filter_options(Conn())
+    assert out == {"systems": [], "buildings": [], "data_start": None, "data_end_exclusive": None}

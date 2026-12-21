@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import types
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from app.api import discovery_api  # noqa: E402
 from app.api.auth_middleware import create_middleware  # noqa: E402
 from app.boxes.discovery.api import (AssetCandidate, ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal,  # noqa: E402
                                      TreeNode)
+from app.boxes.discovery.impl.box import DiscoveryImpl  # noqa: E402
 from app.boxes.identity import api as identity_api  # noqa: E402
 from app.boxes.identity.impl import rbac  # noqa: E402
 from fakes.identity import FakeIdentity  # noqa: E402
@@ -78,6 +80,22 @@ class Box:
 
     def health(self):
         return {"checks": [{"name": "schema", "ok": True}, {"name": "classification", "ok": self.health_ok}]}
+
+    def source_health(self, source):
+        """The real rule (the box's source_health) over this fake's reads, not recorded in ``calls``."""
+        quiet = types.SimpleNamespace(discovery_state=self.discovery_state, health=self.health,
+                                      latest_tree=lambda s, view="physical": Box.latest_tree(_Silent(self), s, view),
+                                      proposals=lambda s, st=None: Box.proposals(_Silent(self), s, st))
+        return DiscoveryImpl.source_health(quiet, source)
+
+
+class _Silent:
+    """A Box whose reads do not record calls (so a test can count the route's own reads)."""
+    def __init__(self, box):
+        self.run, self.classified, self.proposals_ = box.run, box.classified, box.proposals_
+        self.fail, self.calls = box.fail, []
+
+    _go = Box._go
 
 
 def _authz(uid, permissions, scope):

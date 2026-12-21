@@ -1,5 +1,5 @@
 """Engine-shaped rows of the DB box (moved from ``db_adapter``, step 20 slice 3; same SQL, same parameters). They run on the
-caller's cursor and never commit. Schema: anzma_schema_and_seed.sql (authoritative) + db/migrations 003..005 in numeric order.
+caller's cursor and never commit. Schema: anzma_schema.sql (authoritative; demo rows in anzma_demo_seed.sql) + db/migrations 003..005 in numeric order.
 
   load_context()   telemetry_records + event_records -> the event dicts the alert rules read
   store_alerts()   engine alerts -> alerts table (idempotent: an alert is identified by rule, asset, first_ts)

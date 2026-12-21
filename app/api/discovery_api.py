@@ -78,7 +78,7 @@ def _in_scope(ingest: IngestAPI, scope, source: str) -> None:
 
 
 def _state(box: DiscoveryAPI, source: str) -> dict:
-    """Plain state; the single ``healthy`` rule lives in the gaps route (status ok AND complete run AND classification ok)."""
+    """Plain state; the single ``healthy`` rule is the box's ``source_health`` (status ok AND complete run AND classification ok)."""
     return asdict(box.discovery_state(source))
 
 
@@ -136,13 +136,11 @@ def create_router(ingest: IngestAPI, discovery: DiscoveryAPI) -> APIRouter:
         scope, _ = _scope(request, VIEW)
         with _errors():
             _in_scope(ingest, scope, source)
-            out = {"source": source, "discovery": _state(discovery, source), "run": None, "counts": None, "classification": "not_run"}
-            try:
-                run, nodes = (t := discovery.latest_tree(source)).run, t.nodes   # one read: run, counts and items are the same run
-            except DiscoveryError as exc:
-                if exc.code != "NO_DISCOVERY_RUN":   # a source that never ran is shown as such, never as healthy
-                    raise
+            health = discovery.source_health(source)
+            out = {"source": source, "discovery": asdict(health.discovery), "run": None, "counts": None, "classification": health.classification}
+            if health.run is None:   # a source that never ran is shown as such, never as healthy
                 return {**out, "healthy": False, **_page([], limit, offset)}
+            run, nodes = (t := discovery.latest_tree(source)).run, t.nodes   # one read: run, counts and items are the same run
             reviews = None
             try:
                 reviews = len(discovery.proposals(source, "needs_review"))
@@ -151,11 +149,7 @@ def create_router(ingest: IngestAPI, discovery: DiscoveryAPI) -> APIRouter:
                     raise
             found = [(n, r) for n in sorted(nodes, key=lambda x: x.external_id) if n.status == "active" for r in n.gap_reasons]   # as the box's gaps()
             counts = {r: sum(x == r for _, x in found) for r in GAP_REASONS}
-            if reviews is not None:   # box-wide checks: a failure elsewhere also shows here (never falsely healthy)
-                bad = any(not c["ok"] for c in discovery.health()["checks"] if c["name"] in ("classification", "schema"))
-                out["classification"] = "degraded" if bad else "ok"
-            healthy = out["discovery"]["status"] == "ok" and run.complete and out["classification"] == "ok"
-            return {**out, "healthy": healthy, "run": asdict(run), "counts": {**counts, "needs_review": reviews, "missing": run.missing_count},
+            return {**out, "healthy": health.healthy, "run": asdict(run), "counts": {**counts, "needs_review": reviews, "missing": run.missing_count},
                     **_page([{"external_id": n.external_id, "name": n.name, "reason": r} for n, r in found], limit, offset)}
 
     @router.get("/{source}/proposals", summary="Classification proposals of one source")

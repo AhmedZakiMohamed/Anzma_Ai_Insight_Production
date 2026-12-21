@@ -22,9 +22,10 @@ from app.boxes.db.api import ConnectionProvider
 from app.boxes.config.api import DiscoverySettings
 from app.boxes.discovery.errors import DiscoveryError, GatewayError  # noqa: F401  (re-exported)
 from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, KINDS, MAX_NODES, PROPOSAL_STATES,  # noqa: F401  (re-exported)
-                                       AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, TreeNode)
+                                       AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, SourceHealth,
+                                       TreeNode)
 
-CONTRACT_VERSION = "1.5.0"   # 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "1.6.0"   # 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
@@ -111,6 +112,12 @@ class DiscoveryAPI(Protocol):
         """Plain data, never raises. ``ok`` only after a success in THIS process with no incomplete node; after a Core restart a source with a
         run is ``unverified`` (no refresh walk at start); a source with no run is never ``ok``; ``failed`` and ``retrying`` carry the fixed
         ``last_error_code``. The previous tree stays readable through ``latest_tree``."""
+
+    def source_health(self, source_code: str) -> SourceHealth:
+        """The single ``healthy`` rule: never_run / retrying / failed / unverified are never healthy; ``ok`` with an incomplete newest run is not
+        healthy; classification ``not_run`` (no proposals) or ``degraded`` (box-wide classification or schema check failing) is not healthy. A source
+        that never ran answers healthy False, run None (no error); a state read that fails counts as ``unverified``. Raises DiscoveryError
+        (404 SOURCE_NOT_FOUND, 503) for the other reads."""
 
     def sources_due(self) -> list[str]:
         """Mapped sources that need an attempt now: no run yet (even with the runtime down) or a scheduled retry whose time has come.

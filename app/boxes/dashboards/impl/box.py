@@ -4,6 +4,7 @@ former route body. Database and domain failures become the box typed errors here
 from __future__ import annotations
 
 import logging
+import math
 from contextlib import contextmanager
 from time import perf_counter
 
@@ -113,14 +114,23 @@ class DashboardsImpl:
         return result
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
-        with _typed():
-            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization, narrow=False)
-            return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
+        try:
+            with _typed():
+                building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization, narrow=False)
+                return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
+        except DashboardsNoData:   # empty site: no telemetry and no events (contract 2.0.0)
+            return {"window": None, "systems": [], "kpis": [], "incident_bars": []}
 
     def trends(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
-        with _typed():
-            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization)
-            return database_api.get_dashboard_trends(hours, system_code, building_code, allowed_systems=allowed)
+        try:
+            with _typed():
+                building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization)
+                return database_api.get_dashboard_trends(hours, system_code, building_code, allowed_systems=allowed)
+        except DashboardsNoData:   # empty site; bucket_minutes is the populated path's formula (db/impl/stored_reads.py)
+            return {"window": None, "bucket_minutes": max(15, math.ceil(hours * 60 / 24 / 15) * 15), "buckets": [],
+                    "events_by_system": {}, "hvac_avg_temp": [], "bandwidth_avg": [], "bandwidth_peak": [],
+                    "bandwidth_unit": "%", "access_granted": None, "access_denied": None,
+                    "top_assets": {"labels": [], "values": []}}
 
     def equipment_health(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         try:
@@ -130,8 +140,8 @@ class DashboardsImpl:
             raise DashboardsAuthorizationError(exc.code, str(exc)) from exc
         except AnalyticsBuildingNotFound as exc:
             raise DashboardsBuildingNotFound(str(exc)) from exc
-        except AnalyticsDataUnavailable as exc:
-            raise DashboardsNoData(str(exc)) from exc
+        except AnalyticsDataUnavailable:   # empty site (contract 2.0.0)
+            return {"window": None, "items": []}
         except DbUnavailable as exc:
             logger.warning("dashboard database error: %s", type(exc).__name__)
             raise DashboardsUnavailable() from exc

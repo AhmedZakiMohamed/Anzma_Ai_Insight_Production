@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff
+from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff, SourceHealth
 
-CONTRACT_VERSION = "1.5.0"
+CONTRACT_VERSION = "1.6.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -66,6 +66,10 @@ class FakeDiscovery:
     def discovery_state(self, source_code):
         self._go("discovery_state", source_code)
         return DiscoveryState("never_run", None, None, None, None, None, 0)
+
+    def source_health(self, source_code):
+        self._go("source_health", source_code)
+        return SourceHealth(DiscoveryState("never_run", None, None, None, None, None, 0), False, "not_run", None)
 
     def sources_due(self):
         self._go("sources_due")

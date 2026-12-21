@@ -287,7 +287,10 @@ def get_filter_options(conn):
 
 
 
-    first, last = _data_extent(conn)
+    try:
+        first, last = _data_extent(conn)
+    except NoDataError:   # empty site: no extent (Dashboards 2.0.0)
+        return {"systems": systems, "buildings": buildings, "data_start": None, "data_end_exclusive": None}
 
 
 

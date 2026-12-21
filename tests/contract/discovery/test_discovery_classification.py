@@ -45,7 +45,7 @@ def expect(code, status, fn):
 
 
 def test_method_shapes_match_the_fake_and_the_version_is_bumped():
-    assert api.CONTRACT_VERSION == "1.5.0"
+    assert api.CONTRACT_VERSION == "1.6.0"
     for name, params in METHODS.items():
         assert list(inspect.signature(getattr(api.DiscoveryAPI, name)).parameters) == params
         assert list(inspect.signature(getattr(FakeDiscovery, name)).parameters) == params

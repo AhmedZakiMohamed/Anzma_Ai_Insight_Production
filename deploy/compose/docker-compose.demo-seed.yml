@@ -1,0 +1,7 @@
+# Opt-in overlay: loads the synthetic demo data (2 buildings, 12 assets, 78 h of telemetry and events) into a NEW database.
+# Use with docker-compose.yml: the demo (scripts/install_demo.ps1) and the integration runner do; a client install does not.
+# 01b sorts after 01a-schema.sql and before 02-incidents.sql, so migrations 003-012 run on seeded data. Empty volumes only.
+services:
+  db:
+    volumes:
+      - ../../db/init/anzma_demo_seed.sql:/docker-entrypoint-initdb.d/01b-demo-seed.sql:ro

@@ -15,6 +15,8 @@ case "$PROJECT" in anzma-boxes-*) ;; *) echo "refusing: project must start with 
 mkdir -p .test-logs
 LOG="${1:-.test-logs/integration-run.log}"
 FILES=(-f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml)
+# The suites and goldens expect the demo data. ANZMA_RUNNER_NO_SEED=1 builds the database without it (client-install check; the seed-based suites then fail by design).
+[ "${ANZMA_RUNNER_NO_SEED:-}" = 1 ] || FILES+=(-f deploy/compose/docker-compose.demo-seed.yml)
 if [ -e .env ]; then   # existence check only; the file is never read. An empty file hides it from the tests container.
   : > .test-logs/empty.env
   FILES+=(-f deploy/compose/docker-compose.test-mask-env.yml)

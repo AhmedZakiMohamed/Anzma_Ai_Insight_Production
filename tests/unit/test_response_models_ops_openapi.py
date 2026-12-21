@@ -131,6 +131,12 @@ class SchemaDetails(unittest.TestCase):
         for key in ("door", "observed_at_utc", "observed_at_local", "device", "offline_incidents"):
             self.assertIn(key, row["properties"])
 
+    def test_window_may_be_null_on_the_three_dashboard_routes(self):   # empty site, Dashboards 2.0.0
+        for name in ("DashboardViewOverviewResponse", "DashboardViewTrendsResponse", "DashboardViewEquipmentHealthResponse"):
+            with self.subTest(name):
+                self.assertIn({"type": "null"}, component(name)["properties"]["window"]["anyOf"])
+                self.assertIn("window", component(name)["required"])
+
     def test_aliased_names_are_the_wire_names(self):
         self.assertEqual(sorted(component("AlertDetectWindowResponse")["properties"]), ["from", "to"])
         self.assertEqual(sorted(component("DashboardViewWindowResponse")["properties"]), ["from", "hours", "to"])

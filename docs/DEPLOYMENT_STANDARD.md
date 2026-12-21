@@ -65,7 +65,7 @@ Other application settings still need per-module verification; each deployed set
 - Use one canonical migration source for deployment and tests.
 - Verify both clean installation and supported upgrade paths.
 
-The current working tree has one bootstrap schema at `db/init/anzma_schema_and_seed.sql`; Compose and test bootstraps use versioned migrations from `db/migrations/`. See `DATABASE_BASELINE.md` for the sequence. Do not restore or add a second runtime schema copy.
+The current working tree has one bootstrap schema at `db/init/anzma_schema.sql` (a client install loads no demo data; the demo seed `anzma_demo_seed.sql` is opt-in through `docker-compose.demo-seed.yml`); Compose and test bootstraps use versioned migrations from `db/migrations/`. See `DATABASE_BASELINE.md` for the sequence. Do not restore or add a second runtime schema copy.
 
 ## 6. Startup, liveness, and readiness
 

@@ -15,7 +15,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Run once, on first start of an EMPTY volume, in filename order.
-      - ../../db/init/anzma_schema_and_seed.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      # Schema + reference data only (a client install has no demo rows). docker-compose.demo-seed.yml adds 01b-demo-seed.sql.
+      # Named 01a/01b (not 01-/01b) so the order also holds under a locale that ignores punctuation when sorting.
+      - ../../db/init/anzma_schema.sql:/docker-entrypoint-initdb.d/01a-schema.sql:ro
       - ../../db/migrations/003_incidents.sql:/docker-entrypoint-initdb.d/02-incidents.sql:ro
       - ../../db/migrations/004_chat_views.sql:/docker-entrypoint-initdb.d/03-chat-views.sql:ro
       - ../../db/migrations/005_alert_uniqueness.sql:/docker-entrypoint-initdb.d/04-alert-uniqueness.sql:ro

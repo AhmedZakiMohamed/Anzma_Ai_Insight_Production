@@ -19,6 +19,7 @@ $envPath = if ([System.IO.Path]::IsPathRooted($EnvironmentFile)) {
 $envDirectory = Split-Path -Parent $envPath
 $envExample = Join-Path $repoRoot "deploy\examples\.env.example"
 $composeFile = Join-Path $repoRoot "deploy\compose\docker-compose.yml"
+$seedFile = Join-Path $repoRoot "deploy\compose\docker-compose.demo-seed.yml"   # the demo opts in to the synthetic data
 $apiPort = 8000
 
 function New-RandomHexSecret {
@@ -106,7 +107,7 @@ $envText = ($lines -join [Environment]::NewLine) + [Environment]::NewLine
 
 $composeArgs = @(
     "compose", "--env-file", $envPath, "-p", $ProjectName,
-    "--profile", "freshness", "-f", $composeFile
+    "--profile", "freshness", "-f", $composeFile, "-f", $seedFile
 )
 Write-Host "Building and starting Anzma demo services ($ProjectName)..."
 & docker @composeArgs up -d --build

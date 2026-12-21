@@ -33,7 +33,7 @@ flowchart LR
     TRENDS --> DASH
 ```
 
-The database stores telemetry and event observations separately. Both belong to an asset, and the reference catalogues validate that a metric or event type is compatible with that asset's system. The canonical schema and synthetic seed are in [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql); fresh Compose installs initialize through migration 012 and then run all unapplied numbered migrations through the one-shot `migrate` service.
+The database stores telemetry and event observations separately. Both belong to an asset, and the reference catalogues validate that a metric or event type is compatible with that asset's system. The canonical schema and reference data are in [`db/init/anzma_schema.sql`](../db/init/anzma_schema.sql); the synthetic demo data (not loaded on a client install) is in [`db/init/anzma_demo_seed.sql`](../db/init/anzma_demo_seed.sql); fresh Compose installs initialize through migration 012 and then run all unapplied numbered migrations through the one-shot `migrate` service.
 
 ## Systems and their assets
 

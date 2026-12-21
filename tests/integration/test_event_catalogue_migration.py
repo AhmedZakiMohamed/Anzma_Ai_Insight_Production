@@ -45,8 +45,8 @@ class EventCatalogueMigrationTests(unittest.TestCase):
         self.admin.execute(f'CREATE DATABASE "{self.database}"')
         self.conn = psycopg.connect(host=HOST, port=PORT, dbname=self.database, user=USER,
                                     password=PASSWORD, autocommit=True)
-        for name in ["base", *PRE_013]:
-            path = (ROOT / "db/init/anzma_schema_and_seed.sql" if name == "base" else
+        for name in ["anzma_schema", "anzma_demo_seed", *PRE_013]:
+            path = (ROOT / f"db/init/{name}.sql" if name.startswith("anzma_") else
                     ROOT / "db/migrations" / f"{name}.sql")
             self.conn.execute(path.read_text(encoding="utf-8"))
         self.addCleanup(self.cleanup_database)

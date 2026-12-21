@@ -22,7 +22,7 @@ Conventions used in all five documents:
 
 Anzma AI Insight today is a single-database, simulated-data application. The historical deployed schema has 13 tables and 5 views; migration 006 adds seven tables and two views, migration 007 changes event uniqueness, and migration 008 adds ingestion metadata and the unmapped-assets view. The load order is:
 
-1. `db/init/anzma_schema_and_seed.sql` — 12 tables + seed.
+1. `db/init/anzma_schema.sql` — 12 tables + reference data (demo rows: `anzma_demo_seed.sql`).
 2. `db/migrations/003_incidents.sql` — `incidents` table and `alerts.incident_id`.
 3. `db/migrations/004_chat_views.sql` — 5 read-only views (`v_data_clock`, `v_asset_overview`, `v_incident_overview`, `v_alert_overview`, `v_camera_status`).
 4. `db/migrations/005_alert_uniqueness.sql` — unique alert key used by `store_alerts`.
@@ -61,7 +61,8 @@ Anzma-Platform-Clean/
 ├── app/boxes/alerts/impl/pipeline.py     detection, evidence-grounded explanation workflows
 ├── app/adapters/database/       shared DB operations and compatibility mapping
 ├── app/repositories/            dashboard KPI queries
-├── db/init/anzma_schema_and_seed.sql      authoritative schema + seed (docker init)
+├── db/init/anzma_schema.sql               authoritative schema + reference data (docker init)
+├── db/init/anzma_demo_seed.sql            demo data only (opt-in overlay)
 ├── static/                      dashboard.html, chat widget
 ├── docker-compose.yml           db (postgres:16), ollama, ollama-init, api
 └── legacy/                      chat_engine.py, chat_api.py, dashboard_api.py (old schema, unused),
@@ -86,7 +87,7 @@ Key behaviours [Verified]:
 
 ## 4. Pre-006 database architecture
 
-### 4.1 Tables (authoritative runtime) [Verified: `db/init/anzma_schema_and_seed.sql`, `003_incidents.sql`]
+### 4.1 Tables (authoritative runtime) [Verified: `db/init/anzma_schema.sql`, `003_incidents.sql`]
 
 | Table | Key columns / constraints | Notes |
 |---|---|---|
