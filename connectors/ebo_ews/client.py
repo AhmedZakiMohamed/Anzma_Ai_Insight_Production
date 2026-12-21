@@ -7,7 +7,9 @@ importing this module needs neither and performs no network call.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import threading
 import time
 import warnings
 from contextlib import contextmanager, nullcontext
@@ -18,6 +20,7 @@ from typing import Any, Callable, Mapping, Protocol, Sequence, runtime_checkable
 from connectors.sdk.errors import ErrorCategory
 
 from .config import EboConfig
+from .digest import DigestError, Sha256DigestAuth
 from .ops_request import PHASE2_READ_OPERATIONS, OpsRequest
 
 log = logging.getLogger(__name__)
@@ -46,6 +49,15 @@ def refuse_redirect(response: Any, *args: Any, **kwargs: Any) -> None:
     status = getattr(response, "status_code", 0)
     if isinstance(status, int) and 300 <= status < 400:
         raise HttpStatusError(status)
+
+def refuse_unauthorized(response: Any, *args: Any, **kwargs: Any) -> None:
+    """Session response hook: a 401/403 that is still there after the Digest handshake is reported as such, whatever the body. Without it zeep
+    turns a rejection that carries an HTML/XML body into a generic SOAP fault, the auth breaker would not trip, and every later run would send the
+    credentials again (repeated bad logins lock EBO accounts). Runs after the Digest hook, so only the FINAL response is seen."""
+    status = getattr(response, "status_code", 0)
+    if status in (401, 403):
+        raise HttpStatusError(status)
+
 
 EWS_VERSION = "1.2"  # fixed in the XSD
 
@@ -304,6 +316,7 @@ class ZeepEwsClient:
         self._zeep: Any = None
         self._tripped = False
         self._tls_logged = False
+        self._lock = threading.RLock()   # ONE HTTP exchange sequence at a time per client: nonce counts then reach the server in order, and EBO is never hit in parallel by one client
         self._clock = clock
         self._trace: list[dict[str, Any]] = []   # HTTP exchanges since the last ``take_trace``: timing and outcome only
 
@@ -361,6 +374,10 @@ class ZeepEwsClient:
     def _send(self, operation: str, payload: Mapping[str, Any]) -> Any:
         if operation not in ALLOWED_OPERATIONS and operation not in self._extra:  # hard allowlist, checked before anything else
             raise OperationNotAllowed("operation is not on the read-only allowlist")
+        with self._lock:
+            return self._send_locked(operation, payload)
+
+    def _send_locked(self, operation: str, payload: Mapping[str, Any]) -> Any:
         if self._tripped:
             raise AuthenticationFailed("authentication previously failed; reconfigure before retrying")
         try:
@@ -373,6 +390,8 @@ class ZeepEwsClient:
             raise EwsTransportError(f"server returned HTTP {exc.status}") from None
         except EwsError:
             raise
+        except DigestError as exc:  # fixed text; raised before any credential is sent, so nothing to trip and no lockout risk
+            raise EwsTransportError(f"{exc}") from None
         except TimeoutError:
             raise EwsTimeout("request timed out") from None
         except Exception as exc:  # never let vendor or library text (may echo URLs) escape
@@ -390,7 +409,6 @@ class ZeepEwsClient:
     def _zeep_service(self) -> Any:
         """Load the WSDL once (a GET, not a SOAP operation) and bind the service to the configured endpoint."""
         import requests  # lazy: only the real transport needs these
-        from requests.auth import HTTPDigestAuth
         from zeep import Client, Settings
         from zeep.exceptions import TransportError
         from zeep.transports import Transport
@@ -398,10 +416,13 @@ class ZeepEwsClient:
         if self._zeep is None:
             cfg = self._config
             session = requests.Session()
-            session.auth = HTTPDigestAuth(cfg.user, cfg.password)  # SHA-256 digest is negotiated from the challenge
-            session.verify = cfg.verify_tls
+            session.auth = Sha256DigestAuth(cfg.user, cfg.password, origin=cfg.base_url)  # strict RFC 7616 SHA-256 / qop=auth (digest.py); no MD5 or other-scheme fallback
+            if cfg.ca_file is not None and not os.path.isfile(cfg.ca_file):
+                raise EwsTransportError("the configured EBO CA file is missing or unreadable")   # fixed text: no path
+            session.verify = cfg.ca_file if cfg.ca_file is not None else cfg.verify_tls   # a CA file REPLACES the default trust store; verification and hostname checks stay on
             session.trust_env = False  # no environment proxies: credentials go to the configured host only
             session.max_redirects = 0
+            session.hooks["response"].append(refuse_unauthorized)  # registered before refuse_redirect; neither can see a response the Digest hook answered
             session.hooks["response"].append(refuse_redirect)  # runs before requests would follow a redirect, so the digest login never leaves the host
             adapter = _tracing_adapter(self._trace, self._clock)   # timing/outcome of every HTTP exchange, never content
             session.mount("https://", adapter)
@@ -464,7 +485,8 @@ class ZeepEwsClient:
 
     def describe_wsdl(self) -> list[str]:
         """Structure (names, types, occurrence) of the allowlisted operations' input and output. No data, no SOAP call."""
-        _client, service = self._zeep_service()
+        with self._lock:
+            _client, service = self._zeep_service()
         return describe_operations(service._binding._operations)
 
 

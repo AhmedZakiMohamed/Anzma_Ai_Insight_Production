@@ -63,6 +63,7 @@ class EboConfig:
     max_depth: int = 20
     request_delay: float = 0.0
     timeout: float = 30.0  # per request; EBO outliers reach 20 s
+    ca_file: str | None = None  # PEM file of the CA that signed the EBO server certificate; verification stays ON and trusts ONLY this file
 
     def __post_init__(self) -> None:
         parts = urlsplit(self.base_url) if isinstance(self.base_url, str) else None
@@ -78,6 +79,11 @@ class EboConfig:
             raise ConfigError("EBO_BASE_URL must use HTTPS outside loopback development")
         if not self.user or not self.password:
             raise ConfigError("EBO_USER and EBO_PASSWORD are required")
+        if self.ca_file is not None:
+            if not isinstance(self.ca_file, str) or not self.ca_file.strip() or "\x00" in self.ca_file:
+                raise ConfigError("EBO_CA_FILE must be a non-empty path")
+            if not self.verify_tls:
+                raise ConfigError("EBO_CA_FILE cannot be combined with EBO_VERIFY_TLS=false")
         if self.root_id is not None and not self.root_id.startswith("00/"):
             raise ConfigError("EBO_ROOT_ID must be a container id starting with 00/")
         if not 1 <= self.container_batch <= 50:
@@ -108,6 +114,7 @@ class EboConfig:
         return cls(
             base_url=env["EBO_BASE_URL"].strip(), user=env["EBO_USER"], password=env.get("EBO_PASSWORD", "") or "-",
             verify_tls=_bool(env, "EBO_VERIFY_TLS", True),
+            ca_file=env.get("EBO_CA_FILE", "").strip() or None,
             root_id=env.get("EBO_ROOT_ID", "").strip() or None,
             container_batch=_int(env, "EBO_CONTAINER_BATCH", 5, 1, 50),
             max_nodes=_int(env, "EBO_MAX_NODES", 5000, 1, 1_000_000),

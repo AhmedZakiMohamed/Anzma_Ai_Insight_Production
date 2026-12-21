@@ -191,6 +191,10 @@ services:
       dockerfile: connectors/runtime/Dockerfile
     profiles: ["runtime"]
     init: true
+    # Name resolution for the EBO lab laptop (the container does not read the Mac's /etc/hosts). The server certificate's SAN is this name,
+    # so EBO_BASE_URL must use it. Override the whole "name:ip" pair with ANZMA_RUNTIME_EBO_HOST when the laptop's address changes.
+    extra_hosts:
+      - "${ANZMA_RUNTIME_EBO_HOST:-DESKTOP-2J0L3QF:192.168.1.24}"
     restart: unless-stopped
     stop_grace_period: 40s
     environment:
@@ -207,6 +211,8 @@ services:
       - ${ANZMA_RUNTIME_CONFIG_HOST_DIR:-runtime_config}:/etc/anzma-runtime/instances:ro
       - ${ANZMA_RUNTIME_STATE_HOST_DIR:-runtime_state}:/var/lib/anzma-runtime/state
       - ${ANZMA_RUNTIME_SECRETS_HOST_DIR:-runtime_secrets}:/run/anzma-secrets:ro
+      # Public CA certificates for TLS to vendor systems (EBO: set the instance setting ca_file to /etc/anzma-runtime/ca/<file>.pem). Read-only; empty by default.
+      - ${ANZMA_RUNTIME_CA_HOST_DIR:-runtime_ca}:/etc/anzma-runtime/ca:ro
     depends_on:
       api:
         condition: service_healthy
@@ -249,3 +255,4 @@ volumes:
   runtime_config:
   runtime_state:
   runtime_secrets:
+  runtime_ca:

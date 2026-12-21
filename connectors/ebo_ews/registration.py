@@ -39,7 +39,7 @@ from .ops_request import build_history_request
 from .pipeline import PipelineError, process_history
 
 _DIR = Path(__file__).parent
-CONFIG_KEYS = ("verify_tls", "root_id", "container_batch", "max_nodes", "max_depth", "request_delay", "timeout")
+CONFIG_KEYS = ("verify_tls", "ca_file", "root_id", "container_batch", "max_nodes", "max_depth", "request_delay", "timeout")
 SYNC_KEYS = ("mapping_path", "origin", "source_code")
 HISTORY_KEYS = ("history_recovery_path", "history_recovery_sha256")
 OPTIONAL = CONFIG_KEYS + SYNC_KEYS + HISTORY_KEYS

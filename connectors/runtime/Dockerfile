@@ -25,7 +25,7 @@ COPY connectors/runner ./connectors/runner
 
 # Mount points: instance files (read-only), durable state (writable, persistent) and secret files (read-only, one file per reference).
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin anzma \
-    && mkdir -p /etc/anzma-runtime/instances /var/lib/anzma-runtime/state /run/anzma-secrets \
+    && mkdir -p /etc/anzma-runtime/instances /etc/anzma-runtime/ca /var/lib/anzma-runtime/state /run/anzma-secrets \
     && chown -R 10001:10001 /var/lib/anzma-runtime /etc/anzma-runtime /run/anzma-secrets \
     && chmod 700 /run/anzma-secrets
 USER 10001:10001

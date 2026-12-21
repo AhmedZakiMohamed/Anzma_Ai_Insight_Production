@@ -3,4 +3,4 @@
 # The EBO tests that need the real transport (tests/unit/test_ebo_saved_wsdl.py, test_ebo_history_recover.py, test_ebo_transport_trace.py and a few more)
 # need BOTH zeep and requests: `pip install -r connectors/ebo_ews/requirements.txt`. Without them those tests are skipped, not failed. They are not in Core's requirements.
 zeep>=4.2   # wiring verified with 5.0.0
-requests>=2.31   # HTTPDigestAuth with SHA-256 (verified with 2.34.2)
+requests>=2.31   # session/adapter plumbing (verified with 2.34.2); Digest SHA-256 is our own connectors/ebo_ews/digest.py

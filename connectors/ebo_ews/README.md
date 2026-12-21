@@ -13,8 +13,9 @@ pip install -r connectors/ebo_ews/requirements.txt     # zeep, requests; Core an
 | Variable | Meaning | Default |
 |---|---|---|
 | `EBO_BASE_URL` | `https://host[:port]` (no path); HTTPS required outside loopback | required |
-| `EBO_USER`, `EBO_PASSWORD` | EBO account (digest); the password is never printed or logged | required |
+| `EBO_USER`, `EBO_PASSWORD` | EBO account (digest); the password is never printed or logged. Use a dedicated least-privilege account (read access to the EWS data only; not an Administrator account) | required |
 | `EBO_VERIFY_TLS` | `false` for a self-signed server | `true` |
+| `EBO_CA_FILE` | PEM file of the CA that signed the EBO server certificate (verification stays ON; only this CA is trusted). Instance-file setting: `ca_file`. Not allowed with `EBO_VERIFY_TLS=false` | unset (system trust store) |
 | `EBO_ROOT_ID` | working root container id (`00/<server name>`); empty = auto-discover (max 3 attempts) | auto |
 | `EBO_CONTAINER_BATCH` | container ids per GetContainerItems | `5` |
 | `EBO_MAX_NODES` / `EBO_MAX_DEPTH` | walk caps (hitting one makes the result incomplete) | `5000` / `20` |
