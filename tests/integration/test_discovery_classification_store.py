@@ -312,7 +312,7 @@ class DiscoveryClassificationStoreTests(unittest.TestCase):
         self.box.decide(pid, True, BIG_USER)
         dec = self.one("SELECT actor, action, message, counts FROM discovery_audit WHERE run_id=%s AND action='proposal_approved'", run_id)
         self.assertEqual((dec["actor"], dec["message"]), (f"user:{BIG_USER}", "approved by user"))
-        self.assertEqual(dec["counts"], {"proposal_id": pid, "user_id": BIG_USER, "class_run_id": made.class_run_id, "external_id": "a"})
+        self.assertEqual(dec["counts"], {"proposal_id": pid, "user_id": BIG_USER, "class_run_id": made.class_run_id, "external_id": "a", "safety": False})
         _, code2, run2, _ = self.classified([node("q")])                                                     # nothing auto-approved: no such claim
         self.assertEqual(self.one("SELECT message FROM discovery_audit WHERE run_id=%s AND action='classified'", run2)["message"], "classified by discovery")
 

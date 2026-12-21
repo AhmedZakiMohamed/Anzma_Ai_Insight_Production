@@ -19,6 +19,7 @@ if [ -e .env ]; then   # existence check only; the file is never read. An empty 
   : > .test-logs/empty.env
   FILES+=(-f deploy/compose/docker-compose.test-mask-env.yml)
 fi
+[ -n "${ANZMA_RUNNER_EXTRA_COMPOSE:-}" ] && FILES+=(-f "$ANZMA_RUNNER_EXTRA_COMPOSE")   # optional extra override, e.g. a writable golden folder to record goldens on purpose
 rand() { python -c "import secrets;print(secrets.token_hex(16))"; }
 export PGUSER=postgres PGDATABASE=anzma PGPASSWORD="$(rand)" ANZMA_API_TOKEN="$(rand)" ANZMA_TEST_RUN_TOKEN="$(rand)"
 unset ANZMA_AUTH_DISABLED ANZMA_ENVIRONMENT
