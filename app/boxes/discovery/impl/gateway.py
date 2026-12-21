@@ -6,6 +6,7 @@ import json
 import re
 import ssl
 import time
+from datetime import datetime, timezone
 
 import httpx
 
@@ -57,17 +58,34 @@ class HttpConnectorGateway:
         if not _INSTANCE_RE.fullmatch(instance_id or ""):
             raise GatewayError("NOT_CONFIGURED")
         token = self._token()   # read at every call, never kept
+        return self._request("POST", f"/v1/instances/{instance_id}/discover", {"Authorization": f"Bearer {token}"}, self._answer)
+
+    def runtime_started_at(self) -> datetime | None:
+        """When the runtime process started, from the unauthenticated ``/livez`` (no token is sent). None when the reply has no usable
+        ``started_at`` (an older runtime). Same errors as ``discover``."""
+        return self._request("GET", "/livez", {}, self._started)
+
+    def _request(self, method: str, path: str, headers: dict, read) -> object:
         deadline = time.monotonic() + self._timeout
         try:
             with httpx.Client(follow_redirects=False, trust_env=False, transport=self._transport,
                               timeout=httpx.Timeout(self._timeout, connect=5)) as client:
-                with client.stream("POST", f"{self._url}/v1/instances/{instance_id}/discover",
-                                   headers={"Authorization": f"Bearer {token}"}) as response:
-                    return self._answer(response, deadline)
+                with client.stream(method, f"{self._url}{path}", headers=headers) as response:
+                    return read(response, deadline)
         except GatewayError:
             raise
         except httpx.HTTPError as exc:
             raise GatewayError("TLS_FAILED" if _is_tls(exc) else "UNREACHABLE") from None
+
+    def _started(self, response: httpx.Response, deadline: float) -> datetime | None:
+        if response.status_code != 200:
+            raise self._error(response.status_code, self._body(response, _ERROR_BODY_BYTES, deadline, truncate=True), response.headers)
+        data = self._parse(self._body(response, _ERROR_BODY_BYTES, deadline))
+        try:
+            started = datetime.fromisoformat(data["started_at"])
+        except (TypeError, KeyError, ValueError):
+            return None
+        return started if started.tzinfo else started.replace(tzinfo=timezone.utc)
 
     def _answer(self, response: httpx.Response, deadline: float) -> dict:
         status = response.status_code

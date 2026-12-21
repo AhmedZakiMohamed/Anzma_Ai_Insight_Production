@@ -111,6 +111,42 @@ def test_retry_after_is_carried_and_capped(token_file):
     assert fail_of(make(token_file, lambda r: err(429, None, **{"Retry-After": "soon"}))).retry_after is None
 
 
+def started(g):
+    return g.runtime_started_at()
+
+
+def test_runtime_started_at_gets_livez_without_a_token(token_file):
+    seen = []
+    g = make(token_file, lambda r: seen.append(r) or httpx.Response(200, json={"status": "ok", "started_at": "2026-12-20T10:00:00+00:00"}))
+    assert started(g).isoformat() == "2026-12-20T10:00:00+00:00"
+    assert (seen[0].method, str(seen[0].url), "authorization" in seen[0].headers) == ("GET", "http://127.0.0.1:18113/livez", False)
+
+
+@pytest.mark.parametrize("body", [{"status": "ok"}, {"started_at": None}, {"started_at": "yesterday"}, [1], "x"])
+def test_runtime_started_at_is_none_when_the_field_is_missing_or_unusable(token_file, body):
+    assert started(make(token_file, lambda r: httpx.Response(200, json=body))) is None
+
+
+@pytest.mark.parametrize("status,expected", [(404, "NOT_FOUND"), (500, "UNREACHABLE"), (302, "BAD_RESPONSE")])
+def test_runtime_started_at_maps_errors_to_fixed_codes_and_follows_no_redirect(token_file, status, expected):
+    seen = []
+    g = make(token_file, lambda r: seen.append(r) or httpx.Response(status, headers={"Location": "http://evil.example/x"}, text="canary"))
+    with pytest.raises(GatewayError) as e:
+        started(g)
+    assert e.value.code == expected and "canary" not in str(e.value) and len(seen) == 1
+
+
+def test_runtime_started_at_unreachable_and_oversized_reply(token_file):
+    def boom(r):
+        raise httpx.ConnectError("down")
+    with pytest.raises(GatewayError) as e:
+        started(make(token_file, boom))
+    assert e.value.code == "UNREACHABLE"
+    with pytest.raises(GatewayError) as e:
+        started(make(token_file, lambda r: httpx.Response(200, content=b"{" + b" " * 70000 + b"}")))
+    assert e.value.code == "TOO_LARGE"
+
+
 def test_a_redirect_is_not_followed(token_file):
     seen = []
 

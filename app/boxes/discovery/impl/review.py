@@ -83,7 +83,13 @@ def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Propo
     if not isinstance(decided_by, int) or isinstance(decided_by, bool) or not 1 <= decided_by <= MAX_USER_ID:
         raise DiscoveryError(422, "DECIDED_BY_INVALID", "decided_by must be a user id (a whole number, 1 or more).")
     _ready(cur)
-    found = db_api.lock_proposal(cur, proposal_id) if isinstance(proposal_id, int) and not isinstance(proposal_id, bool) and proposal_id > 0 else None
+    ok_id = isinstance(proposal_id, int) and not isinstance(proposal_id, bool) and proposal_id > 0
+    source_id = db_api.proposal_source_id(cur, proposal_id) if ok_id else None
+    if source_id is not None:
+        # Same order as classify_latest (source lock first, then the row): a classification reads the earlier decisions under this lock, so a
+        # decision is either committed before it reads or waits for it; and no lock-order deadlock with its retention delete.
+        db_api.lock_discovery_source(cur, source_id)
+    found = db_api.lock_proposal(cur, proposal_id) if source_id is not None else None   # re-read under both locks: state may have changed
     if found is None:
         raise DiscoveryError(404, "PROPOSAL_NOT_FOUND", "The proposal was not found.")
     if found["state"] != REVIEW:

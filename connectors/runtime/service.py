@@ -234,6 +234,9 @@ class RuntimeService:
                 log.error("state saver failed (%s)", type(exc).__name__)
 
     # ------------------------------------------------------------------------------------------------ operator view
+    def started_at(self) -> str | None:
+        return self._started_at.isoformat() if self._started_at else None
+
     def snapshot(self) -> dict[str, Any]:
         """One in-memory snapshot of the service and every instance. The operator JSON is exactly this; the metrics text (work package P7-3)
         must be derived from the same structure."""

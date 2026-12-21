@@ -42,7 +42,7 @@ def test_tls_serves_the_operator_api_to_a_client_that_trusts_the_certificate(dir
     s = tls_service(dirs, tls)
     s.start()
     try:
-        assert call_tls(s.operator_port, "GET", "/livez", token=None, cafile=tls["ca.pem"]) == (200, {"status": "ok"})
+        assert call_tls(s.operator_port, "GET", "/livez", token=None, cafile=tls["ca.pem"])[1]["status"] == "ok"
         status, body = call_tls(s.operator_port, "GET", "/v1/instances", cafile=tls["ca.pem"])
         assert status == 200 and body["service"]["operator_transport"] == "tls" and body["instances"][0]["instance_id"] == "site-a"
         assert call_tls(s.operator_port, "POST", "/v1/instances/site-a/stop", cafile=tls["ca.pem"], body=b"")[0] == 200

@@ -162,11 +162,12 @@ class Attempts:
         return sum(1 for s in self._map if (e := self._entries.get(s)) and e.class_code)
 
     def sources_due(self) -> list[str]:
-        """Mapped sources that need an attempt now: a scheduled retry whose time has come, or no run at all (even when the runtime is
-        down: the attempt fails and retries). A source that has a run is not re-walked here (O5); a restart trigger is a later step."""
+        """Mapped sources that need an attempt now: a scheduled retry whose time has come, no run at all (even when the runtime is down:
+        the attempt fails and retries), or a runtime that started after the newest run (T2, the restart trigger; an unreachable runtime
+        or one that does not say is simply not a reason). Otherwise a source with a run is not re-walked (O5)."""
         if self._gateway is None or self._store is None:
             return []
-        now, due = self._now(), []
+        now, due, started = self._now(), [], False   # started: the runtime start time, asked at most once per call (None = unknown)
         for source in self._map:
             e = self._entries.get(source) or _Entry()
             if source in self._busy or e.stop:
@@ -174,13 +175,25 @@ class Attempts:
             if e.next_at is not None:
                 if now >= e.next_at:
                     due.append(source)
-            elif not e.ok_at:
+            else:
                 try:
-                    if self._last_run(source) is None:
-                        due.append(source)
+                    last = e.good_at or (self._last_run(source) or (None, None))[1]   # no database read once this process has a run
                 except DiscoveryError:
-                    pass                                     # database down or source unknown: nothing to attempt now
+                    continue                                 # database down or source unknown: nothing to attempt now
+                if last is None:
+                    due.append(source)
+                    continue
+                if started is False:
+                    started = self._runtime_started_at()
+                if started and started > last:
+                    due.append(source)
         return due
+
+    def _runtime_started_at(self) -> datetime | None:
+        try:
+            return self._gateway.runtime_started_at()
+        except GatewayError:
+            return None                                      # a down runtime is the next tick's business, never a failed source
 
     def run_due(self) -> dict[str, str]:
         """One tick: each due source, one at a time; an AUTH_FAILED ends the pass. Returns source -> "ok" or the fixed error code (failures are also in the state)."""

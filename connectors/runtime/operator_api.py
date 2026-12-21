@@ -238,7 +238,7 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None, dis
         def do_GET(self):
             if self.path == "/livez":
                 self._route = "livez"
-                return self._json(200, {"status": "ok"})
+                return self._json(200, {"status": "ok", "started_at": service.started_at()})   # the process start only: Core restarts discovery after it
             match = _INSTANCE_PATH.fullmatch(self.path)
             self._route = "instances" if self.path == "/v1/instances" else "instance" if match and match.group(2) is None else "unknown"
             if not self._authorised():

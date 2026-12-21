@@ -71,6 +71,13 @@ def class_proposals(cur, class_run_id: int, state: str | None) -> list[dict[str,
     return [dict(r) for r in cur.fetchall()]
 
 
+def proposal_source_id(cur, proposal_id: int) -> int | None:
+    """Plain read (no row lock): the source a proposal belongs to, so the caller can take the source lock BEFORE the proposal lock."""
+    cur.execute("SELECT c.source_id FROM discovery_proposals p JOIN discovery_class_runs c USING (class_run_id) WHERE p.proposal_id = %s", (proposal_id,))
+    row = cur.fetchone()
+    return row["source_id"] if row else None
+
+
 def lock_proposal(cur, proposal_id: int) -> dict[str, Any] | None:
     """The proposal plus the discovery run it belongs to (for the audit row), locked until the transaction ends."""
     cols = ", ".join("p." + c for c in _COLUMNS)

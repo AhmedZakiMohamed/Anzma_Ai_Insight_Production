@@ -29,6 +29,9 @@ class FakeService:
     def snapshot(self):
         return {"instances": []}
 
+    def started_at(self):
+        return "2026-12-20T10:00:00+00:00"
+
     def instance_snapshot(self, instance_id):
         return {"instance_id": instance_id}
 

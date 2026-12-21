@@ -183,3 +183,31 @@ def test_the_audit_says_auto_approved_only_when_something_was_auto_approved(stor
     store.audits.clear()
     assert box.classify_latest("S1").auto_approved_count == 0
     assert store.audits[0][1]["message"] == "classified by discovery"
+
+
+def test_decide_takes_the_source_lock_before_the_proposal_lock(box, store):
+    box.classify_latest("S1")
+    store.events.clear()
+    box.decide(decided(box, "z").proposal_id, True, 1)
+    assert store.events == ["proposal_read", "source_lock", "proposal_lock", "set_state"]
+
+
+def test_a_classification_cannot_read_decisions_while_a_decision_is_in_flight(box, store):
+    from fakes.discovery_class import Blocked
+    box.classify_latest("S1")
+    store.locks.clear()
+    seen = []
+
+    def classification_tries_now():   # runs between the decision's lock and its commit
+        try:
+            box.classify_latest("S1")
+        except Blocked:
+            seen.append("blocked")
+
+    store.on_update, store.enforce = classification_tries_now, True
+    box.decide(decided(box, "z").proposal_id, True, 7)
+    store.on_update, store.enforce = None, False
+    store.locks.clear()
+    assert seen == ["blocked"]
+    box.classify_latest("S1")                      # after the decision: it is read and carried
+    assert (decided(box, "z").state, decided(box, "z").decided_by) == ("approved", 7)

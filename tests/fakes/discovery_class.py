@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from fakes.discovery import NOW, MemoryStore
 
-NAMES = ("discovery_class_schema_ready", "decided_proposals", "source_building_id", "building_assets", "insert_class_run", "insert_proposals", "latest_class_run",
-         "class_proposals", "lock_proposal", "set_proposal_state", "prune_class_runs")
+class Blocked(Exception):
+    pass
+
+
+NAMES = ("lock_discovery_source", "discovery_class_schema_ready", "decided_proposals", "source_building_id", "building_assets", "insert_class_run", "insert_proposals", "latest_class_run",
+         "class_proposals", "lock_proposal", "proposal_source_id", "set_proposal_state", "prune_class_runs")
 
 
 class ClassStore(MemoryStore):
@@ -13,6 +17,7 @@ class ClassStore(MemoryStore):
         super().__init__(**kw)
         self.assets, self.building_id, self.class_schema_ready = list(assets), building_id, class_schema_ready
         self.class_runs, self.proposals, self.reads, self.ids = [], [], [], {"run": 0, "proposal": 0}
+        self.events, self.locks, self.on_update, self.enforce = [], {}, None, False
 
     def apply(self, monkeypatch):
         from app.boxes.db import api
@@ -51,7 +56,22 @@ class ClassStore(MemoryStore):
     def class_proposals(self, cur, class_run_id, state):
         return [p for p in self.proposals if p["class_run_id"] == class_run_id and state in (None, p["state"])]
 
+    def lock_discovery_source(self, cur, source_id):
+        """A second session asking for a source lock that another still holds would wait: here it raises ``Blocked``."""
+        self.events.append("source_lock")
+        if not self.enforce:   # switched on by a test that models two sessions (the fake has no commit hook to release a lock)
+            return
+        if self.locks.get(source_id, id(cur)) != id(cur):
+            raise Blocked
+        self.locks[source_id] = id(cur)
+
+    def proposal_source_id(self, cur, proposal_id):
+        self.events.append("proposal_read")
+        p = next((p for p in self.proposals if p["proposal_id"] == proposal_id), None)
+        return None if p is None else next(r["source_id"] for r in self.class_runs if r["class_run_id"] == p["class_run_id"])
+
     def lock_proposal(self, cur, proposal_id):
+        self.events.append("proposal_lock")
         p = next((p for p in self.proposals if p["proposal_id"] == proposal_id), None)
         return None if p is None else {**p, "run_id": next(r["run_id"] for r in self.class_runs if r["class_run_id"] == p["class_run_id"])}
 
@@ -59,6 +79,9 @@ class ClassStore(MemoryStore):
         return [p for p in self.proposals if p["class_run_id"] == class_run_id and p["state"] in ("approved", "rejected")]
 
     def set_proposal_state(self, cur, proposal_id, state, decided_by):
+        self.events.append("set_state")
+        if self.on_update:
+            self.on_update()
         p = next(p for p in self.proposals if p["proposal_id"] == proposal_id)
         if p["state"] != "needs_review":   # the real UPDATE has WHERE state = 'needs_review'
             return {}

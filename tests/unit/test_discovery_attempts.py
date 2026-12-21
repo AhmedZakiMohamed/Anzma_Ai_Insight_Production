@@ -39,7 +39,12 @@ def snap(**over):
 
 class Gateway:
     def __init__(self, *outcomes):
-        self.outcomes, self.calls = list(outcomes), []
+        self.outcomes, self.calls, self.started = list(outcomes), [], None   # started: runtime start time, or a GatewayError
+
+    def runtime_started_at(self):
+        if isinstance(self.started, Exception):
+            raise self.started
+        return self.started
 
     def discover(self, instance_id):
         self.calls.append(instance_id)
@@ -225,6 +230,53 @@ def test_sources_due_no_run_is_due_even_when_the_runtime_is_down():
     assert w.a.sources_due() == []
     w.clock.tick(MIN5)
     assert w.a.sources_due() == ["S1", "S2"]
+
+
+def test_a_runtime_started_after_the_newest_run_makes_the_source_due_once():
+    w = World()
+    w.a.run_due()
+    w.clock.tick(HOUR)
+    w.gateway.started = w.clock() - MIN5                       # started after the run, before now
+    assert w.a.sources_due() == ["S1", "S2"] and w.a.run_due() == {"S1": "ok", "S2": "ok"}
+    assert w.a.sources_due() == []                              # the new runs are newer than the start: no loop
+    assert len(w.gateway.calls) == 4
+
+
+def test_a_runtime_started_before_the_newest_run_or_saying_nothing_is_not_a_reason():
+    w = World()
+    w.a.run_due()
+    w.clock.tick(HOUR)
+    for started in (T0 - MIN5, T0, None):
+        w.gateway.started = started
+        assert w.a.sources_due() == []
+
+
+def test_a_restart_makes_a_source_with_a_stored_run_due_after_a_core_restart():
+    w = World()
+    w.a.discover_now("S1")
+    fresh = w.build(w.gateway)                                   # Core restarted: no in-memory success
+    w.gateway.started = T0 + MIN5
+    assert fresh.sources_due() == ["S1", "S2"]
+
+
+def test_an_unreachable_runtime_is_not_a_reason_and_no_source_fails():
+    w = World()
+    w.a.run_due()
+    w.gateway.started = GatewayError("UNREACHABLE")
+    assert w.a.sources_due() == [] and w.a.state("S1").status == "ok"
+
+
+def test_a_restart_discovery_refused_too_soon_is_retried_after_the_runtimes_wait():
+    w = World(snap(), snap(), GatewayError("RATE_LIMITED", retry_after=600))
+    w.a.run_due()
+    w.clock.tick(MIN5)
+    w.gateway.started = w.clock()
+    assert w.a.run_due() == {"S1": "RATE_LIMITED", "S2": "ok"}
+    s = w.a.state("S1")
+    assert s.status == "retrying" and s.next_attempt_at == w.clock() + timedelta(seconds=600)
+    assert w.a.sources_due() == []
+    w.clock.tick(timedelta(seconds=600))
+    assert w.a.sources_due() == ["S1"]
 
 
 def test_no_runtime_means_not_configured_and_nothing_is_due():
