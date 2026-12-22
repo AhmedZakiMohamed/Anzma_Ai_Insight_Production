@@ -58,9 +58,12 @@ def decided_proposals(cur, class_run_id: int) -> list[dict[str, Any]]:
     return [dict(r) for r in cur.fetchall()]
 
 
-def latest_class_run(cur, source_id: int) -> dict[str, Any] | None:
-    cur.execute("""SELECT class_run_id, run_id, created_at, building_id, multi_building, node_count, auto_approved_count, needs_review_count
-                   FROM discovery_class_runs WHERE source_id = %s ORDER BY class_run_id DESC LIMIT 1""", (source_id,))
+def latest_class_run(cur, source_id: int, test_data: bool | None = None) -> dict[str, Any] | None:
+    cur.execute("""SELECT class_run_id, run_id, created_at, building_id, multi_building, node_count, auto_approved_count, needs_review_count,
+                          (SELECT test_data FROM discovery_runs r WHERE r.run_id = discovery_class_runs.run_id) AS test_data
+                   FROM discovery_class_runs WHERE source_id = %s
+                   AND (%s::boolean IS NULL OR run_id IN (SELECT run_id FROM discovery_runs WHERE test_data = %s))
+                   ORDER BY class_run_id DESC LIMIT 1""", (source_id, test_data, test_data))
     row = cur.fetchone()
     return dict(row) if row else None
 
@@ -95,8 +98,9 @@ def set_proposal_state(cur, proposal_id: int, state: str, decided_by: int) -> di
     return dict(row) if row else {}
 
 
-def prune_class_runs(cur, source_id: int, keep: int) -> None:
+def prune_class_runs(cur, source_id: int, keep: int, test_data: bool = False) -> None:
     """Retention: delete classification runs (and their proposals) older than the newest ``keep`` of the source. Nodes are not touched."""
-    old = "SELECT class_run_id FROM discovery_class_runs WHERE source_id = %s ORDER BY class_run_id DESC OFFSET %s"
-    cur.execute(f"DELETE FROM discovery_proposals WHERE class_run_id IN ({old})", (source_id, keep))
-    cur.execute(f"DELETE FROM discovery_class_runs WHERE class_run_id IN ({old})", (source_id, keep))
+    old = ("SELECT class_run_id FROM discovery_class_runs WHERE source_id = %s AND run_id IN (SELECT run_id FROM discovery_runs WHERE test_data = %s) "
+           "ORDER BY class_run_id DESC OFFSET %s")
+    cur.execute(f"DELETE FROM discovery_proposals WHERE class_run_id IN ({old})", (source_id, test_data, keep))
+    cur.execute(f"DELETE FROM discovery_class_runs WHERE class_run_id IN ({old})", (source_id, test_data, keep))

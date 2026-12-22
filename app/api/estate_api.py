@@ -3,7 +3,8 @@ view and the Discovery box the health rule. Nothing here writes, creates a Core 
 Authorization (the middleware already refused users without the permission: ``dashboard.view`` for the summary, ``equipment.view`` for the
 node list; this module checks again, fail closed): only building-wide
 scope rows count (one source feeds several systems). A source outside the caller's buildings is "not found", same body as an unknown one.
-Every ``name`` and ``vendor_type`` is untrusted vendor text: show it as text, never as markup. Vendor paths are never returned."""
+The merged tree (``equipment.view``) takes one building code; an unknown, out-of-scope or source-less building gives the same empty answer.
+Every ``name``, system, vendor and ``vendor_type`` is untrusted vendor text: show it as text, never as markup. Vendor paths are never returned."""
 from __future__ import annotations
 
 from typing import Literal
@@ -27,6 +28,13 @@ def create_router(ingest: IngestAPI, dashboards: DashboardsAPI) -> APIRouter:
         with errors():
             rows = ingest.source_status(building_ids=ids)
             return dashboards.estate_overview([(r["source_code"], r["building_code"]) for r in rows], all_buildings=ids is None)
+
+    @router.get("/tree", summary="One building's merged tree of what its sources list")
+    def tree(request: Request, building: str = Query(min_length=1, max_length=64)):
+        ids, _ = scope(request, NODES_PERMISSION)
+        with errors():
+            codes = [r["source_code"] for r in ingest.source_status(building_ids=ids) if r["building_code"] == building]
+            return {"building": building, **dashboards.estate_tree(codes, all_buildings=ids is None)}
 
     @router.get("/{source}/nodes", summary="A flat page of the discovered tree of one source")
     def nodes(request: Request, source: str = SOURCE, kind: Literal["building", "floor", "zone", "equipment", "point", "other"] | None = None,

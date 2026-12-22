@@ -35,10 +35,10 @@ def box(status, complete=True, *, run=True, proposals=True, degraded=False, stat
 
 
 @pytest.mark.parametrize("status,complete,cls", list(itertools.product(STATES, (True, False), ("not_run", "ok", "degraded"))))
-def test_truth_table_healthy_only_when_ok_complete_and_classification_ok(status, complete, cls):
+def test_truth_table_healthy_only_when_ok_and_complete_whatever_the_classification(status, complete, cls):
     h = box(status, complete, proposals=cls != "not_run", degraded=cls == "degraded").source_health("S1")
     assert isinstance(h, SourceHealth) and h.classification == cls and h.discovery.status == status
-    assert h.healthy is (status == "ok" and complete and cls == "ok") and h.run.complete is complete
+    assert h.healthy is (status == "ok" and complete) and h.run.complete is complete
 
 
 def test_never_run_source_is_not_healthy_and_has_no_run():

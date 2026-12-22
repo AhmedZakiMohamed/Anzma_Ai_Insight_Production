@@ -106,3 +106,21 @@ def test_the_trusted_port_is_not_on_ingestapi_and_no_router_or_discovery_module_
     imports_ingestion = [str(p.relative_to(REPO)) for p in (REPO / "app/boxes/discovery").rglob("*.py")
                          if re.search(r"boxes\.ingestion|boxes import ingestion", p.read_text(encoding="utf-8"))]
     assert not imports_ingestion
+
+
+def test_the_switch_lets_test_data_in_and_nothing_else():
+    from app.boxes.discovery.impl.trusted import store_checked
+    rec = Recorder()
+    store_checked(rec, "src", snap(evidence_origin="lab_restored_backup"), expected_connector_id=CONNECTOR, accept_test_data=True)
+    assert len(rec.calls) == 1
+    for bad in (snap(evidence_origin="made_up"), snap(evidence_origin="lab_restored_backup", scope="site_wide")):
+        with pytest.raises(DiscoveryError):
+            store_checked(rec, "src", bad, expected_connector_id=CONNECTOR, accept_test_data=True)
+
+
+def test_the_switch_is_off_unless_set_to_exactly_1():
+    from app.boxes.config.impl.settings import load_discovery_settings
+    assert load_discovery_settings({}).accept_test_data is False
+    assert load_discovery_settings({"ANZMA_DISCOVERY_ACCEPT_TEST_DATA": "1"}).accept_test_data is True
+    for v in ("0", "true", "yes", " "):
+        assert load_discovery_settings({"ANZMA_DISCOVERY_ACCEPT_TEST_DATA": v}).accept_test_data is False

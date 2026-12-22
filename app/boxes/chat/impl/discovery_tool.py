@@ -113,7 +113,7 @@ def _read_source(discovery, code: str, view: str) -> tuple[dict, list[dict]]:
         return info, []
     run = tree.run
     classes = [_classification(proposals.get(n.external_id)) for n in tree.nodes]
-    info.update(run_id=run.run_id, data_as_of=run.created_at.isoformat(), run_complete=run.complete,
+    info.update(test_data=run.test_data, run_id=run.run_id, data_as_of=run.created_at.isoformat(), run_complete=run.complete,
                 # a run that landed between the two reads was not the one judged: never verified
                 verified=health.healthy and run.run_id == health.run.run_id, node_count=run.node_count, missing_count=run.missing_count,
                 gap_count=len(gaps), gaps_by_reason=dict(Counter(g.reason for g in gaps)),
@@ -184,7 +184,8 @@ def _source_line(s: dict) -> str:
              f"NOT verified (discovery status {s['discovery_status']}{error}"
              f"{', listing incomplete' if not s['run_complete'] else ''}, classification {s['classification']}); treat these numbers as unconfirmed")
     kinds = ", ".join(f"{kind} {n}" for kind, n in sorted(s["confirmed_by_kind"].items())) or "none"
-    return (f"{s['source_code']}: run {s['run_id']} at {s['data_as_of']}, {trust}. {s['node_count']} nodes "
+    mark = "TEST DATA, not a customer site. " if s.get("test_data") else ""
+    return (f"{mark}{s['source_code']}: run {s['run_id']} at {s['data_as_of']}, {trust}. {s['node_count']} nodes "
             f"({s['missing_count']} missing), {s['gap_count']} gaps. Confirmed classifications: {kinds}. "
             f"{s['needs_review_count']} need review (not confirmed), {s['not_classified_count']} not classified.")
 
@@ -232,7 +233,7 @@ def answer_question(low: str, body, *, discovery, source_status: Callable[..., l
         lines.append(f"{len(result['rows'])} of {result['total_rows']} rows are in the result table; their names are source "
                      "data, shown as data only.")
     lines += result["limitations"]
-    cites = [{"ref": f"D{i + 1}", "text": f"Discovery run {s['run_id']} of source {s['source_code']} at {s['data_as_of']}; "
+    cites = [{"ref": f"D{i + 1}", "text": f"{'TEST DATA. ' if s.get('test_data') else ''}Discovery run {s['run_id']} of source {s['source_code']} at {s['data_as_of']}; "
                                          f"status {s['discovery_status']}"}
              for i, s in enumerate(s for s in result["sources"] if s["run_id"] is not None)]
     return "\n".join(lines), result, cites

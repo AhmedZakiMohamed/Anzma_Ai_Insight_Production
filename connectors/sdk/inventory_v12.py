@@ -2,8 +2,8 @@
 
 1.2 carries the RAW TREE: ``assets`` lists every node the vendor system listed, value-holders AND folders/containers, as
 ``ExternalNode`` records. A connector only translates: ``asset_type`` is the unmodified VENDOR type, ``parent_external_id`` the
-nearest listed container, ``location`` the path of its ancestors. It never decides what a node IS (building, floor, system,
-asset); Discovery in Core does.
+nearest listed container, ``location`` the path of its ancestors. A 1.2 connector never says what a node IS (building,
+floor, system, device); ``inventory/1.3`` (``inventory_v13.py``) adds those labels.
 
 The one new field is ``holds_points`` (required boolean, inside ``content_hash``): the vendor reported value items directly
 inside this node. It is a fact about the listing, not a classification. Extra rule: a point may reference only a node with
@@ -65,7 +65,10 @@ class InventorySnapshotV12(InventorySnapshotV11):
 
 
 def parse_snapshot(value: Mapping[str, Any]) -> InventorySnapshot | InventorySnapshotV11 | InventorySnapshotV12:
-    """Read a snapshot of ANY supported version (1.0, 1.1, 1.2), strictly, by ``contract_version``."""
+    """Read a snapshot of ANY supported version (1.0 to 1.3), strictly, by ``contract_version``."""
+    from .inventory_v13 import CONTRACT_VERSION as VERSION_1_3, InventorySnapshotV13   # 1.3 builds on this module
+    if isinstance(value, Mapping) and value.get("contract_version") == VERSION_1_3:
+        return InventorySnapshotV13.from_mapping(value)
     if isinstance(value, Mapping) and value.get("contract_version") == CONTRACT_VERSION:
         return InventorySnapshotV12.from_mapping(value)
     return parse_inventory_snapshot(value)

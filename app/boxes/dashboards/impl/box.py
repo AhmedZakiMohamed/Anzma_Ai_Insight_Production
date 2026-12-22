@@ -164,6 +164,9 @@ class DashboardsImpl:
     def estate_overview(self, sources, *, all_buildings=False) -> dict:
         return estate.overview(self.discovery, sources, all_buildings)
 
+    def estate_tree(self, sources, *, all_buildings=False) -> dict:
+        return estate.tree(self.discovery, sources, all_buildings)
+
     def estate_nodes(self, source, kind=None, limit=200, offset=0, *, all_buildings=False) -> dict:
         return estate.nodes(self.discovery, source, kind, limit, offset, all_buildings)
 

@@ -479,6 +479,7 @@ class DiscoverySettings:
     token_file: str = field(default="", repr=False)    # a path, read by the gateway at each call; never the token itself
     source_map: tuple = ()                             # ((source_code, instance_id, connector_id), ...)
     timeout_seconds: int = 700
+    accept_test_data: bool = False                     # test installs only; exactly "1" turns it on
 
 
 def _discovery_url(raw: str) -> str:
@@ -519,6 +520,7 @@ def load_discovery_settings(environ: Mapping[str, str] | None = None) -> Discove
     url = v.get("ANZMA_DISCOVERY_RUNTIME_URL", "").strip()
     token_file = v.get("ANZMA_DISCOVERY_TOKEN_FILE", "").strip()
     source_map = _discovery_map(v.get("ANZMA_DISCOVERY_SOURCE_MAP", "").strip())
+    test_data = v.get("ANZMA_DISCOVERY_ACCEPT_TEST_DATA", "") == "1"
     try:
         timeout = int(v.get("ANZMA_DISCOVERY_TIMEOUT_SECONDS", "700"))
     except ValueError:
@@ -529,10 +531,10 @@ def load_discovery_settings(environ: Mapping[str, str] | None = None) -> Discove
     if not url:
         if token_file or source_map:
             raise InvalidSetting("ANZMA_DISCOVERY_RUNTIME_URL is required when the other discovery settings are set.")
-        return DiscoverySettings(timeout_seconds=timeout)
+        return DiscoverySettings(timeout_seconds=timeout, accept_test_data=test_data)
     if not token_file:
         raise InvalidSetting("ANZMA_DISCOVERY_TOKEN_FILE is required when ANZMA_DISCOVERY_RUNTIME_URL is set.")
-    return DiscoverySettings(_discovery_url(url), token_file, source_map, timeout)
+    return DiscoverySettings(_discovery_url(url), token_file, source_map, timeout, test_data)
 
 
 # ---------------------------------------------------------------- the whole object

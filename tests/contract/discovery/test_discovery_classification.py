@@ -45,7 +45,7 @@ def expect(code, status, fn):
 
 
 def test_method_shapes_match_the_fake_and_the_version_is_bumped():
-    assert api.CONTRACT_VERSION == "1.8.0"
+    assert api.CONTRACT_VERSION == "1.10.0"
     for name, params in METHODS.items():
         assert list(inspect.signature(getattr(api.DiscoveryAPI, name)).parameters) == params
         assert list(inspect.signature(getattr(FakeDiscovery, name)).parameters) == params
@@ -237,15 +237,9 @@ def test_a_classification_cannot_read_decisions_while_a_decision_is_in_flight(bo
     assert (decided(box, "z").state, decided(box, "z").decided_by) == ("approved", 7)
 
 
-def test_single_building_run_is_the_latest_run_only_when_its_classification_found_one_building(box, store):
-    assert box.single_building_run("S1") is None                                   # a run, not classified yet
+def test_a_classification_no_longer_makes_an_unlabelled_source_visible_to_one_building_callers(box, store):
     box.classify_latest("S1")
-    latest = box.latest_tree("S1").run.run_id
-    assert box.single_building_run("S1") == latest
-    box.run_discovery_from_nodes("S1", NODES + [n("b2", "building", "Annex")])
-    assert box.single_building_run("S1") is None                                   # classification of an older run
-    box.classify_latest("S1")
-    assert box.latest_classification("S1").multi_building and box.single_building_run("S1") is None
+    assert box.single_building_run("S1") is None          # decided by the connector's labels (test_discovery_site.py)
     expect("SOURCE_NOT_FOUND", 404, lambda: box.single_building_run("NOPE"))
 
 

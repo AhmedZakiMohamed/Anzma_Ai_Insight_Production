@@ -15,7 +15,7 @@ WITH expected_tables(name) AS (VALUES
   ('inventory_snapshots'),('inventory_snapshot_issues'),('inventory_snapshot_assets'),('inventory_snapshot_points'),('inventory_authority'),
   ('connector_manifests'),
   ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit'),
-  ('discovery_class_runs'),('discovery_proposals')),
+  ('discovery_class_runs'),('discovery_proposals'),('discovery_item_settings')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),
@@ -39,7 +39,11 @@ expected_indexes(name) AS (VALUES
   ('uq_dashboard_layouts_user'),('uq_dashboard_layouts_role'),('idx_dashboard_layouts_updated'),
   ('uq_roles_personal_user')),
 expected_columns(tbl, col) AS (VALUES
-  ('inventory_snapshot_assets','holds_points'),
+  ('inventory_snapshot_assets','holds_points'),('inventory_snapshot_assets','role'),('inventory_snapshot_assets','system'),
+  ('inventory_snapshot_assets','category'),('inventory_snapshot_assets','safety'),('inventory_snapshot_assets','number'),
+  ('inventory_snapshot_assets','vendor'),
+  ('discovery_runs','test_data'),
+  ('discovery_raw_nodes','labels'),('discovery_tree_nodes','labels'),
   ('alerts','incident_id'),('alerts','evidence'),('alerts','resolved_ts'),('alerts','explanation'),
   ('alerts','explanation_source'),('alerts','explained_at'),('incidents','grouping_rule'),
   ('telemetry_records','value'),('telemetry_records','quality'),('telemetry_records','source_id'),

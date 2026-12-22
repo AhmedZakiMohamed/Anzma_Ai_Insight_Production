@@ -50,8 +50,10 @@ class ClassStore(MemoryStore):
             self.ids["proposal"] += 1
             self.proposals.append({"decided_by": None, "decided_at": None, **r, "proposal_id": self.ids["proposal"], "class_run_id": class_run_id})
 
-    def latest_class_run(self, cur, source_id):
-        return next((r for r in reversed(self.class_runs) if r["source_id"] == source_id), None)
+    def latest_class_run(self, cur, source_id, test_data=None):
+        kind = {r["run_id"]: r["test_data"] for r in self.runs}
+        found = next((r for r in reversed(self.class_runs) if r["source_id"] == source_id and test_data in (None, kind.get(r["run_id"], False))), None)
+        return found and {**found, "test_data": kind.get(found["run_id"], False)}
 
     def class_proposals(self, cur, class_run_id, state):
         return [p for p in self.proposals if p["class_run_id"] == class_run_id and state in (None, p["state"])]
@@ -88,8 +90,9 @@ class ClassStore(MemoryStore):
         p.update(state=state, decided_by=decided_by, decided_at=NOW)
         return p
 
-    def prune_class_runs(self, cur, source_id, keep):
-        mine = [r["class_run_id"] for r in self.class_runs if r["source_id"] == source_id]
+    def prune_class_runs(self, cur, source_id, keep, test_data=False):
+        mine = [r["class_run_id"] for r in self.class_runs if r["source_id"] == source_id and
+                any(run["run_id"] == r["run_id"] and run["test_data"] == test_data for run in self.runs)]
         gone = set(mine[:-keep]) if len(mine) > keep else set()
         self.proposals = [p for p in self.proposals if p["class_run_id"] not in gone]
         self.class_runs = [r for r in self.class_runs if r["class_run_id"] not in gone]

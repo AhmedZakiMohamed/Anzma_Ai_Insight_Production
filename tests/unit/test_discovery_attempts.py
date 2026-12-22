@@ -412,3 +412,14 @@ def test_health_shows_a_degraded_classification_check_while_discovery_stays_ok(m
     assert box.discovery_state("S1").status == "ok" and mem.runs[0]["node_count"] == 1 and not mem.class_runs
     assert h["status"] == "degraded" and h["checks"][-1] == {"name": "classification", "ok": False, "latency_ms": None,
                                                              "message": "classification failed after discovery: 1"}
+
+
+def test_test_data_is_refused_unless_the_switch_is_on_and_is_then_read_as_test_data():
+    lab = snap(evidence_origin="lab_restored_backup")
+    w = World(lab)
+    assert w.fail().code == "SNAPSHOT_REJECTED" and w.store.stored == []
+    w, seen = World(lab), []
+    w.a = att.Attempts(w.gateway, w.store, MAP, lambda source, **kw: seen.append(kw) or w._run(source), w._last_run, w.clock,
+                       accept_test_data=True)
+    w.a.discover_now("S1")
+    assert [s for s, _ in w.store.stored] == ["S1"] and seen == [{"evidence_origin": "lab_restored_backup"}]

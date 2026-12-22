@@ -25,7 +25,7 @@ from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, KINDS, MA
                                        AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, SourceHealth,
                                        TreeNode)
 
-CONTRACT_VERSION = "1.8.0"   # 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "1.10.0"   # 1.10.0: site_tree / place_item / confirm_safety and node labels (migration 033); single_building_run is decided by the labels and source_health no longer needs a classification (documented-behaviour change; MINOR). 1.9.0: discovery_box(accept_test_data=) lets a test install discover data marked lab_restored_backup (off by default; MINOR, additive). 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
@@ -90,10 +90,34 @@ class DiscoveryAPI(Protocol):
         proposals belong to the newest tree. Raises DiscoveryError (404 SOURCE_NOT_FOUND / NO_CLASSIFICATION, 503 incl. DISCOVERY_SCHEMA_NOT_APPLIED)."""
 
     def single_building_run(self, source_code: str) -> int | None:
-        """The one rule for showing a source to a caller who does not hold every building: the newest discovery run's id when the newest
-        classification was made from that run and found at most one building node, else None (never classified, stale or multi-building:
-        hide the source). One cheap read, no nodes. Check it again after reading (or compare the run read). Raises DiscoveryError
-        (404 SOURCE_NOT_FOUND, 503)."""
+        """The one rule for showing a source to a caller who does not hold every building: the newest discovery run's id when EVERY node
+        of it is labelled and at most one node (missing ones counted) has role ``building``, else None (never ran, unlabelled or
+        multi-building: hide the source). No classification involved. One cheap read, no nodes. Check it again after reading. Raises
+        DiscoveryError (404 SOURCE_NOT_FOUND, 503)."""
+
+    def site_tree(self, source_codes: Sequence[str]) -> dict:
+        """The merged tree of the newest visible run of each source (all in ONE Core building; the CALLER scopes them): plain data
+        {test_data, sources[{source_code, run_id (None = never ran), created_at, complete, test_data}], buildings[{number, names, items,
+        floors[{number, names, items, room_count, device_count, devices_per_system, rooms[{name, items, systems}], systems[{name,
+        devices}]}]}], systems[{name, device_count, vendors}], needs_placing[item + role, reason], unlabelled[item]}. ``item``:
+        {source_code, external_id, name, status, number, number_assigned, system, vendor, safety, safety_confirmed}. Every name is
+        untrusted text; no path. Missing items are listed and not counted. Raises DiscoveryError (404 SOURCE_NOT_FOUND, 422
+        SITE_TOO_LARGE when the runs together hold more than MAX_NODES items, 503)."""
+
+    def place_item(self, source_code: str, external_id: str, user_id: int, *, site_sources: Sequence[str],
+                   parent_source: str | None = None, parent_external_id: str | None = None, system: str | None = None,
+                   confirmed: Mapping[str, int] | None = None) -> dict:
+        """An engineer's placement: ``parent`` is an active floor or room (a room goes to a floor) of one of ``site_sources`` (the sources
+        of the same Core building the caller may see; default parent source = the item's own), ``system`` a system text already in that
+        building. Parent and system count only from runs with the same ``test_data`` as the item's. ``confirmed`` (source -> run id, for a
+        caller who does not hold every building): every source read is re-checked under the lock; one that is missing from it or has a
+        newer run is 404 SOURCE_NOT_FOUND. The reply names no parent outside ``site_sources`` and the item's source. Stored per source,
+        data kind and external_id, wins over the connector, survives rediscovery, audited. Applies no permission or scope. Raises DiscoveryError (404 SOURCE_NOT_FOUND / ITEM_NOT_FOUND, 409 ITEM_NOT_PLACEABLE / PARENT_INVALID,
+        422 NOTHING_TO_CHANGE / PLACEMENT_INVALID / SYSTEM_UNKNOWN / DECIDED_BY_INVALID, 503)."""
+
+    def confirm_safety(self, source_code: str, external_id: str, user_id: int, *, confirmed: Mapping[str, int] | None = None) -> dict:
+        """Record that a person checked one safety item; audited. Raises DiscoveryError (404 ITEM_NOT_FOUND, 422 NOTHING_TO_CHANGE when
+        the item is not flagged or already confirmed, 503)."""
 
     def proposals(self, source_code: str, state: str | None = None) -> list[Proposal]:
         """The proposals of the newest classification run, by external_id, optionally one state. Raises DiscoveryError (404 SOURCE_NOT_FOUND /
@@ -121,7 +145,7 @@ class DiscoveryAPI(Protocol):
 
     def source_health(self, source_code: str) -> SourceHealth:
         """The single ``healthy`` rule: never_run / retrying / failed / unverified are never healthy; ``ok`` with an incomplete newest run is not
-        healthy; classification ``not_run`` (no proposals) or ``degraded`` (box-wide classification or schema check failing) is not healthy. A source
+        healthy; the ``classification`` field (not_run | ok | degraded) is reported but no longer part of ``healthy``. A source
         that never ran answers healthy False, run None (no error); a state read that fails counts as ``unverified``. Raises DiscoveryError
         (404 SOURCE_NOT_FOUND, 503) for the other reads."""
 
@@ -138,8 +162,9 @@ class DiscoveryAPI(Protocol):
 
 
 def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None,
-                  gateway: ConnectorGateway | None = None, source_map: Sequence[tuple[str, str, str]] = ()) -> DiscoveryAPI:
+                  gateway: ConnectorGateway | None = None, source_map: Sequence[tuple[str, str, str]] = (),
+                  accept_test_data: bool = False) -> DiscoveryAPI:
     """The real implementation over the operational connections. ``inventory_store`` and ``gateway`` are the slice 2b ports (None =
     that link is not configured); ``source_map`` is (source_code, instance_id, connector_id) triples."""
     from app.boxes.discovery.impl.box import DiscoveryImpl   # lazy: impl imports api.py
-    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store, gateway, source_map)
+    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store, gateway, source_map, accept_test_data)

@@ -1,0 +1,10 @@
+[
+  {"id": "bms-b1", "type": "site", "name": "Tower", "role": "building", "number": "12"},
+  {"id": "bms-f3", "type": "level", "name": "Level 3", "parent_id": "bms-b1", "role": "floor", "number": "3"},
+  {"id": "bms-srv", "type": "space", "name": "Server Room", "parent_id": "bms-f3", "role": "room"},
+  {"id": "bms-stat", "type": "stat", "name": "T-301", "parent_id": "bms-srv", "role": "device", "system": "BMS", "category": "HVAC", "safety": false, "vendor": "Acme Controls"},
+  {"id": "bms-smoke", "type": "detector", "name": "SD-301", "parent_id": "bms-srv", "role": "device", "system": "Fire alarm", "category": "FIRE_ALARM", "safety": true},
+  {"id": "bms-ahu", "type": "airhandler", "name": "AHU-3", "parent_id": "bms-f3", "role": "device", "system": "BMS", "category": "HVAC", "safety": false},
+  {"id": "bms-spare", "type": "meter", "name": "Spare meter", "role": "device", "system": "BMS"},
+  {"id": "bms-misc", "type": "folder", "name": "Trend logs", "parent_id": "bms-b1", "role": "other"}
+]

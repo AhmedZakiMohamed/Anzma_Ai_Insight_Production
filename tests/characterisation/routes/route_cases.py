@@ -329,6 +329,10 @@ CASES = [
     # are recorded inside the isolated runner, never by hand.
     Case("GET /api/v1/estate", "forbidden-system-restricted-scope", "restricted", "GET", "/api/v1/estate", 403, {}),
     Case("GET /api/v1/estate/{source}/nodes", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/estate/{c.source_code}/nodes", 403, {}),
+    # Merged tree and placement routes (step B): refusals only, like the other discovery and estate routes.
+    Case("GET /api/v1/estate/tree", "forbidden-system-restricted-scope", "restricted", "GET", "/api/v1/estate/tree?building=x", 403, {}),
+    Case("POST /api/v1/discovery/{source}/placements", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/placements", 403, {"json": {"external_id": "x", "system": "x"}}),
+    Case("POST /api/v1/discovery/{source}/safety-confirmations", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/safety-confirmations", 403, {"json": {"external_id": "x"}}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "source-key", "source", "GET", f"/api/v1/ingest/batches/{BATCH_ID}", 200, {}),
     Case("GET /api/v1/ingest/batches/{batch_id}", "unknown-batch", "source", "GET", "/api/v1/ingest/batches/00000000-0000-4000-8000-000000000000", 404, {}),
     # --- the destructive user routes last

@@ -17,7 +17,7 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 from connectors.sdk import (CanonicalEvent, ConnectorHealth, ConnectorManifest, ConnectionTest,
-                            Page, load_manifest)
+                            LabelledNode, Page, load_manifest)
 from connectors.engine.acceptance import require_full_acceptance  # noqa: F401  (moved to the engine; same function)
 from connectors.engine.batch import envelope
 from connectors.engine.errors import ConnectorError
@@ -28,6 +28,7 @@ from connectors.reference_rest.checkpoint import SyncCheckpointStore
 
 
 PAGE_LIMIT = 100
+INVENTORY_PAGE_LIMIT = 100   # the source's own page cap; a caller may ask for more and follows next_cursor
 MAX_PAGES = 1000
 MAX_RETRIES = 3
 MAX_RESPONSE_BYTES = 1_000_000
@@ -200,6 +201,27 @@ class ReferenceRESTConnector:
             return Page(tuple(normalized), next_cursor, complete)
         except ValueError as exc:
             raise ConnectorError(f"invalid upstream page metadata: {exc}", category=ErrorCategory.PROTOCOL) from None
+
+    def discover_nodes(self, *, cursor: str | None = None, limit: int = 100) -> Page[LabelledNode]:
+        """The source's node list with its own labels (inventory/1.3). This source lists no points."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ConnectorError("limit must be between 1 and 1000")
+        params = {"limit": str(min(limit, INVENTORY_PAGE_LIMIT))}
+        if cursor is not None:
+            params["cursor"] = cursor
+        payload = _request(self.base_url + "/v1/inventory?" + urllib.parse.urlencode(params), self.token,
+                           self.timeout, self.retries, self.peer_check)
+        items, complete = payload.get("items"), payload.get("complete")
+        if not isinstance(items, list) or not isinstance(complete, bool):
+            raise ConnectorError("upstream inventory page omitted items or completeness", category=ErrorCategory.PROTOCOL)
+        try:
+            nodes = tuple(LabelledNode(
+                item["id"], item["type"], item.get("name"), item.get("parent_id"), holds_points=False,
+                role=item.get("role", "other"), system=item.get("system"), category=item.get("category"),
+                safety=item.get("safety"), number=item.get("number"), vendor=item.get("vendor")) for item in items)
+            return Page(nodes, payload.get("next_cursor"), complete)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise ConnectorError("upstream returned an invalid inventory node", category=ErrorCategory.INVALID_SOURCE_DATA) from None
 
     def test_connection(self) -> ConnectionTest:
         started = time.monotonic()

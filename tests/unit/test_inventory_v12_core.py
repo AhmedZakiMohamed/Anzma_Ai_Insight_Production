@@ -105,7 +105,7 @@ def test_the_insert_stores_the_contract_version_and_holds_points():
     cur = _insert({"contract_version": "inventory/1.2", "assets": assets})
     assert "inventory/1.1" not in cur.sql[0][0] and cur.sql[0][1][2] == "inventory/1.2"
     sql, rows = cur.many[0]
-    assert "holds_points" in sql and rows[0][-1] is False
+    assert "holds_points" in sql and rows[0][7] is False
 
 
 def test_a_1_1_insert_keeps_1_1_and_stores_holds_points_as_null():

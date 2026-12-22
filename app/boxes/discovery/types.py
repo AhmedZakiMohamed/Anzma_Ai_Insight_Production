@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, Mapping
 
 MAX_NODES = 50_000            # one run; a larger listing is refused, never cut
 MAX_ID_LENGTH = 128           # same bound as the inventory tables (migration 025)
@@ -12,6 +13,10 @@ KIND_UNCLASSIFIED = "unclassified"   # slice 1 classifies nothing; slice 3 adds 
 KIND_SOURCE = "source"
 VIEWS = ("physical", "logical")      # latest_tree views; physical is the default
 STATUS_ACTIVE, STATUS_MISSING = "active", "missing"
+# The connector's own labels on a node (inventory/1.3); copied, never inferred. None on a node = unlabelled.
+LABELS = ("role", "system", "category", "safety", "number", "vendor")
+ROLES = ("building", "floor", "room", "device", "other")
+MAX_LABEL_LENGTH = 128
 # Gap reasons. A node stores EVERY reason that applies, in this order.
 GAP_REASONS = ("orphan_parent_missing", "parent_cycle", "discovery_incomplete", "no_data", "unmapped_points")
 
@@ -26,6 +31,7 @@ class RawNode:
     path: str | None
     point_count: int                  # points held directly by this node
     listing_complete: bool = True     # False: the vendor listing for this node was partial or failed
+    labels: Mapping[str, Any] | None = None   # LABELS keys
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,7 @@ class TreeNode:
     name: str | None
     path: str | None
     point_count: int
+    labels: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,7 @@ class DiscoveryRun:
     missing_count: int                # ALL nodes currently marked missing (not only the ones that went missing in this run)
     gap_count: int                    # (node, reason) pairs
     returned_count: int = 0
+    test_data: bool = False           # made from test data, not a customer site: every reader says so
 
 
 @dataclass(frozen=True)
@@ -116,6 +124,7 @@ class ClassificationRun:
     node_count: int
     auto_approved_count: int
     needs_review_count: int
+    test_data: bool = False           # the classified run was made from test data
 
 
 @dataclass(frozen=True)
@@ -133,8 +142,8 @@ class DiscoveryState:
 
 @dataclass(frozen=True)
 class SourceHealth:
-    """The one health answer of a source. ``healthy`` only when ``discovery.status`` is ok AND the newest run is complete AND ``classification``
-    is ok. ``classification``: not_run (no proposals) | ok | degraded (a box-wide classification or schema check failing). ``run`` is None for a source that never ran."""
+    """The one health answer of a source. ``healthy`` only when ``discovery.status`` is ok AND the newest run is complete.
+    ``classification``: not_run (no proposals) | ok | degraded (a box-wide classification or schema check failing). ``run`` is None for a source that never ran."""
     discovery: DiscoveryState
     healthy: bool
     classification: str

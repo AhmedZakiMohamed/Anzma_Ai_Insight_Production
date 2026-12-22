@@ -66,3 +66,30 @@ def test_the_counts_show_the_items_not_yet_classified_so_they_add_up():
     js = (Path(__file__).resolve().parents[2] / "app/dashboard/static/estate.js").read_text(encoding="utf-8")
     assert 'row("Not yet classified", c.other)' in js
     assert 'row("Point items", c.point)' in js   # counts point items, not the points a device lists
+
+
+def test_test_data_is_labelled_on_the_panel_and_the_review_page():
+    static = Path(__file__).resolve().parents[2] / "app/dashboard/static"
+    assert "s.run.test_data" in (static / "estate.js").read_text(encoding="utf-8")
+    assert "run.test_data" in (static / "discovery.js").read_text(encoding="utf-8")
+
+
+def test_tree_reads_the_server_and_offers_changes_only_with_sources_manage():
+    assert '"/api/v1/estate/tree?building=" + encodeURIComponent(code)' in JS
+    assert '"/api/v1/discovery/" + encodeURIComponent(source)' in JS
+    assert '"placements"' in JS and '"safety-confirmations"' in JS
+    assert 'permissions.includes("sources.manage")' in JS and "canManage = false" in JS
+    assert "if (!ctx.canManage) return li;" in JS   # no place or confirm control without it
+
+
+def test_tree_shows_test_data_unhealthy_sources_and_the_server_message():
+    for text in ("data.test_data", "Test data, not a customer site.", "s.healthy === true", "listing incomplete", "no discovery result",
+                 "detail.message", "Needs placing", "Systems found", "Not checked by a person", "Unlabelled"):
+        assert text in JS
+
+
+
+def test_a_missing_building_is_marked_and_health_text_no_longer_mentions_classification():
+    assert 'b.items.filter(i => i.safety === true || i.status === "missing")' in JS
+    for name in ("estate.js", "discovery.js"):
+        assert "classification is degraded" not in (STATIC / name).read_text(encoding="utf-8")

@@ -92,7 +92,7 @@ Core's back-date limit (default 90 days, per source `set-backdate-limit`) applie
 
 Discovery (section 8) also reads two OPTIONAL top-level fields of the instance file (not `settings`, so every adapter can use them): `"source_code": "<Core source code>"`
 (without it the discover route answers `409 INSTANCE_NOT_READY`) and `"simulator": true` for a simulator-backed instance, whose snapshot then says
-`evidence_origin` `lab_restored_backup` instead of `live_customer_site` (owner decision O3; Core stores only live snapshots).
+`evidence_origin` `lab_restored_backup` instead of `live_customer_site` (owner decision O3; Core stores only live snapshots unless the test switch below is on). A test install may accept test data (`ANZMA_DISCOVERY_ACCEPT_TEST_DATA=1`). The reference REST adapter is always marked as test data.
 
 `source_code` and `building_code` in `settings` must match the provisioned source. Adapter settings are in each adapter's registration module
 (`connectors/<adapter>/registration.py`).

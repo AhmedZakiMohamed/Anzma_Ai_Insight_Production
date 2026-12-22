@@ -46,10 +46,11 @@ class Migration029(unittest.TestCase):
 
     def test_the_db_box_never_writes_core_and_only_deletes_old_classification(self):
         self.assertNotRegex(ROWS, r"(?i)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(assets|buildings|asset_external_ids|data_sources|locations)\b")
-        self.assertNotRegex(ROWS, r"(?i)\b(DELETE\s+FROM|UPDATE|TRUNCATE|DROP\s+TABLE)\s+discovery_(runs|raw_nodes|tree_nodes|audit)\b")
+        self.assertNotRegex(ROWS, r"(?i)\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE|TRUNCATE|DROP\s+TABLE)\s+discovery_(runs|raw_nodes|tree_nodes|audit)\b")
         self.assertEqual(sorted(re.findall(r"DELETE FROM (\w+)", ROWS)), ["discovery_class_runs", "discovery_proposals"])
         for name in set(re.findall(r"(?:INTO|FROM|UPDATE)\s+(discovery_\w+)", ROWS)):
-            self.assertIn(name, TABLES)
+            if name != "discovery_runs":   # read only, to tell test data from live; writes are refused above
+                self.assertIn(name, TABLES)
         for column in ("class_run_id", "multi_building", "asset_candidates", "metric_suggestions", "decided_by", "decided_at", "safety"):
             self.assertIn(column, SQL)
 

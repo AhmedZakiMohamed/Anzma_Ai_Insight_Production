@@ -242,3 +242,24 @@ def test_instance_file_fields_source_code_and_simulator_are_validated():
     for bad in (b'"source_code":"bad code!"', b'"simulator":"yes"'):
         with pytest.raises(ConfigurationError):
             parse_instance_file(doc.replace(b'"source_code":"site-a-bms","simulator":true', bad), "site-a", registry)
+
+
+def _walked(nodes):
+    return run(make_instance(FakeTree(nodes)))[0]
+
+
+def test_a_connector_that_labels_its_nodes_is_sent_as_inventory_1_3():
+    from connectors.sdk import LabelledNode, parse_snapshot as parse
+    body = _walked([LabelledNode("n1", "stat", "T", role="device", system="BMS", holds_points=True)])
+    assert body["contract_version"] == "inventory/1.3" and parse(body).assets[0].system == "BMS"
+
+
+def test_a_connector_that_does_not_label_stays_on_1_2():
+    assert _walked([node(1)])["contract_version"] == "inventory/1.2"
+
+
+def test_labelling_only_some_nodes_is_a_broken_adapter():
+    from connectors.sdk import LabelledNode
+    with pytest.raises(DiscoveryError) as e:
+        _walked([node(1), LabelledNode("n2", "stat", "T", role="device", holds_points=True)])
+    assert e.value.code == "SOURCE_ERROR"

@@ -49,15 +49,16 @@ def real(analytics_box=None, db=None, ids=None):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.2.0"
+    assert api.CONTRACT_VERSION == "2.3.0"
     shape = {n: list(inspect.signature(getattr(api.DashboardsAPI, n)).parameters)
-             for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "estate_overview", "estate_nodes", "health")}
+             for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "estate_overview", "estate_tree", "estate_nodes", "health")}
     assert shape == {"filter_options": ["self", "authorization"],
                      "summary": ["self", "system_type", "building_id", "start_time", "end_time", "authorization"],
                      "overview": ["self", "hours", "system_code", "building_code", "authorization"],
                      "trends": ["self", "hours", "system_code", "building_code", "authorization"],
                      "equipment_health": ["self", "hours", "system_code", "building_code", "authorization"],
                      "estate_overview": ["self", "sources", "all_buildings"],
+                     "estate_tree": ["self", "sources", "all_buildings"],
                      "estate_nodes": ["self", "source", "kind", "limit", "offset", "all_buildings"],
                      "health": ["self"]}
     assert issubclass(api.DashboardsBuildingNotFound, api.DashboardsInvalid) and issubclass(api.DashboardsInvalid, ValueError)

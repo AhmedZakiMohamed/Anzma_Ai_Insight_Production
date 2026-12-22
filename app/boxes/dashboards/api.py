@@ -21,7 +21,7 @@ from app.boxes.db.api import ConnectionProvider
 from app.boxes.discovery.api import DiscoveryAPI
 from app.boxes.identity.api import IdentityAPI
 
-CONTRACT_VERSION = "2.2.0"   # 2.2.0: estate node items gain proposal_state; a caller who does not hold every building sees only sources Discovery confirms single-building (MINOR). 2.1.0: estate_overview / estate_nodes, read from the Discovery public API (MINOR, additive, step 4.10);
+CONTRACT_VERSION = "2.3.0"   # 2.3.0: estate_tree, the merged tree of one building (MINOR, additive). 2.2.0: estate node items gain proposal_state; a caller who does not hold every building sees only sources Discovery confirms single-building (MINOR). 2.1.0: estate_overview / estate_nodes, read from the Discovery public API (MINOR, additive, step 4.10);
 #                              2.0.0: an empty site answers ``window: None`` + empty payloads instead of DashboardsNoData (MAJOR, step 4.5);
 #                              1.1.0: summary() takes an optional authorization (MINOR, step 22b, G-5)
 
@@ -65,6 +65,11 @@ class DashboardsAPI(Protocol):
         ``source_health``, the one rule), discovery state, classification, run summary, counts from Discovery only (null when it never ran),
         ``readings: "not_linked"`` (no link to Core telemetry yet). A multi-building source is left out unless ``all_buildings``. No sources =
         ``state: "no_sources"``, an empty list. Raises DiscoveryError (404 SOURCE_NOT_FOUND, 503)."""
+
+    def estate_tree(self, sources: Sequence[str], *, all_buildings: bool = False) -> dict:
+        """One building's merged tree: ``sources`` = the source codes of ONE building the CALLER has already scoped. Discovery
+        ``site_tree`` plus {state: ok | no_sources, truncated (more than 50 sources)} and ``healthy`` per source. Without
+        ``all_buildings`` only sources confirmed single-building are merged, silently. Raises DiscoveryError (503)."""
 
     def estate_nodes(self, source: str, kind: str | None = None, limit: int = 200, offset: int = 0, *, all_buildings: bool = False) -> dict:
         """A flat page of the newest physical tree of one source, by external_id: ``kind`` (building | floor | zone | equipment | point | other,

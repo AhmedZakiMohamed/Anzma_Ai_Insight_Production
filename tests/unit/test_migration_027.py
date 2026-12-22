@@ -48,7 +48,7 @@ class Migration027(unittest.TestCase):
     def test_the_db_box_only_inserts_into_the_discovery_tables(self):
         self.assertNotRegex(ROWS, r"(?i)\b(UPDATE|DELETE\s+FROM|TRUNCATE|DROP\s+TABLE)\s+\w*discovery")
         for name in set(re.findall(r"(?:INTO|FROM)\s+(discovery_\w+)", ROWS)):
-            self.assertIn(name, TABLES)
+            self.assertIn(name, (*TABLES, "discovery_item_settings"))   # migration 033: an upsert, the one table updated in place
         for column in ("run_id", "listing_complete", "gap_reasons", "confidence", "missing_count", "returned_count"):
             self.assertIn(column, SQL)
 

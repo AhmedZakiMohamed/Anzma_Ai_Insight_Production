@@ -10,6 +10,8 @@ Run `python -m connectors.reference_rest.server` with `REFERENCE_API_TOKEN` set.
 
 Build the separate service with `docker build -f connectors/reference_rest/Dockerfile -t anzma-reference-rest .`. Set `REFERENCE_API_BIND=0.0.0.0` only when a container network needs access, and provide a strong `REFERENCE_API_TOKEN` through the runtime environment/secret store.
 
+`GET /v1/inventory?limit=100&cursor=0` (same token) lists a small labelled building for Discovery (`inventory/1.3`). `REFERENCE_INVENTORY_FILE` picks the fixture: `inventory.json` (default) or `inventory_access.json`, a second source of the same building. The data is made up and is always marked as test data.
+
 ## Guided connection preview
 
 The Core serves a first-step setup preview at `/setup`. It offers only this synthetic connector, collects an endpoint origin and bearer token, and calls `POST /api/v1/connectors/test-connection`. The check reads a bounded empty historical window to verify authentication and `history.events` access; it does not create a source, save credentials, discover assets, or import data. The endpoint must be explicitly allowed by the Core operator using `ANZMA_CONNECTOR_ALLOWED_ORIGINS`, a comma-separated list of exact origins (for example `https://reference.example:9443`). HTTP origins require a second explicit opt-in via `ANZMA_CONNECTOR_ALLOW_HTTP_ORIGINS`; use this only for an isolated development network. Redirects are rejected so credentials cannot be forwarded to a different origin. Both settings are passed to the API service in Compose. The API route uses the existing Core bearer/session authentication.

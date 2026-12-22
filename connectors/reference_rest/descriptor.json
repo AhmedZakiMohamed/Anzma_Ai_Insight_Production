@@ -3,7 +3,8 @@
   "adapter_id": "anzma.reference-rest",
   "adapter_version": "0.1.0",
   "capabilities": [
-    {"name": "events.history", "limitations": ["synthetic reference source; establishes no compatibility with any real vendor", "event types outside the connector's fixed table are refused, not skipped", "event filters are not supported"]}
+    {"name": "events.history", "limitations": ["synthetic reference source; establishes no compatibility with any real vendor", "event types outside the connector's fixed table are refused, not skipped", "event filters are not supported"]},
+    {"name": "discovery.raw_tree", "limitations": ["synthetic labelled node list; lists no points"]}
   ],
   "collection_modes": ["poll"],
   "timestamps": {"availability": "provided", "source": "source_system"},

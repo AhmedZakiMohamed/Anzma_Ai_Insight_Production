@@ -1,4 +1,4 @@
-"""Core side of inventory/1.1 and inventory/1.2 (negotiated by ``contract_version``): deterministic receipt validation, hashing and the promotion rule. No SQL, no I/O.
+"""Core side of inventory/1.1, 1.2 and 1.3 (negotiated by ``contract_version``): deterministic receipt validation, hashing and the promotion rule. No SQL, no I/O.
 
 Core owns its own copy of the wire rules (it must not import ``connectors``; ``tests/contract/ingestion`` checks that this
 validator and ``connectors/sdk/inventory_v11.py`` agree on shared vectors, including the content hash).
@@ -8,6 +8,9 @@ Nothing here is decided by a model: completeness, coverage and promotion are fix
 inventory/1.2 is additive (docs/INGESTION_CONTRACT.md section 11.2): ``assets`` is the raw tree and each asset carries a required
 boolean ``holds_points`` (inside the hash); a point may reference only a node with ``holds_points`` true. A 1.1 snapshot behaves
 exactly as before (``holds_points`` stays absent, stored as NULL).
+
+inventory/1.3 is additive over 1.2: every asset also carries the connector's labels (role, system, category, safety, number,
+vendor). Core checks their shape and keeps them; it never fills one in.
 
 Promotion rule (``promotion_decision``), in this phase:
   * a snapshot is authoritative for ``local_server`` scope only, and only when it is complete (no blocking issue at all),
@@ -28,6 +31,7 @@ from typing import Any, Mapping
 
 CONTRACT_VERSION = "inventory/1.1"
 CONTRACT_VERSION_1_2 = "inventory/1.2"
+CONTRACT_VERSION_1_3 = "inventory/1.3"
 CONTRACT_VERSION_1_0 = "inventory/1.0"
 MAX_ID_LENGTH = 128
 MAX_ASSETS = 50_000
@@ -45,6 +49,11 @@ FIELDS_1_1 = frozenset({
     "blocking_issues", "assets", "points", "evidence_origin", "scope", "coverage", "evidence_digest", "content_hash"})
 ASSET_KEYS = ("external_id", "asset_type", "name", "parent_external_id", "location", "metadata")
 ASSET_KEYS_1_2 = ASSET_KEYS + ("holds_points",)
+ROLES = ("building", "floor", "room", "device", "other")
+CATEGORIES = ("HVAC", "NETWORKING", "ACCESS_CONTROL", "CCTV", "FIRE_ALARM")
+TEXT_LABELS = ("system", "number", "vendor")
+ASSET_KEYS_1_3 = ASSET_KEYS_1_2 + ("role", "category", "safety") + TEXT_LABELS
+ASSET_KEYS_BY_VERSION = {CONTRACT_VERSION: ASSET_KEYS, CONTRACT_VERSION_1_2: ASSET_KEYS_1_2, CONTRACT_VERSION_1_3: ASSET_KEYS_1_3}
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")   # = data_sources.source_code (ingest 1.0 envelope)
 _CONNECTOR_ID = re.compile(r"[a-z0-9][a-z0-9._-]{1,127}")
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -91,6 +100,20 @@ def _check_metadata(label: str, value: Any) -> None:
         _bad(f"{label} metadata must be plain JSON data")
 
 
+def _check_labels(a: Mapping[str, Any]) -> None:
+    """The connector's labels are untrusted text: fixed words where we have them, short printable text elsewhere."""
+    if a["role"] not in ROLES:
+        _bad("asset role is not recognised")
+    if a["category"] is not None and a["category"] not in CATEGORIES:
+        _bad("asset category is not recognised")
+    if a["safety"] is not None and not isinstance(a["safety"], bool):
+        _bad("asset safety must be a boolean or null")
+    for f in TEXT_LABELS:
+        v = a[f]
+        if v is not None and not (_is_text(v) and v.strip() and v.isprintable() and len(v) <= MAX_ID_LENGTH):
+            _bad(f"asset {f} must be short printable text or null")
+
+
 @dataclass(frozen=True)
 class ValidSnapshot:
     snapshot_id: str
@@ -112,12 +135,13 @@ class ValidSnapshot:
 
 
 def content_hash(body: Mapping[str, Any]) -> str:
-    """sha256 over canonical JSON of exactly the hashed fields (the SDK 1.1 / 1.2 rule, chosen by the body's contract_version):
+    """sha256 over canonical JSON of exactly the hashed fields (the SDK 1.1 / 1.2 / 1.3 rule, chosen by the body's contract_version):
     everything except ``content_hash``, ``snapshot_id`` and ``generated_at``; issues, assets and points are sorted."""
-    v12 = body.get("contract_version") == CONTRACT_VERSION_1_2
-    asset_keys = ASSET_KEYS_1_2 if v12 else ASSET_KEYS
+    version = body.get("contract_version") if body.get("contract_version") in (CONTRACT_VERSION_1_2, CONTRACT_VERSION_1_3) \
+        else CONTRACT_VERSION
+    asset_keys = ASSET_KEYS_BY_VERSION[version]
     hashed = {
-        "contract_version": CONTRACT_VERSION_1_2 if v12 else CONTRACT_VERSION, "source_code": body["source_code"], "connector_id": body["connector_id"],
+        "contract_version": version, "source_code": body["source_code"], "connector_id": body["connector_id"],
         "connector_version": body["connector_version"], "complete": body["complete"],
         "blocking_issues": sorted(({"kind": i["kind"], "code": i["code"], "count": i["count"]}
                                    for i in body["blocking_issues"]), key=lambda i: (i["kind"], i["code"])),
@@ -135,16 +159,17 @@ def content_hash(body: Mapping[str, Any]) -> str:
 
 
 def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
-    """Strict receipt check of an ``inventory/1.1`` or ``inventory/1.2`` body for the authenticated source. Raises InventoryRejected."""
+    """Strict receipt check of an ``inventory/1.1``, ``1.2`` or ``1.3`` body for the authenticated source. Raises InventoryRejected."""
     if not isinstance(body, Mapping):
         _bad("inventory snapshot must be an object")
     version = body.get("contract_version")
     if version == CONTRACT_VERSION_1_0:
         _bad("inventory/1.0 carries no evidence_origin; upgrade it to inventory/1.1 with the stated origin",
              "ORIGIN_REQUIRED")
-    if version not in (CONTRACT_VERSION, CONTRACT_VERSION_1_2):
-        _bad("unsupported inventory contract_version (supported: inventory/1.1, inventory/1.2)", "CONTRACT_VERSION_UNSUPPORTED")
-    v12 = version == CONTRACT_VERSION_1_2
+    if version not in (CONTRACT_VERSION, CONTRACT_VERSION_1_2, CONTRACT_VERSION_1_3):
+        _bad("unsupported inventory contract_version (supported: inventory/1.1, inventory/1.2, inventory/1.3)",
+             "CONTRACT_VERSION_UNSUPPORTED")
+    raw_tree, asset_keys = version != CONTRACT_VERSION, ASSET_KEYS_BY_VERSION[version]
     if set(body) != FIELDS_1_1:
         _bad(f"snapshot fields mismatch; missing={sorted(FIELDS_1_1 - set(body))}, extra={sorted(set(body) - FIELDS_1_1)}")
     _check_id("snapshot_id", body["snapshot_id"])
@@ -214,10 +239,12 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
 
     asset_ids: set[str] = set()
     for a in body["assets"]:
-        if set(a) != set(ASSET_KEYS_1_2 if v12 else ASSET_KEYS):
+        if set(a) != set(asset_keys):
             _bad("an asset has missing or unknown fields")
-        if v12 and not isinstance(a["holds_points"], bool):
+        if raw_tree and not isinstance(a["holds_points"], bool):
             _bad("asset holds_points must be a boolean")
+        if version == CONTRACT_VERSION_1_3:
+            _check_labels(a)
         _check_id("asset external_id", a["external_id"])
         if a["external_id"] in asset_ids:
             _bad("asset ids must be unique")
@@ -244,7 +271,7 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
                 _bad("asset parent references form a cycle")
             seen.add(node)
             node = parents.get(node)
-    holders = {a["external_id"] for a in body["assets"] if v12 and a["holds_points"]}
+    holders = {a["external_id"] for a in body["assets"] if raw_tree and a["holds_points"]}
     point_ids: set[str] = set()
     for p in body["points"]:
         if set(p) != {"external_id", "asset_external_id", "data_type", "name", "unit", "metadata"}:
@@ -256,7 +283,7 @@ def validate_snapshot(body: Any, *, source_code: str) -> ValidSnapshot:
         _check_id("point asset_external_id", p["asset_external_id"])
         if p["asset_external_id"] not in asset_ids:
             _bad("every point must reference a listed asset")
-        if v12 and p["asset_external_id"] not in holders:
+        if raw_tree and p["asset_external_id"] not in holders:
             _bad("a point may reference only a node with holds_points = true")
         if not _is_text(p["data_type"]) or not p["data_type"].strip():
             _bad("point data_type must be a non-empty string")

@@ -59,7 +59,7 @@ def test_reference_rest_conforms(rest_url):
     manifest = load_manifest(REPO / "connectors" / "reference_rest" / "manifest.json")
     report = cf.assert_conforms(
         adapter, manifest, load_descriptor(REPO / "connectors" / "reference_rest" / "descriptor.json", manifest),
-        probes={"events.history": lambda: adapter.read_events(*WINDOW, limit=5)},
+        probes={"events.history": lambda: adapter.read_events(*WINDOW, limit=5), "discovery.raw_tree": lambda: adapter.discover_nodes(limit=5)},
         error_cases={"wrong token": (http_error(), ErrorCategory.AUTHENTICATION)}, secrets=(TOKEN, "wrong-" + TOKEN))
     assert report.ok and len(report.checked) == 8
 

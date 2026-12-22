@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff, SourceHealth
 
-CONTRACT_VERSION = "1.8.0"
+CONTRACT_VERSION = "1.10.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -55,6 +55,21 @@ class FakeDiscovery:
         self._go("single_building_run", source_code)
         return 1
 
+    def site_tree(self, source_codes):
+        self._go("site_tree", source_codes)
+        return {"test_data": False, "sources": [], "buildings": [], "systems": [], "needs_placing": [], "unlabelled": []}
+
+    def place_item(self, source_code, external_id, user_id, *, site_sources, parent_source=None, parent_external_id=None, system=None,
+                   confirmed=None):
+        self._go("place_item", source_code, external_id, user_id, site_sources=site_sources, parent_source=parent_source,
+                 parent_external_id=parent_external_id, system=system, confirmed=confirmed)
+        return {"source": source_code, "external_id": external_id, "parent_source": parent_source,
+                "parent_external_id": parent_external_id, "system": system}
+
+    def confirm_safety(self, source_code, external_id, user_id, *, confirmed=None):
+        self._go("confirm_safety", source_code, external_id, user_id, confirmed=confirmed)
+        return {"source": source_code, "external_id": external_id, "safety_confirmed": True}
+
     def proposals(self, source_code, state=None):
         self._go("proposals", source_code, state)
         return []
@@ -95,12 +110,15 @@ class MemoryStore:
     def __init__(self, sources=None, snapshots=None, schema_ready=True):
         self.sources, self.snapshots, self.schema_ready = dict(sources or {"S1": 1}), dict(snapshots or {}), schema_ready
         self.runs, self.raw, self.tree, self.audits, self.commits = [], {}, {}, [], 0
+        self.settings = {}   # (source_id, test_data, external_id) -> setting columns (migration 033)
 
     def apply(self, monkeypatch):
         from app.boxes.db import api
         for name in ("discovery_schema_ready", "find_source_id", "lock_discovery_source", "recent_discovery_runs", "get_discovery_run",
                      "insert_discovery_run", "insert_discovery_nodes", "insert_discovery_audit", "discovery_raw_nodes",
-                     "discovery_tree_nodes", "latest_snapshot", "inventory_nodes"):
+                     "discovery_tree_nodes", "latest_snapshot", "inventory_nodes",
+                     "discovery_label_counts", "discovery_item_settings", "save_discovery_item_setting",
+                     "discovery_has_system"):
             monkeypatch.setattr(api, name, getattr(self, name))
         return self
 
@@ -113,10 +131,10 @@ class MemoryStore:
     def lock_discovery_source(self, cur, source_id):
         pass
 
-    def insert_discovery_run(self, cur, source_id, counts, complete):
+    def insert_discovery_run(self, cur, source_id, counts, complete, test_data=False):
         run = {"run_id": len(self.runs) + 1, "source_id": source_id, "created_at": NOW, "complete": complete,
                "node_count": counts["nodes"], "new_count": counts["new"], "changed_count": counts["changed"],
-               "missing_count": counts["missing"], "gap_count": counts["gaps"], "returned_count": counts["returned"]}
+               "missing_count": counts["missing"], "gap_count": counts["gaps"], "returned_count": counts["returned"], "test_data": test_data}
         self.runs.append(run)
         return {"run_id": run["run_id"], "created_at": NOW}
 
@@ -126,8 +144,8 @@ class MemoryStore:
     def insert_discovery_audit(self, cur, run_id, entry):
         self.audits.append((run_id, entry))
 
-    def recent_discovery_runs(self, cur, source_id, limit):
-        return [r for r in reversed(self.runs) if r["source_id"] == source_id][:limit]
+    def recent_discovery_runs(self, cur, source_id, limit, test_data=None):
+        return [r for r in reversed(self.runs) if r["source_id"] == source_id and test_data in (None, r["test_data"])][:limit]
 
     def get_discovery_run(self, cur, source_id, run_id):
         return next((r for r in self.runs if r["source_id"] == source_id and r["run_id"] == run_id), None)
@@ -137,6 +155,24 @@ class MemoryStore:
 
     def discovery_tree_nodes(self, cur, run_id):
         return self.tree[run_id]
+
+    def discovery_label_counts(self, cur, run_id):
+        labels = [n.get("labels") for n in self.tree[run_id]]
+        return sum(x is None for x in labels), sum(x is not None and x["role"] == "building" for x in labels)
+
+    def discovery_item_settings(self, cur, source_id, test_data):
+        codes = {i: c for c, i in self.sources.items()}
+        return [{"external_id": ext, "parent_source": codes.get(v.get("parent_source_id")),
+                 **{k: v.get(k) for k in ("parent_external_id", "system", "safety_confirmed_by", "assigned_number")}}
+                for (sid, kind, ext), v in self.settings.items() if (sid, kind) == (source_id, test_data)]
+
+    def discovery_has_system(self, cur, source_id, test_data, run_id, system):
+        stored = {k[2]: v.get("system") for k, v in self.settings.items() if k[:2] == (source_id, test_data)}
+        return any(n["status"] == "active" and (n.get("labels") or {}).get("role") == "device"
+                   and (stored.get(n["external_id"]) or n["labels"]["system"]) == system for n in self.tree[run_id])
+
+    def save_discovery_item_setting(self, cur, source_id, test_data, external_id, values):
+        self.settings.setdefault((source_id, test_data, external_id), {}).update(values)
 
     def latest_snapshot(self, cur, source_id, origin):
         found = self.snapshots.get(source_id)

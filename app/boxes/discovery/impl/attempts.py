@@ -41,7 +41,9 @@ class _Entry:
 class Attempts:
     def __init__(self, gateway, store, source_map, run: Callable[[str], DiscoveryRun],
                  last_run: Callable[[str], tuple[int, datetime] | None],
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), classify: Callable[[str], Any] | None = None):
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), classify: Callable[[str], Any] | None = None,
+                 accept_test_data: bool = False):
+        self._accept_test_data = accept_test_data
         self._gateway, self._store, self._run, self._last_run, self._now, self._classify = gateway, store, run, last_run, now, classify
         self._map = {s: (i, c) for s, i, c in source_map}
         self._entries: dict[str, _Entry] = {}
@@ -85,7 +87,8 @@ class Attempts:
         if e.held is None:                                   # a held copy means the store failed earlier: do not walk again
             e.held = self._gateway.discover(instance_id)
         try:
-            store_checked(self._store, source_code, e.held, expected_connector_id=connector_id, now=self._now)
+            store_checked(self._store, source_code, e.held, expected_connector_id=connector_id, now=self._now,
+                          accept_test_data=self._accept_test_data)
         except DiscoveryError:
             raise
         except Exception as exc:                             # the Ingestion error, duck-typed (Discovery never imports that box)
@@ -99,7 +102,8 @@ class Attempts:
             if status == 403:
                 raise DiscoveryError(403, "SOURCE_DISABLED", "The source is disabled.") from None
             raise DiscoveryError(422, "SNAPSHOT_REJECTED", "The snapshot failed the trusted-path checks and was not stored.") from None
-        run = self._run(source_code)
+        origin = e.held["evidence_origin"]   # the run reads the newest snapshot of this origin (default: a live site)
+        run = self._run(source_code) if origin == "live_customer_site" else self._run(source_code, evidence_origin=origin)
         e.held = None
         return run
 

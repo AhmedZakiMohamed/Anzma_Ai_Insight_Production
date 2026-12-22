@@ -140,7 +140,7 @@ def test_a_discovery_that_is_not_ok_is_never_healthy_in_either_route(client, box
     assert body["healthy"] is False and body["discovery"]["last_error_code"] == "UNREACHABLE"
 
 
-def test_not_healthy_without_a_run_with_an_incomplete_run_or_a_failed_classification(client, box):
+def test_not_healthy_without_a_run_or_with_an_incomplete_run(client, box):
     box.run = None
     s = get(client, "/api/v1/estate",  1).json()["sources"][0]
     assert (s["healthy"], s["run"], s["counts"], s["classification"]) == (False, None, None, "not_run")
@@ -150,7 +150,7 @@ def test_not_healthy_without_a_run_with_an_incomplete_run_or_a_failed_classifica
     assert get(client, "/api/v1/estate", 2).json()["sources"][0]["healthy"] is False
     box.run, box.health_ok = RUN, False
     s = get(client, "/api/v1/estate", 2).json()["sources"][0]
-    assert s["classification"] == "degraded" and s["healthy"] is False
+    assert s["classification"] == "degraded" and s["healthy"] is True   # reported, not part of healthy
 
 
 def test_a_source_without_a_classification_has_null_needs_review(client, box):

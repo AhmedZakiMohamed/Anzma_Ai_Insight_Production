@@ -48,7 +48,7 @@
     const s = d.status;
     const ok = healthy === true && s === "ok";
     box.appendChild(el("p", ok ? "Healthy: the last discovery completed." :
-      "Not healthy: " + (STATE_TEXT[s] || "unknown state") + (s === "ok" ? " (the result is incomplete or classification is degraded)." : "."), "banner " + (ok ? "good" : "bad")));
+      "Not healthy: " + (STATE_TEXT[s] || "unknown state") + (s === "ok" ? " (the result is incomplete)." : "."), "banner " + (ok ? "good" : "bad")));
     const dl = el("dl", null, "dl");
     const row = (k, v) => { dl.appendChild(el("dt", k)); dl.appendChild(el("dd", v)); };
     row("State", STATE_TEXT[s] || s);
@@ -57,6 +57,7 @@
     row("Last attempt", when(d.last_attempt_at));
     if (d.next_attempt_at) row("Next attempt", when(d.next_attempt_at));
     if (d.attempts) row("Failed attempts in a row", d.attempts);
+    if (run && run.test_data) row("Data", "Test data, not a customer site");
     if (run) { row("Items found", run.node_count); row("Run complete", run.complete ? "yes" : "no, incomplete"); row("Missing now", run.missing_count); }
     if (counts && counts.needs_review != null) row("Awaiting review", counts.needs_review);
     box.appendChild(dl);

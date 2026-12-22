@@ -92,7 +92,7 @@ def test_core_vocabulary_equals_the_sdk_vocabulary():
 
 
 def test_ingestion_box_inventory_methods_are_part_of_the_contract():
-    assert api.CONTRACT_VERSION == "1.5.0"
+    assert api.CONTRACT_VERSION == "1.6.0"
     assert list(inspect.signature(api.IngestAPI.submit_inventory_snapshot).parameters) == ["self", "authorization", "body"]
     assert list(inspect.signature(api.IngestAPI.inventory_state).parameters) == ["self", "authorization"]
     assert {"result", "replay"} == set(api.InventoryOutcome.__dataclass_fields__)

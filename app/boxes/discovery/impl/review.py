@@ -30,13 +30,13 @@ def _proposal(row: dict[str, Any]) -> Proposal:
 
 def _class_run(source_code: str, row: dict[str, Any]) -> ClassificationRun:
     return ClassificationRun(row["class_run_id"], row["run_id"], source_code, row["created_at"], row["building_id"], row["multi_building"],
-                             row["node_count"], row["auto_approved_count"], row["needs_review_count"])
+                             row["node_count"], row["auto_approved_count"], row["needs_review_count"], row["test_data"])
 
 
-def classify_latest(conn, cur, source_id: int, source_code: str) -> ClassificationRun:
+def classify_latest(conn, cur, source_id: int, source_code: str, seen: bool | None = None) -> ClassificationRun:
     _ready(cur)
     db_api.lock_discovery_source(cur, source_id)
-    runs = db_api.recent_discovery_runs(cur, source_id, 1)
+    runs = db_api.recent_discovery_runs(cur, source_id, 1, seen)
     if not runs:
         raise DiscoveryError(404, "NO_DISCOVERY_RUN", "The source has no discovery run yet.")
     nodes = [RawNode(r["external_id"], r["parent_external_id"], r["vendor_type"], r["name"], r["path"], r["point_count"], r["listing_complete"])
@@ -51,7 +51,7 @@ def classify_latest(conn, cur, source_id: int, source_code: str) -> Classificati
     lost = sum(classify.classify_node(RawNode(r["external_id"], r["parent_external_id"], r["vendor_type"], r["name"], r["path"],
                                               r["point_count"], True), True)[0] == "building" for r in gone)
     multi = multi or sum(r["kind"] == "building" for r in rows) + lost > 1
-    previous = db_api.latest_class_run(cur, source_id)   # read before this run is inserted
+    previous = db_api.latest_class_run(cur, source_id, runs[0]["test_data"])   # read before insert; never a decision made on the other kind of data
     if previous:   # carry an earlier decision over only when the node's kind is unchanged; a changed kind goes back to review
         kept = {d["external_id"]: d for d in db_api.decided_proposals(cur, previous["class_run_id"])}
         for r in rows:
@@ -65,33 +65,33 @@ def classify_latest(conn, cur, source_id: int, source_code: str) -> Classificati
     safety_auto = any(r["safety"] and r["state"] == AUTO for r in rows)   # a distinct line, so safety items no person checked can be listed
     message = engine.AUDIT_MESSAGE + " (safety item)" if safety_auto else engine.AUDIT_MESSAGE if counts["auto_approved"] else "classified by discovery"
     db_api.insert_discovery_audit(cur, runs[0]["run_id"], {**entry, "action": "classified", "message": message})
-    db_api.prune_class_runs(cur, source_id, KEEP_CLASS_RUNS)
+    db_api.prune_class_runs(cur, source_id, KEEP_CLASS_RUNS, runs[0]["test_data"])   # test runs never push out live decisions
     conn.commit()
     engine.logger.info("%s: classified run=%s nodes=%s auto_approved=%s needs_review=%s", message, runs[0]["run_id"],
                        counts["nodes"], counts["auto_approved"], counts["needs_review"])
     return ClassificationRun(made["class_run_id"], runs[0]["run_id"], source_code, made["created_at"], building_id, multi,
-                             counts["nodes"], counts["auto_approved"], counts["needs_review"])
+                             counts["nodes"], counts["auto_approved"], counts["needs_review"], runs[0]["test_data"])
 
 
-def latest_classification(cur, source_id: int, source_code: str) -> ClassificationRun:
+def latest_classification(cur, source_id: int, source_code: str, seen: bool | None = None) -> ClassificationRun:
     _ready(cur)
-    latest = db_api.latest_class_run(cur, source_id)
+    latest = db_api.latest_class_run(cur, source_id, seen)
     if latest is None:
         raise DiscoveryError(404, "NO_CLASSIFICATION", "The source has no classification yet.")
     return _class_run(source_code, latest)
 
 
-def list_proposals(cur, source_id: int, state: str | None) -> list[Proposal]:
+def list_proposals(cur, source_id: int, state: str | None, seen: bool | None = None) -> list[Proposal]:
     if state is not None and state not in PROPOSAL_STATES:
         raise DiscoveryError(422, "STATE_INVALID", "state must be one of: " + ", ".join(PROPOSAL_STATES) + ".")
     _ready(cur)
-    latest = db_api.latest_class_run(cur, source_id)
+    latest = db_api.latest_class_run(cur, source_id, seen)
     if latest is None:
         raise DiscoveryError(404, "NO_CLASSIFICATION", "The source has no classification yet.")
     return [_proposal(r) for r in db_api.class_proposals(cur, latest["class_run_id"], state)]
 
 
-def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Proposal:
+def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int, seen: bool | None = None) -> Proposal:
     if not isinstance(approve, bool):
         raise DiscoveryError(422, "DECISION_INVALID", "approve must be true or false.")
     if not isinstance(decided_by, int) or isinstance(decided_by, bool) or not 1 <= decided_by <= MAX_USER_ID:
@@ -106,7 +106,7 @@ def decide(conn, cur, proposal_id: int, approve: bool, decided_by: int) -> Propo
     found = db_api.lock_proposal(cur, proposal_id) if source_id is not None else None   # re-read under both locks: state may have changed
     if found is None:
         raise DiscoveryError(404, "PROPOSAL_NOT_FOUND", "The proposal was not found.")
-    latest = db_api.latest_class_run(cur, source_id)   # a classification that finished after the caller listed the proposals replaced this one
+    latest = db_api.latest_class_run(cur, source_id, seen)   # a classification that finished after the caller listed the proposals replaced this one
     if latest is None or latest["class_run_id"] != found["class_run_id"]:
         raise DiscoveryError(409, "PROPOSAL_NOT_CURRENT", "The proposal is not part of the latest classification of this source.")
     if found["state"] != REVIEW:

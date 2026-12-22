@@ -1,4 +1,4 @@
-"""SQL of the inventory snapshot store (migrations 025 and 028: inventory/1.2 adds ``holds_points``, NULL for 1.1). Cursor functions: they run on the caller's cursor, never commit and
+"""SQL of the inventory snapshot store (migrations 025 and 028: inventory/1.2 adds ``holds_points``, NULL for 1.1; 031: the 1.3 labels, NULL before 1.3). Cursor functions: they run on the caller's cursor, never commit and
 return plain data. They take and return plain dicts (the DB box imports no other box).
 
 These functions only INSERT into the ``inventory_*`` tables (the tables refuse UPDATE and DELETE) and upsert the
@@ -43,7 +43,7 @@ def authoritative_generated_at(cur, source_id: int, evidence_origin: str, scope:
 
 
 def insert_inventory_snapshot(cur, source_id: int, snap: dict[str, Any], *, authority: str, authority_reason: str) -> int:
-    """``snap`` keys: snapshot_id, contract_version (inventory/1.1 or 1.2; 1.1 when absent), connector_id, connector_version, generated_at, evidence_origin, scope, complete,
+    """``snap`` keys: snapshot_id, contract_version (inventory/1.1, 1.2 or 1.3; 1.1 when absent), connector_id, connector_version, generated_at, evidence_origin, scope, complete,
     local_coverage, site_coverage, content_hash, evidence_digest, issues [(kind, code, count)], assets, points."""
     cur.execute(
         """INSERT INTO inventory_snapshots
@@ -62,10 +62,12 @@ def insert_inventory_snapshot(cur, source_id: int, snap: dict[str, Any], *, auth
     if snap["assets"]:
         cur.executemany(
             """INSERT INTO inventory_snapshot_assets
-               (snapshot_pk, external_id, asset_type, name, parent_external_id, location, metadata, holds_points)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+               (snapshot_pk, external_id, asset_type, name, parent_external_id, location, metadata, holds_points,
+                role, system, category, safety, number, vendor)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             [(pk, a["external_id"], a["asset_type"], a["name"], a["parent_external_id"], a["location"],
-              json_param(cur, a["metadata"]) if a["metadata"] is not None else None, a.get("holds_points")) for a in snap["assets"]])
+              json_param(cur, a["metadata"]) if a["metadata"] is not None else None, a.get("holds_points"),
+              a.get("role"), a.get("system"), a.get("category"), a.get("safety"), a.get("number"), a.get("vendor")) for a in snap["assets"]])
     if snap["points"]:
         cur.executemany(
             """INSERT INTO inventory_snapshot_points

@@ -9,9 +9,9 @@ from typing import Any, Mapping, Sequence
 from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
 from app.boxes.discovery.errors import DiscoveryError
-from app.boxes.discovery.impl import adapter, engine, review
+from app.boxes.discovery.impl import adapter, engine, review, site
 from app.boxes.discovery.impl.attempts import Attempts
-from app.boxes.discovery.types import (STATUS_MISSING, VIEWS, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff,
+from app.boxes.discovery.types import (MAX_LABEL_LENGTH, MAX_NODES, STATUS_ACTIVE, STATUS_MISSING, VIEWS, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff,
                                        SourceHealth, TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
@@ -25,17 +25,22 @@ def _not_found(code: str, message: str) -> DiscoveryError:
 
 def _raw(row: dict[str, Any]) -> RawNode:
     return RawNode(row["external_id"], row["parent_external_id"], row["vendor_type"], row["name"], row["path"], row["point_count"],
-                   row["listing_complete"])
+                   row["listing_complete"], row.get("labels"))
 
 
 def _tree(row: dict[str, Any]) -> TreeNode:
     return TreeNode(row["external_id"], row["parent_external_id"], row["kind"], row["confidence"], row["status"], tuple(row["gap_reasons"]),
-                    row["vendor_type"], row["name"], row["path"], row["point_count"])
+                    row["vendor_type"], row["name"], row["path"], row["point_count"], row.get("labels"))
 
 
 def _run(source_code: str, row: dict[str, Any]) -> DiscoveryRun:
     return DiscoveryRun(row["run_id"], source_code, row["created_at"], row["complete"], row["node_count"], row["new_count"],
-                        row["changed_count"], row["missing_count"], row["gap_count"], row["returned_count"])
+                        row["changed_count"], row["missing_count"], row["gap_count"], row["returned_count"], row["test_data"])
+
+
+def _user_id(value: Any) -> None:
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= review.MAX_USER_ID:
+        raise DiscoveryError(422, "DECIDED_BY_INVALID", "The user id must be a whole number, 1 or more.")
 
 
 def _row(node: Any) -> dict[str, Any]:
@@ -44,12 +49,13 @@ def _row(node: Any) -> dict[str, Any]:
 
 class DiscoveryImpl:
     def __init__(self, db: ConnectionProvider, contract_version: str, inventory_store: Any = None, gateway: Any = None,
-                 source_map: Sequence[tuple[str, str, str]] = ()):
+                 source_map: Sequence[tuple[str, str, str]] = (), accept_test_data: bool = False):
         self.db = db
         self._version = contract_version
+        self._seen = None if accept_test_data else False   # which runs readers may see: all, or live data only
         # discover_now / retry / state / due selection (step 2b.10); gateway or store None = runtime link not configured
         self._attempts = Attempts(gateway, inventory_store, source_map, self.run_discovery_from_inventory, self._last_run,
-                                 classify=self.classify_latest)
+                                 classify=self.classify_latest, accept_test_data=accept_test_data)
 
     @contextmanager
     def _session(self):
@@ -60,7 +66,7 @@ class DiscoveryImpl:
             try:
                 with conn.cursor() as cur:
                     if not db_api.discovery_schema_ready(cur):
-                        raise DiscoveryError(503, "DISCOVERY_SCHEMA_NOT_APPLIED", "Apply database migration 027 before using discovery.")
+                        raise DiscoveryError(503, "DISCOVERY_SCHEMA_NOT_APPLIED", "Apply database migrations 027 to 033 before using discovery.")
                     yield conn, cur
             finally:
                 conn.close()
@@ -76,22 +82,154 @@ class DiscoveryImpl:
         return source_id
 
     def _store(self, conn, cur, source_id: int, source_code: str, nodes: Sequence[RawNode],
-               unmapped_points: Mapping[str, int] | None) -> DiscoveryRun:
+               unmapped_points: Mapping[str, int] | None, test_data: bool = False) -> DiscoveryRun:
         engine.validate_nodes(nodes)
         db_api.lock_discovery_source(cur, source_id)
-        previous = db_api.recent_discovery_runs(cur, source_id, 1)
+        previous = db_api.recent_discovery_runs(cur, source_id, 1, test_data)   # test data is never compared with live
         before = [_raw(r) for r in db_api.discovery_raw_nodes(cur, previous[0]["run_id"])] if previous else []
         earlier = [_tree(r) for r in db_api.discovery_tree_nodes(cur, previous[0]["run_id"])] if previous else []
         tree = engine.carry_missing(engine.build_tree(nodes, unmapped_points), earlier)
         diff = engine.diff_nodes(before, nodes, {n.external_id for n in earlier if n.status == STATUS_MISSING})
         counts = engine.run_counts(tree, diff, complete=all(n.listing_complete for n in nodes))
-        made = db_api.insert_discovery_run(cur, source_id, counts, counts["complete"])
+        made = db_api.insert_discovery_run(cur, source_id, counts, counts["complete"], test_data)
         db_api.insert_discovery_nodes(cur, made["run_id"], [_row(n) for n in nodes], [_row(n) for n in tree])
         db_api.insert_discovery_audit(cur, made["run_id"], engine.audit_entry(made["run_id"], counts))
+        self._number(cur, source_id, test_data, made["run_id"], tree)
+        if flagged := sum((n.labels or {}).get("safety") is True for n in nodes):   # a safety item no person checked: counts only
+            db_api.insert_discovery_audit(cur, made["run_id"], {"actor": "discovery", "action": "safety_flagged",
+                                                                "message": engine.AUDIT_MESSAGE + " (safety item)", "counts": {"safety": flagged}})
         conn.commit()
         engine.log_run(made["run_id"], counts)
         return DiscoveryRun(made["run_id"], source_code, made["created_at"], counts["complete"], counts["nodes"], counts["new"],
-                            counts["changed"], counts["missing"], counts["gaps"], counts["returned"])
+                            counts["changed"], counts["missing"], counts["gaps"], counts["returned"], test_data)
+
+    @staticmethod
+    def _number(cur, source_id: int, test_data: bool, run_id: int, tree: Sequence[TreeNode]) -> None:
+        """A building or floor the client did not number gets one Anzma number, once: the source's next free one."""
+        places = [n for n in tree if n.labels and n.labels["role"] in ("building", "floor")]
+        if not places:
+            return
+        given = {r["external_id"]: r["assigned_number"] for r in db_api.discovery_item_settings(cur, source_id, test_data) if r["assigned_number"]}
+        new = [n for n in places if not n.labels.get("number") and n.external_id not in given]
+        client = {n.labels["number"].strip() for n in places if n.labels.get("number")}
+        last = max((int(v) for v in given.values()), default=0)
+        for n in new:
+            last += 1
+            while str(last) in client:
+                last += 1
+            db_api.save_discovery_item_setting(cur, source_id, test_data, n.external_id, {"assigned_number": str(last)})
+        if new:
+            db_api.insert_discovery_audit(cur, run_id, {"actor": "discovery", "action": "numbers_assigned", "message": "numbers assigned by discovery",
+                                                        "counts": {"numbers": len(new)}})
+
+    def _visible_run(self, cur, source_code: str, confirmed: Mapping[str, int] | None = None):
+        """(source id, newest visible run row or None). ``confirmed`` (a caller who does not hold every building): the run ids the
+        one-building rule was checked against; a source that is not in it, or has a newer run since, is "not found"."""
+        source_id = self._source_id(cur, source_code)
+        runs = db_api.recent_discovery_runs(cur, source_id, 1, self._seen)
+        run = runs[0] if runs else None
+        if confirmed is not None and (run is None or confirmed.get(source_code) != run["run_id"]):
+            raise _not_found("SOURCE_NOT_FOUND", "The source was not found.")
+        return source_id, run
+
+    def _load(self, cur, source_codes, confirmed: Mapping[str, int] | None = None):
+        """(run headers, [(source_code, tree nodes, settings)]) of the newest visible runs, refused before loading when too large. A
+        placement whose parent's run holds the other kind of data (test / live) than the item's is left out."""
+        found = [(code, *self._visible_run(cur, code, confirmed)) for code in sorted(set(source_codes))]
+        # counted from the run headers, before any node is loaded
+        if sum(run["node_count"] + run["missing_count"] for _, _, run in found if run) > MAX_NODES:
+            raise DiscoveryError(422, "SITE_TOO_LARGE", f"The building lists more than {MAX_NODES} items; one tree cannot show them.")
+        kinds = {code: run["test_data"] for code, _, run in found if run}
+        heads, sources = [], []
+        for code, source_id, run in found:
+            heads.append({"source_code": code, **{k: (run or {}).get(k) for k in ("run_id", "created_at", "complete", "test_data")}})
+            if run:
+                nodes = [_tree(r) for r in db_api.discovery_tree_nodes(cur, run["run_id"])]
+                settings = {r["external_id"]: r if kinds.get(r["parent_source"], run["test_data"]) == run["test_data"]
+                            else {**r, "parent_source": None, "parent_external_id": None}
+                            for r in db_api.discovery_item_settings(cur, source_id, run["test_data"])}
+                sources.append((code, nodes, settings))
+        return heads, sources
+
+    def _site(self, cur, source_codes) -> dict:
+        heads, sources = self._load(cur, source_codes)
+        return {"test_data": any(h["test_data"] for h in heads), "sources": heads, **site.build_site(sources)}
+
+    def site_tree(self, source_codes) -> dict:
+        with self._session() as (_, cur):
+            return self._site(cur, source_codes)
+
+    def _item(self, cur, source_code: str, external_id: str, confirmed: Mapping[str, int] | None):
+        """(source id, newest visible run row, node, stored setting or {}) of one item, with the source locked; 404 when unknown."""
+        db_api.lock_discovery_source(cur, self._source_id(cur, source_code))
+        source_id, run = self._visible_run(cur, source_code, confirmed)   # re-checked under the lock
+        node = next((n for n in map(_tree, db_api.discovery_tree_nodes(cur, run["run_id"])) if n.external_id == external_id), None) if run else None
+        if node is None:
+            raise _not_found("ITEM_NOT_FOUND", "The item was not found.")
+        setting = next((r for r in db_api.discovery_item_settings(cur, source_id, run["test_data"]) if r["external_id"] == external_id), {})
+        return source_id, run, node, setting
+
+    def place_item(self, source_code, external_id, user_id, *, site_sources, parent_source=None, parent_external_id=None, system=None,
+                   confirmed=None) -> dict:
+        _user_id(user_id)
+        if parent_external_id is None and system is None:
+            if parent_source is None:
+                raise DiscoveryError(422, "NOTHING_TO_CHANGE", "Give a floor or room, or a system.")
+            raise DiscoveryError(422, "PLACEMENT_INVALID", "parent_source needs parent_external_id.")
+        if system is not None and not (isinstance(system, str) and system.strip() and system.isprintable() and len(system) <= MAX_LABEL_LENGTH):
+            raise DiscoveryError(422, "PLACEMENT_INVALID", f"system must be printable text of at most {MAX_LABEL_LENGTH} characters.")
+        with self._session() as (conn, cur):
+            source_id, run, node, setting = self._item(cur, source_code, external_id, confirmed)
+            role = (node.labels or {}).get("role")
+            if role not in ("room", "device") or (system is not None and role != "device"):
+                raise DiscoveryError(409, "ITEM_NOT_PLACEABLE", "Only a room or device can be placed; only a device has a system.")
+            values = {}
+            if parent_external_id is not None:
+                psource = parent_source or source_code
+                parent = None
+                if psource in site_sources:   # the sources of this Core building that the caller may see
+                    _, other = self._visible_run(cur, psource, confirmed)
+                    if other and other["test_data"] == run["test_data"]:   # test and live data never mix in a setting
+                        rows = db_api.discovery_tree_nodes(cur, other["run_id"])
+                        parent = next((n for n in map(_tree, rows) if n.external_id == parent_external_id), None)
+                allowed = ("floor",) if role == "room" else ("floor", "room")
+                if parent is None or parent.status != STATUS_ACTIVE or (parent.labels or {}).get("role") not in allowed:
+                    raise DiscoveryError(409, "PARENT_INVALID", "The parent is not a floor or room of this building.")
+                _, loaded = self._load(cur, {*site_sources, source_code}, confirmed)
+                if site.sits_under(loaded, (psource, parent_external_id), (source_code, external_id)):
+                    raise DiscoveryError(409, "PARENT_INVALID", "The parent sits under this item.")
+                if (setting.get("parent_source"), setting.get("parent_external_id")) != (psource, parent_external_id):
+                    values = {"parent_source_id": self._source_id(cur, psource), "parent_external_id": parent_external_id}
+            if system is not None and system != setting.get("system"):
+                used = [self._visible_run(cur, code, confirmed) for code in sorted({*site_sources, source_code})]   # all re-checked first
+                if not any(db_api.discovery_has_system(cur, sid, run["test_data"], r["run_id"], system)
+                           for sid, r in used if r and r["test_data"] == run["test_data"]):
+                    raise DiscoveryError(422, "SYSTEM_UNKNOWN", "The building has no system with this name.")
+                values["system"] = system
+            if not values:
+                raise DiscoveryError(422, "NOTHING_TO_CHANGE", "The item is already placed like this.")
+            db_api.save_discovery_item_setting(cur, source_id, run["test_data"], external_id, {**values, "placed_by": user_id})
+            db_api.insert_discovery_audit(cur, run["run_id"], {"actor": f"user:{user_id}", "action": "item_placed", "message": "item placed by user",
+                                                               "counts": {"user_id": user_id, "external_id": external_id, **values}})
+            conn.commit()
+            now = {**setting, **values, **({"parent_source": parent_source or source_code} if "parent_external_id" in values else {})}
+            if now.get("parent_source") not in (source_code, *site_sources):   # say nothing about a source the caller cannot see
+                now = {**now, "parent_source": None, "parent_external_id": None}
+            return {"source": source_code, "external_id": external_id,
+                    **{k: now.get(k) for k in ("parent_source", "parent_external_id", "system")}}
+
+    def confirm_safety(self, source_code, external_id, user_id, *, confirmed=None) -> dict:
+        _user_id(user_id)
+        with self._session() as (conn, cur):
+            source_id, run, node, setting = self._item(cur, source_code, external_id, confirmed)
+            if (node.labels or {}).get("safety") is not True or setting.get("safety_confirmed_by"):
+                raise DiscoveryError(422, "NOTHING_TO_CHANGE", "The item has no unconfirmed safety flag.")
+            db_api.save_discovery_item_setting(cur, source_id, run["test_data"], external_id, {"safety_confirmed_by": user_id})
+            db_api.insert_discovery_audit(cur, run["run_id"], {"actor": f"user:{user_id}", "action": "safety_confirmed",
+                                                               "message": "safety confirmed by user",
+                                                               "counts": {"user_id": user_id, "external_id": external_id}})
+            conn.commit()
+            return {"source": source_code, "external_id": external_id, "safety_confirmed": True}
 
     def run_discovery_from_nodes(self, source_code, nodes, *, unmapped_points=None) -> DiscoveryRun:
         engine.validate_nodes(nodes)   # refuse bad input before any connection is opened
@@ -108,13 +246,13 @@ class DiscoveryImpl:
                 raise _not_found("NO_INVENTORY", "The source has no stored inventory snapshot.")
             nodes, unmapped = adapter.nodes_from_inventory(db_api.inventory_nodes(cur, source_id, snap["snapshot_pk"]),
                                                            complete=snap["complete"])
-            return self._store(conn, cur, source_id, source_code, nodes, unmapped)
+            return self._store(conn, cur, source_id, source_code, nodes, unmapped, evidence_origin != "live_customer_site")
 
     def latest_tree(self, source_code, view="physical") -> DiscoveryTree:
         if view not in VIEWS:
             raise DiscoveryError(422, "VIEW_INVALID", "view must be one of: " + ", ".join(VIEWS) + ".")
         with self._session() as (_, cur):
-            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1)
+            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1, self._seen)
             if not runs:
                 raise _not_found("NO_DISCOVERY_RUN", "The source has no discovery run yet.")
             nodes = [_tree(r) for r in db_api.discovery_tree_nodes(cur, runs[0]["run_id"])]
@@ -126,12 +264,14 @@ class DiscoveryImpl:
         with self._session() as (_, cur):
             source_id = self._source_id(cur, source_code)
             if base_run_id is None:
-                runs = db_api.recent_discovery_runs(cur, source_id, 2)
+                newest = db_api.recent_discovery_runs(cur, source_id, 1, self._seen)
+                runs = db_api.recent_discovery_runs(cur, source_id, 2, newest[0]["test_data"]) if newest else []
                 if len(runs) < 2:
                     raise _not_found("NO_DISCOVERY_RUN", "Two runs are needed to compare.")
                 base_run_id, other_run_id = runs[1]["run_id"], runs[0]["run_id"]
             for run_id in (base_run_id, other_run_id):
-                if db_api.get_discovery_run(cur, source_id, run_id) is None:
+                found = db_api.get_discovery_run(cur, source_id, run_id)
+                if found is None or (found["test_data"] and self._seen is False):
                     raise _not_found("RUN_NOT_FOUND", "The run was not found.")
             gone = {r["external_id"] for r in db_api.discovery_tree_nodes(cur, base_run_id) if r["status"] == STATUS_MISSING}
             return engine.diff_nodes([_raw(r) for r in db_api.discovery_raw_nodes(cur, base_run_id)],
@@ -142,24 +282,24 @@ class DiscoveryImpl:
 
     def classify_latest(self, source_code) -> ClassificationRun:
         with self._session() as (conn, cur):
-            return review.classify_latest(conn, cur, self._source_id(cur, source_code), source_code)
+            return review.classify_latest(conn, cur, self._source_id(cur, source_code), source_code, self._seen)
 
     def latest_classification(self, source_code) -> ClassificationRun:
         with self._session() as (_, cur):
-            return review.latest_classification(cur, self._source_id(cur, source_code), source_code)
+            return review.latest_classification(cur, self._source_id(cur, source_code), source_code, self._seen)
 
     def proposals(self, source_code, state=None) -> list[Proposal]:
         with self._session() as (_, cur):
-            return review.list_proposals(cur, self._source_id(cur, source_code), state)
+            return review.list_proposals(cur, self._source_id(cur, source_code), state, self._seen)
 
     def decide(self, proposal_id, approve, decided_by) -> Proposal:
         with self._session() as (conn, cur):
-            return review.decide(conn, cur, proposal_id, approve, decided_by)
+            return review.decide(conn, cur, proposal_id, approve, decided_by, self._seen)
 
     def _latest_run(self, source_code) -> DiscoveryRun | None:
         """The newest run's header only: no node is read."""
         with self._session() as (_, cur):
-            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1)
+            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1, self._seen)
             return _run(source_code, runs[0]) if runs else None
 
     def _last_run(self, source_code):
@@ -168,15 +308,11 @@ class DiscoveryImpl:
 
     def single_building_run(self, source_code) -> int | None:
         with self._session() as (_, cur):
-            source_id = self._source_id(cur, source_code)
-            runs = db_api.recent_discovery_runs(cur, source_id, 1)
-            try:
-                cls = review.latest_classification(cur, source_id, source_code)
-            except DiscoveryError as exc:
-                if exc.code != "NO_CLASSIFICATION":
-                    raise
+            runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1, self._seen)
+            if not runs:
                 return None
-            return cls.run_id if runs and cls.run_id == runs[0]["run_id"] and not cls.multi_building else None
+            unlabelled, buildings = db_api.discovery_label_counts(cur, runs[0]["run_id"])   # missing nodes are counted too
+            return runs[0]["run_id"] if not unlabelled and buildings <= 1 else None
 
     def discover_now(self, source_code) -> DiscoveryRun:
         return self._attempts.discover_now(source_code)
@@ -201,7 +337,7 @@ class DiscoveryImpl:
         except DiscoveryError as exc:
             if exc.code != "NO_CLASSIFICATION":
                 raise
-        return SourceHealth(state, state.status == "ok" and run.complete and classification == "ok", classification, run)
+        return SourceHealth(state, state.status == "ok" and run.complete, classification, run)
 
     def sources_due(self) -> list[str]:
         return self._attempts.sources_due()
@@ -221,7 +357,7 @@ class DiscoveryImpl:
             finally:
                 conn.close()
             check = {"name": "schema", "ok": ready, "latency_ms": round((perf_counter() - start) * 1000, 1),
-                     "message": "discovery schema applied" if ready else "migration 027 not applied"}
+                     "message": "discovery schema applied" if ready else "migrations 027 to 033 not applied"}
         except Exception as exc:
             check = {"name": "schema", "ok": False, "latency_ms": None, "message": type(exc).__name__}
         checks, status = [check], "ok" if check["ok"] else "down"

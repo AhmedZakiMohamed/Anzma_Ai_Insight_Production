@@ -213,7 +213,7 @@ def test_a_discovery_that_is_not_ok_never_looks_healthy(client, box, status):
     assert call(client, "GET", "/SRC-MAIN/gaps", 2).json()["healthy"] is False
 
 
-def test_gaps_are_not_healthy_without_a_run_with_an_incomplete_run_or_a_failed_classification(client, box):
+def test_gaps_are_not_healthy_without_a_run_or_with_an_incomplete_run(client, box):
     box.run = None
     body = call(client, "GET", "/SRC-MAIN/gaps", 1).json()
     assert body["healthy"] is False and body["counts"] is None and body["run"] is None and body["classification"] == "not_run"
@@ -221,7 +221,7 @@ def test_gaps_are_not_healthy_without_a_run_with_an_incomplete_run_or_a_failed_c
     assert call(client, "GET", "/SRC-MAIN/gaps", 2).json()["healthy"] is False
     box.run, box.health_ok = RUN, False
     body = call(client, "GET", "/SRC-MAIN/gaps", 2).json()
-    assert body["classification"] == "degraded" and body["healthy"] is False
+    assert body["classification"] == "degraded" and body["healthy"] is True   # reported, not part of healthy
 
 
 def test_proposals_list_filters_by_state_and_a_box_error_keeps_its_code(client, box):

@@ -7,8 +7,8 @@ from dataclasses import replace
 from typing import Any, Collection, Mapping, Sequence
 
 from app.boxes.discovery.errors import DiscoveryError
-from app.boxes.discovery.types import (GAP_REASONS, KIND_SOURCE, KIND_UNCLASSIFIED, MAX_ID_LENGTH, MAX_NODES, MAX_TEXT_LENGTH,
-                                       STATUS_ACTIVE, STATUS_MISSING, Gap, RawNode, RunDiff, TreeNode)
+from app.boxes.discovery.types import (GAP_REASONS, KIND_SOURCE, KIND_UNCLASSIFIED, LABELS, MAX_ID_LENGTH, MAX_LABEL_LENGTH, MAX_NODES,
+                                       MAX_TEXT_LENGTH, ROLES, STATUS_ACTIVE, STATUS_MISSING, Gap, RawNode, RunDiff, TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
 AUDIT_MESSAGE = "auto-approved by discovery"
@@ -16,6 +16,13 @@ AUDIT_MESSAGE = "auto-approved by discovery"
 
 def _invalid(message: str) -> DiscoveryError:
     return DiscoveryError(422, "NODES_INVALID", message)   # messages never carry an id, name or path
+
+
+def _good_labels(labels: Any) -> bool:
+    return (isinstance(labels, Mapping) and set(labels) <= set(LABELS) and labels.get("role") in ROLES
+            and labels.get("safety") in (None, True, False)
+            and all(v is None or isinstance(v, str) and len(v) <= MAX_LABEL_LENGTH
+                    for v in (labels.get(k) for k in ("system", "category", "number", "vendor"))))
 
 
 def validate_nodes(nodes: Sequence[RawNode]) -> None:
@@ -41,6 +48,8 @@ def validate_nodes(nodes: Sequence[RawNode]) -> None:
                 raise _invalid(f"name and path must be null or at most {MAX_TEXT_LENGTH} characters.")
         if not isinstance(n.point_count, int) or isinstance(n.point_count, bool) or n.point_count < 0:
             raise _invalid("point_count must be a whole number, 0 or more.")
+        if n.labels is not None and not _good_labels(n.labels):
+            raise _invalid("labels must be null or a role with its known, bounded labels.")
 
 
 def _cut_cycles(parent: dict[str, str | None]) -> set[str]:
@@ -81,7 +90,7 @@ def build_tree(nodes: Sequence[RawNode], unmapped_points: Mapping[str, int] | No
                    "unmapped_points": unmapped.get(i, 0) > 0}
         gaps = tuple(r for r in GAP_REASONS if reasons[r])
         out.append(TreeNode(i, parent[i], KIND_UNCLASSIFIED, 0.0, STATUS_ACTIVE, gaps, n.vendor_type, n.name, n.path,
-                            n.point_count))
+                            n.point_count, n.labels))
     return out
 
 
@@ -105,7 +114,7 @@ def logical_view(source_code: str, tree: Sequence[TreeNode]) -> list[TreeNode]:
 
 
 def _fingerprint(n: RawNode) -> tuple:
-    return (n.parent_external_id, n.vendor_type, n.name, n.path, n.point_count)
+    return (n.parent_external_id, n.vendor_type, n.name, n.path, n.point_count, n.labels)
 
 
 def diff_nodes(before: Sequence[RawNode], after: Sequence[RawNode], previously_missing: Collection[str] = ()) -> RunDiff:
@@ -120,7 +129,7 @@ def carry_missing(current: Sequence[TreeNode], previous: Sequence[TreeNode]) -> 
     """The current tree plus every earlier node it no longer lists, kept as-is and marked ``missing`` (never deleted)."""
     present = {n.external_id for n in current}
     kept = [TreeNode(n.external_id, n.parent_external_id, n.kind, n.confidence, STATUS_MISSING, (), n.vendor_type,
-                     n.name, n.path, n.point_count) for n in previous if n.external_id not in present]
+                     n.name, n.path, n.point_count, n.labels) for n in previous if n.external_id not in present]
     return sorted([*current, *kept], key=lambda x: x.external_id)
 
 

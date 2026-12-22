@@ -21,13 +21,15 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         if parsed.path == "/health":
             return self._json(200, {"status": "ok"})
-        if parsed.path != "/v1/events":
+        if parsed.path not in ("/v1/events", "/v1/inventory"):
             return self._json(404, {"error": {"code": "NOT_FOUND"}})
         expected = os.environ.get("REFERENCE_API_TOKEN", "")
         supplied = self.headers.get("Authorization", "")
         if not expected or not hmac.compare_digest(supplied, "Bearer " + expected):
             return self._json(401, {"error": {"code": "AUTH_INVALID"}})
         query = parse_qs(parsed.query, strict_parsing=False)
+        if parsed.path == "/v1/inventory":
+            return self._inventory(query)
         try:
             limit = int(query.get("limit", ["2"])[0])
             offset = int(query.get("cursor", ["0"])[0])
@@ -65,6 +67,26 @@ class Handler(BaseHTTPRequestHandler):
         # whether another page remains. These are independent signals.
         return self._json(200, {"items": page, "next_cursor": next_cursor,
                                 "complete": True, "total": len(filtered)})
+
+    def _inventory(self, query: dict):
+        """The labelled node list (stage 2 test data). REFERENCE_INVENTORY_FILE picks a second source of the same building."""
+        name = os.environ.get("REFERENCE_INVENTORY_FILE", "inventory.json")
+        try:
+            limit = int(query.get("limit", ["100"])[0])
+            offset = int(query.get("cursor", ["0"])[0])
+            if not 1 <= limit <= 100 or offset < 0:
+                raise ValueError
+        except ValueError:
+            return self._json(400, {"error": {"code": "INVALID_PAGINATION"}})
+        try:
+            if not re.fullmatch(r"inventory[a-z0-9_]*\.json", name):     # a fixture name, never a path
+                raise OSError
+            nodes = json.loads((EVENTS_PATH.parent / name).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return self._json(503, {"error": {"code": "FIXTURE_UNAVAILABLE"}})
+        page = nodes[offset:offset + limit]
+        next_cursor = str(offset + len(page)) if offset + len(page) < len(nodes) else None
+        return self._json(200, {"items": page, "next_cursor": next_cursor, "complete": True})
 
     def _json(self, status: int, value: dict):
         body = json.dumps(value, separators=(",", ":")).encode("utf-8")

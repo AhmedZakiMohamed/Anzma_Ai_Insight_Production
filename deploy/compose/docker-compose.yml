@@ -133,6 +133,7 @@ services:
       ANZMA_DISCOVERY_TOKEN_FILE: ${ANZMA_DISCOVERY_TOKEN_FILE:-}
       ANZMA_DISCOVERY_SOURCE_MAP: ${ANZMA_DISCOVERY_SOURCE_MAP:-}
       ANZMA_DISCOVERY_TIMEOUT_SECONDS: ${ANZMA_DISCOVERY_TIMEOUT_SECONDS:-700}
+      ANZMA_DISCOVERY_ACCEPT_TEST_DATA: ${ANZMA_DISCOVERY_ACCEPT_TEST_DATA:-}
     # PostgreSQL and a successful migration pass are hard dependencies. The
     # app falls back gracefully when Ollama is down or the model is downloading.
     depends_on:

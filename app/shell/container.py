@@ -64,7 +64,8 @@ class Container:
         self.discovery = discovery if discovery is not None else discovery_box(self.operational_db,
                                                                                     inventory_store=trusted_inventory_store(self.operational_db),
                                                                                     gateway=http_connector_gateway(settings.discovery),
-                                                                                    source_map=settings.discovery.source_map)
+                                                                                    source_map=settings.discovery.source_map,
+                                                                                    accept_test_data=settings.discovery.accept_test_data)
         # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
         # chat route) so a database failure becomes its typed ChatUnavailable. Its discovery tool gets the Discovery API and Ingestion's
         # source_status (Chat may not import either box); Discovery is built first for this

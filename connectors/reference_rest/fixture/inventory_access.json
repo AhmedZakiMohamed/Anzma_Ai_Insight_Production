@@ -1,0 +1,6 @@
+[
+  {"id": "acc-b", "type": "premises", "name": "Tower HQ", "role": "building", "number": "12"},
+  {"id": "acc-f3", "type": "storey", "name": "3rd floor", "parent_id": "acc-b", "role": "floor", "number": "3"},
+  {"id": "acc-srv", "type": "zone", "name": "Server Room", "parent_id": "acc-f3", "role": "room"},
+  {"id": "acc-reader", "type": "reader", "name": "Server Room Reader", "parent_id": "acc-srv", "role": "device", "system": "Access control", "category": "ACCESS_CONTROL", "safety": true, "vendor": "Acme Access"}
+]

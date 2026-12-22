@@ -40,7 +40,7 @@ def _bucket(kind):
 
 def _run(run):
     return {"run_id": run.run_id, "created_at": run.created_at, "complete": run.complete, "node_count": run.node_count,
-            "missing_count": run.missing_count}
+            "missing_count": run.missing_count, "test_data": run.test_data}
 
 
 def _not_found():
@@ -96,6 +96,26 @@ def overview(discovery: DiscoveryAPI, sources, all_buildings: bool) -> dict:
         if entry is not None:
             out.append(entry)
     return {"state": "ok" if out else "no_sources", "truncated": truncated, "sources": out}
+
+
+def tree(discovery: DiscoveryAPI, sources, all_buildings: bool) -> dict:
+    """The merged tree of one building's ``sources`` (at most MAX_SOURCES). Without ``all_buildings`` only sources Discovery confirms
+    single-building are merged and nothing says the others exist; one that a new run changed during the read is left out."""
+    confirmed = {}
+    for code in sorted(sources):
+        if all_buildings or (confirmed_run := discovery.single_building_run(code)) is not None:
+            confirmed[code] = None if all_buildings else confirmed_run
+    codes, truncated = list(confirmed)[:MAX_SOURCES], len(confirmed) > MAX_SOURCES
+    while True:
+        out = discovery.site_tree(codes)
+        moved = {s["source_code"] for s in out["sources"]
+                 if not all_buildings and s["run_id"] is not None and s["run_id"] != confirmed[s["source_code"]]}
+        if not moved:
+            break
+        codes = [c for c in codes if c not in moved]   # ends: the list only shrinks
+    for s in out["sources"]:
+        s["healthy"] = discovery.source_health(s["source_code"]).healthy   # a failed discovery never looks healthy
+    return {"state": "ok" if codes else "no_sources", "truncated": truncated, **out}
 
 
 def nodes(discovery: DiscoveryAPI, source: str, kind, limit: int, offset: int, all_buildings: bool) -> dict:

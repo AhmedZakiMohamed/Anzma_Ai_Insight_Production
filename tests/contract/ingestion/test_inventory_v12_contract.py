@@ -72,7 +72,7 @@ def test_a_1_1_snapshot_is_accepted_unchanged_and_carries_no_holds_points():
     got = core.validate_snapshot(json.loads(json.dumps(s.to_mapping())), source_code="src")
     assert got.contract_version == "inventory/1.1" and got.content_hash == s.content_hash and "holds_points" not in got.assets[0]
     with pytest.raises(core.InventoryRejected) as e:
-        core.validate_snapshot({**s.to_mapping(), "contract_version": "inventory/1.3"}, source_code="src")
+        core.validate_snapshot({**s.to_mapping(), "contract_version": "inventory/1.9"}, source_code="src")
     assert e.value.code == "CONTRACT_VERSION_UNSUPPORTED"
 
 

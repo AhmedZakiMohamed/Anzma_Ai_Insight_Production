@@ -230,11 +230,11 @@ def test_discover_questions_route(message):
     assert reply["source"] == "DISCOVERY"
 
 
-def test_classification_degraded_is_not_verified():
+def test_classification_degraded_is_reported_but_no_longer_blocks_verified():
     disco = Disco()
     disco.classification_ok = False
     reply, _ = ask("What did discovery find for SRC-A?", disco)
-    assert reply["result"]["status"] == "PARTIAL" and "NOT verified" in reply["answer"]
+    assert reply["result"]["status"] == "COMPLETE" and "NOT verified" not in reply["answer"]
     assert reply["result"]["sources"][0]["classification"] == "degraded"
 
 
@@ -249,14 +249,14 @@ def disco(status, tree, complete, classified, classification_ok):
     return d
 
 
-# (status, tree, complete, classified, classification ok) -> (result status, verified)
+# (status, tree, complete, classified, classification ok) -> (result status, verified); classification no longer counts (Discovery 1.10.0)
 TRUTH = [(("never_run", False, True, True, True), ("INSUFFICIENT_DATA", False)),
          (("retrying", True, True, True, True), ("PARTIAL", False)),
          (("failed", True, True, True, True), ("PARTIAL", False)),
          (("unverified", True, True, True, True), ("PARTIAL", False)),
          (("ok", True, False, True, True), ("PARTIAL", False)),        # incomplete listing
-         (("ok", True, True, True, False), ("PARTIAL", False)),        # classification degraded
-         (("ok", True, True, False, True), ("PARTIAL", False)),        # classification not_run
+         (("ok", True, True, True, False), ("COMPLETE", True)),        # classification degraded
+         (("ok", True, True, False, True), ("COMPLETE", True)),        # classification not_run
          (("ok", True, True, True, True), ("COMPLETE", True))]
 
 
@@ -333,3 +333,13 @@ def test_a_source_that_cannot_be_checked_is_left_out_and_said():
     d.single_building_run = boom
     reply, _ = ask("What did discovery find?", d, authorization=user())
     assert reply["result"]["sources"] == [] and "could not be checked" in reply["answer"] and "driver text" not in reply["answer"]
+
+
+def test_test_data_is_named_as_test_data_in_the_answer():
+    class Test(Disco):
+        def latest_tree(self, source_code, view="physical"):
+            tree = super().latest_tree(source_code, view)
+            return replace(tree, run=replace(tree.run, test_data=True))
+
+    assert "TEST DATA" in ask("what did discovery find?", Test(), user())[0]["answer"]
+    assert "TEST DATA" not in ask("what did discovery find?", Disco(), user())[0]["answer"]

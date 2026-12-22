@@ -1,4 +1,4 @@
-"""One bounded, read-only walk of an instance's source system, answered as an ``inventory/1.2`` snapshot (docs/RUNTIME_DEPLOYMENT.md section 8).
+"""One bounded, read-only walk of an instance's source system, answered as an ``inventory/1.2`` snapshot (1.3 when the adapter labels its nodes) (docs/RUNTIME_DEPLOYMENT.md section 8).
 
 Only the adapter's ``discover_nodes`` and ``discover_points`` are called. Nothing is classified, written to disk or logged: the tree is sensitive
 and every name in it is untrusted vendor text, so every error here is a fixed code and sentence (``DiscoveryError``), never vendor text.
@@ -18,6 +18,7 @@ from connectors.sdk import ErrorCategory, classify_exception
 from connectors.sdk.capabilities import DISCOVERY_POINTS, DISCOVERY_RAW_TREE
 from connectors.sdk.inventory import BlockingIssue
 from connectors.sdk.inventory_v12 import InventorySnapshotV12
+from connectors.sdk.inventory_v13 import InventorySnapshotV13, LabelledNode
 
 MAX_NODES, MAX_POINTS = 50_000, 200_000      # Core's validator caps (app/boxes/ingestion/impl/inventory.py); Core's code is never imported here
 REPLY_CAP_BYTES = 32 << 20
@@ -150,9 +151,12 @@ class Discoverer:
             ("listing_failed", failed), ("source_incomplete", incomplete_pages),
             ("points_not_listed", len(holders) if DISCOVERY_POINTS not in capabilities else 0)) if count]
         complete = not issues
-        return InventorySnapshotV12.build(
+        labelled = sum(isinstance(n, LabelledNode) for n in nodes)
+        if labelled and labelled != len(nodes):      # an adapter labels every node or none ("other" when it does not know)
+            raise DiscoveryError("SOURCE_ERROR")
+        return (InventorySnapshotV13 if labelled else InventorySnapshotV12).build(
             snapshot_id=str(uuid.uuid4()), source_code=config.source_code, connector_id=registration.adapter_id,
             connector_version=registration.descriptor.adapter_version, generated_at=datetime.now(timezone.utc).isoformat(),
-            complete=complete, evidence_origin="lab_restored_backup" if config.simulator else "live_customer_site",
+            complete=complete, evidence_origin="lab_restored_backup" if config.simulator or registration.synthetic else "live_customer_site",
             scope="local_server", local_coverage="complete" if complete else "incomplete", site_coverage="not_assessed",
             blocking_issues=tuple(issues), assets=tuple(nodes), points=tuple(points)).to_mapping()
