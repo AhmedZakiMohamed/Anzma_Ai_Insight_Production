@@ -42,7 +42,7 @@ class Ingest:
 class Box:
     def __init__(self):
         self.calls, self.state, self.fail, self.proposals_ = [], DiscoveryState("ok", 7, T0, T0, None, None, 0), None, PROPS
-        self.run, self.classified, self.health_ok, self.cls_run = RUN, True, True, 7
+        self.run, self.classified, self.health_ok, self.cls_run, self.multi = RUN, True, True, 7, False
 
     def _go(self, *call):
         self.calls.append(call)
@@ -62,7 +62,12 @@ class Box:
         self._go("latest_classification", source)
         if not self.classified:
             raise DiscoveryError(404, "NO_CLASSIFICATION", "none")
-        return ClassificationRun(3, self.cls_run, source, T0, 5, False, 2, 1, 1)
+        return ClassificationRun(3, self.cls_run, source, T0, 5, self.multi, 2, 1, 1)
+
+    def single_building_run(self, source):
+        self._go("single_building_run", source)
+        ok = self.run is not None and self.classified and self.cls_run == self.run.run_id and not self.multi
+        return self.run.run_id if ok else None
 
     def proposals(self, source, state=None):
         self._go("proposals", source, state)
@@ -84,15 +89,15 @@ class Box:
     def source_health(self, source):
         """The real rule (the box's source_health) over this fake's reads, not recorded in ``calls``."""
         quiet = types.SimpleNamespace(discovery_state=self.discovery_state, health=self.health,
-                                      latest_tree=lambda s, view="physical": Box.latest_tree(_Silent(self), s, view),
-                                      proposals=lambda s, st=None: Box.proposals(_Silent(self), s, st))
+                                      _latest_run=lambda s: _Silent(self).run,
+                                      latest_classification=lambda s: Box.latest_classification(_Silent(self), s))
         return DiscoveryImpl.source_health(quiet, source)
 
 
 class _Silent:
     """A Box whose reads do not record calls (so a test can count the route's own reads)."""
     def __init__(self, box):
-        self.run, self.classified, self.proposals_ = box.run, box.classified, box.proposals_
+        self.run, self.classified, self.proposals_, self.cls_run, self.multi = box.run, box.classified, box.proposals_, box.cls_run, box.multi
         self.fail, self.calls = box.fail, []
 
     _go = Box._go
@@ -177,13 +182,13 @@ def test_tree_returns_nodes_as_data_with_proposal_and_health_and_no_vendor_path(
     assert item["proposal"]["current"] is True and body["classification"] == {"class_run_id": 3, "run_id": 7, "current": True}
     assert call(client, "GET", "/SRC-MAIN/tree?limit=0", 2).status_code == 422
     box.classified = False
-    body = call(client, "GET", "/SRC-MAIN/tree", 2).json()
+    body = call(client, "GET", "/SRC-MAIN/tree", 1).json()
     assert body["items"][0]["proposal"] is None and body["classification"] is None   # no classification yet: no invented kind
 
 
 def test_tree_marks_proposals_made_from_another_discovery_run(client, box):
     box.cls_run = 6   # the newest classification was made from an older discovery run than the tree
-    body = call(client, "GET", "/SRC-MAIN/tree", 2).json()
+    body = call(client, "GET", "/SRC-MAIN/tree", 1).json()
     assert body["classification"]["current"] is False and body["items"][0]["proposal"]["current"] is False
 
 
@@ -210,7 +215,7 @@ def test_a_discovery_that_is_not_ok_never_looks_healthy(client, box, status):
 
 def test_gaps_are_not_healthy_without_a_run_with_an_incomplete_run_or_a_failed_classification(client, box):
     box.run = None
-    body = call(client, "GET", "/SRC-MAIN/gaps", 2).json()
+    body = call(client, "GET", "/SRC-MAIN/gaps", 1).json()
     assert body["healthy"] is False and body["counts"] is None and body["run"] is None and body["classification"] == "not_run"
     box.run = DiscoveryRun(7, "SRC-MAIN", T0, False, 2, 0, 0, 0, 0)
     assert call(client, "GET", "/SRC-MAIN/gaps", 2).json()["healthy"] is False
@@ -223,7 +228,7 @@ def test_proposals_list_filters_by_state_and_a_box_error_keeps_its_code(client, 
     r = call(client, "GET", "/SRC-MAIN/proposals?state=needs_review", 2)
     assert [p["proposal_id"] for p in r.json()["items"]] == [12] and ("proposals", "SRC-MAIN", "needs_review") in box.calls
     box.classified = False
-    r = call(client, "GET", "/SRC-MAIN/proposals", 2)
+    r = call(client, "GET", "/SRC-MAIN/proposals", 1)
     assert (r.status_code, r.json()["detail"]["code"]) == (404, "NO_CLASSIFICATION")
 
 
@@ -293,3 +298,34 @@ def test_without_authentication_reads_work_and_writes_are_refused():
     assert c.get("/api/v1/discovery/SRC-MAIN/gaps").status_code == 200
     assert c.post("/api/v1/discovery/SRC-MAIN/proposals/12/decision", json={"decision": "approve"}).status_code == 403
     assert c.post("/api/v1/discovery/SRC-MAIN/discover-now").status_code == 403
+
+
+# ---- a caller of one building sees a source only when its current classification found at most one building
+HIDE = {"multi_building": lambda b: setattr(b, "multi", True), "unclassified": lambda b: setattr(b, "classified", False),
+        "stale": lambda b: setattr(b, "cls_run", 6)}
+
+
+@pytest.mark.parametrize("why", HIDE)
+@pytest.mark.parametrize("path", READS)
+def test_a_source_not_confirmed_single_building_is_not_found_for_one_building_callers(client, box, path, why):
+    HIDE[why](box)
+    hidden, unknown = call(client, "GET", path, 2), call(client, "GET", path.replace("SRC-MAIN", "NOPE"), 1)
+    assert hidden.status_code == 404 and hidden.json() == unknown.json()
+    assert [c[0] for c in box.calls] == ["single_building_run"]                       # nothing else was read
+    assert call(client, "GET", path, 1).status_code == (404 if why == "unclassified" and "proposals" in path else 200)
+
+
+@pytest.mark.parametrize("why", HIDE)
+def test_a_one_building_manager_cannot_decide_on_a_hidden_source(client, box, why):
+    HIDE[why](box)
+    r = call(client, "POST", "/SRC-MAIN/proposals/12/decision", 3, **BODY)
+    assert (r.status_code, r.json()["detail"]["code"]) == (404, "SOURCE_NOT_FOUND")
+    assert not [c for c in box.calls if c[0] in ("decide", "proposals")]
+    assert call(client, "POST", "/SRC-MAIN/discover-now", 3).status_code == 200       # the way out of "unclassified" stays open
+
+
+@pytest.mark.parametrize("path", READS)
+def test_a_run_that_lands_during_the_read_hides_the_answer(client, box, path):
+    answers = iter([7, None])
+    box.single_building_run = lambda source: next(answers)
+    assert call(client, "GET", path, 2).status_code == 404

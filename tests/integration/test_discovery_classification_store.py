@@ -166,8 +166,7 @@ class DiscoveryClassificationStoreTests(unittest.TestCase):
     # ------------------------------------------------------------------ 3. CHECK constraints
     def test_3_the_table_checks_reject_bad_rows(self):
         sid, code, run_id, made = self.classified([node("a")])
-        bad = {"safety row auto approved": row("b1", kind="equipment", state="auto_approved", safety=True),
-               "approved without decided_by": row("b2", state="approved", decided_at=DECIDED_AT),
+        bad = {"approved without decided_by": row("b2", state="approved", decided_at=DECIDED_AT),
                "approved without decided_at": row("b3", state="approved", decided_by=1),
                "rejected without both": row("b4", state="rejected"),
                "decided but needs_review": row("b5", decided_by=1, decided_at=DECIDED_AT),
@@ -192,11 +191,20 @@ class DiscoveryClassificationStoreTests(unittest.TestCase):
             conn.commit()
         self.assertEqual(len(self.box.proposals(code)), 2)
 
+    def test_3b_migration_030_lets_a_safety_row_be_auto_approved(self):
+        self.assertEqual(self.one("SELECT count(*) AS n FROM schema_migrations WHERE version='030_discovery_safety_auto_approved'")["n"], 1)
+        _, code, _, made = self.classified([node("a")])
+        with self.db.connection() as conn, conn.cursor() as cur:
+            db_api.insert_proposals(cur, made.class_run_id, [row("s-auto", kind="equipment", state="auto_approved", safety=True)])
+            conn.commit()
+        got = self.by_id(code)["s-auto"]
+        self.assertEqual((got.state, got.safety, got.decided_by), ("auto_approved", True, None))
+
     # ------------------------------------------------------------------ 4. decisions
     def test_4_a_decision_records_the_user_and_a_second_decision_gets_409(self):
-        sid, code, _, made = self.classified([node("a"), RawNode("fire", None, "weird", "Fire alarm panel", "/fire", 0, True)])
+        sid, code, _, made = self.classified([node("a"), RawNode("fire", None, "weird", "Smoke Lobby", "/fire", 0, True)])
         props = self.by_id(code)
-        self.assertEqual((props["a"].state, props["a"].safety, props["fire"].state, props["fire"].safety), ("needs_review", False, "needs_review", True))
+        self.assertEqual((props["a"].state, props["a"].safety, props["fire"].state, props["fire"].safety), ("needs_review", False, "needs_review", True))   # fire: a weak safety node (below 0.85) still needs a person
         done = self.box.decide(props["a"].proposal_id, True, BIG_USER)
         self.assertEqual((done.state, done.decided_by), ("approved", BIG_USER))
         self.assertIsNotNone(done.decided_at)

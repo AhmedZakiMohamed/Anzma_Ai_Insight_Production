@@ -7,7 +7,7 @@ from __future__ import annotations
 from app.boxes.dashboards.errors import DashboardsInvalid
 from . import wire_shapes
 
-CONTRACT_VERSION = "2.0.0"
+CONTRACT_VERSION = "2.2.0"
 
 
 class FakeDashboards:
@@ -20,7 +20,9 @@ class FakeDashboards:
                         "trends": trends if trends is not None else wire_shapes.TRENDS,
                         "summary": summary if summary is not None else wire_shapes.SUMMARY,
                         "filter_options": filters if filters is not None else wire_shapes.FILTERS,
-                        "equipment_health": equipment if equipment is not None else wire_shapes.EQUIPMENT}
+                        "equipment_health": equipment if equipment is not None else wire_shapes.EQUIPMENT,
+                        "estate_overview": {"state": "no_sources", "truncated": False, "sources": []},
+                        "estate_nodes": {"state": "no_discovery", "items": []}}
         self.fail_with, self.down, self.calls = fail_with, down, []
 
     def _go(self, name, *args, **kw):
@@ -53,6 +55,12 @@ class FakeDashboards:
         self._hours(hours)
         return self._go("equipment_health", hours, system_code=system_code, building_code=building_code,
                         authorization=authorization)
+
+    def estate_overview(self, sources, *, all_buildings=False) -> dict:
+        return self._go("estate_overview", sources, all_buildings=all_buildings)
+
+    def estate_nodes(self, source, kind=None, limit=200, offset=0, *, all_buildings=False) -> dict:
+        return self._go("estate_nodes", source, kind, limit, offset, all_buildings=all_buildings)
 
     def health(self) -> dict:
         return {"box": "dashboards", "status": "down" if self.down else "ok", "contract_version": CONTRACT_VERSION,

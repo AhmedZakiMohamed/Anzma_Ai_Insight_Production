@@ -55,7 +55,7 @@ ALLOWED = {
     "analytics": {"config", "db", "identity"},
     "alerts": {"config", "db", "model", "identity", "analytics"},
     "chat": {"config", "model", "identity", "analytics"},
-    "dashboards": {"config", "db", "identity", "analytics"},
+    "dashboards": {"config", "db", "identity", "analytics", "discovery"},
     "discovery": {"config", "db"},
 }
 DRIVERS = {"psycopg", "psycopg2", "psycopg_pool"}
@@ -73,11 +73,12 @@ _M: dict[str, tuple[str, ...]] = {
     "alerts": ("app/api/freshness_api.py", "app/api/alert_stream_api.py", "app/api/alerts_api.py"),
     # step 16: the Chat box is under app/boxes/chat/ (assigned by folder); chat_lite.py is its HTTP edge.
     "chat": ("app/api/chat_lite.py",),
-    "dashboards": ("app/api/dashboard_builder_api.py",),
+    "dashboards": ("app/api/dashboard_builder_api.py", "app/api/estate_api.py"),   # step 4.10: the estate routes (they read Ingestion for the source -> building scope)
     "discovery": ("app/api/discovery_api.py",),   # slice 4: its HTTP edge (a router: it also reads Ingestion for the source -> building scope)
     # app/security.py = the CORS helpers left after the authentication half moved to Identity (doc 8: Config/shell, step 22).
     "shell": ("app/main.py", "app/security.py", "app/api/wire_validation.py",
-              "app/api/response_models.py", "app/api/operational_response_models.py"),   # G-84: validators shared by two routers; response models of the identity / dashboard-builder and the operational routers (OpenAPI typing only)
+              "app/api/response_models.py", "app/api/operational_response_models.py",
+              "app/api/route_scope.py"),   # route_scope: the scope / 404 / error helpers shared by discovery_api and estate_api   # G-84: validators shared by two routers; response models of the identity / dashboard-builder and the operational routers (OpenAPI typing only)
 }
 MODULE_BOX: dict[str, tuple[str, ...]] = {p: (box,) for box, paths in _M.items() for p in paths}
 # Split file (doc 8.1): /dashboard/* -> Dashboards, /alerts* -> Alerts. It may act as, and be

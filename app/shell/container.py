@@ -72,8 +72,8 @@ class Container:
                                                            use_llm_default=settings.chat.use_llm_default,
                                                            db_errors=(*OPERATIONAL_ERRORS, DbUnavailable),
                                                            discovery=self.discovery, source_status=self.ingest.source_status)
-        # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
-        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
+        # Dashboards box: operational connections (health), the Analytics box (equipment health) and the Discovery box (estate view, built above); KPI reads stay on database_api
+        self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity, self.discovery)
 
     @property
     def db(self):

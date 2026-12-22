@@ -22,8 +22,8 @@ def n(ext, vtype, name, parent=None, path=None):
     return RawNode(ext, parent, vtype, name, path, 1)
 
 
-NODES = [n("b", "building", "HQ"), n("f", "floor", "Level 1", "b"), n("a", "AHU", "AHU 01", "b"), n("s", "sensor", "Smoke 1", "f"),
-         n("z", "object", "Lobby", "f")]
+NODES = [n("b", "building", "HQ"), n("f", "floor", "Level 1", "b"), n("a", "AHU", "AHU 01", "b"), n("s", "object", "Smoke Lobby", "f"),
+         n("z", "object", "Lobby", "f"), n("h", "sensor", "Smoke 2", "f")]   # s: safety, weak (0.80); h: safety, strong (0.90)
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def expect(code, status, fn):
 
 
 def test_method_shapes_match_the_fake_and_the_version_is_bumped():
-    assert api.CONTRACT_VERSION == "1.6.0"
+    assert api.CONTRACT_VERSION == "1.8.0"
     for name, params in METHODS.items():
         assert list(inspect.signature(getattr(api.DiscoveryAPI, name)).parameters) == params
         assert list(inspect.signature(getattr(FakeDiscovery, name)).parameters) == params
@@ -55,15 +55,15 @@ def test_classify_latest_stores_one_proposal_per_node_and_one_audit_line(box, st
     store.audits.clear()
     with caplog.at_level(logging.INFO, logger="anzma.discovery"):
         run = box.classify_latest("S1")
-    assert (run.node_count, run.auto_approved_count, run.needs_review_count, run.building_id, run.multi_building) == (5, 3, 2, 7, False)
+    assert (run.node_count, run.auto_approved_count, run.needs_review_count, run.building_id, run.multi_building) == (6, 4, 2, 7, False)
     got = {p.external_id: p for p in box.proposals("S1")}
     assert {k: (v.kind, v.state, v.safety) for k, v in got.items()} == {
         "b": ("building", "auto_approved", False), "f": ("floor", "auto_approved", False), "a": ("equipment", "auto_approved", False),
-        "s": ("point", "needs_review", True), "z": ("zone", "needs_review", False)}
+        "s": ("zone", "needs_review", True), "z": ("zone", "needs_review", False), "h": ("point", "auto_approved", True)}
     assert [(c.asset_id, c.score) for c in got["a"].asset_candidates] == [(11, 1.0)]
-    assert len(store.audits) == 1 and store.audits[0][1]["message"] == "auto-approved by discovery"
-    assert store.audits[0][1]["counts"] == {"nodes": 5, "auto_approved": 3, "needs_review": 2, "safety": 1}
-    assert "Smoke 1" not in caplog.text and "HQ" not in str(store.audits)
+    assert len(store.audits) == 1 and store.audits[0][1]["message"] == "auto-approved by discovery (safety item)"
+    assert store.audits[0][1]["counts"] == {"nodes": 6, "auto_approved": 4, "needs_review": 2, "safety": 2}
+    assert "Smoke 2" not in caplog.text and "HQ" not in str(store.audits)
     assert [p.external_id for p in box.proposals("S1", "needs_review")] == ["s", "z"]
 
 
@@ -109,6 +109,14 @@ def test_latest_classification_names_the_discovery_run_it_was_made_from(box):
     expect("SOURCE_NOT_FOUND", 404, lambda: box.latest_classification("NOPE"))
 
 
+def test_a_strong_safety_item_is_auto_approved_with_the_safety_flag_and_a_weak_one_needs_review(box):
+    box.classify_latest("S1")
+    got = {p.external_id: p for p in box.proposals("S1")}
+    assert (got["h"].state, got["h"].safety) == ("auto_approved", True)
+    assert (got["s"].state, got["s"].safety) == ("needs_review", True)
+    expect("PROPOSAL_NOT_REVIEWABLE", 409, lambda: box.decide(got["h"].proposal_id, True, 1))
+
+
 def test_decide_refuses_auto_approved_decided_unknown_and_bad_input(box):
     box.classify_latest("S1")
     got = {p.external_id: p for p in box.proposals("S1")}
@@ -140,7 +148,7 @@ def test_retention_keeps_the_newest_20_runs_and_deletes_no_node(box, store):
         box.classify_latest("S1")
     assert [r["class_run_id"] for r in store.class_runs] == list(range(4, 24))
     assert {p["class_run_id"] for p in store.proposals} == set(range(4, 24))
-    assert len(box.latest_tree("S1").nodes) == 5   # the discovery tree is untouched
+    assert len(box.latest_tree("S1").nodes) == 6   # the discovery tree is untouched
 
 
 def test_classification_is_repeatable(box):
@@ -175,7 +183,7 @@ def test_a_new_classification_run_carries_decisions_when_the_kind_is_unchanged(b
     assert box.classify_latest("S1").needs_review_count == 0
 
 
-def test_a_changed_kind_returns_to_review_also_for_a_safety_node(box):
+def test_a_changed_kind_drops_the_old_decision_also_for_a_safety_node(box):
     box.classify_latest("S1")
     box.decide(decided(box, "z").proposal_id, True, 42)
     box.decide(decided(box, "s").proposal_id, True, 42)
@@ -183,7 +191,7 @@ def test_a_changed_kind_returns_to_review_also_for_a_safety_node(box):
                                         n("s", "folder", "Smoke 1", "f"), n("z", "building", "Lobby", "f")])
     box.classify_latest("S1")
     assert (decided(box, "z").kind, decided(box, "z").state, decided(box, "z").decided_by) == ("building", "needs_review", None)
-    assert (decided(box, "s").kind, decided(box, "s").state, decided(box, "s").decided_by) == ("folder", "needs_review", None)
+    assert (decided(box, "s").kind, decided(box, "s").state, decided(box, "s").decided_by) == ("folder", "auto_approved", None)   # strong now, no longer reviewed
 
 
 def test_nothing_decided_means_nothing_carried(box):
@@ -227,3 +235,32 @@ def test_a_classification_cannot_read_decisions_while_a_decision_is_in_flight(bo
     assert seen == ["blocked"]
     box.classify_latest("S1")                      # after the decision: it is read and carried
     assert (decided(box, "z").state, decided(box, "z").decided_by) == ("approved", 7)
+
+
+def test_single_building_run_is_the_latest_run_only_when_its_classification_found_one_building(box, store):
+    assert box.single_building_run("S1") is None                                   # a run, not classified yet
+    box.classify_latest("S1")
+    latest = box.latest_tree("S1").run.run_id
+    assert box.single_building_run("S1") == latest
+    box.run_discovery_from_nodes("S1", NODES + [n("b2", "building", "Annex")])
+    assert box.single_building_run("S1") is None                                   # classification of an older run
+    box.classify_latest("S1")
+    assert box.latest_classification("S1").multi_building and box.single_building_run("S1") is None
+    expect("SOURCE_NOT_FOUND", 404, lambda: box.single_building_run("NOPE"))
+
+
+def test_source_health_reads_no_tree_and_no_proposals(box, store, monkeypatch):
+    from app.boxes.db import api as db_api
+    box.classify_latest("S1")
+    for name in ("discovery_tree_nodes", "class_proposals"):
+        monkeypatch.setattr(db_api, name, lambda *a: pytest.fail("source_health must not read " + name))
+    h = box.source_health("S1")
+    assert h.classification == "ok" and h.run.node_count == len(NODES)
+
+
+def test_a_building_no_longer_listed_still_counts_because_its_nodes_are_still_shown(store):
+    box = api.discovery_box(FakeDb())
+    box.run_discovery_from_nodes("S1", [n("b1", "building", "A"), n("b2", "building", "B"), n("f2", "floor", "L1", "b2")])
+    box.run_discovery_from_nodes("S1", [n("b1", "building", "A")])   # building B stops being listed; the tree keeps it as missing
+    assert {x.external_id for x in box.latest_tree("S1").nodes if x.status == "missing"} == {"b2", "f2"}
+    assert box.classify_latest("S1").multi_building and box.single_building_run("S1") is None

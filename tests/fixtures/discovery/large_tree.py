@@ -13,6 +13,6 @@ def build():
             rows.append((eq, floor, vtype, f"{vtype.upper()} {f}-{e}", None, "equipment", "high", "auto", False))
             rows += [(f"{eq}-p{p:02d}", eq, "analog-input", f"Point {p}", None, "point", "high", "auto", False) for p in range(23)]
         fire = f"{floor}-fire"
-        rows.append((fire, floor, "folder", "Fire Alarm", None, "folder", "high", "review", True))
-        rows += [(f"{fire}-d{d}", fire, "binary-input", f"Detector {d}", None, "point", "high", "review", True) for d in range(2)]
+        rows.append((fire, floor, "folder", "Fire Alarm", None, "folder", "high", "auto", True))
+        rows += [(f"{fire}-d{d}", fire, "binary-input", f"Detector {d}", None, "point", "high", "auto", True) for d in range(2)]
     return rows

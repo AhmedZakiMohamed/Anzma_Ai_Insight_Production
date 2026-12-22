@@ -1,7 +1,7 @@
 """Deterministic classification rules (slice 3): raw nodes in, one proposal per node out. Pure: no database, no I/O, no model.
 
 Names and types are lower-cased and split on punctuation first, so ``AHU_01`` and ``ahu-01`` are the same words. The first rule that
-matches wins; a node nothing matches stays ``unknown`` (confidence 0) and needs review. Safety-relevant nodes ALWAYS need review.
+matches wins; a node nothing matches stays ``unknown`` (confidence 0) and needs review. Safety-relevant nodes follow the same confidence rule (SAFETY_ALWAYS_REVIEW below).
 shortcut: raw nodes carry no point units, so metric rules read words only; add unit rules when the tree carries units.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from app.boxes.discovery.types import RawNode
 
 THRESHOLD = 0.85            # auto-approve at or above this confidence (owner decision, 2026-12-20)
 AUTO, REVIEW = "auto_approved", "needs_review"
+SAFETY_ALWAYS_REVIEW = False   # owner decision 2026-12-21, every client: safety items are auto-confirmed (flag kept, audited). True = old rule.
 MULTI_BUILDING = "needs review: multi-building source"
 EQUIPMENT_WORDS = (r"(?:ahu|fcu|vav|crac|crah|pdu|ups)\d*|chillers?|boilers?|pumps?|meters?|panels?|generators?|fans?|"
                    r"compressors?|cooling towers?|transformers?|switchgear")
@@ -57,7 +58,7 @@ def is_safety(node: RawNode) -> bool:
 
 
 def state_for(confidence: float, safety: bool) -> str:
-    return REVIEW if safety or confidence < THRESHOLD else AUTO
+    return REVIEW if safety and SAFETY_ALWAYS_REVIEW or confidence < THRESHOLD else AUTO   # the ONE safety rule
 
 
 def classify_node(node: RawNode, has_children: bool) -> tuple[str, float, str]:

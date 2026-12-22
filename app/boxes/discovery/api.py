@@ -25,7 +25,7 @@ from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, KINDS, MA
                                        AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, SourceHealth,
                                        TreeNode)
 
-CONTRACT_VERSION = "1.6.0"   # 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "1.8.0"   # 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
@@ -79,7 +79,7 @@ class DiscoveryAPI(Protocol):
 
     def classify_latest(self, source_code: str) -> ClassificationRun:
         """Classify every node of the newest discovery run by deterministic rules and store one proposal per node (kind, confidence,
-        reason, state, safety flag, Core asset candidates, metric suggestions). Confidence >= 0.85 and not safety-relevant = ``auto_approved``
+        reason, state, safety flag, Core asset candidates, metric suggestions). Confidence >= 0.85 (safety items too; their flag stays) = ``auto_approved``
         (one audit line, counts only); everything else ``needs_review`` and stays out of KPIs until approved. A source with several
         building nodes is flagged ``multi_building`` ("needs review: multi-building source"). Proposes only: no Core row is written.
         Keeps the newest 20 classification runs per source; nodes are never deleted. Callable on its own or after a run.
@@ -88,6 +88,12 @@ class DiscoveryAPI(Protocol):
     def latest_classification(self, source_code: str) -> ClassificationRun:
         """The newest classification run of the source (``run_id`` = the discovery run it classified), so a caller can tell whether the
         proposals belong to the newest tree. Raises DiscoveryError (404 SOURCE_NOT_FOUND / NO_CLASSIFICATION, 503 incl. DISCOVERY_SCHEMA_NOT_APPLIED)."""
+
+    def single_building_run(self, source_code: str) -> int | None:
+        """The one rule for showing a source to a caller who does not hold every building: the newest discovery run's id when the newest
+        classification was made from that run and found at most one building node, else None (never classified, stale or multi-building:
+        hide the source). One cheap read, no nodes. Check it again after reading (or compare the run read). Raises DiscoveryError
+        (404 SOURCE_NOT_FOUND, 503)."""
 
     def proposals(self, source_code: str, state: str | None = None) -> list[Proposal]:
         """The proposals of the newest classification run, by external_id, optionally one state. Raises DiscoveryError (404 SOURCE_NOT_FOUND /

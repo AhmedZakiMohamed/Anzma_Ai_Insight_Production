@@ -46,6 +46,11 @@ def classify_latest(conn, cur, source_id: int, source_code: str) -> Classificati
     if len(assets) >= db_api.MAX_BUILDING_ASSETS:
         raise DiscoveryError(422, "TOO_MANY_ASSETS", "The building has too many assets to match.")
     rows, multi = classify.classify_nodes(nodes, assets)
+    # A building the source stopped listing stays in the tree as missing and is still shown, so it still counts (fail closed).
+    gone = [r for r in db_api.discovery_tree_nodes(cur, runs[0]["run_id"]) if r["status"] == engine.STATUS_MISSING]
+    lost = sum(classify.classify_node(RawNode(r["external_id"], r["parent_external_id"], r["vendor_type"], r["name"], r["path"],
+                                              r["point_count"], True), True)[0] == "building" for r in gone)
+    multi = multi or sum(r["kind"] == "building" for r in rows) + lost > 1
     previous = db_api.latest_class_run(cur, source_id)   # read before this run is inserted
     if previous:   # carry an earlier decision over only when the node's kind is unchanged; a changed kind goes back to review
         kept = {d["external_id"]: d for d in db_api.decided_proposals(cur, previous["class_run_id"])}
@@ -57,7 +62,8 @@ def classify_latest(conn, cur, source_id: int, source_code: str) -> Classificati
     made = db_api.insert_class_run(cur, source_id, runs[0]["run_id"], building_id, multi, counts)
     db_api.insert_proposals(cur, made["class_run_id"], rows)
     entry = engine.audit_entry(runs[0]["run_id"], {**counts, "safety": sum(r["safety"] for r in rows)})
-    message = engine.AUDIT_MESSAGE if counts["auto_approved"] else "classified by discovery"   # claim auto-approval only when it happened
+    safety_auto = any(r["safety"] and r["state"] == AUTO for r in rows)   # a distinct line, so safety items no person checked can be listed
+    message = engine.AUDIT_MESSAGE + " (safety item)" if safety_auto else engine.AUDIT_MESSAGE if counts["auto_approved"] else "classified by discovery"
     db_api.insert_discovery_audit(cur, runs[0]["run_id"], {**entry, "action": "classified", "message": message})
     db_api.prune_class_runs(cur, source_id, KEEP_CLASS_RUNS)
     conn.commit()

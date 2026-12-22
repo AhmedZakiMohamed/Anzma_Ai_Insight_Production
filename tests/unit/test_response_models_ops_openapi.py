@@ -54,7 +54,8 @@ STILL_UNTYPED = {("post", "/alerts"), ("post", "/events"), ("post", "/api/v1/ing
                  ("post", "/api/v1/ingest/manifests"), ("get", "/api/v1/connectors"), ("get", "/api/v1/connectors/manifests"),
                  ("get", "/api/v1/connectors/{source}/status"), ("get", "/api/v1/connectors/{source}/mapping-review"),
                  ("get", "/api/v1/discovery/{source}/tree"), ("get", "/api/v1/discovery/{source}/gaps"), ("get", "/api/v1/discovery/{source}/proposals"),
-                 ("post", "/api/v1/discovery/{source}/proposals/{proposal_id}/decision"), ("post", "/api/v1/discovery/{source}/discover-now")}
+                 ("post", "/api/v1/discovery/{source}/proposals/{proposal_id}/decision"), ("post", "/api/v1/discovery/{source}/discover-now"),
+                 ("get", "/api/v1/estate"), ("get", "/api/v1/estate/{source}/nodes")}
 REQUEST_BODIES = {("post", "/incidents/{incident_id}/status"): "IncidentStatusIn", ("post", "/api/v1/analytics/execute"): "AnalyticsRequest",
                   ("post", "/chat"): "ChatIn", ("post", "/auth/login"): "LoginRequest"}
 

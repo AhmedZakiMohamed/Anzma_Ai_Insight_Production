@@ -1,12 +1,14 @@
 """Chat's typed Discovery tool (slice 4): fakes only, no database, no model call."""
 from dataclasses import replace
+from itertools import product
 
 import pytest
 
 from app.boxes.chat.api import ChatIn, ChatScopeRequired, chat_box
 from app.boxes.chat.impl import discovery_tool
 from app.boxes.chat.impl.tool_router import InvalidSelection
-from app.boxes.discovery.api import DiscoveryError, DiscoveryState, DiscoveryTree, Gap, Proposal, TreeNode
+from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryState, DiscoveryTree, Gap, Proposal, TreeNode
+from app.boxes.discovery.impl.box import DiscoveryImpl
 from app.boxes.identity.api import Authorization, Scope
 from tests.fakes.discovery import NOW, RUN, FakeDiscovery
 
@@ -23,12 +25,26 @@ def proposal(ext, kind, state):
 
 
 class Disco(FakeDiscovery):
-    """Per source: state status, a tree (None = no run yet), gaps and proposals."""
+    """Per source: state status, a tree (None = no run yet), gaps and proposals (classified=False: NO_CLASSIFICATION)."""
+    source_health = DiscoveryImpl.source_health    # the box's real one rule over this fake's reads; chat must not recompute it
 
-    def __init__(self, status="ok", tree=True, complete=True):
+    def __init__(self, status="ok", tree=True, complete=True, classified=True):
         super().__init__()
-        self.status, self.has_tree, self.complete = status, tree, complete
-        self.classification_ok = True
+        self.status, self.has_tree, self.complete, self.classified = status, tree, complete, classified
+        self.classification_ok, self.multi = True, False
+
+    def latest_classification(self, source_code):
+        self._go("latest_classification", source_code)
+        if not self.classified:
+            raise DiscoveryError(404, "NO_CLASSIFICATION", "none")
+        return ClassificationRun(1, 7, source_code, NOW, 1, self.multi, 0, 0, 0)
+
+    def _latest_run(self, source_code):
+        return replace(RUN, run_id=7, source_code=source_code, complete=self.complete) if self.has_tree else None
+
+    def single_building_run(self, source_code):
+        self._go("single_building_run", source_code)
+        return 7 if self.has_tree and self.classified and not self.multi else None
 
     def discovery_state(self, source_code):
         self._go("discovery_state", source_code)
@@ -52,6 +68,8 @@ class Disco(FakeDiscovery):
 
     def proposals(self, source_code, state=None):
         self._go("proposals", source_code, state)
+        if not self.classified:
+            raise DiscoveryError(404, "NO_CLASSIFICATION", "none")
         return [proposal("B1", "building", "auto_approved"), proposal("AHU1", "equipment", "needs_review")]
 
 
@@ -104,7 +122,7 @@ def test_gaps_view_lists_gap_rows():
 def test_no_discovery_yet_is_insufficient_data():
     reply, _ = ask("What did discovery find?", Disco(status="never_run", tree=False))
     assert reply["result"]["status"] == "INSUFFICIENT_DATA" and reply["data_sufficient"] is False
-    assert reply["result"]["rows"] == [] and "insufficient data, no discovery run yet" in reply["answer"]
+    assert reply["result"]["rows"] == [] and "insufficient data, Discovery has not run yet" in reply["answer"] and "no discovery run yet" not in reply["answer"]
 
 
 @pytest.mark.parametrize("status,complete", [("failed", True), ("unverified", True), ("ok", False)])
@@ -223,3 +241,95 @@ def test_classification_degraded_is_not_verified():
 def test_contract_version_is_1_1_0():
     from app.boxes.chat import api
     assert api.CONTRACT_VERSION == "1.1.0"
+
+
+def disco(status, tree, complete, classified, classification_ok):
+    d = Disco(status, tree, complete, classified)
+    d.classification_ok = classification_ok
+    return d
+
+
+# (status, tree, complete, classified, classification ok) -> (result status, verified)
+TRUTH = [(("never_run", False, True, True, True), ("INSUFFICIENT_DATA", False)),
+         (("retrying", True, True, True, True), ("PARTIAL", False)),
+         (("failed", True, True, True, True), ("PARTIAL", False)),
+         (("unverified", True, True, True, True), ("PARTIAL", False)),
+         (("ok", True, False, True, True), ("PARTIAL", False)),        # incomplete listing
+         (("ok", True, True, True, False), ("PARTIAL", False)),        # classification degraded
+         (("ok", True, True, False, True), ("PARTIAL", False)),        # classification not_run
+         (("ok", True, True, True, True), ("COMPLETE", True))]
+
+
+@pytest.mark.parametrize("case,expected", TRUTH)
+def test_truth_table_through_the_chat_path(case, expected):
+    reply, _ = ask("What did discovery find for SRC-A?", disco(*case))
+    source = reply["result"]["sources"][0]
+    assert (reply["result"]["status"], source["verified"]) == expected
+    if expected[0] == "INSUFFICIENT_DATA":
+        assert reply["result"]["rows"] == [] and "Discovery has not run yet" in reply["answer"]
+    elif expected[1]:
+        assert "verified" in reply["answer"] and "NOT verified" not in reply["answer"]
+    else:
+        assert "NOT verified" in reply["answer"] and reply["result"]["rows"][0]["evidence"]["run_id"] == 7
+
+
+@pytest.mark.parametrize("case", list(product(("never_run", "retrying", "failed", "unverified", "ok"), (True, False), (True, False),
+                                              (True, False), (True, False))))
+def test_chat_verified_is_exactly_source_health(case):
+    d = disco(*case)
+    s = discovery_tool.run_tool({}, discovery=d, sources=["SRC-A"])["sources"][0]
+    h = d.source_health("SRC-A")
+    assert s["verified"] is h.healthy and s["classification"] == h.classification and s["discovery_status"] == h.discovery.status
+    assert (s["run_id"] is None) == (h.run is None)
+
+
+@pytest.mark.parametrize("status", ["ok", "failed"])
+def test_chat_trusts_source_health_not_its_own_reading(status):
+    class Flipped(Disco):
+        def source_health(self, code):
+            h = DiscoveryImpl.source_health(self, code)
+            return replace(h, healthy=not h.healthy)
+    s = discovery_tool.run_tool({}, discovery=Flipped(status), sources=["SRC-A"])["sources"][0]
+    assert s["verified"] is (status == "failed")
+
+
+def test_site_with_no_discovery_says_discovery_has_not_run_yet():
+    reply, _ = ask("What did discovery find?", Disco(status="never_run", tree=False))
+    assert [s["source_code"] for s in reply["result"]["sources"]] == ["SRC-A", "SRC-B"]
+    assert reply["result"]["status"] == "INSUFFICIENT_DATA" and reply["data_sufficient"] is False
+    assert "Insufficient data: Discovery has not run yet for any data source in your scope" in reply["answer"]
+
+
+def test_unreadable_discovery_is_not_called_never_run():
+    reply, _ = ask("What did discovery find?", FakeDiscovery(fail_with=DiscoveryError(503, "DISCOVERY_UNAVAILABLE", "down")))
+    assert reply["result"]["status"] == "INSUFFICIENT_DATA" and "Discovery has not run yet" not in reply["answer"]
+    assert "could not be read (DISCOVERY_UNAVAILABLE)" in reply["answer"]
+
+
+@pytest.mark.parametrize("why", ["multi", "unclassified", "never_run"])
+def test_a_source_not_confirmed_single_building_is_left_out_for_one_building_callers(why):
+    d = Disco(tree=why != "never_run", classified=why != "unclassified")
+    d.multi = why == "multi"
+    reply, _ = ask("What did discovery find for SRC-A?", d, authorization=user())
+    assert reply["result"]["sources"] == [] and reply["result"]["rows"] == []
+    assert {name for name, _, _ in d.calls} == {"single_building_run"}
+    everywhere, _ = ask("What did discovery find for SRC-A?", d, authorization=user(scopes=(Scope(None, None),)))
+    assert [s["source_code"] for s in everywhere["result"]["sources"]] == ["SRC-A"]
+
+
+def test_a_source_that_changes_during_the_read_is_dropped():
+    d = Disco()
+    answers = iter([7, None])
+    d.single_building_run = lambda code: next(answers)
+    reply, _ = ask("What did discovery find?", d, authorization=user())
+    assert reply["result"]["sources"] == [] and reply["result"]["rows"] == []
+
+
+def test_a_source_that_cannot_be_checked_is_left_out_and_said():
+    d = Disco()
+
+    def boom(code):
+        raise DiscoveryError(503, "SERVICE_UNAVAILABLE", "driver text")
+    d.single_building_run = boom
+    reply, _ = ask("What did discovery find?", d, authorization=user())
+    assert reply["result"]["sources"] == [] and "could not be checked" in reply["answer"] and "driver text" not in reply["answer"]

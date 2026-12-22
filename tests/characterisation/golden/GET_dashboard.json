@@ -1,8 +1,8 @@
 {
   "public": {
     "body": {
-      "bytes": 62734,
-      "sha256": "16949252bbdea448e8b58843ca9a61335fcb720e899abac9a321b94efc6d6045"
+      "bytes": 64787,
+      "sha256": "0351e09fc2a65f0673b542808cb8bd86e3c6a5cbc1fff4961673f28834159da7"
     },
     "headers": {
       "content-type": "text/html; charset=utf-8"

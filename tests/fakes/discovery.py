@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff, SourceHealth
 
-CONTRACT_VERSION = "1.6.0"
+CONTRACT_VERSION = "1.8.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -50,6 +50,10 @@ class FakeDiscovery:
     def latest_classification(self, source_code):
         self._go("latest_classification", source_code)
         return ClassificationRun(1, 1, source_code, NOW, 1, False, 0, 0, 0)
+
+    def single_building_run(self, source_code):
+        self._go("single_building_run", source_code)
+        return 1
 
     def proposals(self, source_code, state=None):
         self._go("proposals", source_code, state)

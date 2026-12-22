@@ -1,14 +1,15 @@
 """Chat's one typed Discovery tool ``discovery_assets_and_gaps`` (private to the Chat box; slice 4): which assets and gaps discovery
 found for one data source or for the sources of the caller's buildings.
 
-Deterministic and read-only: every count comes from the Discovery public API (``discovery_state``, ``latest_tree``, ``gaps``,
+Deterministic and read-only: every count comes from the Discovery public API (``source_health``, ``latest_tree``, ``gaps``,
 ``proposals``; no write method is called) and the in-scope source list from Ingestion's ``source_status``; the Container hands both in
 (Chat may not import either box). Permission and scope are the connector-status routes' rule: ``sources.view`` with a building-wide
-scope row; an unknown or out-of-scope source or building is "not found" (no oracle). No model is involved: the question is routed by
+scope row; an unknown or out-of-scope source or building is "not found" (no oracle). A caller who does not hold every building also
+does not get a source Discovery does not confirm as single-building (``single_building_run``, checked before and after the read). No model is involved: the question is routed by
 keyword, and node names and ids (untrusted vendor text; vendor paths are never returned) appear only as data fields of ``result.rows``, never in the answer text
 or a prompt. Only ``approved`` / ``auto_approved`` classifications are stated as a kind; ``needs_review`` nodes are counted and listed
-as needing review. No run = insufficient data; a run not verified in this process (failed, retrying, unverified after a restart,
-incomplete listing) is reported as NOT verified, never as healthy.
+as needing review. No run = insufficient data ("Discovery has not run yet", the estate page's words); "verified" is exactly Discovery's
+``source_health().healthy`` (the one rule, never recomputed here), anything else is reported as NOT verified, never as healthy.
 """
 from __future__ import annotations
 
@@ -88,21 +89,22 @@ def _classification(proposal) -> tuple[str, str | None]:
 
 
 def _read_source(discovery, code: str, view: str) -> tuple[dict, list[dict]]:
-    state = discovery.discovery_state(code)
-    info: dict[str, Any] = {"source_code": code, "discovery_status": state.status, "last_error_code": state.last_error_code,
+    info: dict[str, Any] = {"source_code": code, "discovery_status": "unverified", "last_error_code": None,
                             "run_id": None, "data_as_of": None, "run_complete": None, "classification": "not_run", "verified": False}
     try:
+        health = discovery.source_health(code)    # the one healthy rule, owned by Discovery (same as the /gaps route and the estate)
+        info.update(discovery_status=health.discovery.status, last_error_code=health.discovery.last_error_code,
+                    classification=health.classification)
+        if health.run is None:
+            return info, []
         tree = discovery.latest_tree(code)
         gaps = discovery.gaps(code)
         try:
             proposals = {p.external_id: p for p in discovery.proposals(code)}
-            # same rule as the /gaps route: box-wide checks, so a failure elsewhere also shows here (never falsely healthy)
-            classification = "degraded" if any(not c["ok"] for c in discovery.health()["checks"]
-                                               if c["name"] in ("classification", "schema")) else "ok"
         except Exception as exc:
             if getattr(exc, "code", None) != "NO_CLASSIFICATION":
                 raise
-            proposals, classification = {}, "not_run"
+            proposals = {}
     except Exception as exc:
         error = getattr(exc, "code", None)
         if error != "NO_DISCOVERY_RUN":
@@ -112,8 +114,8 @@ def _read_source(discovery, code: str, view: str) -> tuple[dict, list[dict]]:
     run = tree.run
     classes = [_classification(proposals.get(n.external_id)) for n in tree.nodes]
     info.update(run_id=run.run_id, data_as_of=run.created_at.isoformat(), run_complete=run.complete,
-                classification=classification,
-                verified=state.status == "ok" and run.complete and classification == "ok", node_count=run.node_count, missing_count=run.missing_count,
+                # a run that landed between the two reads was not the one judged: never verified
+                verified=health.healthy and run.run_id == health.run.run_id, node_count=run.node_count, missing_count=run.missing_count,
                 gap_count=len(gaps), gaps_by_reason=dict(Counter(g.reason for g in gaps)),
                 confirmed_by_kind=dict(Counter(kind for c, kind in classes if c == "confirmed")),
                 needs_review_count=sum(c == "needs_review" for c, _ in classes),
@@ -130,9 +132,20 @@ def _read_source(discovery, code: str, view: str) -> tuple[dict, list[dict]]:
                   for n, (c, kind) in zip(tree.nodes, classes) if n.parent_external_id is None or n.parent_external_id in roots]
 
 
-def run_tool(arguments: Any, *, discovery, sources: list[str], limitations: tuple[str, ...] = ()) -> dict[str, Any]:
+def _single_building(discovery, code: str) -> tuple[int | None, bool]:
+    """(confirmed run id or None, the check failed). Fails closed."""
+    try:
+        return discovery.single_building_run(code), False
+    except Exception as exc:
+        log.warning("chat discovery building check failed: %s", type(exc).__name__)
+        return None, True
+
+
+def run_tool(arguments: Any, *, discovery, sources: list[str], limitations: tuple[str, ...] = (),
+             confirmed: dict[str, int] | None = None) -> dict[str, Any]:
     """The typed tool over the caller's in-scope ``sources``: validated arguments -> the structured result (every row carries its
-    run evidence). ``status``: COMPLETE (every source verified), PARTIAL, or INSUFFICIENT_DATA (no run readable). Raises
+    run evidence). ``confirmed`` (source -> run id, for a caller of some buildings only): a source that no longer matches after
+    its read is dropped. ``status``: COMPLETE (every source verified), PARTIAL, or INSUFFICIENT_DATA (no run readable). Raises
     InvalidSelection."""
     args = validate_arguments(arguments)
     notes = list(limitations)
@@ -147,6 +160,8 @@ def run_tool(arguments: Any, *, discovery, sources: list[str], limitations: tupl
     per_source, rows = [], []
     for code in codes:
         info, source_rows = _read_source(discovery, code, args["view"])
+        if confirmed is not None and _single_building(discovery, code)[0] != confirmed.get(code):
+            continue
         per_source.append(info)
         rows += source_rows
     read = [s for s in per_source if s["run_id"] is not None]
@@ -163,7 +178,7 @@ def run_tool(arguments: Any, *, discovery, sources: list[str], limitations: tupl
 def _source_line(s: dict) -> str:
     error = f", error {s['last_error_code']}" if s["last_error_code"] else ""
     if s["run_id"] is None:
-        why = f"discovery could not be read ({s['read_error']})" if s.get("read_error") else "no discovery run yet"
+        why = f"discovery could not be read ({s['read_error']})" if s.get("read_error") else "Discovery has not run yet"
         return f"{s['source_code']}: insufficient data, {why} (discovery status {s['discovery_status']}{error})."
     trust = ("verified" if s["verified"] else
              f"NOT verified (discovery status {s['discovery_status']}{error}"
@@ -191,18 +206,27 @@ def answer_question(low: str, body, *, discovery, source_status: Callable[..., l
     except Exception as exc:
         log.warning("chat discovery source list failed: %s", type(exc).__name__)
         raise ChatUnavailable("Database unavailable") from None
+    confirmed, unchecked = None, ()
+    if scope is not None:   # not every building: only sources confirmed single-building
+        checks = {code: _single_building(discovery, code) for code in sources}
+        confirmed = {code: run_id for code, (run_id, _) in checks.items() if run_id is not None}
+        sources = list(confirmed)
+        if failed := sum(f for _, f in checks.values()):
+            unchecked = (f"{failed} data source(s) could not be checked and are left out.",)
     gaps_only = ("gap" in low or "فجو" in low) and "asset" not in low and "أصول" not in low
     args: dict[str, Any] = {"view": "gaps" if gaps_only else "tree_top" if any(w in low for w in ("tree", "structure", "شجرة"))
                             else "summary"}
     named = next((c for c in sources if re.search(rf"(?<![\w.-]){re.escape(c.lower())}(?![\w.-])", low)), None)
     if named:
         args["source_code"] = named
-    result = run_tool(args, discovery=discovery, sources=sources, limitations=notes)
+    result = run_tool(args, discovery=discovery, sources=sources, limitations=notes + unchecked, confirmed=confirmed)
     # shortcut: English wording only, also in Arabic replies; add Arabic after a native review
     lines = [f"Discovery ({result['parameters']['view']}, latest run per source) for {len(result['sources'])} data source(s) "
              f"in your scope{' in building ' + body.building_code if body.building_code and not notes else ''}."]
     if not result["sources"]:
         lines.append("Insufficient data: no data source with discovery was found in your scope.")
+    elif all(s["run_id"] is None and not s.get("read_error") for s in result["sources"]):
+        lines.append("Insufficient data: Discovery has not run yet for any data source in your scope; there is no estate to show.")
     lines += [_source_line(s) for s in result["sources"]]
     if result["parameters"]["view"] != "summary":
         lines.append(f"{len(result['rows'])} of {result['total_rows']} rows are in the result table; their names are source "

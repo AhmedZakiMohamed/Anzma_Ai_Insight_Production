@@ -48,9 +48,9 @@ def test_same_input_same_output_in_any_order(name):
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
-def test_unknown_and_safety_nodes_always_need_review(name):
+def test_unknown_nodes_and_low_confidence_safety_nodes_need_review(name):
     rows, _ = run(*load(name)[:2])
-    assert all(r["state"] == classify.REVIEW for r in rows if r["kind"] == "unknown" or r["safety"])
+    assert all(r["state"] == classify.REVIEW for r in rows if r["kind"] == "unknown" or r["safety"] and r["confidence"] < classify.THRESHOLD)
 
 
 def test_large_tree_size():

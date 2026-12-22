@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fakes.*)
 from app.boxes.discovery import api  # noqa: E402
-from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, SourceHealth  # noqa: E402
+from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState, SourceHealth  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 from fakes.discovery import NOW, FakeDiscovery  # noqa: E402
 
@@ -22,17 +22,14 @@ def box(status, complete=True, *, run=True, proposals=True, degraded=False, stat
             raise RuntimeError("boom")
         return DiscoveryState(status, 1, None, None, None, None, 0)
 
-    def tree(_, view="physical"):
-        if not run:
-            raise DiscoveryError(404, "NO_DISCOVERY_RUN", "none")
-        return DiscoveryTree(DiscoveryRun(1, "S1", NOW, complete, 0, 0, 0, 0, 0), (), view)
+    def header(_):
+        return DiscoveryRun(1, "S1", NOW, complete, 0, 0, 0, 0, 0) if run else None
 
-    def props(_, st=None):
+    def classification(_):
         if not proposals:
             raise DiscoveryError(404, "NO_CLASSIFICATION", "none")
-        return []
 
-    b.discovery_state, b.latest_tree, b.proposals = state, tree, props
+    b.discovery_state, b._latest_run, b.latest_classification = state, header, classification
     b.health = lambda: {"checks": [{"name": "classification", "ok": not degraded}, {"name": "sources", "ok": False}]}   # "sources" never counts
     return b
 
@@ -56,7 +53,7 @@ def test_state_read_failure_is_unverified_never_healthy():
 
 def test_other_errors_propagate():
     b = box("ok")
-    b.proposals = lambda *_: (_ for _ in ()).throw(DiscoveryError(503, "SERVICE_UNAVAILABLE", "down"))
+    b.latest_classification = lambda *_: (_ for _ in ()).throw(DiscoveryError(503, "SERVICE_UNAVAILABLE", "down"))
     with pytest.raises(DiscoveryError) as exc:
         b.source_health("S1")
     assert exc.value.code == "SERVICE_UNAVAILABLE"

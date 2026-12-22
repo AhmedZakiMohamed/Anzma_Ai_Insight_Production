@@ -156,10 +156,27 @@ class DiscoveryImpl:
         with self._session() as (conn, cur):
             return review.decide(conn, cur, proposal_id, approve, decided_by)
 
-    def _last_run(self, source_code):
+    def _latest_run(self, source_code) -> DiscoveryRun | None:
+        """The newest run's header only: no node is read."""
         with self._session() as (_, cur):
             runs = db_api.recent_discovery_runs(cur, self._source_id(cur, source_code), 1)
-            return (runs[0]["run_id"], runs[0]["created_at"]) if runs else None
+            return _run(source_code, runs[0]) if runs else None
+
+    def _last_run(self, source_code):
+        run = self._latest_run(source_code)
+        return (run.run_id, run.created_at) if run else None
+
+    def single_building_run(self, source_code) -> int | None:
+        with self._session() as (_, cur):
+            source_id = self._source_id(cur, source_code)
+            runs = db_api.recent_discovery_runs(cur, source_id, 1)
+            try:
+                cls = review.latest_classification(cur, source_id, source_code)
+            except DiscoveryError as exc:
+                if exc.code != "NO_CLASSIFICATION":
+                    raise
+                return None
+            return cls.run_id if runs and cls.run_id == runs[0]["run_id"] and not cls.multi_building else None
 
     def discover_now(self, source_code) -> DiscoveryRun:
         return self._attempts.discover_now(source_code)
@@ -173,15 +190,12 @@ class DiscoveryImpl:
         except Exception:   # never healthy on an unreadable state
             logger.exception("discovery state read failed")
             state = DiscoveryState("unverified", None, None, None, None, None, 0)
-        try:
-            run = self.latest_tree(source_code).run
-        except DiscoveryError as exc:
-            if exc.code != "NO_DISCOVERY_RUN":
-                raise
+        run = self._latest_run(source_code)
+        if run is None:
             return SourceHealth(state, False, "not_run", None)
         classification = "not_run"
         try:
-            self.proposals(source_code)
+            self.latest_classification(source_code)
             bad = any(not c["ok"] for c in self.health()["checks"] if c["name"] in ("classification", "schema"))
             classification = "degraded" if bad else "ok"
         except DiscoveryError as exc:

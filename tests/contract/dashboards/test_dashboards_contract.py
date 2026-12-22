@@ -22,6 +22,7 @@ from app.boxes.db.api import DbUnavailable  # noqa: E402
 from app.boxes.identity.impl.rbac import Authorization, Scope  # noqa: E402
 from fakes.alerts import FakeAlerts  # noqa: E402
 from fakes.dashboards import FakeDashboards  # noqa: E402
+from fakes.discovery import FakeDiscovery  # noqa: E402
 from fakes.identity import FakeIdentity  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 
@@ -43,19 +44,21 @@ def analytics(result=None, fail_with=None):
 
 
 def real(analytics_box=None, db=None, ids=None):
-    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics(), FakeIdentity(ids=ids))
+    return api.dashboards_box(db or FakeDb(rows=[{t: "x" for t in TABLES}]), analytics_box or analytics(), FakeIdentity(ids=ids), FakeDiscovery())
 
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.0.0"
+    assert api.CONTRACT_VERSION == "2.2.0"
     shape = {n: list(inspect.signature(getattr(api.DashboardsAPI, n)).parameters)
-             for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "health")}
+             for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "estate_overview", "estate_nodes", "health")}
     assert shape == {"filter_options": ["self", "authorization"],
                      "summary": ["self", "system_type", "building_id", "start_time", "end_time", "authorization"],
                      "overview": ["self", "hours", "system_code", "building_code", "authorization"],
                      "trends": ["self", "hours", "system_code", "building_code", "authorization"],
                      "equipment_health": ["self", "hours", "system_code", "building_code", "authorization"],
+                     "estate_overview": ["self", "sources", "all_buildings"],
+                     "estate_nodes": ["self", "source", "kind", "limit", "offset", "all_buildings"],
                      "health": ["self"]}
     assert issubclass(api.DashboardsBuildingNotFound, api.DashboardsInvalid) and issubclass(api.DashboardsInvalid, ValueError)
     assert issubclass(api.DashboardsNoData, api.DashboardsInvalid)        # the summary route has always answered 400 for it

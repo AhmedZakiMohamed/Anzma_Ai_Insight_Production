@@ -29,13 +29,15 @@ Text is lower-cased and every run of non `a-z0-9` characters becomes one space (
 The reason stored on a proposal is `<rule id>: '<matched word>'`.
 
 ## State [verified, spec decision 10]
-- `auto_approved` when confidence >= **0.85** (exactly 0.85 auto-approves) and the node is not safety and the asset match (below) is clean; otherwise `needs_review`.
-- `unknown` (0.0) and every 0.60 / 0.80 rule always need review.
+- `auto_approved` when confidence >= **0.85** (exactly 0.85 auto-approves) and the asset match (below) is clean; otherwise `needs_review`.
+- `unknown` (0.0) and every 0.60 / 0.80 rule always need review. A safety node follows the same confidence rule (see Safety).
 
 ## Safety [verified, spec decision 7]
 - Text = vendor type + name + path, lower-cased. Whole tokens `outdoor`, `outdoors`, `indoor`, `indoors` are removed, then EVERY non `a-z0-9` character is removed (no spaces). Safety if it contains any of these **substrings**: `fire`, `smoke`, `sprinkler`, `emerg`, `lifesafety`, `door`, `access`, `egress`, `evac`, `facp`, `fsd`; or if the lower-cased, space-separated text has the WHOLE WORD `epo` or `ats` (they appear inside ordinary words such as `stats`). So `FireAlarmPanel2`, `EMERGENCYPOWER`, `Door01`, `Smoke3`, `Life-Safety`, `Gen 1 Emerg.`, `EPO Status`, `FSD-3 End Switch`, `FACP`, `ATS` are caught; `Outdoor Air Temp` is not, `Outdoor Door` and `Door 3` are. **[assumed]** the abbreviation list (emerg, facp, fsd, epo, ats) must be confirmed against a real site; flagging too much is the safe direction. Names in Arabic or other languages are out of scope (limit L1).
 - Inheritance: a node is safety when itself or ANY ancestor is (the parent chain is walked, cycle-safe, stops at a missing parent). A node with an empty or missing path is still caught through its parents. An orphan cannot inherit from its missing parent; only its own path can flag it.
-- A safety node is `needs_review` at any confidence (migration 029 also has a CHECK against `auto_approved`).
+- **Owner decision 2026-12-21 (Discovery 1.7.0), same for every client:** a safety node is `auto_approved` when its confidence is >= 0.85 and its asset match is clean, like any node; `safety` stays True (the dashboard shows "auto-confirmed, not checked by a person"). The one rule lives in `classify.state_for` (constant `SAFETY_ALWAYS_REVIEW = False`); a stricter rule is an edit there only. A safety node below 0.85, unknown, or fuzzy-matched still needs review (the exemption removes only "safety always needs review"; it does not hide uncertainty). The audit line for a run that auto-approved a safety item reads "auto-approved by discovery (safety item)" (counts only: nodes, auto_approved, needs_review, safety).
+- The CEO blueprint (Self-Service Blueprint section 5: customer approval for ambiguous or safety-relevant mappings) differs: the owner decision stands; a CEO waiver is the owner's to ask for.
+- Migration 029 has `CHECK (NOT safety OR state <> 'auto_approved')`: it must be relaxed by a new migration before this rule can store a row (not built here).
 
 ## Multi-building [verified, spec decision 11]
 More than one node classified `building` (by type or name) in one classification sets `multi_building` and sends every building node to review with the reason suffix `needs review: multi-building source`. One source = one building; the proposed building is always the source's `data_sources.building_id`. Nothing is matched to Core buildings by name.

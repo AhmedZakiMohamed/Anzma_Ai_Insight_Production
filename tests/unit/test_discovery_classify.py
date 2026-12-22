@@ -59,10 +59,16 @@ SAFETY_SAMPLES = ["Fire Alarm Panel", "Smoke Detector 3", "Sprinkler Zone", "Eme
 
 
 @pytest.mark.parametrize("text", SAFETY_SAMPLES)
-def test_every_safety_pattern_forces_review_even_at_full_confidence(text):
+def test_every_safety_pattern_is_auto_approved_at_high_confidence_and_keeps_the_flag(text):
     assert classify.is_safety(node(name=text))
-    assert classify.state_for(1.0, True) == classify.REVIEW
-    rows, _ = classify.classify_nodes([node("a", "building", text)], [])   # building.type = 0.95: would auto-approve if not safety
+    assert classify.state_for(1.0, True) == classify.AUTO   # owner decision 2026-12-21: one rule, state_for
+    rows, _ = classify.classify_nodes([node("a", "building", text)], [])   # building.type = 0.95
+    assert rows[0]["safety"] and rows[0]["state"] == classify.AUTO
+
+
+def test_a_low_confidence_safety_item_still_needs_review():
+    assert classify.state_for(0.84, True) == classify.REVIEW and classify.state_for(0.85, True) == classify.AUTO
+    rows, _ = classify.classify_nodes([node("a", "object", "Fire Lobby")], [])   # zone.name 0.80
     assert rows[0]["safety"] and rows[0]["state"] == classify.REVIEW
 
 
@@ -135,7 +141,7 @@ def test_safety_is_inherited_from_ancestors_even_without_a_path_and_survives_a_c
     rows, _ = classify.classify_nodes([node("f", "folder", "Fire Alarm"), node("p", "folder", "Panel A", parent="f"),
                                        node("s", "analog-input", "Status", parent="p"), node("t", "analog-input", "Supply Air Temp", parent="x")], [])
     got = {r["external_id"]: (r["safety"], r["state"]) for r in rows}
-    assert got == {"f": (True, "needs_review"), "p": (True, "needs_review"), "s": (True, "needs_review"), "t": (False, "auto_approved")}
+    assert got == {"f": (True, "auto_approved"), "p": (True, "auto_approved"), "s": (True, "auto_approved"), "t": (False, "auto_approved")}
     loop, _ = classify.classify_nodes([node("a", "folder", "X", parent="b"), node("b", "folder", "Y", parent="a")], [])   # no hang
     assert not any(r["safety"] for r in loop)
 

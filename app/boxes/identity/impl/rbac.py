@@ -163,6 +163,8 @@ _POLICIES = (
     ("GET", re.compile(r"^/api/v1/connectors(?:/manifests|/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:status|mapping-review))?$"), "sources.view"),
     ("GET", re.compile(r"^/api/v1/discovery/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:tree|gaps|proposals)$"), "sources.view"),
     ("POST", re.compile(r"^/api/v1/discovery/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/(?:proposals/\d+/decision|discover-now)$"), "sources.manage"),
+    ("GET", re.compile(r"^/api/v1/estate$"), "dashboard.view"),
+    ("GET", re.compile(r"^/api/v1/estate/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/nodes$"), "equipment.view"),   # the node list is asset detail (owner, 2026-12-21)
     ("POST", re.compile(r"^/events$"), "sources.manage"),
     ("POST", re.compile(r"^/admin/users/invitations$"), "users.manage"),
     ("POST", re.compile(r"^/admin/users/\d+/invitation/resend$"), "users.manage"),
