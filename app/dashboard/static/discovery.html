@@ -23,7 +23,7 @@
   <main class="wrap">
     <p><a href="/dashboard">&larr; Dashboard</a></p>
     <h1>Discovery</h1>
-    <p class="intro">Automatic discovery, guided review. Anzma reads what your connected systems list and proposes where each item belongs. Nothing is changed in your systems.</p>
+    <p class="intro">Anzma reads what your connected systems list and shows each item as the source labels it. Nothing is changed in your systems.</p>
     <section class="card bar" aria-label="Source">
       <label for="source">Source</label>
       <select id="source"></select>
@@ -33,10 +33,9 @@
     </section>
     <div id="message" role="status" aria-live="polite"></div>
     <section class="card" id="state-card" hidden aria-labelledby="h-state"><h2 id="h-state">Discovery health</h2><div id="state"></div></section>
-    <section class="card" id="review-card" hidden aria-labelledby="h-review"><h2 id="h-review">Needs review</h2><ul class="list" id="review"></ul><div id="review-more"></div></section>
     <section class="card" id="gaps-card" hidden aria-labelledby="h-gaps"><h2 id="h-gaps">Gaps</h2><ul class="list" id="gaps"></ul><div id="gaps-more"></div></section>
     <section class="card" id="tree-card" hidden aria-labelledby="h-tree"><h2 id="h-tree">Discovered estate</h2>
-      <div class="bar"><label for="view">View</label><select id="view"><option value="physical">Physical (buildings, floors, zones, equipment)</option><option value="logical">Logical (source systems and their equipment)</option></select></div>
+      <div class="bar"><label for="view">View</label><select id="view"><option value="physical">Physical (buildings, floors, rooms, devices)</option><option value="logical">Logical (source systems and their devices)</option></select></div>
       <ul class="list" id="tree"></ul><div id="tree-more"></div></section>
   </main>
   <script src="/static/auth.js"></script>

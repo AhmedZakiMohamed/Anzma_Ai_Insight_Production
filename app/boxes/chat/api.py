@@ -6,10 +6,10 @@ model only picks one of the two bounded tools (``ModelAPI.complete`` with the ve
 ``chat_tool_router`` options); a model failure falls back deterministically and says so. ``Refused`` is not emitted.
 Typed errors are in ``errors.py`` and re-exported here. ``health()`` is plain data and never raises.
 
-Discovery (slice 4): one typed, read-only tool ``discovery_assets_and_gaps`` (``impl/discovery_tool.py``; parameters source_code?,
-view summary | gaps | tree_top, limit 1..100) answers "which assets and gaps exist" from the Discovery tree, gaps and approved
-classifications only, with run evidence; routed only by the whole word discover / discovery (no model; door and offline analyses keep their questions), ``sources.view`` + building-wide scope, "insufficient data" with
-no run, NOT verified unless status ok, complete run and classification ok (the /gaps route's rule); no vendor paths; node names are data fields only.
+Discovery: one typed, read-only tool ``discovery_assets_and_gaps`` (``impl/discovery_tool.py``; parameters source_code?, view
+summary | gaps, limit 1..100) answers from the same merged tree per building as the dashboard, with run evidence; routed only by the whole
+word discover / discovery (no model; door and offline analyses keep their questions), ``sources.view`` + building-wide scope, "insufficient
+data" with no run, NOT verified unless Discovery's ``source_health`` says healthy; no vendor paths; vendor text is data fields only.
 
 Known violation kept (doc section 4, O2): the playbook answer imports the Alerts api (``recommendations``, ``alert_config``);
 the authorized-building lookup is the Identity box's ``building_codes`` (step 11; the Chat -> DB edge is gone).
@@ -25,7 +25,7 @@ from app.boxes.chat.errors import ChatError, ChatInvalid, ChatScopeRequired, Cha
 from app.boxes.identity.api import IdentityAPI
 from app.boxes.model.api import ModelAPI
 
-CONTRACT_VERSION = "1.1.0"   # 1.1.0 (slice 4): answer source DISCOVERY (discovery_assets_and_gaps) and the optional chat_box discovery= / source_status= (MINOR, additive)
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: the discovery answer comes from the merged building tree; view tree_top and the classification fields removed, summary columns changed (MAJOR). 1.1.0 (slice 4): answer source DISCOVERY (discovery_assets_and_gaps) and the optional chat_box discovery= / source_status= (MINOR, additive)
 
 
 class ChatIn(BaseModel):

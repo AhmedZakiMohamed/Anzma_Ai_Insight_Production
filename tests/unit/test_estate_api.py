@@ -16,9 +16,12 @@ from app.api import discovery_api, estate_api, route_scope  # noqa: E402
 from app.api.auth_middleware import create_middleware  # noqa: E402
 from app.boxes.dashboards import api as dashboards_api  # noqa: E402
 from app.boxes.dashboards.impl import estate  # noqa: E402
-from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState  # noqa: E402
+from app.boxes.discovery import api as discovery_box_api  # noqa: E402
+from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState, RawNode, TreeNode  # noqa: E402
 from app.boxes.identity import api as identity_api  # noqa: E402
 from app.boxes.identity.impl import rbac  # noqa: E402
+from fakes.db import FakeDb  # noqa: E402
+from fakes.discovery import MemoryStore  # noqa: E402
 from fakes.identity import FakeIdentity  # noqa: E402
 from test_box_boundaries import ALLOWED, analyze  # noqa: E402
 from test_discovery_api import EVIL, RUN, T0, Box, _authz  # noqa: E402
@@ -118,18 +121,25 @@ def test_a_multi_building_source_is_shown_only_to_callers_of_every_building(clie
     assert get(client, "/api/v1/estate", 2).json()["sources"] == [] and get(client, "/api/v1/estate", 2).json()["state"] == "no_sources"
     hidden, unknown = get(client, "/api/v1/estate/SRC-MAIN/nodes", 2), get(client, "/api/v1/estate/NOPE/nodes", 1)
     assert hidden.status_code == 404 and hidden.json() == unknown.json()
-    assert [s["multi_building"] for s in get(client, "/api/v1/estate", 1).json()["sources"]] == [True, True]
+    assert len(get(client, "/api/v1/estate", 1).json()["sources"]) == 2
     assert get(client, "/api/v1/estate/SRC-MAIN/nodes", 1).status_code == 200
 
 
 # ---- the summary
-def test_the_summary_counts_are_the_discovery_counts_and_readings_are_not_linked(client):
+def test_the_summary_counts_are_the_role_labels_and_readings_are_not_linked(client):
     s = get(client, "/api/v1/estate", 2).json()["sources"][0]
-    assert s["healthy"] is True and s["building_code"] == "B5" and s["readings"] == "not_linked" and s["multi_building"] is False
-    assert s["run"]["run_id"] == 7 and s["run"]["node_count"] == 2 and s["discovery"]["status"] == "ok" and s["classification"] == "ok"
-    # n1 is an auto-approved building; n2 (equipment) waits for review, so it is not counted as equipment
-    assert s["counts"] == {"building": 1, "floor": 0, "zone": 0, "equipment": 0, "point": 0, "other": 1, "lists_no_points": 1,
-                           "unmapped_points": 0, "needs_review": 1, "missing": 1}
+    assert s["healthy"] is True and s["building_code"] == "B5" and s["readings"] == "not_linked"
+    assert s["run"]["run_id"] == 7 and s["run"]["node_count"] == 2 and s["discovery"]["status"] == "ok"
+    assert "classification" not in s and "multi_building" not in s
+    assert s["counts"] == {"building": 1, "floor": 0, "room": 0, "device": 1, "other": 0, "lists_no_points": 1,
+                           "unmapped_points": 0, "missing": 1}
+
+
+def test_an_unlabelled_node_is_counted_and_listed_as_other_whatever_its_name_or_type(client, box):
+    box.nodes = (TreeNode("x", None, "unclassified", 0.0, "active", (), "building", "Building 1 AHU", None, 0),)
+    assert get(client, "/api/v1/estate", 1).json()["sources"][0]["counts"]["other"] == 1
+    item = get(client, "/api/v1/estate/SRC-MAIN/nodes?kind=other", 1).json()["items"][0]
+    assert (item["kind"], item["safety"], item["safety_confirmed"]) == ("other", None, False)
 
 
 @pytest.mark.parametrize("status", ["never_run", "retrying", "failed", "unverified"])
@@ -143,22 +153,11 @@ def test_a_discovery_that_is_not_ok_is_never_healthy_in_either_route(client, box
 def test_not_healthy_without_a_run_or_with_an_incomplete_run(client, box):
     box.run = None
     s = get(client, "/api/v1/estate",  1).json()["sources"][0]
-    assert (s["healthy"], s["run"], s["counts"], s["classification"]) == (False, None, None, "not_run")
+    assert (s["healthy"], s["run"], s["counts"]) == (False, None, None)
     body = get(client, "/api/v1/estate/SRC-MAIN/nodes", 1)
     assert body.status_code == 200 and body.json()["state"] == "no_discovery" and body.json()["items"] == [] and body.json()["run"] is None
     box.run = DiscoveryRun(7, "SRC-MAIN", T0, False, 2, 0, 0, 0, 0)
     assert get(client, "/api/v1/estate", 2).json()["sources"][0]["healthy"] is False
-    box.run, box.health_ok = RUN, False
-    s = get(client, "/api/v1/estate", 2).json()["sources"][0]
-    assert s["classification"] == "degraded" and s["healthy"] is True   # reported, not part of healthy
-
-
-def test_a_source_without_a_classification_has_null_needs_review(client, box):
-    box.classified = False
-    s = get(client, "/api/v1/estate", 1).json()["sources"][1]
-    assert s["counts"]["needs_review"] is None and s["counts"]["other"] == 2 and s["counts"]["building"] == 0
-
-
 def test_the_summary_shows_at_most_50_sources_and_says_when_it_cut():
     out = estate.overview(Box(), [(f"S{i:02d}", "B5") for i in range(51)], True)
     assert len(out["sources"]) == 50 and out["truncated"] is True
@@ -170,14 +169,13 @@ def test_nodes_return_untrusted_text_as_data_and_never_the_vendor_path(client):
     r = get(client, "/api/v1/estate/SRC-MAIN/nodes", 2)
     body = r.json()
     assert r.headers["content-type"].startswith("application/json") and body["state"] == "ok" and body["healthy"] is True
-    assert body["total"] == 2 and body["classification_current"] is True and body["run"]["run_id"] == 7
+    assert body["total"] == 2 and "classification_current" not in body and body["run"]["run_id"] == 7
     first, second = body["items"]
     assert first["name"] == EVIL and "path" not in first and "/Secret" not in r.text
     assert first == {"external_id": "n1", "parent_external_id": None, "name": EVIL, "vendor_type": "building", "kind": "building",
-                     "kind_source": "classified", "status": "active", "gaps": [], "lists_no_points": False, "safety": False,
-                     "proposal_current": True, "proposal_state": "auto_approved", "readings": "not_linked"}
-    assert second["kind"] == "unclassified" and second["kind_source"] == "needs_review" and second["gaps"] == ["no_data"]
-    assert second["proposal_state"] == "needs_review"
+                     "status": "active", "gaps": [], "lists_no_points": False, "safety": False, "safety_confirmed": False,
+                     "readings": "not_linked"}
+    assert second["kind"] == "device" and second["gaps"] == ["no_data"] and (second["safety"], second["safety_confirmed"]) == (True, False)
     assert second["lists_no_points"] is True and second["parent_external_id"] == "n1"
     assert "status" not in second["gaps"] and all(i["readings"] == "not_linked" for i in body["items"])   # dashboard words are not used here
 
@@ -187,11 +185,12 @@ def test_nodes_are_paged_and_filtered_by_kind(client):
     assert page["total"] == 2 and [i["external_id"] for i in page["items"]] == ["n2"] and (page["limit"], page["offset"]) == (1, 1)
     only = get(client, "/api/v1/estate/SRC-MAIN/nodes?kind=building", 2).json()
     assert only["total"] == 1 and only["items"][0]["external_id"] == "n1"
-    assert get(client, "/api/v1/estate/SRC-MAIN/nodes?kind=other", 2).json()["items"][0]["external_id"] == "n2"
+    assert get(client, "/api/v1/estate/SRC-MAIN/nodes?kind=device", 2).json()["items"][0]["external_id"] == "n2"
+    assert get(client, "/api/v1/estate/SRC-MAIN/nodes?kind=other", 2).json()["items"] == []
     assert get(client, "/api/v1/estate/SRC-MAIN/nodes?offset=5", 2).json()["items"] == []
 
 
-@pytest.mark.parametrize("query", ["limit=0", "limit=1001", "offset=-1", "kind=bogus", "kind=folder"])
+@pytest.mark.parametrize("query", ["limit=0", "limit=1001", "offset=-1", "kind=bogus", "kind=folder", "kind=equipment"])
 def test_bad_paging_or_kind_is_422(client, query):
     assert get(client, f"/api/v1/estate/SRC-MAIN/nodes?{query}", 2).status_code == 422
 
@@ -202,19 +201,19 @@ def test_the_box_checks_its_own_bounds(box):
             estate.nodes(box, "SRC-MAIN", kind, limit, offset, True)
 
 
-def test_proposals_of_another_discovery_run_are_marked_not_current_and_give_no_kind(client, box):
-    box.cls_run = 6
-    body = get(client, "/api/v1/estate/SRC-MAIN/nodes", 1).json()
-    assert body["classification_current"] is False
-    assert [(i["kind"], i["kind_source"], i["proposal_current"]) for i in body["items"]] == [("unclassified", "none", False)] * 2
-    assert [i["proposal_state"] for i in body["items"]] == [None, None]
-
-
-def test_without_a_classification_no_kind_is_invented(client, box):
-    box.classified = False
-    items = get(client, "/api/v1/estate/SRC-MAIN/nodes", 1).json()["items"]
-    assert [(i["kind"], i["kind_source"], i["safety"], i["proposal_current"]) for i in items] == [("unclassified", "none", None, None)] * 2
-    assert [i["proposal_state"] for i in items] == [None, None]
+def test_a_stored_confirmation_reaches_the_node_list_from_the_real_box(monkeypatch):
+    MemoryStore(sources={"SRC-MAIN": 1}).apply(monkeypatch)
+    real = discovery_box_api.discovery_box(FakeDb())
+    label = {"system": "Fire alarm", "category": None, "number": None, "vendor": None}
+    real.run_discovery_from_nodes("SRC-MAIN", [
+        RawNode("b", None, "t", "B", None, 0, True, {**label, "role": "building", "safety": None}),
+        RawNode("smoke", "b", "t", "SD-1", None, 1, True, {**label, "role": "device", "safety": True}),       # no floor: needs placing
+        RawNode("heat", "b", "t", "HD-1", None, 1, True, {**label, "role": "device", "safety": True})])
+    marks = lambda: {i["external_id"]: (i["safety"], i["safety_confirmed"])
+                     for i in estate.nodes(real, "SRC-MAIN", "device", 10, 0, True)["items"]}
+    assert marks() == {"smoke": (True, False), "heat": (True, False)}
+    real.confirm_safety("SRC-MAIN", "smoke", 9)
+    assert marks() == {"smoke": (True, True), "heat": (True, False)}
 
 
 def test_a_discovery_error_keeps_its_code(client, box):
@@ -249,12 +248,10 @@ def test_the_node_page_needs_equipment_view_and_the_summary_only_dashboard_view(
     assert get(client, "/api/v1/estate/SRC-MAIN/nodes", 8).status_code == 403
 
 
-@pytest.mark.parametrize("why", ["unclassified", "stale", "never_run"])
-def test_a_source_without_a_current_classification_is_hidden_from_one_building_callers(client, box, why):
-    if why == "unclassified":
-        box.classified = False
-    elif why == "stale":
-        box.cls_run = 6
+@pytest.mark.parametrize("why", ["multi_building", "never_run"])
+def test_a_source_not_confirmed_single_building_is_hidden_from_one_building_callers(client, box, why):
+    if why == "multi_building":
+        box.multi = True
     else:
         box.run = None
     assert get(client, "/api/v1/estate", 2).json() == {"state": "no_sources", "truncated": False, "sources": []}

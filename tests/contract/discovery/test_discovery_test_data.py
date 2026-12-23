@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # tests/ (for fake
 from app.boxes.discovery import api  # noqa: E402
 from app.boxes.discovery.api import DiscoveryError, RawNode  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
-from fakes.discovery_class import ClassStore  # noqa: E402
+from fakes.discovery import MemoryStore  # noqa: E402
 
 LAB, LIVE = "lab_restored_backup", "live_customer_site"
 
@@ -21,7 +21,7 @@ def node(ext):
 
 @pytest.fixture
 def world(monkeypatch):
-    store = ClassStore().apply(monkeypatch)
+    store = MemoryStore().apply(monkeypatch)
     by_origin = {}
     monkeypatch.setattr("app.boxes.db.api.latest_snapshot", lambda cur, sid, origin: by_origin.get(origin) and {"snapshot_pk": origin, "complete": True})
     monkeypatch.setattr("app.boxes.db.api.inventory_nodes", lambda cur, sid, pk: by_origin[pk])
@@ -36,13 +36,11 @@ def test_a_run_from_test_data_says_so_and_a_live_run_does_not(world):
     assert on.run_discovery_from_inventory("S1").test_data is False
 
 
-def test_with_the_switch_off_test_runs_and_their_proposals_are_not_seen(world):
+def test_with_the_switch_off_test_runs_are_not_seen(world):
     _, on, off = world
     on.run_discovery_from_inventory("S1", evidence_origin=LAB)
-    on.classify_latest("S1")
-    for call in (off.latest_tree, off.proposals, off.latest_classification):
-        with pytest.raises(DiscoveryError):
-            call("S1")
+    with pytest.raises(DiscoveryError):
+        off.latest_tree("S1")
     assert off.source_health("S1").run is None and off.single_building_run("S1") is None
     assert on.latest_tree("S1").nodes[0].external_id == "test-item"
 

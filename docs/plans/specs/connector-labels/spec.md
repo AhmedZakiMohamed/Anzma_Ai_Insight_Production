@@ -1,6 +1,6 @@
 # Connector labels, Discovery tree, what was found
 
-Status: **APPROVED by Amr 2026-12-22. Steps A and B (stages 1-4) built, 2026-12-23; see handover-2026-12-23.md.** Open: non-printable characters in labels (refused today); the test mark follows the data into Discovery (O0, done).
+Status: **APPROVED by Amr 2026-12-22. Steps A and B (stages 1-4) built, 2026-12-23; step C (stages 5-7) built and checked 2026-12-23, not committed; see handover-2026-12-23.md.** Open: non-printable characters in labels (refused today); the test mark follows the data into Discovery (O0, done).
 
 ## Goal
 

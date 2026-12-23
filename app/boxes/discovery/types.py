@@ -9,7 +9,7 @@ from typing import Any, Mapping
 MAX_NODES = 50_000            # one run; a larger listing is refused, never cut
 MAX_ID_LENGTH = 128           # same bound as the inventory tables (migration 025)
 MAX_TEXT_LENGTH = 2048        # vendor_type, name, path
-KIND_UNCLASSIFIED = "unclassified"   # slice 1 classifies nothing; slice 3 adds building / floor / system / asset
+KIND_UNCLASSIFIED = "unclassified"   # the stored kind of every node: Discovery copies labels and infers nothing
 KIND_SOURCE = "source"
 VIEWS = ("physical", "logical")      # latest_tree views; physical is the default
 STATUS_ACTIVE, STATUS_MISSING = "active", "missing"
@@ -87,46 +87,6 @@ class Gap:
     reason: str
 
 
-# Slice 3: classification proposals (Discovery only proposes; it never creates or changes Core rows).
-KINDS = ("building", "floor", "zone", "equipment", "point", "source", "folder", "unknown")
-PROPOSAL_STATES = ("auto_approved", "needs_review", "approved", "rejected")
-
-
-@dataclass(frozen=True)
-class AssetCandidate:
-    asset_id: int
-    score: float                      # 1.0 = exact name or code
-
-
-@dataclass(frozen=True)
-class Proposal:
-    proposal_id: int
-    external_id: str
-    kind: str
-    confidence: float
-    reason: str
-    state: str
-    safety: bool
-    asset_candidates: tuple[AssetCandidate, ...]
-    metric_suggestions: tuple[str, ...]
-    decided_by: int | None
-    decided_at: datetime | None
-
-
-@dataclass(frozen=True)
-class ClassificationRun:
-    class_run_id: int
-    run_id: int                       # the discovery run that was classified
-    source_code: str
-    created_at: datetime
-    building_id: int                  # proposed building: the source's own (one source = one building)
-    multi_building: bool              # True = "needs review: multi-building source"
-    node_count: int
-    auto_approved_count: int
-    needs_review_count: int
-    test_data: bool = False           # the classified run was made from test data
-
-
 @dataclass(frozen=True)
 class DiscoveryState:
     """Where discovery of one source stands (memory of this process plus whether a run exists). ``status``: never_run | retrying |
@@ -143,8 +103,7 @@ class DiscoveryState:
 @dataclass(frozen=True)
 class SourceHealth:
     """The one health answer of a source. ``healthy`` only when ``discovery.status`` is ok AND the newest run is complete.
-    ``classification``: not_run (no proposals) | ok | degraded (a box-wide classification or schema check failing). ``run`` is None for a source that never ran."""
+    ``run`` is None for a source that never ran."""
     discovery: DiscoveryState
     healthy: bool
-    classification: str
     run: DiscoveryRun | None

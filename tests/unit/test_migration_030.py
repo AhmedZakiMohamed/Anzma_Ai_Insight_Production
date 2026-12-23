@@ -1,5 +1,4 @@
-"""Migration 030 (a safety proposal may be auto_approved): file-convention checks, no database. The SQL is not executed here; the
-integration test tests/integration/test_discovery_classification_store.py stores such a row."""
+"""Migration 030 (a safety proposal may be auto_approved): file-convention checks, no database. The SQL is not executed here."""
 from __future__ import annotations
 
 import re

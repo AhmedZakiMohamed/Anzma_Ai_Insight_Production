@@ -1,5 +1,7 @@
 # Discovery classification rules (slice 3, step 3.1)
 
+**Removed 2026-12-23:** the word list, proposals and review step no longer exist (see `../connector-labels/spec.md`, stage 6). History only.
+
 Date: 2026-12-20 (rules corrected after the fixtures found limits L3-L7; the table is regenerated from `RULES` in the code). Source of truth: `app/boxes/discovery/impl/classify.py` and `impl/matching.py` (this table was printed from the code, not written from memory). Fixtures: `tests/fixtures/discovery/`, test `tests/unit/test_discovery_fixtures.py`. Labels: **[verified]** read in the code or proved by a test; **[spec]** owner decision in `discovery-box-design.md`; **[assumed]** not checked against a real site or vendor.
 
 ## Kinds [spec, decision 9]

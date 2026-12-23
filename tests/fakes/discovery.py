@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.boxes.discovery.api import ClassificationRun, DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, Proposal, RunDiff, SourceHealth
+from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, RunDiff, SourceHealth
 
-CONTRACT_VERSION = "1.10.0"
+CONTRACT_VERSION = "2.0.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -43,14 +43,6 @@ class FakeDiscovery:
         self._go("gaps", source_code)
         return []
 
-    def classify_latest(self, source_code):
-        self._go("classify_latest", source_code)
-        return ClassificationRun(1, 1, source_code, NOW, 1, False, 0, 0, 0)
-
-    def latest_classification(self, source_code):
-        self._go("latest_classification", source_code)
-        return ClassificationRun(1, 1, source_code, NOW, 1, False, 0, 0, 0)
-
     def single_building_run(self, source_code):
         self._go("single_building_run", source_code)
         return 1
@@ -70,14 +62,6 @@ class FakeDiscovery:
         self._go("confirm_safety", source_code, external_id, user_id, confirmed=confirmed)
         return {"source": source_code, "external_id": external_id, "safety_confirmed": True}
 
-    def proposals(self, source_code, state=None):
-        self._go("proposals", source_code, state)
-        return []
-
-    def decide(self, proposal_id, approve, decided_by):
-        self._go("decide", proposal_id, approve, decided_by)
-        return Proposal(proposal_id, "x", "unknown", 0.0, "fake", "approved" if approve else "rejected", False, (), (), decided_by, NOW)
-
     def discover_now(self, source_code):
         self._go("discover_now", source_code)
         return RUN
@@ -88,7 +72,7 @@ class FakeDiscovery:
 
     def source_health(self, source_code):
         self._go("source_health", source_code)
-        return SourceHealth(DiscoveryState("never_run", None, None, None, None, None, 0), False, "not_run", None)
+        return SourceHealth(DiscoveryState("never_run", None, None, None, None, None, 0), False, None)
 
     def sources_due(self):
         self._go("sources_due")

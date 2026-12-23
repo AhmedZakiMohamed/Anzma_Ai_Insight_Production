@@ -49,7 +49,7 @@ def real(analytics_box=None, db=None, ids=None):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.3.0"
+    assert api.CONTRACT_VERSION == "3.0.0"
     shape = {n: list(inspect.signature(getattr(api.DashboardsAPI, n)).parameters)
              for n in ("filter_options", "summary", "overview", "trends", "equipment_health", "estate_overview", "estate_tree", "estate_nodes", "health")}
     assert shape == {"filter_options": ["self", "authorization"],

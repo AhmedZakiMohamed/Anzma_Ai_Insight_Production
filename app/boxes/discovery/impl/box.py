@@ -9,14 +9,15 @@ from typing import Any, Mapping, Sequence
 from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
 from app.boxes.discovery.errors import DiscoveryError
-from app.boxes.discovery.impl import adapter, engine, review, site
+from app.boxes.discovery.impl import adapter, engine, site
 from app.boxes.discovery.impl.attempts import Attempts
-from app.boxes.discovery.types import (MAX_LABEL_LENGTH, MAX_NODES, STATUS_ACTIVE, STATUS_MISSING, VIEWS, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff,
+from app.boxes.discovery.types import (MAX_LABEL_LENGTH, MAX_NODES, STATUS_ACTIVE, STATUS_MISSING, VIEWS, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, RawNode, RunDiff,
                                        SourceHealth, TreeNode)
 
 logger = logging.getLogger("anzma.discovery")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
 EVIDENCE_ORIGINS = ("live_customer_site", "lab_restored_backup")
+MAX_USER_ID = 2**63 - 1    # BIGINT
 
 
 def _not_found(code: str, message: str) -> DiscoveryError:
@@ -39,7 +40,7 @@ def _run(source_code: str, row: dict[str, Any]) -> DiscoveryRun:
 
 
 def _user_id(value: Any) -> None:
-    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= review.MAX_USER_ID:
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= MAX_USER_ID:
         raise DiscoveryError(422, "DECIDED_BY_INVALID", "The user id must be a whole number, 1 or more.")
 
 
@@ -55,7 +56,7 @@ class DiscoveryImpl:
         self._seen = None if accept_test_data else False   # which runs readers may see: all, or live data only
         # discover_now / retry / state / due selection (step 2b.10); gateway or store None = runtime link not configured
         self._attempts = Attempts(gateway, inventory_store, source_map, self.run_discovery_from_inventory, self._last_run,
-                                 classify=self.classify_latest, accept_test_data=accept_test_data)
+                                 accept_test_data=accept_test_data)
 
     @contextmanager
     def _session(self):
@@ -280,22 +281,6 @@ class DiscoveryImpl:
     def gaps(self, source_code) -> list[Gap]:
         return engine.gap_list(self.latest_tree(source_code).nodes)
 
-    def classify_latest(self, source_code) -> ClassificationRun:
-        with self._session() as (conn, cur):
-            return review.classify_latest(conn, cur, self._source_id(cur, source_code), source_code, self._seen)
-
-    def latest_classification(self, source_code) -> ClassificationRun:
-        with self._session() as (_, cur):
-            return review.latest_classification(cur, self._source_id(cur, source_code), source_code, self._seen)
-
-    def proposals(self, source_code, state=None) -> list[Proposal]:
-        with self._session() as (_, cur):
-            return review.list_proposals(cur, self._source_id(cur, source_code), state, self._seen)
-
-    def decide(self, proposal_id, approve, decided_by) -> Proposal:
-        with self._session() as (conn, cur):
-            return review.decide(conn, cur, proposal_id, approve, decided_by, self._seen)
-
     def _latest_run(self, source_code) -> DiscoveryRun | None:
         """The newest run's header only: no node is read."""
         with self._session() as (_, cur):
@@ -328,16 +313,8 @@ class DiscoveryImpl:
             state = DiscoveryState("unverified", None, None, None, None, None, 0)
         run = self._latest_run(source_code)
         if run is None:
-            return SourceHealth(state, False, "not_run", None)
-        classification = "not_run"
-        try:
-            self.latest_classification(source_code)
-            bad = any(not c["ok"] for c in self.health()["checks"] if c["name"] in ("classification", "schema"))
-            classification = "degraded" if bad else "ok"
-        except DiscoveryError as exc:
-            if exc.code != "NO_CLASSIFICATION":
-                raise
-        return SourceHealth(state, state.status == "ok" and run.complete, classification, run)
+            return SourceHealth(state, False, None)
+        return SourceHealth(state, state.status == "ok" and run.complete, run)
 
     def sources_due(self) -> list[str]:
         return self._attempts.sources_due()
@@ -364,8 +341,5 @@ class DiscoveryImpl:
         failed, retrying = self._attempts.counts()
         if failed or retrying:
             checks.append({"name": "sources", "ok": False, "latency_ms": None, "message": f"discovery failed: {failed}, retrying: {retrying}"})
-            status = "degraded" if status == "ok" else status
-        if bad := self._attempts.class_failures():
-            checks.append({"name": "classification", "ok": False, "latency_ms": None, "message": f"classification failed after discovery: {bad}"})
             status = "degraded" if status == "ok" else status
         return {"box": "discovery", "status": status, "contract_version": self._version, "checks": checks}

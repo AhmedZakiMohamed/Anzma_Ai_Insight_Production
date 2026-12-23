@@ -36,7 +36,7 @@ class EstatePageTests(unittest.TestCase):
 
     def test_wording(self):
         for text in ("No data points listed", "Readings are not linked yet", "Discovery has not run yet", "No data sources to show yet.",
-                     "Safety item", "Auto-confirmed, not checked by a person", "Not healthy", "Needs review", "Missing now", "Load more"):
+                     "Safety item", "Not checked by a person", "Not healthy", "Missing now", "Load more"):
             self.assertIn(text, JS)
         self.assertNotIn("no recent readings", JS.lower())
         self.assertIn("No data yet", HTML)
@@ -50,10 +50,17 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_auto_confirmed_mark_needs_the_server_saying_nobody_checked():
-    js = (Path(__file__).resolve().parents[2] / "app/dashboard/static/estate.js").read_text(encoding="utf-8")
-    assert 'n.proposal_state === "auto_approved"' in js      # a person-approved safety item is never marked unchecked
-    assert 'n.kind_source === "classified"' not in js
+def test_every_safety_item_says_whether_a_person_checked_it():
+    for name in ("estate.js", "discovery.js"):
+        js = (STATIC / name).read_text(encoding="utf-8")
+        assert '.safety_confirmed ? badge("Checked by a person") : badge("Not checked by a person", "warn")' in js, name
+
+
+def test_no_review_or_classification_is_left_on_the_pages():
+    for name in ("estate.js", "discovery.js", "discovery.html"):
+        text = (STATIC / name).read_text(encoding="utf-8").lower().replace("unclassified", "")   # the stored kind, never shown
+        for gone in ("needs review", "proposal", "classif", "approve", "multi_building", "needs_review"):
+            assert gone not in text, (name, gone)
 
 
 def test_item_list_is_offered_only_with_the_equipment_permission():
@@ -62,10 +69,11 @@ def test_item_list_is_offered_only_with_the_equipment_permission():
     assert "Your role cannot open the item list." in js
 
 
-def test_the_counts_show_the_items_not_yet_classified_so_they_add_up():
-    js = (Path(__file__).resolve().parents[2] / "app/dashboard/static/estate.js").read_text(encoding="utf-8")
-    assert 'row("Not yet classified", c.other)' in js
-    assert 'row("Point items", c.point)' in js   # counts point items, not the points a device lists
+def test_the_counts_are_the_role_labels_and_add_up():
+    js = (STATIC / "estate.js").read_text(encoding="utf-8")
+    for row in ('row("Buildings", c.building)', 'row("Floors", c.floor)', 'row("Rooms", c.room)', 'row("Devices", c.device)',
+                'row("Other or unlabelled", c.other)'):
+        assert row in js
 
 
 def test_test_data_is_labelled_on_the_panel_and_the_review_page():

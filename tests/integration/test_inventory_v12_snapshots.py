@@ -150,12 +150,9 @@ class InventoryV12Tests(unittest.TestCase):
         run = box(accept_test_data=True).discover_now(self.source_code)
         self.assertEqual((run.node_count, run.test_data), (8, True))
         on, off = box(accept_test_data=True), box()
-        on.classify_latest(self.source_code)
         self.assertTrue(on.latest_tree(self.source_code).run.test_data)
-        self.assertEqual(on.latest_classification(self.source_code).run_id, run.run_id)
-        for call in (off.latest_tree, off.proposals, off.latest_classification):   # switch off: test runs are not served
-            with self.assertRaises(DiscoveryError):
-                call(self.source_code)
+        with self.assertRaises(DiscoveryError):   # switch off: test runs are not served
+            off.latest_tree(self.source_code)
         self.assertEqual(self.one("SELECT count(*) AS n FROM discovery_runs WHERE source_id=%s AND NOT test_data", self.source_id)["n"], 0)
         stored = self.one("""SELECT count(*) FILTER (WHERE a.role='device') AS devices, min(s.evidence_origin) AS origin
                              FROM inventory_snapshot_assets a JOIN inventory_snapshots s USING (snapshot_pk)

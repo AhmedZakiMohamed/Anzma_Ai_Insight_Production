@@ -14,7 +14,7 @@ from app.boxes.discovery.errors import GATEWAY_CODES  # noqa: E402
 from app.boxes.discovery.impl import attempts as att  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 from fakes.discovery import MemoryStore  # noqa: E402
-from fakes.discovery_class import ClassStore  # noqa: E402
+from fakes.discovery import MemoryStore  # noqa: E402
 
 T0 = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
 MAP = (("S1", "inst-1", "vendor.conn"), ("S2", "inst-2", "vendor.conn"))
@@ -73,20 +73,14 @@ class Store:
 class World:
     """Attempts over fakes; ``runs`` is what the run step has stored (source -> list of DiscoveryRun)."""
 
-    def __init__(self, *outcomes, store_errors=(), complete=True, gateway=True, classify_errors=()):
+    def __init__(self, *outcomes, store_errors=(), complete=True, gateway=True):
         self.clock, self.runs, self.complete = Clock(), {}, complete
-        self.classified, self.class_errors = [], list(classify_errors)
         self.gateway = Gateway(*outcomes)
         self.store = Store(*store_errors)
         self.a = self.build(self.gateway if gateway else None)
 
     def build(self, gateway):
-        return att.Attempts(gateway, self.store, MAP, self._run, self._last_run, self.clock, self._classify)
-
-    def _classify(self, source):
-        self.classified.append(source)
-        if self.class_errors and (err := self.class_errors.pop(0)):
-            raise err
+        return att.Attempts(gateway, self.store, MAP, self._run, self._last_run, self.clock)
 
     def _run(self, source):
         runs = self.runs.setdefault(source, [])
@@ -336,7 +330,7 @@ def test_an_unexpected_failure_is_recorded_and_the_other_source_still_runs():
 
 
 def test_the_box_runs_discover_now_and_health_is_degraded_while_failing(monkeypatch):
-    mem = ClassStore().apply(monkeypatch)
+    mem = MemoryStore().apply(monkeypatch)
     clock = Clock()
 
     class Mem(Store):
@@ -356,62 +350,6 @@ def test_the_box_runs_discover_now_and_health_is_degraded_while_failing(monkeypa
     assert box.run_due() == {"S1": "ok"} and mem.runs[0]["node_count"] == 1
     assert box.health()["status"] == "ok" and box.discovery_state("S1").status == "ok"
     assert box.sources_due() == []
-
-
-def test_classification_runs_after_a_success_only():
-    w = World(GatewayError("UNREACHABLE"))
-    w.fail()
-    assert w.classified == []                       # a failed (retrying) discovery does not classify
-    w.clock.tick(MIN5)
-    w.a.discover_now("S1")
-    assert w.classified == ["S1"] and w.a.class_failures() == 0
-
-
-def test_a_failed_store_does_not_classify():
-    w = World(store_errors=[StoreError(503)])
-    w.fail()
-    assert w.classified == []
-
-
-@pytest.mark.parametrize("err,code", [(DiscoveryError(422, "TOO_MANY_ASSETS", "m"), "TOO_MANY_ASSETS"), (RuntimeError("boom secret"), "INTERNAL")])
-def test_a_classification_failure_does_not_fail_the_discovery(err, code, caplog):
-    w = World(classify_errors=[err])
-    with caplog.at_level(logging.WARNING, logger="anzma.discovery"):
-        run = w.a.discover_now("S1")
-    assert run.run_id == 1 and w.a.state("S1").status == "ok" and w.a.class_failures() == 1
-    assert code in caplog.text and "boom secret" not in caplog.text
-    w.clock.tick(MIN5)
-    w.a.discover_now("S1")                          # the next success classifies again and clears the failure
-    assert w.a.class_failures() == 0
-
-
-class Mem(Store):
-    def __init__(self, mem):
-        super().__init__()
-        self.mem = mem
-
-    def store(self, source_code, body):
-        self.mem.snapshots[1] = ({"snapshot_pk": 9, "complete": True}, [{"external_id": "d1", "asset_type": "device", "name": "D1",
-                                  "parent_external_id": None, "location": "/d1", "point_count": 1, "unmapped": False}])
-
-
-def test_the_box_classifies_after_discover_now_and_not_after_a_direct_run(monkeypatch):
-    mem = ClassStore().apply(monkeypatch)
-    box = api.discovery_box(FakeDb(), inventory_store=Mem(mem), gateway=Gateway(), source_map=MAP[:1])
-    box.discover_now("S1")
-    assert len(mem.class_runs) == 1 and mem.class_runs[0]["run_id"] == 1 and box.health()["status"] == "ok"
-    box.run_discovery_from_inventory("S1")
-    assert len(mem.class_runs) == 1                 # only discover_now classifies
-
-
-def test_health_shows_a_degraded_classification_check_while_discovery_stays_ok(monkeypatch):
-    mem = ClassStore(class_schema_ready=False).apply(monkeypatch)   # migration 029 missing: classification cannot run
-    box = api.discovery_box(FakeDb(), inventory_store=Mem(mem), gateway=Gateway(), source_map=MAP[:1])
-    box.discover_now("S1")
-    h = box.health()
-    assert box.discovery_state("S1").status == "ok" and mem.runs[0]["node_count"] == 1 and not mem.class_runs
-    assert h["status"] == "degraded" and h["checks"][-1] == {"name": "classification", "ok": False, "latency_ms": None,
-                                                             "message": "classification failed after discovery: 1"}
 
 
 def test_test_data_is_refused_unless_the_switch_is_on_and_is_then_read_as_test_data():

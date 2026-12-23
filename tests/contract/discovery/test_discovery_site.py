@@ -11,7 +11,7 @@ from app.boxes.discovery import api  # noqa: E402
 from app.boxes.discovery.api import DiscoveryError, RawNode  # noqa: E402
 from app.boxes.discovery.impl import adapter  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
-from fakes.discovery_class import ClassStore  # noqa: E402
+from fakes.discovery import MemoryStore  # noqa: E402
 
 NO_LABEL = {"system": None, "category": None, "safety": None, "number": None, "vendor": None}
 
@@ -30,7 +30,7 @@ ACCESS = [node("b", "building", name="Tower HQ", number="12"), node("f3", "floor
 
 @pytest.fixture
 def store(monkeypatch):
-    return ClassStore(sources={"ACC": 2, "BMS": 1, "OLD": 3}).apply(monkeypatch)
+    return MemoryStore(sources={"ACC": 2, "BMS": 1, "OLD": 3}).apply(monkeypatch)
 
 
 @pytest.fixture
@@ -84,20 +84,13 @@ def test_bad_labels_are_refused_before_anything_is_stored(box, store, labels):
 # ---- visibility and health
 def test_one_building_rule_needs_every_node_labelled_and_at_most_one_building_missing_ones_counted(box):
     assert box.single_building_run("BMS") is None                               # never ran
-    assert run(box).run_id == box.single_building_run("BMS")                    # no classification needed
+    assert run(box).run_id == box.single_building_run("BMS")
     run(box, "OLD", [node("a", None)])
     assert box.single_building_run("OLD") is None                               # unlabelled = unknown = hidden
     run(box, "ACC", [node("b1", "building"), node("b2", "building")])
     assert box.single_building_run("ACC") is None
     run(box, "ACC", [node("b1", "building")])                                   # b2 is now missing, and still counts
     assert box.single_building_run("ACC") is None
-
-
-def test_healthy_no_longer_depends_on_classification(box):
-    run(box)
-    box.discovery_state = lambda s: api.DiscoveryState("ok", 1, None, None, None, None, 0)
-    health = box.source_health("BMS")
-    assert health.healthy is True and health.classification == "not_run"
 
 
 # ---- numbers

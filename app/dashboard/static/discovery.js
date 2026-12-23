@@ -11,7 +11,7 @@
     no_data: "Asset, no data", unmapped_points: "Points not mapped"};
   const ERRORS = {401: "You are signed out. Sign in again.", 403: "You do not have permission for this.", 404: "Not found.",
     409: "This changed meanwhile. Refresh and try again.", 422: "The request was not accepted.", 503: "The service or database is unavailable. Try again shortly."};
-  let perms = [], source = "", loaded = new Map(), treeOffset = 0, reviewOffset = 0, gapOffset = 0;
+  let perms = [], source = "", loaded = new Map(), treeOffset = 0, gapOffset = 0;
 
   function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; }
   function badge(text, cls) { return el("span", text, "badge " + (cls || "")); }
@@ -43,7 +43,7 @@
   }
   function fail(e) { say(e.message, "bad"); }
 
-  function renderState(d, run, healthy, counts) {
+  function renderState(d, run, healthy) {
     const box = $("state"); clear(box); $("state-card").hidden = false;
     const s = d.status;
     const ok = healthy === true && s === "ok";
@@ -59,7 +59,6 @@
     if (d.attempts) row("Failed attempts in a row", d.attempts);
     if (run && run.test_data) row("Data", "Test data, not a customer site");
     if (run) { row("Items found", run.node_count); row("Run complete", run.complete ? "yes" : "no, incomplete"); row("Missing now", run.missing_count); }
-    if (counts && counts.needs_review != null) row("Awaiting review", counts.needs_review);
     box.appendChild(dl);
   }
 
@@ -74,52 +73,13 @@
 
   async function loadGaps() {
     const g = await api(base() + "/gaps?limit=" + PAGE + "&offset=" + gapOffset);
-    renderState(g.discovery, g.run, g.healthy, g.counts);
+    renderState(g.discovery, g.run, g.healthy);
     $("gaps-card").hidden = false;
     if (!g.run) { $("gaps").replaceChildren(el("li", "Discovery has not run yet. There is no estate to show.")); return null; }
     renderGaps(g.items, g.total, gapOffset > 0);
     gapOffset += g.items.length;
     if (gapOffset < g.total) moreButton($("gaps-more"), "Load more gaps (" + (g.total - gapOffset) + " left)", loadGaps); else clear($("gaps-more"));
     return g;
-  }
-
-  function renderReview(items, append) {
-    const ul = $("review"); if (!append) clear(ul);
-    for (const p of items) {
-      const li = el("li"); const known = loaded.get(p.external_id), name = (known && known.name) || p.external_id;
-      li.appendChild(badge("Needs review", "warn"));
-      if (p.safety) li.appendChild(badge("Safety item", "bad"));
-      li.appendChild(badge("Proposed: " + p.kind));
-      li.appendChild(document.createTextNode(name + " [id: " + p.external_id + "] (confidence " + Math.round(p.confidence * 100) + "%). " + (p.reason || "")));
-      const bar = el("div", null, "bar");
-      for (const d of ["approve", "reject"]) {
-        const b = el("button", d === "approve" ? "Approve" : "Reject", d === "approve" ? "" : "alt"); b.type = "button";
-        b.disabled = !can("sources.manage"); b.title = b.disabled ? "Requires permission to manage sources" : "";
-        b.setAttribute("aria-label", b.textContent + " " + name);
-        b.onclick = () => decide(p.proposal_id, d, b);
-        bar.appendChild(b);
-      }
-      li.appendChild(bar); ul.appendChild(li);
-    }
-  }
-
-  async function loadReview() {
-    const r = await api(base() + "/proposals?state=needs_review&limit=" + PAGE + "&offset=" + reviewOffset);
-    $("review-card").hidden = false;
-    if (!r.total) $("review").replaceChildren(el("li", "Nothing needs review."));
-    else renderReview(r.items, reviewOffset > 0);
-    reviewOffset += r.items.length;
-    if (reviewOffset < r.total) moreButton($("review-more"), "Load more (" + (r.total - reviewOffset) + " left)", loadReview); else clear($("review-more"));
-  }
-
-  async function decide(id, decision, button) {
-    button.disabled = true;
-    try {
-      await api(base() + "/proposals/" + encodeURIComponent(id) + "/decision",
-        {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({decision})});
-      say(decision === "approve" ? "Approved." : "Rejected.", "good");
-      await reload(true);
-    } catch (e) { fail(e); button.disabled = false; }
   }
 
   function depth(n) { let d = 0, p = n.parent_external_id; while (p && loaded.has(p) && d < MAX_DEPTH) { d++; p = loaded.get(p).parent_external_id; } return d; }
@@ -132,11 +92,13 @@
     for (const n of t.items) loaded.set(n.external_id, n);
     for (const n of t.items) {
       const li = el("li"); li.style.paddingLeft = (depth(n) * 18) + "px";
-      li.appendChild(badge(n.kind));
+      li.appendChild(badge(n.role || (n.kind === "unclassified" ? "other" : n.kind)));   // derived nodes of the logical view carry a kind
       for (const r of n.gap_reasons || []) li.appendChild(badge(GAP_TEXT[r] || r, r === "no_data" ? "warn" : "bad"));
       if (n.status === "missing") li.appendChild(badge("Missing now", "bad"));
-      if (n.proposal && n.proposal.state === "needs_review") li.appendChild(badge("Needs review", "warn"));
-      if (n.proposal && n.proposal.safety) li.appendChild(badge("Safety item", "bad"));
+      if (n.safety === true) {   // only a stored confirmation says a person checked it
+        li.appendChild(badge("Safety item", "bad"));
+        li.appendChild(n.safety_confirmed ? badge("Checked by a person") : badge("Not checked by a person", "warn"));
+      }
       li.appendChild(document.createTextNode(n.name || n.external_id));
       ul.appendChild(li);
     }
@@ -148,13 +110,12 @@
   async function reload(keepMessage) {
     if (!source) return;
     if (!keepMessage) say("");
-    for (const id of ["state-card", "review-card", "gaps-card", "tree-card"]) $(id).hidden = true;
-    loaded = new Map(); treeOffset = reviewOffset = gapOffset = 0;
+    for (const id of ["state-card", "gaps-card", "tree-card"]) $(id).hidden = true;
+    loaded = new Map(); treeOffset = gapOffset = 0;
     try {
       const g = await loadGaps();
       if (!g) return;
-      await loadTree();       // before the review list: it names items from the tree
-      await loadReview();
+      await loadTree();
     } catch (e) { fail(e); }
   }
 
@@ -173,7 +134,7 @@
     $("source").onchange = () => { source = $("source").value; reload(false); };
     try { const me = await api("/auth/me"); perms = (me.effective && me.effective.permissions) || []; } catch (e) { perms = []; }
     $("discover").disabled = !can("sources.manage");
-    $("discover-hint").textContent = can("sources.manage") ? "" : "Discover now and review decisions need permission to manage sources.";
+    $("discover-hint").textContent = can("sources.manage") ? "" : "Discover now needs permission to manage sources.";
     try {
       const list = (await api("/api/v1/connectors")).items || [];
       if (!list.length) { say("No sources are connected yet. Connect a system first."); return; }

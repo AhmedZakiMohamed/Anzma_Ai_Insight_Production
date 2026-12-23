@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from app.boxes.chat.errors import ChatInvalid
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "2.0.0"
 QUESTIONS = ["Which doors opened after hours from 2026-11-01 to 2026-11-07?"]
 
 

@@ -37,7 +37,7 @@ def create_router(ingest: IngestAPI, dashboards: DashboardsAPI) -> APIRouter:
             return {"building": building, **dashboards.estate_tree(codes, all_buildings=ids is None)}
 
     @router.get("/{source}/nodes", summary="A flat page of the discovered tree of one source")
-    def nodes(request: Request, source: str = SOURCE, kind: Literal["building", "floor", "zone", "equipment", "point", "other"] | None = None,
+    def nodes(request: Request, source: str = SOURCE, kind: Literal["building", "floor", "room", "device", "other"] | None = None,
               limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0)):
         ids, _ = scope(request, NODES_PERMISSION)
         with errors():

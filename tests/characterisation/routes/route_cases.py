@@ -322,8 +322,6 @@ CASES = [
     # recorded inside the isolated runner, never by hand.
     Case("GET /api/v1/discovery/{source}/tree", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/tree", 403, {}),
     Case("GET /api/v1/discovery/{source}/gaps", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/gaps", 403, {}),
-    Case("GET /api/v1/discovery/{source}/proposals", "forbidden-system-restricted-scope", "restricted", "GET", lambda c: f"/api/v1/discovery/{c.source_code}/proposals", 403, {}),
-    Case("POST /api/v1/discovery/{source}/proposals/{proposal_id}/decision", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/proposals/1/decision", 403, {"json": {"decision": "approve"}}),
     Case("POST /api/v1/discovery/{source}/discover-now", "forbidden-no-permission", "restricted", "POST", lambda c: f"/api/v1/discovery/{c.source_code}/discover-now", 403, {}),
     # Estate routes (step 4.10, dashboard.view). Same rule: the admin cases need a source with a run, so only the refusals are listed; goldens
     # are recorded inside the isolated runner, never by hand.

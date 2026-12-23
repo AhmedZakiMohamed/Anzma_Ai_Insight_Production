@@ -40,14 +40,14 @@
     if (!c) return el("p", s.discovery && s.discovery.status === "never_run" ? "Insufficient data: Discovery has not run yet." : "No counts available.", "estate-muted");
     const dl = el("dl", null, "estate-dl");
     const row = (k, v) => { dl.appendChild(el("dt", k)); dl.appendChild(el("dd", v == null ? "unknown" : v)); };
-    row("Buildings", c.building); row("Floors", c.floor); row("Zones", c.zone); row("Equipment", c.equipment); row("Point items", c.point); row("Not yet classified", c.other);
+    row("Buildings", c.building); row("Floors", c.floor); row("Rooms", c.room); row("Devices", c.device); row("Other or unlabelled", c.other);
     return dl;
   }
 
   function renderGaps(s) {
     const c = s.counts; if (!c) return null;
     const items = [["No data points listed", c.lists_no_points, "warn"], ["Points not mapped", c.unmapped_points, "warn"],
-      ["Needs review", c.needs_review, "warn"], ["Missing now", c.missing, "bad"]].filter(g => g[1]);
+      ["Missing now", c.missing, "bad"]].filter(g => g[1]);
     if (!items.length) return null;
     const p = el("p", null, "estate-gaps");
     for (const [label, n, cls] of items) p.appendChild(badge(label + ": " + n, cls));
@@ -56,17 +56,19 @@
 
   function depth(n, loaded) { let d = 0, p = n.parent_external_id; while (p && loaded.has(p) && d < MAX_DEPTH) { d++; p = loaded.get(p).parent_external_id; } return d; }
 
+  function safetyMarks(li, item) {   // only a stored confirmation says a person checked it
+    if (item.safety !== true) return;
+    li.appendChild(badge("Safety item", "bad"));
+    li.appendChild(item.safety_confirmed ? badge("Checked by a person") : badge("Not checked by a person", "warn"));
+  }
+
   function renderNode(n, loaded) {
     const li = el("li"); li.style.paddingLeft = (depth(n, loaded) * 12) + "px";
     li.appendChild(badge(n.kind));
     if (n.status === "missing") li.appendChild(badge("Missing now", "bad"));
-    if (n.kind_source === "needs_review") li.appendChild(badge("Needs review", "warn"));
     if (n.lists_no_points) li.appendChild(badge("No data points listed", "warn"));
     for (const g of n.gaps || []) if (g !== "no_data") li.appendChild(badge(GAP_TEXT[g] || g, "bad"));
-    if (n.safety === true) {
-      li.appendChild(badge("Safety item", "bad"));
-      if (n.proposal_state === "auto_approved") li.appendChild(badge("Auto-confirmed, not checked by a person", "warn"));
-    }
+    safetyMarks(li, n);
     li.appendChild(document.createTextNode(n.name || n.external_id));
     return li;
   }
@@ -77,7 +79,6 @@
     art.appendChild(renderHealth(s));
     if (s.discovery && s.discovery.last_good_run_at) art.appendChild(el("p", "Last good discovery: " + when(s.discovery.last_good_run_at), "estate-muted"));
     if (s.run && s.run.test_data) art.appendChild(el("p", "Test data, not a customer site.", "estate-muted"));
-    if (s.multi_building) art.appendChild(el("p", "This source covers more than one building.", "estate-muted"));
     art.appendChild(renderCounts(s));
     const gaps = renderGaps(s); if (gaps) art.appendChild(gaps);
     if (!s.run) return art;
@@ -172,10 +173,7 @@
     const li = el("li"), name = item.name || item.external_id;
     if (reason) li.appendChild(badge(REASON_TEXT[reason] || reason, "warn"));
     if (item.status === "missing") li.appendChild(badge("Missing now", "bad"));
-    if (item.safety === true) {
-      li.appendChild(badge("Safety item", "bad"));
-      li.appendChild(item.safety_confirmed ? badge("Checked by a person") : badge("Not checked by a person", "warn"));
-    }
+    safetyMarks(li, item);
     li.appendChild(el("span", name));
     li.appendChild(el("span", " (" + [role, item.vendor, "from " + item.source_code].filter(Boolean).join(", ") + ")", "estate-muted"));
     if (!ctx.canManage) return li;

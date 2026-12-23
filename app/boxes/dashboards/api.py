@@ -21,7 +21,7 @@ from app.boxes.db.api import ConnectionProvider
 from app.boxes.discovery.api import DiscoveryAPI
 from app.boxes.identity.api import IdentityAPI
 
-CONTRACT_VERSION = "2.3.0"   # 2.3.0: estate_tree, the merged tree of one building (MINOR, additive). 2.2.0: estate node items gain proposal_state; a caller who does not hold every building sees only sources Discovery confirms single-building (MINOR). 2.1.0: estate_overview / estate_nodes, read from the Discovery public API (MINOR, additive, step 4.10);
+CONTRACT_VERSION = "3.0.0"   # 3.0.0: estate counts and node kinds are the connector role labels (building | floor | room | device | other); needs_review, classification, multi_building, kind_source, proposal_state, proposal_current, classification_current removed; node items gain safety_confirmed (MAJOR). 2.3.0: estate_tree, the merged tree of one building (MINOR, additive). 2.2.0: estate node items gain proposal_state; a caller who does not hold every building sees only sources Discovery confirms single-building (MINOR). 2.1.0: estate_overview / estate_nodes, read from the Discovery public API (MINOR, additive, step 4.10);
 #                              2.0.0: an empty site answers ``window: None`` + empty payloads instead of DashboardsNoData (MAJOR, step 4.5);
 #                              1.1.0: summary() takes an optional authorization (MINOR, step 22b, G-5)
 
@@ -62,7 +62,7 @@ class DashboardsAPI(Protocol):
     def estate_overview(self, sources: Sequence[tuple[str, str]], *, all_buildings: bool = False) -> dict:
         """What Discovery found, per source: ``sources`` = (source_code, building_code) pairs the CALLER has already scoped (this box applies no
         user scope and reads no Ingestion). At most 50 sources, by code (``truncated`` says more exist). Per source: ``healthy`` (Discovery
-        ``source_health``, the one rule), discovery state, classification, run summary, counts from Discovery only (null when it never ran),
+        ``source_health``, the one rule), discovery state, run summary, counts from Discovery only (by connector role label; null when it never ran),
         ``readings: "not_linked"`` (no link to Core telemetry yet). A multi-building source is left out unless ``all_buildings``. No sources =
         ``state: "no_sources"``, an empty list. Raises DiscoveryError (404 SOURCE_NOT_FOUND, 503)."""
 
@@ -72,12 +72,12 @@ class DashboardsAPI(Protocol):
         ``all_buildings`` only sources confirmed single-building are merged, silently. Raises DiscoveryError (503)."""
 
     def estate_nodes(self, source: str, kind: str | None = None, limit: int = 200, offset: int = 0, *, all_buildings: bool = False) -> dict:
-        """A flat page of the newest physical tree of one source, by external_id: ``kind`` (building | floor | zone | equipment | point | other,
-        the classification only when it is current and not waiting for review), ``name`` as UNTRUSTED vendor text, parent id, gap marks incl.
-        ``lists_no_points``, ``status`` (missing nodes stay), ``safety`` and ``proposal_current`` from the proposals; never the vendor path.
-        ``limit`` 1..1000, ``offset`` >= 0, whole tree up to 50,000 nodes read then sliced. A source that never ran: ``state: "no_discovery"``,
-        no items, ``healthy`` false. A multi-building source for a caller without ``all_buildings`` is the same 404 as an unknown source.
-        Raises DashboardsInvalid, DiscoveryError (404 SOURCE_NOT_FOUND, 503)."""
+        """A flat page of the newest physical tree of one source, by external_id: ``kind`` (building | floor | room | device | other: the
+        connector's role label, unlabelled = other), ``name`` as UNTRUSTED vendor text, parent id, gap marks incl. ``lists_no_points``,
+        ``status`` (missing nodes stay), ``safety`` (the connector's flag, null when unlabelled) and ``safety_confirmed`` (a person checked
+        it; false when unknown); never the vendor path. ``limit`` 1..1000, ``offset`` >= 0, whole tree up to 50,000 nodes read then sliced.
+        A source that never ran: ``state: "no_discovery"``, no items, ``healthy`` false. A multi-building source for a caller without
+        ``all_buildings`` is the same 404 as an unknown source. Raises DashboardsInvalid, DiscoveryError (404 SOURCE_NOT_FOUND, 503)."""
 
     def health(self) -> dict:
         """Plain data, never raises: {"box": "dashboards", "status", "contract_version", "checks"}."""

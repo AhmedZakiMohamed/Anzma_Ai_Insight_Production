@@ -306,7 +306,7 @@ A connector may be called ready when it:
 | C3 | Retry backoff parameters (1 s → 5 min, jitter) | Proposed |
 | C4 | Source `DEGRADED` threshold (20 % rejected over 10 batches) | Proposed |
 | C5 | Admin API vs file import for source registration and mappings | Open |
-| C6 | Core-side asset discovery (connector lists its raw tree on request; Core's Discovery box classifies it; guided review) | **In progress** (slice 2a built on fixtures; slice 2b contracts written 2026-12-20, small design, code not built; section 12) |
+| C6 | Core-side asset discovery (connector lists its raw tree on request; Core's Discovery box stores it and copies the connector's labels) | **In progress** (slice 2a built on fixtures; slice 2b contracts written 2026-12-20, small design, code not built; section 12) |
 | C7 | Connector SDK or shared client library (Python reference) | Future |
 
 ---
@@ -315,7 +315,7 @@ A connector may be called ready when it:
 
 Labels: **[verified]** read in code or a doc, **[decision]** owner decision 2026-12-20, **[proposal]** design choice, **[open]** needs the owner. Details: runtime route in [`RUNTIME_DEPLOYMENT.md`](RUNTIME_DEPLOYMENT.md) section 8; Core side and open questions in `docs/plans/specs/discovery/discovery-box-design.md`; wire format in `INGESTION_CONTRACT.md` section 11.2.
 
-**What.** At install, Core's Discovery box reads the connected systems' raw tree (folders, devices, points) through the connector runtime, stores it, classifies it and shows it and its gaps. All steps are automatic. Re-running when the client changes a system or something in the dashboard is wanted [decision 1], but which Core event triggers it is [open O4] and is not decided here. [decision 1]
+**What.** At install, Core's Discovery box reads the connected systems' raw tree (folders, devices, points) through the connector runtime, stores it and shows it and its gaps, using only the connector's labels (the word list and the review step were removed, 2026-12-23). All steps are automatic. Re-running when the client changes a system or something in the dashboard is wanted [decision 1], but which Core event triggers it is [open O4] and is not decided here. [decision 1]
 
 **Roles (unchanged).** The connector is a passive translator for every protocol: it reads and returns the raw tree in one common shape (`inventory/1.2`) and classifies nothing. (Changed by the owner 2026-12-22: a connector may now label each node, `inventory/1.3`; see `INGESTION_CONTRACT.md` 11.2.) Read-only toward customer systems; no write, acknowledge or control path anywhere; connectors never import `app/`; Core never reads connector files from disk. [decision]
 

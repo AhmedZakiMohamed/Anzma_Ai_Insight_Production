@@ -14,7 +14,7 @@ from fakes.discovery import NOW, FakeDiscovery  # noqa: E402
 STATES = ("never_run", "retrying", "failed", "unverified", "ok")
 
 
-def box(status, complete=True, *, run=True, proposals=True, degraded=False, state_fails=False):
+def box(status, complete=True, *, run=True, state_fails=False):
     b = api.discovery_box(FakeDb())
 
     def state(_):
@@ -25,25 +25,20 @@ def box(status, complete=True, *, run=True, proposals=True, degraded=False, stat
     def header(_):
         return DiscoveryRun(1, "S1", NOW, complete, 0, 0, 0, 0, 0) if run else None
 
-    def classification(_):
-        if not proposals:
-            raise DiscoveryError(404, "NO_CLASSIFICATION", "none")
-
-    b.discovery_state, b._latest_run, b.latest_classification = state, header, classification
-    b.health = lambda: {"checks": [{"name": "classification", "ok": not degraded}, {"name": "sources", "ok": False}]}   # "sources" never counts
+    b.discovery_state, b._latest_run = state, header
     return b
 
 
-@pytest.mark.parametrize("status,complete,cls", list(itertools.product(STATES, (True, False), ("not_run", "ok", "degraded"))))
-def test_truth_table_healthy_only_when_ok_and_complete_whatever_the_classification(status, complete, cls):
-    h = box(status, complete, proposals=cls != "not_run", degraded=cls == "degraded").source_health("S1")
-    assert isinstance(h, SourceHealth) and h.classification == cls and h.discovery.status == status
+@pytest.mark.parametrize("status,complete", list(itertools.product(STATES, (True, False))))
+def test_truth_table_healthy_only_when_ok_and_complete(status, complete):
+    h = box(status, complete).source_health("S1")
+    assert isinstance(h, SourceHealth) and h.discovery.status == status
     assert h.healthy is (status == "ok" and complete) and h.run.complete is complete
 
 
 def test_never_run_source_is_not_healthy_and_has_no_run():
     h = box("never_run", run=False).source_health("S1")
-    assert (h.healthy, h.run, h.classification, h.discovery.status) == (False, None, "not_run", "never_run")
+    assert (h.healthy, h.run, h.discovery.status) == (False, None, "never_run")
 
 
 def test_state_read_failure_is_unverified_never_healthy():
@@ -53,7 +48,7 @@ def test_state_read_failure_is_unverified_never_healthy():
 
 def test_other_errors_propagate():
     b = box("ok")
-    b.latest_classification = lambda *_: (_ for _ in ()).throw(DiscoveryError(503, "SERVICE_UNAVAILABLE", "down"))
+    b._latest_run = lambda *_: (_ for _ in ()).throw(DiscoveryError(503, "SERVICE_UNAVAILABLE", "down"))
     with pytest.raises(DiscoveryError) as exc:
         b.source_health("S1")
     assert exc.value.code == "SERVICE_UNAVAILABLE"
@@ -61,4 +56,4 @@ def test_other_errors_propagate():
 
 def test_fake_answers_the_same_shape():
     h = FakeDiscovery().source_health("S1")
-    assert (h.healthy, h.run, h.classification) == (False, None, "not_run")
+    assert (h.healthy, h.run) == (False, None)

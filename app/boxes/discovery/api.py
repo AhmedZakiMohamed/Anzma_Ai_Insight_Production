@@ -1,8 +1,8 @@
 """Public contract of the Discovery box (docs/plans/specs/discovery/discovery-box-design.md). The only module other code may import.
 
 Discovery reads what a source system lists (raw nodes), builds and stores the logical tree, compares runs and reports gaps. It never
-talks to a vendor and imports no connector code. Runs store every node ``unclassified``; ``classify_latest`` then proposes a kind per node (slice 3, rules only, proposals
-never change Core rows); the HTTP routes are app/api/discovery_api.py (slice 4). Callers authorize: this box applies no user or building scope.
+talks to a vendor and imports no connector code. Every node is stored ``unclassified``: what it is comes only from the connector's labels,
+never from its name or type. The HTTP routes are app/api/discovery_api.py. Callers authorize: this box applies no user or building scope.
 
 Rules every method keeps: a node that disappears is kept and marked ``missing``, never deleted (``DiscoveryRun.missing_count`` = ALL
 nodes currently marked missing; ``RunDiff.missing`` = the nodes that went missing IN that run; a missing node that is listed again
@@ -21,11 +21,10 @@ from typing import Mapping, Protocol, Sequence
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.config.api import DiscoverySettings
 from app.boxes.discovery.errors import DiscoveryError, GatewayError  # noqa: F401  (re-exported)
-from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, KINDS, MAX_NODES, PROPOSAL_STATES,  # noqa: F401  (re-exported)
-                                       AssetCandidate, ClassificationRun, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, Proposal, RawNode, RunDiff, SourceHealth,
-                                       TreeNode)
+from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, MAX_NODES, ROLES,  # noqa: F401  (re-exported)
+                                       DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, RawNode, RunDiff, SourceHealth, TreeNode)
 
-CONTRACT_VERSION = "1.10.0"   # 1.10.0: site_tree / place_item / confirm_safety and node labels (migration 033); single_building_run is decided by the labels and source_health no longer needs a classification (documented-behaviour change; MINOR). 1.9.0: discovery_box(accept_test_data=) lets a test install discover data marked lab_restored_backup (off by default; MINOR, additive). 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: the word list and review are gone: classify_latest, latest_classification, proposals, decide, their types and SourceHealth.classification removed; confirmed_safety added (MAJOR, connector-labels stage 6). 1.10.0: site_tree / place_item / confirm_safety and node labels (migration 033); single_building_run is decided by the labels and source_health no longer needs a classification (documented-behaviour change; MINOR). 1.9.0: discovery_box(accept_test_data=) lets a test install discover data marked lab_restored_backup (off by default; MINOR, additive). 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
@@ -77,18 +76,6 @@ class DiscoveryAPI(Protocol):
         """One Gap per (active node, reason) of the newest run: a node stores every reason that applies (``GAP_REASONS`` order; an
         incomplete listing never claims ``no_data``). Missing nodes are reported by their status and by ``diff_runs``. Raises DiscoveryError (404 NO_DISCOVERY_RUN)."""
 
-    def classify_latest(self, source_code: str) -> ClassificationRun:
-        """Classify every node of the newest discovery run by deterministic rules and store one proposal per node (kind, confidence,
-        reason, state, safety flag, Core asset candidates, metric suggestions). Confidence >= 0.85 (safety items too; their flag stays) = ``auto_approved``
-        (one audit line, counts only); everything else ``needs_review`` and stays out of KPIs until approved. A source with several
-        building nodes is flagged ``multi_building`` ("needs review: multi-building source"). Proposes only: no Core row is written.
-        Keeps the newest 20 classification runs per source; nodes are never deleted. Callable on its own or after a run.
-        Raises DiscoveryError (404 SOURCE_NOT_FOUND / NO_DISCOVERY_RUN, 422 TOO_MANY_ASSETS, 503 incl. DISCOVERY_SCHEMA_NOT_APPLIED)."""
-
-    def latest_classification(self, source_code: str) -> ClassificationRun:
-        """The newest classification run of the source (``run_id`` = the discovery run it classified), so a caller can tell whether the
-        proposals belong to the newest tree. Raises DiscoveryError (404 SOURCE_NOT_FOUND / NO_CLASSIFICATION, 503 incl. DISCOVERY_SCHEMA_NOT_APPLIED)."""
-
     def single_building_run(self, source_code: str) -> int | None:
         """The one rule for showing a source to a caller who does not hold every building: the newest discovery run's id when EVERY node
         of it is labelled and at most one node (missing ones counted) has role ``building``, else None (never ran, unlabelled or
@@ -119,20 +106,10 @@ class DiscoveryAPI(Protocol):
         """Record that a person checked one safety item; audited. Raises DiscoveryError (404 ITEM_NOT_FOUND, 422 NOTHING_TO_CHANGE when
         the item is not flagged or already confirmed, 503)."""
 
-    def proposals(self, source_code: str, state: str | None = None) -> list[Proposal]:
-        """The proposals of the newest classification run, by external_id, optionally one state. Raises DiscoveryError (404 SOURCE_NOT_FOUND /
-        NO_CLASSIFICATION, 422 STATE_INVALID, 503)."""
-
-    def decide(self, proposal_id: int, approve: bool, decided_by: int) -> Proposal:
-        """Approve or reject one ``needs_review`` proposal; records ``decided_by`` (the caller's authenticated user id) and one durable audit row.
-        No editing. The box applies no permission or scope: app/api/discovery_api.py checks both and that the proposal is in the source's latest classification. Raises DiscoveryError (404 PROPOSAL_NOT_FOUND,
-        409 PROPOSAL_NOT_REVIEWABLE for an auto-approved or already decided proposal, 409 PROPOSAL_NOT_CURRENT when a newer classification replaced it, 422 DECISION_INVALID / DECIDED_BY_INVALID, 503)."""
-
     def discover_now(self, source_code: str) -> DiscoveryRun:
         """ONE blocking attempt (up to the runtime walk limit; never call it from a request thread that must answer fast): the gateway walks
         the source, the snapshot passes the four trusted-path checks and the trusted Ingestion store, then ``run_discovery_from_inventory``
-        builds the tree and classifies it (a classification failure never fails the discovery: it is logged by code and shown as a degraded
-        ``classification`` health check). If the store fails after a fetch the copy is kept in memory and the next attempt stores it without walking again.
+        builds the tree. If the store fails after a fetch the copy is kept in memory and the next attempt stores it without walking again.
         Records the outcome in ``discovery_state``: a retry-class failure waits 5 minutes (a 429 Retry-After wins if longer, cap 15 min);
         a stop-class failure waits for an explicit call; TIMEOUT / SOURCE_ERROR stop after 3 in a row; an incomplete tree is retried once
         after 1 hour. Raises DiscoveryError (404 SOURCE_NOT_MAPPED, 503 RUNTIME_NOT_CONFIGURED, 502 DISCOVERY_FAILED with ``reason`` = the fixed
@@ -145,7 +122,7 @@ class DiscoveryAPI(Protocol):
 
     def source_health(self, source_code: str) -> SourceHealth:
         """The single ``healthy`` rule: never_run / retrying / failed / unverified are never healthy; ``ok`` with an incomplete newest run is not
-        healthy; the ``classification`` field (not_run | ok | degraded) is reported but no longer part of ``healthy``. A source
+        healthy. A source
         that never ran answers healthy False, run None (no error); a state read that fails counts as ``unverified``. Raises DiscoveryError
         (404 SOURCE_NOT_FOUND, 503) for the other reads."""
 
@@ -158,7 +135,30 @@ class DiscoveryAPI(Protocol):
         Blocking: call it from a worker thread."""
 
     def health(self) -> dict:
-        """Plain data, never raises: {"box": "discovery", "status", "contract_version", "checks"}. ``degraded`` while a source is retrying or failed, or its classification after a discovery failed."""
+        """Plain data, never raises: {"box": "discovery", "status", "contract_version", "checks"}. ``degraded`` while a source is retrying or failed."""
+
+
+def confirmed_safety(box: DiscoveryAPI, source_code: str, run_id: int, nodes: Sequence[TreeNode]) -> set[str]:
+    """The external_ids of run ``run_id`` whose safety flag a person confirmed, read from ``site_tree``. Fail safe: when that cannot be
+    told (unreadable, or a newer run landed) nothing counts as checked."""
+    if not any((n.labels or {}).get("safety") is True for n in nodes):
+        return set()
+    try:
+        site = box.site_tree([source_code])
+    except DiscoveryError:
+        return set()
+    if not any(s["run_id"] == run_id for s in site["sources"]):
+        return set()
+    found, todo = set(), [site]
+    while todo:   # items sit at several depths of the tree and in needs_placing / unlabelled
+        value = todo.pop()
+        if isinstance(value, dict):
+            if value.get("safety_confirmed") is True:
+                found.add(value["external_id"])
+            todo.extend(value.values())
+        elif isinstance(value, list):
+            todo.extend(value)
+    return found
 
 
 def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None,

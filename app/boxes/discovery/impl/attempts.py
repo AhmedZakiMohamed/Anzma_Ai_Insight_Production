@@ -35,16 +35,15 @@ class _Entry:
     incomplete: bool = False             # the last success listed an incomplete tree
     retried: bool = False                # the one O8 retry was used
     held: Any = None                     # fetched snapshot kept when the store failed (memory only)
-    class_code: str | None = None        # fixed code of the last failed classification after a success; None = fine
 
 
 class Attempts:
     def __init__(self, gateway, store, source_map, run: Callable[[str], DiscoveryRun],
                  last_run: Callable[[str], tuple[int, datetime] | None],
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), classify: Callable[[str], Any] | None = None,
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  accept_test_data: bool = False):
         self._accept_test_data = accept_test_data
-        self._gateway, self._store, self._run, self._last_run, self._now, self._classify = gateway, store, run, last_run, now, classify
+        self._gateway, self._store, self._run, self._last_run, self._now = gateway, store, run, last_run, now
         self._map = {s: (i, c) for s, i, c in source_map}
         self._entries: dict[str, _Entry] = {}
         self._busy: set[str] = set()
@@ -80,7 +79,6 @@ class Attempts:
             with self._lock:
                 self._busy.discard(source_code)
         self._succeed(e, run)
-        self._classify_after(source_code, e)
         return run
 
     def _attempt(self, source_code: str, e: _Entry, instance_id: str, connector_id: str) -> DiscoveryRun:
@@ -125,17 +123,6 @@ class Attempts:
         elif not e.retried:
             e.retried, e.next_at = True, e.ok_at + INCOMPLETE_WAIT
 
-    def _classify_after(self, source_code: str, e: _Entry) -> None:
-        """Classify the run that just succeeded. A failure here never fails the discovery: the fixed code is logged and kept for health()."""
-        if self._classify is None:
-            return
-        try:
-            self._classify(source_code)
-            e.class_code = None
-        except Exception as exc:
-            e.class_code = exc.code if isinstance(exc, DiscoveryError) else "INTERNAL"
-            logger.warning("classification after discovery failed: %s", e.class_code)   # the fixed code only
-
     # -- state and due selection ---------------------------------------------------------------------------------------
     def state(self, source_code: str) -> DiscoveryState:
         e = self._entries.get(source_code) or _Entry()
@@ -161,9 +148,6 @@ class Attempts:
         """(failed, retrying) from memory only: cheap and safe for health()."""
         es = [self._entries.get(s) for s in self._map]
         return sum(1 for e in es if e and e.stop), sum(1 for e in es if e and e.code and not e.stop)
-
-    def class_failures(self) -> int:
-        return sum(1 for s in self._map if (e := self._entries.get(s)) and e.class_code)
 
     def sources_due(self) -> list[str]:
         """Mapped sources that need an attempt now: a scheduled retry whose time has come, no run at all (even when the runtime is down:

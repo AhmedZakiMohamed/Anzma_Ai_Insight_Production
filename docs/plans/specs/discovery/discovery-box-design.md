@@ -1,5 +1,7 @@
 # Discovery box: design (draft v1, 2026-12-17)
 
+**Changed 2026-12-23:** classification, proposals, the decision route and `kind_source` were removed (see `../connector-labels/spec.md`, stage 6). Those parts below are history.
+
 Status: approved by the owner (Amr) in chat on 2026-12-17 as the plan to build from. Slice 1 is authorised. Later slices need the owner's OK one at a time.
 
 ## Intent and why

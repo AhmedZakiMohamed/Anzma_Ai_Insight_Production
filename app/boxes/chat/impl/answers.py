@@ -764,7 +764,7 @@ def answer(body, *, analytics, model_provider, use_llm_default, identity, db_err
         # Keyword-routed, never the model: discovery node names must not reach a prompt (discovery_tool docstring)
         text_out, result, cites = discovery_tool.answer_question(low, body, discovery=discovery, source_status=source_status,
                                                                  identity=identity, authorization=authorization)
-        return _reply(text_out, lang, "DISCOVERY", bool(result["rows"]), cites, sufficient=result["status"] == "COMPLETE",
+        return _reply(text_out, lang, "DISCOVERY", result["status"] != "INSUFFICIENT_DATA", cites, sufficient=result["status"] == "COMPLETE",
                       extra={"result": result, "limitations": result["limitations"], "data_as_of": result["data_as_of"],
                              "tool_routing": "DETERMINISTIC_TOOL"})
 

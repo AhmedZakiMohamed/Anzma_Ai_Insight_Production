@@ -16,7 +16,7 @@ class DiscoveryPageTests(unittest.TestCase):
         self.assertNotRegex(JS, r"\.href\s*=")
         self.assertNotRegex(JS, r"set(Timeout|Interval)\(\s*[\"'`]")
         self.assertNotRegex(JS, r"\[\s*[\"'`+][^\]]*(inner|outer)")   # bracket or concatenated access to innerHTML
-        self.assertEqual(set(re.findall(r"setAttribute\(\s*([^,)]*)", JS)), {'"aria-label"'})
+        self.assertNotIn("setAttribute", JS)
         self.assertNotRegex(JS, r"\bon[a-z]+\s*=\s*[\"'`]")   # no inline handler strings; handlers are assigned as functions
 
     def test_no_external_requests_and_no_inline_script(self):
@@ -30,17 +30,16 @@ class DiscoveryPageTests(unittest.TestCase):
         self.assertNotIn("loaded = {}", JS)
         self.assertNotRegex(JS, r"loaded\[")
 
-    def test_discover_now_has_timeout_and_review_rows_show_id(self):
+    def test_discover_now_has_timeout(self):
         self.assertIn("AbortController", JS)
         self.assertIn("DISCOVER_TIMEOUT_MS", JS)
-        self.assertIn('" [id: " + p.external_id', JS)
 
     def test_untrusted_text_rule_and_url_escape(self):
         self.assertIn("textContent", JS)
         self.assertIn("encodeURIComponent(source)", JS)
 
     def test_shown_states_and_linked_from_dashboard(self):
-        for text in ("Discovery has not run yet", "Asset, no data", "Safety item", "Needs review", "Not healthy"):
+        for text in ("Discovery has not run yet", "Asset, no data", "Safety item", "Not checked by a person", "Not healthy"):
             self.assertIn(text, JS)
         self.assertIn('href="/static/discovery.html"', (STATIC / "dashboard.html").read_text(encoding="utf-8"))
 

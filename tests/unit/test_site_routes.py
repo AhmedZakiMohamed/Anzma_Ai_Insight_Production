@@ -16,7 +16,7 @@ from app.api.auth_middleware import create_middleware  # noqa: E402
 from app.boxes.dashboards import api as dashboards_api  # noqa: E402
 from app.boxes.discovery import api as discovery_box_api  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
-from fakes.discovery_class import ClassStore  # noqa: E402
+from fakes.discovery import MemoryStore  # noqa: E402
 from test_discovery_site import ACCESS, BMS, node  # noqa: E402
 from test_estate_api import Identity  # noqa: E402
 
@@ -34,7 +34,7 @@ class Ingest:
 
 @pytest.fixture
 def box(monkeypatch):
-    ClassStore(sources={"BMS": 1, "ACC": 2, "MANY": 3, "OTHER": 4}).apply(monkeypatch)
+    MemoryStore(sources={"BMS": 1, "ACC": 2, "MANY": 3, "OTHER": 4}).apply(monkeypatch)
     box = discovery_box_api.discovery_box(FakeDb())
     box.run_discovery_from_nodes("BMS", BMS)
     box.run_discovery_from_nodes("ACC", ACCESS)

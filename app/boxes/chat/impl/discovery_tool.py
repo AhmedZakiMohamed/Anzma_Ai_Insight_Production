@@ -1,21 +1,20 @@
-"""Chat's one typed Discovery tool ``discovery_assets_and_gaps`` (private to the Chat box; slice 4): which assets and gaps discovery
-found for one data source or for the sources of the caller's buildings.
+"""Chat's one typed Discovery tool ``discovery_assets_and_gaps`` (private to the Chat box): what discovery found in the caller's
+buildings, from the same merged tree per building as the dashboard's building tree, so the counts agree.
 
-Deterministic and read-only: every count comes from the Discovery public API (``source_health``, ``latest_tree``, ``gaps``,
-``proposals``; no write method is called) and the in-scope source list from Ingestion's ``source_status``; the Container hands both in
-(Chat may not import either box). Permission and scope are the connector-status routes' rule: ``sources.view`` with a building-wide
-scope row; an unknown or out-of-scope source or building is "not found" (no oracle). A caller who does not hold every building also
-does not get a source Discovery does not confirm as single-building (``single_building_run``, checked before and after the read). No model is involved: the question is routed by
-keyword, and node names and ids (untrusted vendor text; vendor paths are never returned) appear only as data fields of ``result.rows``, never in the answer text
-or a prompt. Only ``approved`` / ``auto_approved`` classifications are stated as a kind; ``needs_review`` nodes are counted and listed
-as needing review. No run = insufficient data ("Discovery has not run yet", the estate page's words); "verified" is exactly Discovery's
-``source_health().healthy`` (the one rule, never recomputed here), anything else is reported as NOT verified, never as healthy.
+Deterministic and read-only: every count comes from the Discovery public API (``site_tree``, ``source_health``, ``gaps``; no write
+method is called) and the in-scope source list from Ingestion's ``source_status``; the Container hands both in (Chat may not import
+either box). Permission and scope are the connector-status routes' rule: ``sources.view`` with a building-wide scope row; an unknown or
+out-of-scope source or building is "not found" (no oracle). A caller who does not hold every building sees only sources Discovery confirms
+as single-building (``single_building_run``); one that a new run changed during the read is left out, and nothing says it exists.
+No model is involved: the question is routed by keyword, and names, systems, floor and building numbers and ids (untrusted vendor text;
+vendor paths are never returned) appear only as data fields of the result, never in the answer text or a prompt. No run = insufficient
+data ("Discovery has not run yet", the estate page's words); "verified" is exactly Discovery's ``source_health().healthy`` for the run the
+tree was built from; anything else, a failed read included, is reported as NOT verified, never as healthy or as zero.
 """
 from __future__ import annotations
 
 import logging
 import re
-from collections import Counter
 from typing import Any, Callable
 
 from app.boxes.chat.errors import ChatScopeRequired, ChatUnavailable
@@ -24,20 +23,18 @@ from app.boxes.chat.impl.tool_router import InvalidSelection, ToolSpec
 log = logging.getLogger("anzma.chat")
 
 TOOL_NAME = "discovery_assets_and_gaps"
-VIEWS = ("summary", "gaps", "tree_top")
+VIEWS = ("summary", "gaps")
 DEFAULT_LIMIT, MAX_LIMIT = 20, 100
-MAX_SOURCES = 10                                   # discovery reads per answer; with more sources the user names one
-FACT_STATES = ("approved", "auto_approved")        # the only classifications stated as fact
+MAX_SOURCES = 50                                   # merged per building: the same cap as the dashboard's tree, so the counts agree
+MAX_BUILDINGS = 10                                 # trees read per answer; with more buildings the user picks one
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")   # the connector routes' source_code pattern
-SPEC = ToolSpec(TOOL_NAME, "What assets and gaps discovery found for one data source or for the sources of your buildings.",
+SPEC = ToolSpec(TOOL_NAME, "What discovery found in your buildings (floors, rooms, devices, systems) or its gaps.",
                 {"source_code": {"type": "string", "description": "One data source code, only if the question names it"},
                  "view": {"type": "string", "enum": list(VIEWS)},
                  "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}})
 COLUMNS = {
-    "summary": ("source_code", "run_id", "data_as_of", "discovery_status", "verified", "node_count", "missing_count", "gap_count",
-                "gaps_by_reason", "confirmed_by_kind", "needs_review_count", "not_classified_count"),
+    "summary": ("building_code", "building", "floor", "floor_names", "rooms", "devices", "devices_per_system"),   # one row per floor
     "gaps": ("source_code", "external_id", "name", "reason"),       # never the vendor path (design doc: routes return none)
-    "tree_top": ("source_code", "external_id", "parent_external_id", "name", "status", "classification", "kind", "gap_reasons"),
 }
 _ROUTE = re.compile(r"\b(?:discover|discovery|(?:ال)?اكتشاف)\b")   # whole words only: "gap" or "assets" alone never routes here
 _DENIED = "Your role must allow viewing data sources for a whole building."
@@ -79,100 +76,130 @@ def building_scope(authorization: Any) -> frozenset[int] | None:
     return frozenset(s.building_id for s in rows)
 
 
-def _classification(proposal) -> tuple[str, str | None]:
-    """(classification, kind): the kind only when it is approved or auto-approved."""
-    if proposal is None:
-        return "not_classified", None
-    if proposal.state in FACT_STATES:
-        return "confirmed", proposal.kind
-    return proposal.state, None                    # needs_review | rejected: never a kind
+def _error(exc: Exception) -> str:
+    """The fixed error code only, never driver text."""
+    log.warning("chat discovery read failed: %s", type(exc).__name__)
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, str) else type(exc).__name__
 
 
-def _read_source(discovery, code: str, view: str) -> tuple[dict, list[dict]]:
-    info: dict[str, Any] = {"source_code": code, "discovery_status": "unverified", "last_error_code": None,
-                            "run_id": None, "data_as_of": None, "run_complete": None, "classification": "not_run", "verified": False}
+def _gaps(discovery, code: str) -> list:
     try:
-        health = discovery.source_health(code)    # the one healthy rule, owned by Discovery (same as the /gaps route and the estate)
-        info.update(discovery_status=health.discovery.status, last_error_code=health.discovery.last_error_code,
-                    classification=health.classification)
-        if health.run is None:
-            return info, []
-        tree = discovery.latest_tree(code)
-        gaps = discovery.gaps(code)
-        try:
-            proposals = {p.external_id: p for p in discovery.proposals(code)}
-        except Exception as exc:
-            if getattr(exc, "code", None) != "NO_CLASSIFICATION":
-                raise
-            proposals = {}
+        return discovery.gaps(code)
     except Exception as exc:
-        error = getattr(exc, "code", None)
-        if error != "NO_DISCOVERY_RUN":
-            log.warning("chat discovery read failed: %s", type(exc).__name__)
-            info["read_error"] = error if isinstance(error, str) else type(exc).__name__
-        return info, []
-    run = tree.run
-    classes = [_classification(proposals.get(n.external_id)) for n in tree.nodes]
-    info.update(test_data=run.test_data, run_id=run.run_id, data_as_of=run.created_at.isoformat(), run_complete=run.complete,
-                # a run that landed between the two reads was not the one judged: never verified
-                verified=health.healthy and run.run_id == health.run.run_id, node_count=run.node_count, missing_count=run.missing_count,
-                gap_count=len(gaps), gaps_by_reason=dict(Counter(g.reason for g in gaps)),
-                confirmed_by_kind=dict(Counter(kind for c, kind in classes if c == "confirmed")),
-                needs_review_count=sum(c == "needs_review" for c, _ in classes),
-                not_classified_count=sum(c == "not_classified" for c, _ in classes))
-    evidence = {"kind": "discovery_run", "source_code": code, "run_id": run.run_id, "data_as_of": info["data_as_of"]}
-    if view == "summary":
-        return info, [{**{k: info[k] for k in COLUMNS["summary"]}, "evidence": evidence}]
+        if getattr(exc, "code", None) != "NO_DISCOVERY_RUN":
+            raise
+        return []
+
+
+def _number(group: dict) -> str | None:
+    """The client's number; one Anzma assigned is marked, as on the dashboard."""
+    assigned = group["number"] is not None and all(i["number_assigned"] for i in group["items"])
+    return f"{group['number']} (number given by Anzma)" if assigned else group["number"]
+
+
+def _unread(building: str, codes: list[str], error: str) -> tuple[dict, list[dict], list[dict]]:
+    return ({"building_code": building, "read_error": error, "truncated": False, "counts": None, "systems": []},
+            [{"source_code": c, "building_code": building, "discovery_status": "unverified", "last_error_code": None, "run_id": None,
+              "data_as_of": None, "run_complete": None, "test_data": None, "verified": False, "read_error": error} for c in codes], [])
+
+
+def _read_building(discovery, building: str, codes: list[str], view: str, confirmed: dict[str, int] | None
+                   ) -> tuple[dict, list[dict], list[dict]] | None:
+    """(building, its sources, rows) from one merged tree; None when no source is left to show. Same rule as the dashboard's tree
+    (``dashboards/impl/estate.py`` ``tree``; Chat may not import that box)."""
+    truncated, codes = len(codes) > MAX_SOURCES, codes[:MAX_SOURCES]
+    try:
+        # read before the tree: a tree still at the confirmed run proves these gaps were not from a newer one
+        gaps = {c: _gaps(discovery, c) for c in codes} if view == "gaps" else {}
+        while True:
+            tree = discovery.site_tree(codes)
+            moved = {s["source_code"] for s in tree["sources"] if confirmed is not None and s["run_id"] != confirmed.get(s["source_code"])}
+            if not moved:
+                break
+            codes = [c for c in codes if c not in moved]   # ends: the list only shrinks
+            if not codes:
+                return None
+        health = {c: discovery.source_health(c) for c in codes}    # the one healthy rule, owned by Discovery
+    except Exception as exc:
+        return _unread(building, codes, _error(exc))
+    sources, evidence = [], {}
+    for head in tree["sources"]:
+        code, run_id = head["source_code"], head["run_id"]
+        h = health[code]
+        as_of = None if run_id is None else head["created_at"].isoformat()
+        sources.append({"source_code": code, "building_code": building, "discovery_status": h.discovery.status,
+                        "last_error_code": h.discovery.last_error_code, "run_id": run_id, "data_as_of": as_of,
+                        "run_complete": head["complete"], "test_data": head["test_data"],
+                        # a run that landed between the two reads was not the one judged: never verified
+                        "verified": run_id is not None and h.healthy and h.run is not None and h.run.run_id == run_id})
+        if run_id is not None:
+            evidence[code] = {"kind": "discovery_run", "source_code": code, "run_id": run_id, "data_as_of": as_of}
+    info = {"building_code": building, "truncated": truncated, "counts": None, "systems": []}
+    if not evidence:   # nothing ran: no numbers, not zeros
+        return info, sources, []
+    floors = [(b, f) for b in tree["buildings"] for f in b["floors"]]
+    info.update(systems=[{"name": s["name"], "device_count": s["device_count"]} for s in tree["systems"]],
+                counts={"floors": len(floors), "rooms": sum(f["room_count"] for _, f in floors),
+                        "devices": sum(f["device_count"] for _, f in floors), "systems found": len(tree["systems"]),
+                        "needs placing": len(tree["needs_placing"]), "unlabelled": len(tree["unlabelled"])})
     if view == "gaps":
-        return info, [{"source_code": code, "external_id": g.external_id, "name": g.name, "reason": g.reason,
-                       "evidence": evidence} for g in gaps]
-    roots = {n.external_id for n in tree.nodes if n.parent_external_id is None}
-    return info, [{"source_code": code, "external_id": n.external_id, "parent_external_id": n.parent_external_id, "name": n.name,
-                   "status": n.status, "classification": c, "kind": kind, "gap_reasons": list(n.gap_reasons), "evidence": evidence}
-                  for n, (c, kind) in zip(tree.nodes, classes) if n.parent_external_id is None or n.parent_external_id in roots]
+        return info, sources, [{"source_code": c, "external_id": g.external_id, "name": g.name, "reason": g.reason, "evidence": [evidence[c]]}
+                               for c in evidence for g in gaps[c]]
+    # names and systems joined to one string: chat-widget.js shows no list of plain strings
+    return info, sources, [{"building_code": building, "building": _number(b), "floor": _number(f), "floor_names": ", ".join(f["names"]),
+                            "rooms": f["room_count"], "devices": f["device_count"],
+                            "devices_per_system": ", ".join(f"{name} {n}" for name, n in f["devices_per_system"].items()),
+                            "evidence": list(evidence.values())} for b, f in floors]
 
 
-def _single_building(discovery, code: str) -> tuple[int | None, bool]:
-    """(confirmed run id or None, the check failed). Fails closed."""
-    try:
-        return discovery.single_building_run(code), False
-    except Exception as exc:
-        log.warning("chat discovery building check failed: %s", type(exc).__name__)
-        return None, True
-
-
-def run_tool(arguments: Any, *, discovery, sources: list[str], limitations: tuple[str, ...] = (),
-             confirmed: dict[str, int] | None = None) -> dict[str, Any]:
-    """The typed tool over the caller's in-scope ``sources``: validated arguments -> the structured result (every row carries its
-    run evidence). ``confirmed`` (source -> run id, for a caller of some buildings only): a source that no longer matches after
-    its read is dropped. ``status``: COMPLETE (every source verified), PARTIAL, or INSUFFICIENT_DATA (no run readable). Raises
-    InvalidSelection."""
+def run_tool(arguments: Any, *, discovery, sources: dict[str, str], limitations: tuple[str, ...] = (),
+             confirmed: dict[str, int] | None = None, unchecked: dict[str, str] | None = None) -> dict[str, Any]:
+    """The typed tool over the caller's in-scope ``sources`` (source code -> building code): validated arguments -> the structured
+    result (every row carries its run evidence). For a caller of some buildings only: ``confirmed`` (source -> run id) and
+    ``unchecked`` (building -> error code) where a source could not be checked: that building gets no numbers. ``status``: COMPLETE
+    (every source read, merged and verified), PARTIAL, or INSUFFICIENT_DATA (no run readable). Raises InvalidSelection."""
     args = validate_arguments(arguments)
-    notes = list(limitations)
-    codes = sorted(sources)
-    if args["source_code"] is not None:
-        codes = [args["source_code"]] if args["source_code"] in sources else []
-        if not codes:
+    notes, named, unchecked = list(limitations), args["source_code"], unchecked or {}
+    if named is not None:   # one source: its own tree only
+        sources, unchecked = {c: b for c, b in sources.items() if c == named}, {}
+        if not sources:
             notes.append("The data source was not found in your scope.")
-    if len(codes) > MAX_SOURCES:
-        notes.append(f"Only the first {MAX_SOURCES} of {len(codes)} sources were read; name one source to see another.")
-        codes = codes[:MAX_SOURCES]
-    per_source, rows = [], []
-    for code in codes:
-        info, source_rows = _read_source(discovery, code, args["view"])
-        if confirmed is not None and _single_building(discovery, code)[0] != confirmed.get(code):
-            continue
-        per_source.append(info)
-        rows += source_rows
+    codes = sorted({*sources.values(), *unchecked})
+    skipped = len(codes) > MAX_BUILDINGS
+    if skipped:
+        notes.append(f"Only the first {MAX_BUILDINGS} of {len(codes)} buildings were read; pick one building to see another.")
+    buildings, per_source, rows = [], [], []
+    for building in codes[:MAX_BUILDINGS]:
+        found = (_unread(building, [], unchecked[building]) if building in unchecked else
+                 _read_building(discovery, building, sorted(c for c, b in sources.items() if b == building), args["view"], confirmed))
+        if found is not None:
+            buildings.append(found[0])
+            per_source += found[1]
+            rows += found[2]
     read = [s for s in per_source if s["run_id"] is not None]
-    status = ("INSUFFICIENT_DATA" if not read else "COMPLETE" if all(s["verified"] for s in per_source) else "PARTIAL")
+    whole = not skipped and not any(b["truncated"] or b.get("read_error") for b in buildings) and all(s["verified"] for s in per_source)
     if len(rows) > args["limit"]:
         notes.append(f"Showing {args['limit']} of {len(rows)} rows.")
     # columns as {key, label} objects: chat-widget.js renders only columns with a string .key
-    return {"tool": TOOL_NAME, "parameters": args, "status": status,
-            "data_as_of": min((s["data_as_of"] for s in read), default=None), "sources": per_source,
+    return {"tool": TOOL_NAME, "parameters": args, "status": "INSUFFICIENT_DATA" if not read else "COMPLETE" if whole else "PARTIAL",
+            "data_as_of": min((s["data_as_of"] for s in read), default=None), "buildings": buildings, "sources": per_source,
             "columns": [{"key": k, "label": k.replace("_", " ")} for k in COLUMNS[args["view"]]], "rows": rows[:args["limit"]], "total_rows": len(rows),
             "truncated": len(rows) > args["limit"], "limitations": notes}
+
+
+def _building_line(b: dict, sources: list[dict], named: str | None) -> str:
+    where = f"Building {b['building_code']}" + (f" (tree of source {named} only, not the whole building)" if named else "")
+    if b.get("read_error"):
+        return f"{where}: NOT verified, discovery could not be read ({b['read_error']}); no numbers to show."
+    if b["counts"] is None:
+        return f"{where}: insufficient data, no discovery run to count."
+    line = f"{where}: " + ", ".join(f"{k} {n}" for k, n in b["counts"].items()) + "."
+    if b["truncated"]:
+        line += f" Only the first {MAX_SOURCES} sources of this building are merged."
+    if not all(s["verified"] for s in sources if s["building_code"] == b["building_code"]):
+        line += " Not every source is verified; treat these numbers as unconfirmed."
+    return line
 
 
 def _source_line(s: dict) -> str:
@@ -180,14 +207,10 @@ def _source_line(s: dict) -> str:
     if s["run_id"] is None:
         why = f"discovery could not be read ({s['read_error']})" if s.get("read_error") else "Discovery has not run yet"
         return f"{s['source_code']}: insufficient data, {why} (discovery status {s['discovery_status']}{error})."
-    trust = ("verified" if s["verified"] else
-             f"NOT verified (discovery status {s['discovery_status']}{error}"
-             f"{', listing incomplete' if not s['run_complete'] else ''}, classification {s['classification']}); treat these numbers as unconfirmed")
-    kinds = ", ".join(f"{kind} {n}" for kind, n in sorted(s["confirmed_by_kind"].items())) or "none"
-    mark = "TEST DATA, not a customer site. " if s.get("test_data") else ""
-    return (f"{mark}{s['source_code']}: run {s['run_id']} at {s['data_as_of']}, {trust}. {s['node_count']} nodes "
-            f"({s['missing_count']} missing), {s['gap_count']} gaps. Confirmed classifications: {kinds}. "
-            f"{s['needs_review_count']} need review (not confirmed), {s['not_classified_count']} not classified.")
+    trust = "verified" if s["verified"] else (f"NOT verified (discovery status {s['discovery_status']}{error}"
+                                              f"{', listing incomplete' if not s['run_complete'] else ''})")
+    mark = "TEST DATA, not a customer site. " if s["test_data"] else ""
+    return f"{mark}{s['source_code']}: run {s['run_id']} at {s['data_as_of']}, {trust}."
 
 
 def answer_question(low: str, body, *, discovery, source_status: Callable[..., list[dict]], identity, authorization
@@ -195,6 +218,7 @@ def answer_question(low: str, body, *, discovery, source_status: Callable[..., l
     """A keyword-routed question -> (answer text, structured result, citations). Raises ChatScopeRequired (no ``sources.view`` or
     no building-wide scope), ChatUnavailable (the source list or building lookup failed)."""
     scope = building_scope(authorization)
+    every_building = scope is None                 # before a picked building narrows it: the dashboard's all_buildings
     notes: tuple[str, ...] = ()
     try:
         if body.building_code:
@@ -203,31 +227,34 @@ def answer_question(low: str, body, *, discovery, source_status: Callable[..., l
                 notes, scope = ("The building was not found in your scope.",), frozenset()
             else:
                 scope = frozenset({building_id})
-        sources = [row["source_code"] for row in source_status(building_ids=scope)] if scope != frozenset() else []
+        sources = {r["source_code"]: r["building_code"] for r in source_status(building_ids=scope)} if scope != frozenset() else {}
     except Exception as exc:
         log.warning("chat discovery source list failed: %s", type(exc).__name__)
         raise ChatUnavailable("Database unavailable") from None
-    confirmed, unchecked = None, ()
-    if scope is not None:   # not every building: only sources confirmed single-building
-        checks = {code: _single_building(discovery, code) for code in sources}
-        confirmed = {code: run_id for code, (run_id, _) in checks.items() if run_id is not None}
-        sources = list(confirmed)
-        if failed := sum(f for _, f in checks.values()):
-            unchecked = (f"{failed} data source(s) could not be checked and are left out.",)
+    confirmed, unchecked = None, {}
+    if not every_building:   # only sources confirmed single-building
+        confirmed = {}
+        for code, building in sources.items():
+            try:
+                if (run_id := discovery.single_building_run(code)) is not None:
+                    confirmed[code] = run_id
+            except Exception as exc:
+                unchecked[building] = _error(exc)
+        sources = {c: b for c, b in sources.items() if c in confirmed}
     gaps_only = ("gap" in low or "فجو" in low) and "asset" not in low and "أصول" not in low
-    args: dict[str, Any] = {"view": "gaps" if gaps_only else "tree_top" if any(w in low for w in ("tree", "structure", "شجرة"))
-                            else "summary"}
+    args: dict[str, Any] = {"view": "gaps" if gaps_only else "summary"}
     named = next((c for c in sources if re.search(rf"(?<![\w.-]){re.escape(c.lower())}(?![\w.-])", low)), None)
     if named:
         args["source_code"] = named
-    result = run_tool(args, discovery=discovery, sources=sources, limitations=notes + unchecked, confirmed=confirmed)
+    result = run_tool(args, discovery=discovery, sources=sources, limitations=notes, confirmed=confirmed, unchecked=unchecked)
     # shortcut: English wording only, also in Arabic replies; add Arabic after a native review
     lines = [f"Discovery ({result['parameters']['view']}, latest run per source) for {len(result['sources'])} data source(s) "
              f"in your scope{' in building ' + body.building_code if body.building_code and not notes else ''}."]
-    if not result["sources"]:
+    if not result["buildings"]:
         lines.append("Insufficient data: no data source with discovery was found in your scope.")
-    elif all(s["run_id"] is None and not s.get("read_error") for s in result["sources"]):
+    elif all(b["counts"] is None and not b.get("read_error") for b in result["buildings"]):
         lines.append("Insufficient data: Discovery has not run yet for any data source in your scope; there is no estate to show.")
+    lines += [_building_line(b, result["sources"], named) for b in result["buildings"]]
     lines += [_source_line(s) for s in result["sources"]]
     if result["parameters"]["view"] != "summary":
         lines.append(f"{len(result['rows'])} of {result['total_rows']} rows are in the result table; their names are source "
