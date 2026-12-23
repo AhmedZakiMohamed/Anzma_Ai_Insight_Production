@@ -96,9 +96,12 @@ class DiscoveryImpl:
         db_api.insert_discovery_nodes(cur, made["run_id"], [_row(n) for n in nodes], [_row(n) for n in tree])
         db_api.insert_discovery_audit(cur, made["run_id"], engine.audit_entry(made["run_id"], counts))
         self._number(cur, source_id, test_data, made["run_id"], tree)
-        if flagged := sum((n.labels or {}).get("safety") is True for n in nodes):   # a safety item no person checked: counts only
+        flagged = {n.external_id for n in nodes if (n.labels or {}).get("safety") is True}
+        if flagged:
+            flagged -= {r["external_id"] for r in db_api.discovery_item_settings(cur, source_id, test_data) if r["safety_confirmed_by"]}
+        if flagged:   # safety items no person checked: counts only
             db_api.insert_discovery_audit(cur, made["run_id"], {"actor": "discovery", "action": "safety_flagged",
-                                                                "message": engine.AUDIT_MESSAGE + " (safety item)", "counts": {"safety": flagged}})
+                                                                "message": engine.AUDIT_MESSAGE + " (safety item)", "counts": {"safety": len(flagged)}})
         conn.commit()
         engine.log_run(made["run_id"], counts)
         return DiscoveryRun(made["run_id"], source_code, made["created_at"], counts["complete"], counts["nodes"], counts["new"],

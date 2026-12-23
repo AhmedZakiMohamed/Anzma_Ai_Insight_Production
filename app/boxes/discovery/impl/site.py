@@ -203,7 +203,7 @@ def build_site(sources: Sequence[tuple[str, Sequence[TreeNode], dict[str, dict]]
         return [{"name": name, "devices": devices} for name, devices in sorted(by_name.items())]
 
     for b in groups.values():   # output only, after all matching: the one Anzma number of an unnumbered building
-        given = {i["number"] for i in b["items"]}
+        given = {i["number"] for i in [i for i in b["items"] if i["status"] != STATUS_MISSING] or b["items"]}
         if b["number"] is None and len(given) == 1:
             b["number"] = given.pop()
 

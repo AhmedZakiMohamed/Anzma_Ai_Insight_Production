@@ -424,7 +424,7 @@ Migrations: no migration needs the demo rows [verified by search of `INSERT`/`FR
 
 ## Owner direction, 2026-12-22 (Amr): no built-in word list; the connector says what things are
 
-**Status: decided, not designed in detail, nothing built.** Replaces the fixed classification rules (`classification-rules.md`), the five fixed dashboard systems and the review queue where they conflict.
+**Status: built 2026-12-23 (`../connector-labels/spec.md`, stages 1-7).** Replaces the fixed classification rules (`classification-rules.md`), the five fixed dashboard systems and the review queue where they conflict.
 
 - Source of data: the CLIENT's system, read by its connector. Discovery never reads the client database itself and takes everything the connector hands it.
 - The connector says what each item is and which system it belongs to, in the source's own words, and flags safety items. Discovery has no word list. Unlabelled items are shown as such, never hidden. Safety items stay automatic.

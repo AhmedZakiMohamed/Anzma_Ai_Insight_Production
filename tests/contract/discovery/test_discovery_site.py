@@ -389,3 +389,20 @@ def test_a_connector_flagged_safety_item_gets_an_audit_line_at_discovery(box, st
     store.audits.clear()
     run(box, nodes=[node("a", "device", system="BMS", safety=False)])            # the flagged one is now missing: nothing new to record
     assert not [e for _, e in store.audits if "(safety item)" in e["message"]]
+
+
+def test_a_replaced_unnumbered_building_keeps_showing_its_anzma_number(box):
+    run(box, nodes=[node("b", "building")])
+    run(box, nodes=[node("b2", "building")])                                    # b is now missing
+    assert site(box, "BMS")["buildings"][0]["number"] == "2"
+
+
+def test_the_safety_audit_line_counts_only_items_no_person_confirmed(box, store):
+    flagged = lambda: [a["counts"]["safety"] for _, a in store.audits if a["action"] == "safety_flagged"]
+    two = [node("x", "device", safety=True), node("y", "device", safety=True)]
+    run(box, nodes=two)
+    box.confirm_safety("BMS", "x", 7)
+    run(box, nodes=two)
+    box.confirm_safety("BMS", "y", 7)
+    run(box, nodes=two)
+    assert flagged() == [2, 1]                                                  # no line once every item is confirmed
