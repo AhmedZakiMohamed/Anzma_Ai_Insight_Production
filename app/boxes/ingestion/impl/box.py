@@ -12,7 +12,7 @@ from app.boxes.db import api as db_api
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable, json_param
 from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome, InventoryOutcome, ManifestOutcome
 from app.boxes.ingestion.errors import EventConflict, EventInvalid, EventUnavailable, IngestionError
-from app.boxes.ingestion.impl import batches, connector_status, inventory, manifests
+from app.boxes.ingestion.impl import asset_sync, batches, connector_status, inventory, manifests
 
 logger = logging.getLogger("anzma.ingestion")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
@@ -345,6 +345,14 @@ class IngestionImpl:
             check = {"name": "schema", "ok": False, "latency_ms": None, "message": type(exc).__name__}
         return {"box": "ingestion", "status": "ok" if check["ok"] else "down", "contract_version": self._version,
                 "checks": [check]}
+
+
+class AssetSyncImpl:
+    def __init__(self, db: ConnectionProvider):
+        self.db = db
+
+    def sync_assets(self, source_code, devices, *, test_data, user_id=None) -> dict:
+        return asset_sync.sync_assets(self.db, source_code, devices, test_data=test_data, user_id=user_id)
 
 
 class TrustedInventoryImpl:

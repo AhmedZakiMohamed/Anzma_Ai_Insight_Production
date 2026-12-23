@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.ingestion.api import BatchOutcome, IngestionError, InventoryOutcome, ManifestOutcome
 
-CONTRACT_VERSION = "1.6.0"
+CONTRACT_VERSION = "1.7.0"
 BATCH = {"batch_id": "4f1c1f0e-3b0a-4a54-9f55-0d6a5f0a7c11", "status": "ACCEPTED", "contract_version": "1.0",
          "counts": {"received": 0, "accepted": 0, "duplicate": 0, "rejected": 0}, "results": [], "rejected": [],
          "rejected_truncated": False, "warnings": [], "transaction": "COMMITTED"}

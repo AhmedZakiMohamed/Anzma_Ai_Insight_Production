@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Collection, Protocol
+from typing import Any, Collection, Protocol, Sequence
 
 from app.boxes.db.api import ConnectionProvider
 from app.boxes.ingestion.errors import (EventConflict, EventError, EventInvalid, EventUnavailable,  # noqa: F401  (re-exported)
@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.6.0"   # 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
+CONTRACT_VERSION = "1.7.0"   # 1.7.0: asset_sync / AssetSync (assets and links from discovered devices, migration 034; in-process only, not on IngestAPI; MINOR, additive; no caller yet). 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
@@ -125,6 +125,32 @@ class TrustedInventoryStore(Protocol):
 def trusted_inventory_store(db: ConnectionProvider) -> TrustedInventoryStore:
     from app.boxes.ingestion.impl.box import TrustedInventoryImpl   # lazy: impl imports api.py
     return TrustedInventoryImpl(db)
+
+
+class AssetSync(Protocol):
+    """Creates Core assets from discovered devices, for trusted in-process callers. Deliberately NOT part of ``IngestAPI``."""
+
+    def sync_assets(self, source_code: str, devices: Sequence[dict[str, Any]], *, test_data: bool,
+                    user_id: int | None = None) -> dict[str, Any]:
+        """One transaction. Each device: external_id, name (or None: the external_id is used), asset_type (the source's text),
+        category (a system code), building (client number or None), floor (int, 0 or more), room (name or None). Text must be
+        printable. ``test_data`` must match a stored discovery run of the source. A new device gets a location
+        ``B<building> / F<floor> / <room>`` in the source's building, an asset ``D<source_id>-<hash>`` and a permanent link with
+        origin ``discovery`` (``discovery_test`` when ``test_data``). A link made by hand is left alone; a discovery link gets its
+        name and location updated, never its category. One audit row when something changed.
+
+        Returns {source_code, devices: [{external_id, outcome, reason}], counts: {created, renamed, moved, unchanged, linked_by_hand,
+        category_changed, refused}}. outcome/reason: created, updated, unchanged (reason None or category_changed), skipped
+        (linked_by_hand), refused (invalid_input, duplicate_external_id, asset_code_exists, location_name_used). The whole call is refused with
+        IngestionError: 404 SOURCE_NOT_FOUND, 403 SOURCE_DISABLED, 409 LIVE_DATA_PRESENT (test data while any live discovery run or
+        discovery link exists) / TEST_DATA_PRESENT (live data while any discovery_test link exists) / NO_MATCHING_RUN /
+        ASSET_SYNC_CONFLICT (retryable), 422 SOURCE_CODE_INVALID / TEST_DATA_INVALID / USER_ID_INVALID / TOO_MANY_DEVICES,
+        503 ASSET_SYNC_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE (retryable, also a lock not obtained in 5 seconds)."""
+
+
+def asset_sync(db: ConnectionProvider) -> AssetSync:
+    from app.boxes.ingestion.impl.box import AssetSyncImpl   # lazy: impl imports api.py
+    return AssetSyncImpl(db)
 
 
 def register_manifest_on(cursor: Any, body: dict[str, Any]) -> ManifestOutcome:

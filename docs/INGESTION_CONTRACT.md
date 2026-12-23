@@ -502,7 +502,7 @@ Full rules in `CONNECTOR_ARCHITECTURE.md` §7. Contract-level rules:
 
 Resolution: `(source, external_id)` → asset through `asset_external_ids`. An `asset_code` is accepted only for assets in the source's own building.
 
-**Unmapped devices.** A record whose `external_id` has no mapping is **rejected** with `ASSET_UNRESOLVED`. The Core does **not** auto-create assets. The rejected payload plus `source_id` and `external_id` are kept in `ingestion_rejections`; `v_unmapped_external_assets` reports source, external ID, count, first seen, and last seen. After mapping, the connector (or a replay tool) resends the records in a **new** batch. `ASSET_NOT_PERMITTED` is returned when a known asset resolves outside the authenticated source's building.
+**Unmapped devices.** A record whose `external_id` has no mapping is **rejected** with `ASSET_UNRESOLVED`. A record never creates an asset. (Core can create assets from a source's discovered inventory, `sync_assets`, migration 034; nothing calls it yet.) The rejected payload plus `source_id` and `external_id` are kept in `ingestion_rejections`; `v_unmapped_external_assets` reports source, external ID, count, first seen, and last seen. After mapping, the connector (or a replay tool) resends the records in a **new** batch. `ASSET_NOT_PERMITTED` is returned when a known asset resolves outside the authenticated source's building.
 
 ---
 
@@ -976,7 +976,7 @@ All 16 vectors in §13.3 have database-backed automated coverage in `tests/integ
 | P1 | `event_time` as a separate field? | No; `observed_at` is the event time. | Proposed |
 | P2 | Endpoint layout | Single versioned batch endpoint; per-type endpoints deferred. | Implemented |
 | P3 | Empty batch | Allowed as keepalive. | Implemented |
-| P4 | Unmapped external asset | Reject `ASSET_UNRESOLVED`; no auto-create; audit/view support. | Implemented |
+| P4 | Unmapped external asset | Reject `ASSET_UNRESOLVED`; no auto-create from records; audit/view support. | Implemented |
 | P5 | Unit conversion in Core | Deferred; connector converts. | Decided (deferred) |
 | P6 | `source_event_id` | Required for events. | Implemented |
 | P7 | Maximum back-date | Default 90 days, nullable per-source override `max_backdate_days` (`TIMESTAMP_TOO_OLD`); natural-key conflict handling still applies. Corrected 2026-12-16 to match the code; owner kept the 90-day default. | Decided and implemented |

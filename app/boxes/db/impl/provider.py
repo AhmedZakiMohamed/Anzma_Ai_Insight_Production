@@ -23,6 +23,7 @@ if not _DRIVERS:
 
 # every "database is not reachable / connection is gone" error of every installed driver
 OPERATIONAL_ERRORS = tuple(c for m in _DRIVERS.values() for c in (m.OperationalError, m.InterfaceError))
+INTEGRITY_ERRORS = tuple(m.IntegrityError for m in _DRIVERS.values())
 
 
 def json_param(cur, obj):

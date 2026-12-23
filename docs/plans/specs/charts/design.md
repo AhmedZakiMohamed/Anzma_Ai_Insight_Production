@@ -1,6 +1,8 @@
 # Charts: turn discovered devices into Core assets
 
-Status: **Design only, nothing built (2026-12-23).** Direction chosen by Amr: create assets automatically. His answers to the 8 questions are recorded at the end. **Do not start stage 1:** Amr wants to ask questions first.
+Status: **stages 1 and 2 built 2026-12-23, not committed; nothing calls stage 2 yet; stages 3-5 not started.** Stage 2 database run passed on a disposable stack (before the last `qualify.py` fix). Direction chosen by Amr: create assets automatically. His answers to the 8 questions are recorded at the end.
+
+**Scope, decided by Amr 2026-12-23 ("Only the link", as relayed by the hand-over session):** build the asset creation and link, the matching test data, the replay of early events and the preview. The on-screen "not linked" list is **deferred**. No new charts. **Stage 2 waits for Amr's go, and Ahmed needs notice before its code.**
 
 ## Why
 
@@ -57,7 +59,7 @@ The Core building is the source's registered building. No building is ever creat
 
 ## What is not linked, and why
 
-Shown in the estate panel next to each device, with a count. Nothing is hidden.
+The preview script lists each device with its reason, and a count. The same list on screen (estate panel) is deferred.
 
 | Reason shown | Cause |
 |---|---|
@@ -66,6 +68,12 @@ Shown in the estate panel next to each device, with a count. Nothing is hidden.
 | "Location name already used" | a hand-made location with that name has another floor |
 | "Unlabelled source" | connector sends no labels (every current connector except the reference one) |
 | "Test data" | see below |
+| "Building has no number" | the source lists two or more buildings and this one has no client number (`building_not_numbered`) |
+| "Negative floor" | floors below 0 are not linked (decision 9) |
+| "Equipment code already exists" | the external id equals an `asset_code` already in the building (equipment fed by code has no link row). Only the sync checks this, not the preview's qualify rule (`asset_code_exists`; decision 9) |
+| "Invalid input" | a text field too long or with unprintable characters, including right-to-left marks, zero-width characters and non-breaking spaces (`invalid_input`; decision 9) |
+
+While any test link exists, live creation is also refused in that database, for good (links are permanent; decision 9).
 
 ## Changes after the first time
 
@@ -108,8 +116,8 @@ Only rows with `origin = 'discovery'` are ever updated.
 | # | Work | Done when |
 |---|---|---|
 | 1 | Test data whose ids match: all five event ids, with categories, in **one** reference inventory file (both sources serve the same events); a longer `lookback_seconds` (default 1 day, events are dated 2-4 Nov 2026 and pass the 90-day limit at the end of Jan 2027) | One real run shows the same id in inventory and events |
-| 2 | Migration 034 (`origin`), `sync_assets` in Ingestion, one pure "who qualifies" rule in Discovery (used by the sync, the preview and the panel); update `INGESTION_CONTRACT.md` lines 505 and 979 ("no auto-create") | Unit and contract tests below pass |
-| 3 | Call it after discovery and placement; switch; preview script; "not linked" list in the panel | A throwaway install goes from empty to assets; a second run changes nothing |
+| 2 | Migration 034 (`origin`), `sync_assets` in Ingestion, one pure "who qualifies" rule in Discovery (used by the sync and the preview); update `INGESTION_CONTRACT.md` lines 505 and 979 ("no auto-create") | Unit and contract tests below pass |
+| 3 | Call it after discovery and placement; switch; preview script ("not linked" list on screen: deferred) | A throwaway install goes from empty to assets; a second run changes nothing |
 | 4 | Replay `ASSET_UNRESOLVED` records (events, readings, states) for newly linked ids through the normal checks, inside Core, in a new batch for the same source, with age measured from the first receipt. Reference connector: send a new batch id after a rejection | Records sent first appear once; replaying twice adds nothing; the reference sync is not stuck |
 | 5 | Security review, chart walk in a browser, database run, independent verdict | PASS |
 
@@ -135,5 +143,6 @@ He accepted all the recommendations ("I accept all of your notes"), as relayed b
 4. **No approval step, safety devices included.** The "not checked by a person" mark stays in the estate panel only. This goes against the Blueprint, so **a written waiver from the CEO is needed before a client install** (action for Amr, **not sent**).
 5. **Wrong assets cannot be deleted; accepted.** A preview comes first, and the switch `ANZMA_DISCOVERY_CREATE_ASSETS` stays **off until someone has read the preview**. Making chart queries respect `assets.lifecycle_status = 'RETIRED'` is not in this plan.
 6. **Keep the health rule.** A source that sends only events shows 0% healthy; ask connectors to send the existing `heartbeat` event.
-7. **One device in two sources is counted twice; accepted and said on screen.** Linking both to one asset is only possible by hand **before** the first sync.
+7. **One device in two sources is counted twice; accepted and said on screen** (the screen note waits with the deferred list). Linking both to one asset is only possible by hand **before** the first sync.
 8. **Server-room rules do not apply to discovered rooms; a known limit for this plan.** Alerts and maintenance screening look for a location named exactly `Server Room` (`alert_engine.py:193, 362`, `maintenance_candidates.py:210-230`), so `B12 / F3 / Server Room` gets normal HVAC limits. Devices with no room also share one floor location, so incident grouping may link unrelated ones. A room kind from the connector may come later. Nothing is guessed from names.
+9. **Keep the safer choice on four points found in the stage 2 review** ("Keep safer choices"): equipment already sending events by its `asset_code` is not created again; floors below 0 are not linked; one test link blocks live creation in that database; names with right-to-left marks, zero-width characters or non-breaking spaces are refused. Each can be loosened later; a created link cannot be undone.

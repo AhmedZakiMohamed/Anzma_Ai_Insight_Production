@@ -155,7 +155,7 @@ def stored_accepted():
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.6.0"
+    assert api.CONTRACT_VERSION == "1.7.0"
     shape = {n: list(inspect.signature(getattr(api.IngestAPI, n)).parameters)
              for n in ("ingest_batch", "authenticate_key", "get_batch", "create_event", "health")}
     assert shape == {"ingest_batch": ["self", "authorization", "body", "batch_id"],
@@ -184,7 +184,7 @@ def test_a_missing_key_is_the_typed_ingestion_error_on_both(box):
 def test_health_is_plain_data_on_both(box):
     h = box.health()
     assert isinstance(h, dict) and h["box"] == "ingestion" and h["status"] == "ok" and h["checks"][0]["ok"]
-    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == "1.6.0"
+    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == "1.7.0"
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 
