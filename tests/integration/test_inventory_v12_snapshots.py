@@ -148,7 +148,7 @@ class InventoryV12Tests(unittest.TestCase):
         with self.assertRaises(DiscoveryError):
             box().discover_now(self.source_code)
         run = box(accept_test_data=True).discover_now(self.source_code)
-        self.assertEqual((run.node_count, run.test_data), (8, True))
+        self.assertEqual((run.node_count, run.test_data), (13, True))
         on, off = box(accept_test_data=True), box()
         self.assertTrue(on.latest_tree(self.source_code).run.test_data)
         with self.assertRaises(DiscoveryError):   # switch off: test runs are not served
@@ -157,7 +157,7 @@ class InventoryV12Tests(unittest.TestCase):
         stored = self.one("""SELECT count(*) FILTER (WHERE a.role='device') AS devices, min(s.evidence_origin) AS origin
                              FROM inventory_snapshot_assets a JOIN inventory_snapshots s USING (snapshot_pk)
                              WHERE s.source_id=%s AND s.snapshot_id=%s""", self.source_id, walked["snapshot_id"])
-        self.assertEqual((stored["devices"], stored["origin"]), (4, "lab_restored_backup"))
+        self.assertEqual((stored["devices"], stored["origin"]), (9, "lab_restored_backup"))
 
 
 if __name__ == "__main__":

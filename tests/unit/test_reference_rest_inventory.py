@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -11,7 +12,9 @@ from connectors.reference_rest import connector as rest, server
 from connectors.reference_rest.registration import registration
 from connectors.runtime.config import InMemorySecretStore, InstanceConfig
 from connectors.runtime.discovery import Discoverer
+from connectors.runtime.engine import RuntimeEngine
 from connectors.runtime.lifecycle import Instance
+from connectors.runtime.registry import ConnectorRegistry
 
 TOKEN = "local-test-secret"
 
@@ -76,3 +79,33 @@ def test_the_data_is_marked_as_test_data_even_when_the_instance_does_not_say_sim
                         registration(), InMemorySecretStore({"k": TOKEN}))
     instance.start()
     assert Discoverer(600).discover(instance)["evidence_origin"] == "lab_restored_backup"
+
+
+SYSTEM_OF = {"door_opened": "ACCESS_CONTROL", "access_granted": "ACCESS_CONTROL", "camera_offline": "CCTV", "camera_online": "CCTV",
+             "link_down": "NETWORKING", "link_up": "NETWORKING"}   # Core refuses an event that does not fit the asset's system
+
+
+def test_one_run_reads_events_and_inventory_that_name_the_same_devices(url, tmp_path):
+    """Charts stage 1, default lookback: every event names a listed device of a system that accepts it."""
+    sent = []
+
+    class Core:
+        def submit(self, batch):
+            sent.extend(batch["records"])
+            return {"status": "ACCEPTED", "counts": {"rejected": 0}}
+
+    engine = RuntimeEngine(ConnectorRegistry(), InMemorySecretStore({"k": TOKEN}), Core(),
+                           clock=lambda: datetime(2026, 12, 23, tzinfo=timezone.utc))
+    engine.registry.register(registration())
+    engine.add_instance(InstanceConfig("ref-1", "anzma.reference-rest", {"base_url": url, "source_code": "ref-bms",
+                        "building_code": "MAIN-TOWER", "state_path": str(tmp_path / "ref.sqlite3")}, {"token": "k"}, 3600.0))
+    try:
+        engine.start("ref-1")
+        assert [f.result(timeout=20)["ok"] for f in engine.tick()] == [True]
+    finally:
+        engine.shutdown()
+    devices = {a["external_id"]: a for a in walk(url).assets if a["role"] == "device"}
+    assert {r["asset"]["external_id"] for r in sent} == {"door-north-01", "door-south-01", "ahu-03", "camera-02", "switch-02"}
+    for r in sent:
+        device = devices[r["asset"]["external_id"]]
+        assert device["category"] == SYSTEM_OF.get(r["event_type"].lower(), device["category"]) and device["category"]

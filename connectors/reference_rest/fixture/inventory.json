@@ -5,6 +5,11 @@
   {"id": "bms-stat", "type": "stat", "name": "T-301", "parent_id": "bms-srv", "role": "device", "system": "BMS", "category": "HVAC", "safety": false, "vendor": "Acme Controls"},
   {"id": "bms-smoke", "type": "detector", "name": "SD-301", "parent_id": "bms-srv", "role": "device", "system": "Fire alarm", "category": "FIRE_ALARM", "safety": true},
   {"id": "bms-ahu", "type": "airhandler", "name": "AHU-3", "parent_id": "bms-f3", "role": "device", "system": "BMS", "category": "HVAC", "safety": false},
+  {"id": "door-north-01", "type": "door", "name": "North door", "parent_id": "bms-f3", "role": "device", "system": "Access control", "category": "ACCESS_CONTROL", "safety": true},
+  {"id": "door-south-01", "type": "door", "name": "South door", "parent_id": "bms-f3", "role": "device", "system": "Access control", "category": "ACCESS_CONTROL", "safety": true},
+  {"id": "ahu-03", "type": "airhandler", "name": "AHU-03", "parent_id": "bms-f3", "role": "device", "system": "BMS", "category": "HVAC", "safety": false},
+  {"id": "camera-02", "type": "camera", "name": "Camera 02", "parent_id": "bms-f3", "role": "device", "system": "CCTV", "category": "CCTV", "safety": false},
+  {"id": "switch-02", "type": "switch", "name": "Switch 02", "parent_id": "bms-f3", "role": "device", "system": "Network", "category": "NETWORKING", "safety": false},
   {"id": "bms-spare", "type": "meter", "name": "Spare meter", "role": "device", "system": "BMS"},
   {"id": "bms-misc", "type": "folder", "name": "Trend logs", "parent_id": "bms-b1", "role": "other"}
 ]

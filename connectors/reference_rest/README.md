@@ -10,7 +10,7 @@ Run `python -m connectors.reference_rest.server` with `REFERENCE_API_TOKEN` set.
 
 Build the separate service with `docker build -f connectors/reference_rest/Dockerfile -t anzma-reference-rest .`. Set `REFERENCE_API_BIND=0.0.0.0` only when a container network needs access, and provide a strong `REFERENCE_API_TOKEN` through the runtime environment/secret store.
 
-`GET /v1/inventory?limit=100&cursor=0` (same token) lists a small labelled building for Discovery (`inventory/1.3`). `REFERENCE_INVENTORY_FILE` picks the fixture: `inventory.json` (default) or `inventory_access.json`, a second source of the same building. The data is made up and is always marked as test data.
+`GET /v1/inventory?limit=100&cursor=0` (same token) lists a small labelled building for Discovery (`inventory/1.3`). `REFERENCE_INVENTORY_FILE` picks the fixture: `inventory.json` (default) or `inventory_access.json`, a second source of the same building. `inventory.json` also lists the five devices that the events name. A first sync reads 90 days back (`lookback_seconds`); the events are dated 2-4 November 2026, so from 31 January 2027 they start to be too old. The data is made up and is always marked as test data.
 
 ## Guided connection preview
 

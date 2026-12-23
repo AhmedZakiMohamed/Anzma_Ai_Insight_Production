@@ -20,7 +20,7 @@ from connectors.sdk import load_descriptor, load_manifest
 
 _DIR = Path(__file__).parent
 SYNC_KEYS = ("source_code", "building_code", "state_path")
-DEFAULT_LOOKBACK_SECONDS = 86400
+DEFAULT_LOOKBACK_SECONDS = 90 * 86400   # reaches the made-up November events; Core accepts nothing older than 90 days
 
 
 def _validate(settings: Mapping[str, Any]) -> None:
