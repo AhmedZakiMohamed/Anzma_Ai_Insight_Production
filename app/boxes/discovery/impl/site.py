@@ -111,7 +111,7 @@ def build_site(sources: Sequence[tuple[str, Sequence[TreeNode], dict[str, dict]]
     registered = {}
     for code, _, _ in sources:
         mine = [k for k in buildings if k[0] == code]
-        listed = [k for k in mine if active(k)] or mine
+        listed = [k for k in mine if active(k)]
         registered[code] = not listed or (len(listed) == 1 and client_number(listed[0]) is None)
     numbered = [k for k in buildings if k not in bad and client_number(k)]
     numbers = {client_number(k) for k in [k for k in numbered if active(k)] or numbered}   # a replaced (missing) building does not count

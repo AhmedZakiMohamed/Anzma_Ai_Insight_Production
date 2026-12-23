@@ -337,6 +337,16 @@ def test_a_replaced_building_does_not_break_the_merge(box):
     assert [b["number"] for b in site(box, "BMS")["buildings"]] == ["1", "2"]
 
 
+def test_a_source_that_stops_listing_its_building_uses_the_registered_one(box):
+    nodes = [node("b", "building", number="1"), node("f", "floor", "b", number="3")]
+    run(box, nodes=nodes), run(box, "ACC", nodes)
+    run(box, nodes=[node("f", "floor", number="3")])                              # BMS keeps the floor, drops its building
+    tree = site(box)
+    assert tree["needs_placing"] == []
+    (floor,) = tree["buildings"][0]["floors"]
+    assert ids(floor["items"]) == [("ACC", "f"), ("BMS", "f")]
+
+
 def test_a_stored_placement_under_the_other_kind_of_data_is_ignored_on_read(store, monkeypatch):
     on = api.discovery_box(FakeDb(), accept_test_data=True)
     on.run_discovery_from_nodes("BMS", [node("spare", "device", system="X")])
