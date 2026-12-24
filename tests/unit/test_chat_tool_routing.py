@@ -15,7 +15,7 @@ from app.boxes.identity.impl.rbac import Authorization, Scope
 from app.boxes.model.api import ModelReply, ToolCall
 
 TODAY = date(2026, 12, 13)
-RESTRICTED = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, "ACCESS_CONTROL"),))
+RESTRICTED = Authorization(1, "u@x", frozenset({"chat.use", "analytics.run"}), (Scope(7, "ACCESS_CONTROL"),))
 EXPECTED = {"analyze_after_hours_doors", "rank_offline_devices", "count_alerts", "list_open_incidents",
             "list_offline_cameras", "get_latest_reading"}
 

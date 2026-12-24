@@ -1,12 +1,16 @@
-"""The Chat box implementation (private): holds its dependencies and delegates to ``answers`` (the logic moved from
-``app/api/chat_lite.py``). No behaviour of its own."""
+"""The Chat box implementation (private): holds its dependencies and delegates to ``answers`` (the router chat, the logic moved
+from ``app/api/chat_lite.py``) or, with CHAT_MODE=conversation, to ``conversation`` (the model writes the reply from verified tool
+results). No behaviour of its own."""
 from __future__ import annotations
 
-from app.boxes.chat.impl import answers, tool_router
+from app.boxes.chat.errors import ChatInvalid
+from app.boxes.chat.impl import answers, conversation, tool_router
 
 
 class ChatImpl:
-    def __init__(self, model, analytics, identity, *, use_llm_default: bool, db_errors: tuple, contract_version: str):
+    def __init__(self, model, analytics, identity, *, use_llm_default: bool, db_errors: tuple, contract_version: str,
+                 mode: str = "router"):
+        self.mode = mode          # CHAT_MODE: "router" (original, default and rollback) | "conversation"
         self.model = model
         self.analytics = analytics
         self.identity = identity
@@ -18,6 +22,14 @@ class ChatImpl:
         return answers.suggested_questions(authorization)
 
     def answer(self, body, *, authorization=None, scoped_systems=None) -> dict:
+        if self.mode == "conversation":
+            if not body.message.strip():
+                raise ChatInvalid("message is required")
+            use_llm = self.use_llm_default if body.use_llm is None else body.use_llm
+            kwargs = dict(analytics=self.analytics, identity=self.identity, db_errors=self.db_errors, authorization=authorization)
+            if self.model is not None and use_llm:
+                return conversation.respond(body, model=self.model, **kwargs)
+            return conversation.respond_without_model(body, **kwargs)
         return answers.answer(body, analytics=self.analytics, model_provider=self.model,
                               use_llm_default=self.use_llm_default, identity=self.identity, db_errors=self.db_errors,
                               authorization=authorization, scoped_systems=scoped_systems)
@@ -27,6 +39,10 @@ class ChatImpl:
         try:
             ok = bool(tool_router.ROUTER_PROMPT) and len(tool_router.REGISTRY) == 6
             message = "tool router ready" if ok else "tool router incomplete"
+            if self.mode == "conversation":
+                from app.boxes.chat.impl import context, tool_outcomes
+                ok = ok and bool(context.SYSTEM_PROMPT) and len(tool_outcomes.CONVERSATION_SPECS) == 7
+                message = "conversation prompts and tools ready" if ok else "conversation layer incomplete"
         except Exception as exc:
             ok, message = False, type(exc).__name__
         return {"box": "chat", "status": "ok" if ok else "down", "contract_version": self._version,

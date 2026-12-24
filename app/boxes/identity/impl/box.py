@@ -55,6 +55,13 @@ class IdentityImpl:
         if not self.auth_disabled and security.legacy_token_enabled() and len(self._config.auth().api_token) < 32:
             raise RuntimeError("ANZMA_API_TOKEN must contain at least 32 characters.")
 
+    def _chat_conversation_mode(self) -> bool:
+        """CHAT_MODE=conversation, read at call time; anything unreadable means the original router chat (the safe default)."""
+        try:
+            return self._config.chat().mode == "conversation"
+        except Exception:
+            return False
+
     # ---- the scope check of one HTTP request (was the user branch of main.authenticate_user_api) ----
     async def authorize_request(self, principal: Principal, *, method: str, path: str, query_params,
                                 client_ip: str | None,
@@ -162,6 +169,11 @@ class IdentityImpl:
                                     if authz.allows_scope(analytic_building_id, s)]
                                 if not rbac_systems:
                                     denied = "The requested analysis is outside your assigned data scope."
+                        elif isinstance(payload, dict) and path == "/chat" and self._chat_conversation_mode():
+                            # CHAT_MODE=conversation: a restricted account may talk. There is no keyword gate here any more and
+                            # no keyword-derived system list: Chat executes each tool with THIS Authorization (only the scoped
+                            # tools, only the account's building/system pairs; docs/CHAT_CONVERSATION.md, section RBAC).
+                            pass
                         elif isinstance(payload, dict) and path == "/chat":
                             building_code = payload.get("building_code")
                             chat_building_id = None

@@ -83,7 +83,7 @@ def failure(request):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.2.0"   # 1.2.0: option allowlist (G-78)
+    assert api.CONTRACT_VERSION == "1.3.0"   # 1.3.0: conversation profiles; 1.2.0: option allowlist (G-78)
     params = inspect.signature(api.ModelAPI.complete).parameters
     assert list(params) == ["self", "messages", "tools", "response_format", "options"]
     assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in list(params)[1:])
@@ -131,7 +131,7 @@ def test_refused_exists_but_is_never_emitted():
 
 def test_health_is_plain_data(model):
     h = model.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.2.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("model", "ok", "1.3.0")
     assert h["checks"][0]["ok"] is True
 
 

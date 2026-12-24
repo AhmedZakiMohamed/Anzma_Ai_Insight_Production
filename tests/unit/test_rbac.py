@@ -87,7 +87,7 @@ class RoutePermissionMatrixTests(unittest.TestCase):
 
 class ScopeIsolationTests(unittest.TestCase):
     def setUp(self):
-        self.security = rbac.Authorization(7, "security@example.test", frozenset({"chat.use", "alerts.view"}),
+        self.security = rbac.Authorization(7, "security@example.test", frozenset({"chat.use", "alerts.view", "analytics.run"}),
                                           (rbac.Scope(None, "ACCESS_CONTROL"), rbac.Scope(None, "CCTV")))
         self.maintenance = rbac.Authorization(8, "maint@example.test", frozenset({"chat.use"}),
                                              (rbac.Scope(None, "HVAC"),))

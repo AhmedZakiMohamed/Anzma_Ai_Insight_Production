@@ -18,13 +18,17 @@ from app.boxes.config.api import ModelSettings
 from app.boxes.model.errors import (ModelError, ModelMalformed, ModelRefused, ModelTimeout,  # noqa: F401  (re-exported)
                                     ModelUnavailable, UnknownProvider)
 
-CONTRACT_VERSION = "1.2.0"   # 1.2.0: UnknownOption + option allowlist (MINOR, G-78); 1.1.0: model_options() added (MINOR, step 16)
+CONTRACT_VERSION = "1.3.0"   # 1.3.0: chat_tool_step / chat_answer options profiles + chat_assistant prompts (conversation chat, MINOR); 1.2.0: UnknownOption + option allowlist (MINOR, G-78); 1.1.0: model_options() added (MINOR, step 16)
 PROVIDERS = ("ollama",)
 _PROMPTS = Path(__file__).resolve().parent / "prompts"
 # Provider options per purpose (G-56; values moved unchanged from chat_lite in step 16). Ollama's names: the Ollama provider
 # sends keep_alive at the request top level. Key order is kept: it is the order of the JSON request body.
 _OPTIONS = {
     "chat_tool_router": {"temperature": 0, "num_ctx": 4096, "num_predict": 120, "keep_alive": "30m"},
+    # Conversation chat (CHAT_MODE=conversation): the step that decides "answer in words or call a tool" is deterministic;
+    # the step that writes the final reply from verified tool results gets a little temperature for natural wording.
+    "chat_tool_step": {"temperature": 0, "num_ctx": 8192, "num_predict": 450, "keep_alive": "30m"},
+    "chat_answer": {"temperature": 0.2, "num_ctx": 8192, "num_predict": 450, "keep_alive": "30m"},
 }
 
 

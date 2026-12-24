@@ -148,6 +148,25 @@ container will report unhealthy: use another health mechanism in that mode.
   refused with 401; circuits restored after a runtime restart; no secret in any log.
   It generates every secret per run, publishes only one random `127.0.0.1` port and never touches another Compose project or database.
 
+## Core chat: model host and `CHAT_MODE`
+
+This section is about the **Core API** service (`api` in Compose), not the connector runtime above. Design: `docs/CHAT_CONVERSATION.md`.
+
+| Variable (`.env`) | Default | Use for conversation chat |
+|---|---|---|
+| `CHAT_MODE` | `router` | `conversation` turns it on. Keep `router` until the owner accepts the live gate results and approves the switch. An unknown value stops the API at start-up. |
+| `OLLAMA_MODEL` | `qwen2.5:3b` | `qwen2.5:14b-instruct`, the only model the conversation gate was run on. Conversation mode is not verified on smaller models. |
+| `OLLAMA_HOST` | `http://ollama:11434` | `http://host.docker.internal:11434` for Ollama on the Docker host. |
+| `OLLAMA_TIMEOUT` | `120` | Leave it. A conversation turn has its own 45 s deadline, checked before each model call. |
+
+**Memory.** The 14B model is about 9 GB on disk and needs at least that much free memory plus its 8192-token context. The bundled Compose `ollama` service cannot hold it in a small Docker VM (7.65 GB on the development machine), so run Ollama on the host. The `ollama-pull` service pulls `OLLAMA_MODEL` into the *Compose* service; with a host Ollama, install the model on the host yourself and do not rely on that step. On Linux, `host.docker.internal` needs an `extra_hosts: ["host.docker.internal:host-gateway"]` entry and Ollama listening on an address the container can reach; neither is configured or tested here.
+
+**Speed.** Measured only on an Apple M3 Pro (36 GB) with host Ollama; about 15 generated tokens per second. The first request after a cold start adds model load and prompt evaluation (about 15 s more); `keep_alive` is 30 minutes. Other hardware is not measured.
+
+**Switch.** Set the three variables, then recreate the API service (`docker compose up -d api`). **Rollback:** set `CHAT_MODE=router` and recreate `api` again; no data or schema is involved. The router chat also works with the 14B model, so the model need not be changed back.
+
+**Check after switching** (none of this was run against a deployed stack in Phase 1): sign in, ask a data question and confirm the reply carries a source ref; ask a general question and confirm the widget marks it as not from your data; stop Ollama and confirm the standard answer with its "model unavailable" note.
+
 ## Verification status
 
 See `docs/plans/specs/universal-connector/phase8-core-integration-status.md` for what was run, with results, and what remains unproven

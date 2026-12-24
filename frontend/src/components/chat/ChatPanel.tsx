@@ -1,6 +1,7 @@
 import { Loader2, RotateCcw, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { chatErrorMessage, isAbort } from '@/api/chatErrors'
+import { buildChatHistory } from '@/api/chatHistory'
 import { isForbidden } from '@/api/errors'
 import { useChatQuestions, useSendChat } from '@/api/hooks/useChat'
 import { usePermissions } from '@/api/hooks/usePermissions'
@@ -61,7 +62,7 @@ export function ChatPanel({ building, hours, className }: { building?: string; h
     setCancelled(false)
     setAnnouncement('')
     send.mutate(
-      { send: { message: text, building, hours, sessionState }, signal: ac.signal },
+      { send: { message: text, building, hours, sessionState, history: buildChatHistory(turns) }, signal: ac.signal },
       {
         onSuccess: ({ reply, isMock }) => {
           setTurns((ts) => [...ts, { id: nextId.current++, role: 'assistant', reply, isMock }])

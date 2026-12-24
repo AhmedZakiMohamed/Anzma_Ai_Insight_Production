@@ -613,7 +613,7 @@ def _():
                         WHERE st.code='HVAC' AND a.name ILIKE %s AND m.name='temperature'
                         ORDER BY t.ts DESC, t.telemetry_id DESC LIMIT 1""", "%crac%")
     configured_threshold = T["server_temp_warn"] if latest_crac["zone"] == "Server Room" else T["hvac_temp_warn"]
-    assert latest_crac["name"] in hv["answer"] and f"{configured_threshold:g}C" in hv["answer"]
+    assert latest_crac["name"] in hv["answer"] and f"{configured_threshold:g} °C" in hv["answer"]
     assert "configured" in hv["answer"] and "hardcoded" not in hv["answer"].lower()
     inc = client.post("/chat", json={"message": "Are there any open incidents?", "use_llm": False}).json()
     assert inc["answer"].startswith("Open incidents") and "CRAC" in inc["answer"]

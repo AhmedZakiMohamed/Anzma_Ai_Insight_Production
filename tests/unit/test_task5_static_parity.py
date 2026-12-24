@@ -148,8 +148,9 @@ class DocumentedStaticFactsTests(unittest.TestCase):
         self.assertIn("last - timedelta(hours=hours)", read("app/boxes/db/impl/operational_reads.py"))
 
     def test_alert_counts_use_the_shared_reads_anchored_on_the_latest_record(self):
-        # step 3 (F-4, F-5): record counts come from the Alerts filter, event counts from the Dashboard KPI SQL, and both
-        # windows are the Dashboard's (newest stored record), never NOW()
+        # step 3 (F-4, F-5): record counts come from the Alerts filter, event counts from the Dashboard KPI SQL. The
+        # DASHBOARD window stays anchored on the newest stored record. Chat's window ends at the current time instead
+        # (owner decision 2026-12-23, tests/unit/test_chat_freshness.py).
         chat = read("app/boxes/analytics/impl/chat_reads.py")
         self.assertIn("da.alert_record_page", chat)
         self.assertIn("da.alert_event_counts", chat)

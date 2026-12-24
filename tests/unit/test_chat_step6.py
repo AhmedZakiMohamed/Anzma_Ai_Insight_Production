@@ -21,9 +21,9 @@ from tests.fakes.shared_reads import FakeShared
 # and the old "verified in database:" prefix that echoed queries
 INTERNAL = (r"\bSELECT\b|\bFROM\b|\bJOIN\b|\bWHERE\b|[A-Za-z]+_[A-Za-z_]+|alert_config|\bT\[|\w=|"
             r"verified in database")
-DOORS_ONLY = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, "ACCESS_CONTROL"),))
-CCTV_ONLY = Authorization(2, "c@x", frozenset({"chat.use"}), (Scope(None, "CCTV"),))
-MIXED = Authorization(3, "m@x", frozenset({"chat.use"}), (Scope(7, None), Scope(None, "HVAC")))
+DOORS_ONLY = Authorization(1, "u@x", frozenset({"chat.use", "analytics.run"}), (Scope(7, "ACCESS_CONTROL"),))
+CCTV_ONLY = Authorization(2, "c@x", frozenset({"chat.use", "analytics.run", "equipment.view"}), (Scope(None, "CCTV"),))
+MIXED = Authorization(3, "m@x", frozenset({"chat.use", "analytics.run"}), (Scope(7, None), Scope(None, "HVAC")))
 
 
 def _client(use_case=None, authz=None):
@@ -153,7 +153,7 @@ class SuggestedQuestionsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)   # the scoped path answers it, never AUTH_SCOPE_REQUIRED
 
 
-CRAC = {"asset_id": 1, "asset_name": "CRAC Unit 1", "zone": "Server Room", "system": "HVAC",
+CRAC = {"asset_id": 1, "asset_name": "CRAC Unit 1", "zone": "Server Room", "system": "HVAC", "unit": "C",
         "metric_name": "temperature", "ts": "2026-11-03 11:00:00+00", "value": 40.0}
 ALERT = {"alert_id": 7, "severity": "warning", "title": "High temperature", "first_ts": "2026-11-03 10:00:00+00",
          "last_ts": "2026-11-03 11:00:00+00", "asset_id": 1}
@@ -217,14 +217,14 @@ class EvidenceSourcesTests(unittest.TestCase):  # G-18
                                                      "not the dashboard's event-based alert tiles")
         body = _post_with("Is the CRAC temperature high?", {"crac": [CRAC], "alert_rows": [ALERT_ROW]})
         self.assertIn("Temperature readings for CRAC Unit 1", body["sources"][0]["text"])
-        self.assertIn("40.00C", body["sources"][0]["text"])
+        self.assertIn("40.00 °C", body["sources"][0]["text"])
         self.assertIn("High temperature", body["sources"][1]["text"])
         body = _post_with("Are there any open incidents?", {"incidents": [INCIDENT]})
         self.assertEqual(body["sources"][0]["text"], "Incident 5 — open from 2026-11-03 10:00:00+00 to "
                                                      "2026-11-03 11:00:00+00; linked alerts: 7, 8")
         body = _post_with("What is the temperature in the lobby?", {"metric": CRAC})
         self.assertEqual(body["sources"][0]["text"],
-                         "Temperature readings for CRAC Unit 1 — latest 40.00 at 2026-11-03 11:00:00+00")
+                         "Temperature readings for CRAC Unit 1 — latest 40.00 °C at 2026-11-03 11:00:00+00")
         body = _post_with("Show the humidity in the lobby", {})
         self.assertEqual(body["sources"][0]["text"], "Humidity readings for that asset or zone — no readings")
 
@@ -243,8 +243,7 @@ class CountWindowTests(unittest.TestCase):  # G-24: every remaining count says i
 
     def test_open_alert_count_with_hours_uses_them(self):
         body = _post_with("How many open alerts are there?", {"records": (3, [])}, hours=24)
-        self.assertIn("There are 3 open alert records in the last 24 hours (window of 24 h ending at the newest stored "
-                      "record, 2026-11-03 12:00:01+00:00).", body["answer"])
+        self.assertIn("There are 3 open alert records in the last 24 hours (the last 24 h, from ", body["answer"])
 
 
 class MetricTargetTests(unittest.TestCase):  # G-20 (the name matching itself is tested on the shared read, see tests/integration/test_chat_dashboard_parity.py)

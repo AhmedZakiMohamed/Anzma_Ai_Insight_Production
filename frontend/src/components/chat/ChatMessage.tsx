@@ -41,13 +41,13 @@ function AssistantMessage({ reply, isMock }: { reply: ChatReply; isMock: boolean
           ? <p className="text-sm text-warning">{t('chat.empty.answer')}</p>
           : <p dir="auto" className="max-w-prose whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{reply.answer}</p>}
       </div>
-      {!reply.dataSufficient && (
+      {!reply.dataSufficient && reply.groundingMode !== 'general' && reply.groundingMode !== 'clarification' && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {t('chat.insufficient')}
         </p>
       )}
-      <GroundingNote passed={reply.groundingPassed} />
+      <GroundingNote passed={reply.groundingPassed} mode={reply.groundingMode} />
       {reply.toolRouting && (
         <p className="text-xs text-muted">{tDynamic(`chat.routing.${reply.toolRouting}`, 'chat.meta.unknown')}</p>
       )}

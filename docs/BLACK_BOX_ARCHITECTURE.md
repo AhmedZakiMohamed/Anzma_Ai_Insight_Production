@@ -18,7 +18,7 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.2.0 | alerts | 1.0.0 |
-| db | 3.4.0 | chat | 1.0.0 |
+| db | 3.5.0 | chat | 1.1.0 |
 | identity | 3.3.0 | dashboards | 1.1.0 |
 | model | 1.2.0 | ingestion | 1.3.0 |
 | analytics | 1.0.0 | discovery | 1.1.0 |

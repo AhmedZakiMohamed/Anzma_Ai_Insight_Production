@@ -16,8 +16,8 @@ from app.boxes.chat.impl import answers
 from app.boxes.identity.impl.rbac import Authorization, Scope, chat_scope_error, restrict_filter_options
 from app.boxes.analytics.impl.use_case import AnalyticsBuildingNotFound
 
-MIXED = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, None), Scope(None, "HVAC")))
-ALL = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(None, None),))
+MIXED = Authorization(1, "u@x", frozenset({"chat.use", "analytics.run"}), (Scope(7, None), Scope(None, "HVAC")))
+ALL = Authorization(1, "u@x", frozenset({"chat.use", "analytics.run", "alerts.view", "incidents.view", "equipment.view", "dashboard.view"}), (Scope(None, None),))
 DOORS = "doors opened after 8 PM 2025-01-01 2025-01-02"
 
 

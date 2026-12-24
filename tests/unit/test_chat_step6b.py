@@ -41,7 +41,7 @@ class AlertCountLabelTests(unittest.TestCase):  # G-33, step 3
         self.assertEqual(body["sources"][0]["text"], "Alert records (open, all time) — 3 matches; "
                                                      "not the dashboard's event-based alert tiles")
         body, _ = _post("How many warning alerts are there?", self.COUNT, hours=24)
-        self.assertTrue(body["answer"].startswith("There are 3 warning alert records in the last 24 hours (window of 24 h"))
+        self.assertTrue(body["answer"].startswith("There are 3 warning alert records in the last 24 hours (the last 24 h, from "))
         self.assertTrue(body["answer"].endswith(self.NOTE_EN))
         self.assertEqual(body["metric"], "alert_records")
 
@@ -65,7 +65,7 @@ class AlertCountLabelTests(unittest.TestCase):  # G-33, step 3
         body, shared = _post("How many critical alerts are there?", {"events": events}, hours=48)
         self.assertEqual(body["count"], 4)
         self.assertEqual(body["metric"], "critical_alerts")
-        self.assertIn("dashboard's \"Critical events\" value for the same window and scope", body["answer"])
+        self.assertIn("The dashboard's \"Critical events\" tile counts back from the newest stored record, so it can differ", body["answer"])
         self.assertNotIn("default", body["answer"])
         self.assertEqual([name for name, _ in shared.calls][-1], "alert_event_counts")
 
@@ -78,7 +78,7 @@ class AlertCountLabelTests(unittest.TestCase):  # G-33, step 3
 
     def test_event_counts_without_hours_say_the_default_window_was_used(self):
         body, _ = _post("How many critical alerts are there?", {"events": {"alerts_raised": 1, "critical_alerts": 1}})
-        self.assertIn("No period was given, so the dashboard's default 24-hour window was used.", body["answer"])
+        self.assertIn("No period was given, so the last 24 hours were used.", body["answer"])
 
     def test_empty_database_is_insufficient_not_zero(self):
         for question in ("How many critical alerts are there?", "How many open alerts are there?"):
@@ -197,7 +197,7 @@ class NoReadingsTests(unittest.TestCase):  # G-37
             self.assertIs(body["data_sufficient"], False, question)
 
 
-CRAC = {"asset_id": 1, "asset_name": "CRAC Unit 1", "zone": "Server Room", "system": "HVAC",
+CRAC = {"asset_id": 1, "asset_name": "CRAC Unit 1", "zone": "Server Room", "system": "HVAC", "unit": "C",
         "metric_name": "temperature", "ts": "T", "value": 40.0}
 ALERT = {"id": 7, "severity": "warning", "title": "High temperature", "first_ts": "T0", "last_ts": "T", "asset_id": 1}
 

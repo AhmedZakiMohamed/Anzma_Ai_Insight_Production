@@ -1,5 +1,7 @@
 # Chat tool routing (Step 2)
 
+> This document describes `CHAT_MODE=router` (the default). The conversational mode (`CHAT_MODE=conversation`) is in `docs/CHAT_CONVERSATION.md`; it reuses these tools' read services and guards but lets the model write the reply behind a grounding verifier.
+
 Code: `app/boxes/chat/impl/tool_router.py` (registry, validation, date resolution, selection), `answers.py` (execution),
 prompt `app/boxes/model/prompts/chat_tool_router.v2.txt`. Tests: `tests/unit/test_chat_tool_routing.py` (mocked model only).
 

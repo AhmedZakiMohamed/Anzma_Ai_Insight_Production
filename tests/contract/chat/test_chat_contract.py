@@ -32,7 +32,7 @@ from fakes.model import FakeModel  # noqa: E402
 ROOT = Path(__file__).resolve().parents[3]
 SECRET = "hunter2"
 DOORS = "Which doors opened after 8 PM from 2026-11-01 through 2026-11-07?"
-DOORS_ONLY = Authorization(1, "u@x", frozenset({"chat.use"}), (Scope(7, "ACCESS_CONTROL"),))
+DOORS_ONLY = Authorization(1, "u@x", frozenset({"chat.use", "analytics.run"}), (Scope(7, "ACCESS_CONTROL"),))
 DOOR_RESULT = {"tool": "doors.after_hours", "status": "COMPLETE", "complete": True, "total_rows": 1, "truncated": False,
                "limitations": [], "data_as_of": None, "limitation_codes": [], "limitation_details": [],
                "rows": [{"building_code": "HQ", "asset_code": "D-1", "door": "North Door",
@@ -71,7 +71,7 @@ def box(request):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"
     shape = {n: list(inspect.signature(getattr(api.ChatAPI, n)).parameters)
              for n in ("suggested_questions", "answer", "health")}
     assert shape == {"suggested_questions": ["self", "authorization"],
@@ -82,7 +82,7 @@ def test_contract_version_and_protocol_shape():
 
 def test_health_is_plain_data_and_never_raises(box):
     h = box.health()
-    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("chat", "ok", "1.0.0")
+    assert isinstance(h, dict) and (h["box"], h["status"], h["contract_version"]) == ("chat", "ok", "1.1.0")
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 

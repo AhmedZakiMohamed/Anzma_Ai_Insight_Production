@@ -64,7 +64,8 @@ class Container:
         # chat route) so a database failure becomes its typed ChatUnavailable
         self.chat = chat if chat is not None else chat_box(self.model, self.analytics, identity=self.identity,
                                                            use_llm_default=settings.chat.use_llm_default,
-                                                           db_errors=(*OPERATIONAL_ERRORS, DbUnavailable))
+                                                           db_errors=(*OPERATIONAL_ERRORS, DbUnavailable),
+                                                           mode=settings.chat.mode)
         # Dashboards box: operational connections (health) and the Analytics box (equipment health); KPI reads stay on database_api
         self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity)
         # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)

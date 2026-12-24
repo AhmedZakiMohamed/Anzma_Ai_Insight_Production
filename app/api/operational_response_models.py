@@ -591,6 +591,8 @@ class ChatQuestionsResponse(_Out):
 
 
 class ChatGroundingResponse(_Out):
+    model_config = _optional_properties(mode={"type": "string", "description":
+        "Conversation chat only (CHAT_MODE=conversation): verified | general | clarification | fallback"})
     passed: bool
 
 
@@ -607,7 +609,7 @@ class ChatAnswerResponse(_Out):
     """One chat answer. The seven fields below are in every answer; the keys a path adds are optional (not fields, so a body carries only its
     own): count, severity, open_only, metric, value, ts, asset_name, threshold, alert_id, session_state (the context the widget sends back
     in the next request), and, on the analytics path, result (the POST /api/v1/analytics/execute envelope, rows capped at 200 in chat),
-    limitations, data_as_of and tool_routing (MODEL_TOOL | DETERMINISTIC_FALLBACK)."""
+    limitations, data_as_of and tool_routing (MODEL_TOOL | DETERMINISTIC_FALLBACK | MODEL_CONVERSATION)."""
     model_config = _optional_properties(
         count={"type": "integer"}, severity=_nullable(type="string"), open_only={"type": "boolean"}, metric={"type": "string"},
         value={"type": "number"}, ts={"type": "string"}, asset_name={"type": "string"}, threshold={"type": "number"},
@@ -619,7 +621,7 @@ class ChatAnswerResponse(_Out):
         data_as_of=_nullable(type="string", format="date-time"), tool_routing={"type": "string"})
     answer: str
     language: str = Field(description="en | ar")
-    source: str = Field(description="DATABASE | FALLBACK | RULES | DETERMINISTIC_ANALYTICS")
+    source: str = Field(description="DATABASE | FALLBACK | RULES | DETERMINISTIC_ANALYTICS | ASSISTANT (conversation chat, no data read)")
     grounding: ChatGroundingResponse
     sources: list[ChatSourceResponse]
     data_sufficient: bool

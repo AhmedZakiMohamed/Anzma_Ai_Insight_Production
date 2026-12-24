@@ -375,9 +375,23 @@ class LoopSettings:
     alert_poll_interval: int = 3     # seconds between checks for new alerts
 
 
+CHAT_MODES = ("router", "conversation")
+
+
 @dataclass(frozen=True)
 class ChatSettings:
     use_llm_default: bool = True
+    # CHAT_MODE: "router" = the original keyword/tool-router chat (default, also the instant rollback);
+    # "conversation" = the model writes the reply from verified tool results (conversational-assistant spec, Phase 1)
+    mode: str = "router"
+
+
+def load_chat_settings(environ: Mapping[str, str] | None = None) -> ChatSettings:
+    v = _env(environ)
+    mode = (v.get("CHAT_MODE", "router") or "router").strip().lower()
+    if mode not in CHAT_MODES:
+        raise InvalidSetting(f"CHAT_MODE must be one of: {', '.join(CHAT_MODES)}.")
+    return ChatSettings(v.get("CHAT_USE_LLM", "true").lower() == "true", mode)
 
 
 COVERAGE_FILE_ENV = "ANZMA_COVERAGE_ATTESTATIONS_FILE"
@@ -493,6 +507,6 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         cors=load_cors_origins(v),
         freshness=FreshnessSettings(snapshot_max_age_seconds(v), SourceLivenessConfig.from_env(v)),
         loops=LoopSettings(_strict_int(v, "DETECT_INTERVAL", "60"), _strict_int(v, "ALERT_POLL_INTERVAL", "3")),
-        chat=ChatSettings(v.get("CHAT_USE_LLM", "true").lower() == "true"),
+        chat=load_chat_settings(v),
         analytics=AnalyticsSettings(load_coverage_attestations_file(v)),
         connectors=load_connector_settings(v))

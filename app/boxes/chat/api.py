@@ -20,7 +20,7 @@ from app.boxes.chat.errors import ChatError, ChatInvalid, ChatScopeRequired, Cha
 from app.boxes.identity.api import IdentityAPI
 from app.boxes.model.api import ModelAPI
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"   # 1.1.0: chat_box(mode=) CHAT_MODE router|conversation; history bounded; grounding.mode (MINOR)
 
 
 class ChatIn(BaseModel):
@@ -29,7 +29,8 @@ class ChatIn(BaseModel):
     building_code: str | None = Field(default=None, min_length=1, max_length=64)
     hours: int | None = Field(default=None, ge=1, le=168)
     use_llm: bool | None = None
-    history: list[dict[str, str]] = Field(default_factory=list)
+    # conversation context only (never a fact source): the box keeps the last 12 user/assistant messages (6 exchanges)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=100)
     session_state: dict[str, Any] | None = Field(default=None)
 
 
@@ -52,10 +53,14 @@ class ChatAnalytics(AnalyticsAPI, ChatReads, Protocol):
 
 
 def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, identity: IdentityAPI, use_llm_default: bool,
-             db_errors: tuple[type[BaseException], ...] = ()) -> ChatAPI:
+             db_errors: tuple[type[BaseException], ...] = (), mode: str = "router") -> ChatAPI:
     """The real implementation. ``model`` None = deterministic only. ``db_errors``: the DB box's error classes (the Container
     passes ``OPERATIONAL_ERRORS`` + ``DbUnavailable``); Chat may not import the DB box, so it is told what a database
-    failure looks like and turns it into ChatUnavailable."""
+    failure looks like and turns it into ChatUnavailable. ``mode`` (Config ``CHAT_MODE``): ``router`` = the original keyword/tool-router
+    chat (default; also the instant rollback); ``conversation`` = the model writes the reply from validated tool results and a
+    code-enforced grounding verifier (docs/CHAT_CONVERSATION.md)."""
     from app.boxes.chat.impl.box import ChatImpl   # lazy: impl imports the DTOs above
+    if mode not in ("router", "conversation"):
+        raise ValueError("chat mode must be router or conversation")
     return ChatImpl(model, analytics, identity, use_llm_default=use_llm_default, db_errors=tuple(db_errors),
-                    contract_version=CONTRACT_VERSION)
+                    contract_version=CONTRACT_VERSION, mode=mode)

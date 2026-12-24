@@ -5,6 +5,8 @@ Alerts API call), run on one read-only transaction of the operational connection
 (unknown building) answers with nothing, never with unscoped data."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from app.boxes.db import api as da   # the shared reads and get_alert (the stored alert in the API shape)
 
 
@@ -71,15 +73,21 @@ class ChatReadsImpl:
 
     # -- alerts: two different metrics, never interchangeable
     def alert_window(self, hours):
-        """(start, end) of the Dashboard window of ``hours`` (anchored on the newest stored record), or None when the
-        database holds no data or ``hours`` is None (= all stored records)."""
+        """(start, end) of the last ``hours`` counted back from NOW (owner decision 2026-12-23: never from the newest stored
+        record), or None when the database holds no data or ``hours`` is None (= all stored records)."""
         if hours is None:
             return None
         try:
-            start, end, _ = self._ro(da.overview_window, self.cur, hours)
+            self._ro(da.overview_window, self.cur, 1)          # only to know whether any data exists
         except da.NoDataError:
             return None
-        return start, end
+        end = datetime.now(timezone.utc)
+        return end - timedelta(hours=hours), end
+
+    def data_freshness(self) -> dict | None:
+        if self.unknown_building:
+            return None
+        return self._ro(da.data_freshness, self.cur, **self._scope())
 
     def alert_records(self, *, severity=None, statuses=None, hours=None, limit=0, system_code=None):
         """(total, rows, window): rows of the ``alerts`` table, newest first. ``hours`` windows ``first_ts`` on the
@@ -125,3 +133,7 @@ class ChatReadsImpl:
         total, _ = self._ro(da.alert_record_page, self.cur, limit=0, alert_id=alert_id, building_id=self.building_id,
                             allowed_systems=self.allowed_systems)
         return da.get_alert(self.cur, alert_id) if total else None
+
+    def name_lexicon(self):
+        """All asset and zone names of the deployment (unscoped) for the reply verifier's detection list only."""
+        return self._ro(da.name_lexicon, self.cur)

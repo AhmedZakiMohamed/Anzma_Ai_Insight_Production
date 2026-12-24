@@ -67,6 +67,25 @@ def overview_window(c, hours: int):
     return last - timedelta(hours=hours), last + timedelta(seconds=1), last
 
 
+def data_freshness(c, *, building_id, allowed_systems) -> dict:
+    """The newest stored telemetry or event per system (never later than now) and the global stale limits in force."""
+    rows = _rows(c, """SELECT st.code AS system, max(d.ts) AS latest
+          FROM (SELECT asset_id, ts FROM v_telemetry_valid WHERE ts <= now()
+                UNION ALL SELECT asset_id, ts FROM event_records WHERE ts <= now()) d
+          JOIN assets a USING (asset_id) JOIN system_types st USING (system_type_id)
+          JOIN locations l ON l.location_id = a.location_id
+         WHERE (%(building)s::bigint IS NULL OR l.building_id = %(building)s::bigint)
+           AND (%(allowed_systems)s::text[] IS NULL OR st.code = ANY(%(allowed_systems)s::text[]))
+         GROUP BY st.code""", {"building": building_id, "allowed_systems": _systems(allowed_systems)})
+    limits = _rows(c, """SELECT record_kind, (expected_interval_seconds * stale_multiplier)::int AS stale_s
+          FROM reporting_expectations
+         WHERE scope = 'GLOBAL' AND record_kind IN ('telemetry','event') AND valid_from <= now()
+           AND (valid_to IS NULL OR valid_to > now())
+         ORDER BY priority, expectation_id""", {})
+    return {"latest_by_system": {r["system"]: r["latest"] for r in rows},
+            **{f"{r['record_kind']}_stale_s": r["stale_s"] for r in limits}}
+
+
 # ---------------------------------------------------------------- incidents
 # Moved verbatim from the Dashboard overview "open incidents" tile: the one incident scope predicate (tables: incidents i,
 # locations il). Scoped callers never see an incident that has any alert outside their systems or building.
@@ -214,7 +233,7 @@ def camera_status(c, *, building_id, allowed_systems) -> dict[str, Any]:
 def latest_metric_reading(c, metric_name: str, needle: str, *, building_id, allowed_systems):
     """``(row, status)``, status ``ok`` / ``no_data`` / ``no_target``: the newest valid reading of ``metric_name`` for the
     asset or zone whose name contains ``needle``, inside the building/system scope. Row: asset_name, location_name,
-    metric_name, ts, value."""
+    metric_name, ts, value, unit (the metric catalogue's)."""
     needle = (needle or "").strip()
     if not needle:
         return None, "no_target"
@@ -233,7 +252,7 @@ def latest_metric_reading(c, metric_name: str, needle: str, *, building_id, allo
         ids = [r["asset_id"] for r in scope if r["location_name"] == location_name]
     else:
         return None, "no_data"
-    rows = _rows(c, """SELECT a.name AS asset_name, l.name AS location_name, mt.name AS metric_name, t.ts, t.value,
+    rows = _rows(c, """SELECT a.name AS asset_name, l.name AS location_name, mt.name AS metric_name, mt.unit, t.ts, t.value,
                st.code AS system
         FROM v_telemetry_valid t
         JOIN metric_types mt ON mt.metric_id = t.metric_id
@@ -248,7 +267,7 @@ def latest_metric_reading(c, metric_name: str, needle: str, *, building_id, allo
 def latest_crac_temperature(c, *, building_id, allowed_systems) -> list[dict]:
     """The newest valid temperature of an HVAC asset named like 'crac' (0 or 1 row; asset_id, asset_name, zone, ts, value)."""
     return _rows(c, """SELECT a.asset_id, a.name AS asset_name, l.name AS zone, st.code AS system,
-               m.name AS metric_name, t.ts, t.value
+               m.name AS metric_name, m.unit, t.ts, t.value
         FROM v_telemetry_valid t
         JOIN metric_types m ON m.metric_id = t.metric_id
         JOIN assets a ON a.asset_id = t.asset_id
@@ -259,3 +278,10 @@ def latest_crac_temperature(c, *, building_id, allowed_systems) -> list[dict]:
           AND (%(allowed_systems)s::text[] IS NULL OR st.code = ANY(%(allowed_systems)s::text[]))
         ORDER BY t.ts DESC, t.telemetry_id DESC LIMIT 1""",
                  {"building": building_id, "allowed_systems": _systems(allowed_systems)})
+
+
+def name_lexicon(c) -> list[str]:
+    """Every asset name and location (zone) name stored, whatever the caller's scope. Used ONLY inside the Chat grounding
+    verifier as an internal detection list (is a reply naming an asset it was not given?); never returned to a user."""
+    rows = _rows(c, "SELECT name FROM assets UNION SELECT name FROM locations")
+    return sorted({str(r["name"]).strip() for r in rows if r.get("name") and str(r["name"]).strip()})

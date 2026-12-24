@@ -12,6 +12,8 @@ export interface RawChatRequest {
   hours?: number
   /** Opaque: sent back exactly as the previous reply returned it. */
   session_state?: Record<string, unknown> | null
+  /** At most 12 items, each content <= 800 chars (server also truncates). */
+  history?: { role: 'user' | 'assistant'; content: string }[]
 }
 
 export interface RawChatReply {
@@ -19,7 +21,7 @@ export interface RawChatReply {
   language: string
   /** Informational (e.g. "DATABASE"), not an enum. */
   source: string
-  grounding: { passed: boolean }
+  grounding: { passed: boolean; /** OPTIONAL: verified | general | clarification | fallback (older replies omit it). */ mode?: string }
   sources: { ref: string; text: string }[]
   data_sufficient: boolean
   /** OpenAPI: { hours } | null. Null in the Phase 2 sample. */

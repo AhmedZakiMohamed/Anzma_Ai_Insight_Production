@@ -602,6 +602,7 @@ const en = {
   'chat.error.retry': 'Resend message',
   'chat.mock.note': 'Sample reply from mock data. It was not produced for your message.',
   'chat.grounding.passed': 'Grounding check passed',
+  'chat.grounding.general': 'General answer, not from your data',
   'chat.grounding.failed': 'Grounding check failed. Verify this answer before acting on it.',
   'chat.insufficient': 'Not enough data to answer fully. Treat this answer as incomplete.',
   'chat.meta.source': 'Source: {value}',
@@ -633,6 +634,7 @@ const en = {
   'chat.asOf.unknown': 'No reliable data time was reported for this answer.',
   'chat.result': 'Result: status {status}, completeness {completeness}, rows {rows}',
   'chat.result.truncated': 'The result was truncated.',
+  'chat.routing.MODEL_CONVERSATION': 'Conversational answer written by the language model.',
   'chat.routing.MODEL_TOOL': 'Analysis chosen by the language model; numbers computed by the platform.',
   'chat.routing.DETERMINISTIC_FALLBACK': 'Analysis chosen by fixed rules (the language model was not used); numbers computed by the platform.',
   'chat.meta.unknown': 'unknown',
@@ -1253,20 +1255,27 @@ const en = {
 
 export type MessageKey = keyof typeof en
 
+/** Arabic strings (partial; missing keys fall back to English). Used when locale.lang is 'ar'. */
+const ar: Partial<Record<MessageKey, string>> = {
+  'chat.grounding.general': 'إجابة عامة، وليست من بياناتك',
+  'chat.routing.MODEL_CONVERSATION': 'إجابة حوارية كتبها النموذج اللغوي.',
+}
+const msg = (key: MessageKey): string => (locale.lang === 'ar' ? ar[key] : undefined) ?? en[key]
+
 export const locale = { lang: 'en', dir: 'ltr' as 'ltr' | 'rtl' }
 
 export function t(key: MessageKey): string {
-  return en[key]
+  return msg(key)
 }
 
 /** `t` with {name} placeholders. */
 export function tf(key: MessageKey, params: Record<string, string | number>): string {
-  return en[key].replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? ''))
+  return msg(key).replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? ''))
 }
 
 /** Looks up a key built at runtime (e.g. error codes); falls back when missing. */
 export function tDynamic(key: string, fallback: MessageKey): string {
-  return key in en ? en[key as MessageKey] : en[fallback]
+  return key in en ? msg(key as MessageKey) : msg(fallback)
 }
 
 export function applyLocale(el: HTMLElement = document.documentElement) {

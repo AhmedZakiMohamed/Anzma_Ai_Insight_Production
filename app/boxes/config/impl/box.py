@@ -38,6 +38,9 @@ class ConfigBox:
     def model(self, environ=None) -> s.ModelSettings:
         return s.load_model_settings(self._env(environ))
 
+    def chat(self, environ=None) -> s.ChatSettings:
+        return s.load_chat_settings(self._env(environ))
+
     def auth(self, environ=None) -> s.AuthSettings:
         return s.load_auth_settings(self._env(environ))
 

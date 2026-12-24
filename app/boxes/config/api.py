@@ -23,7 +23,7 @@ from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings
                                             auth_off_warning, load_settings, snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "2.2.0"   # 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
+CONTRACT_VERSION = "2.3.0"   # 2.3.0: ChatSettings.mode (CHAT_MODE router|conversation) + the chat() section reader (MINOR). 2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
 #                              2.2.0: ALERT_THRESHOLDS + fault-event reference constants re-exported (G-68/G-69, MINOR)
 #                              2.1.0: ModelSettings.provider (MODEL_PROVIDER, default "ollama") for the Model box (MINOR)
 
@@ -35,6 +35,8 @@ class ConfigAPI(Protocol):
     def db(self, environ: Mapping[str, str] | None = None) -> DbSettings: ...
 
     def model(self, environ: Mapping[str, str] | None = None) -> ModelSettings: ...
+
+    def chat(self, environ: Mapping[str, str] | None = None) -> ChatSettings: ...
 
     def auth(self, environ: Mapping[str, str] | None = None) -> AuthSettings: ...
 

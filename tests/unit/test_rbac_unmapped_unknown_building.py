@@ -163,7 +163,7 @@ class BodySelectorTests(unittest.TestCase):
         self.assertEqual(conn.cur.audit[0][2], "api.access_granted")
 
     def test_all_buildings_chat_unknown_code_gets_a_cannot_compute_answer(self):
-        response, _ = _call("POST", "/chat", [("chat.use", None, "ACCESS_CONTROL")],
+        response, _ = _call("POST", "/chat", [("chat.use", None, "ACCESS_CONTROL"), ("analytics.run", None, "ACCESS_CONTROL")],
                             {**CHAT, "building_code": "NOPE"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("Unknown building_code", response.json()["answer"])

@@ -761,6 +761,8 @@ export interface ChatReply {
   language: string
   source: string
   groundingPassed: boolean
+  /** verified | general | clarification | fallback; null when absent (older replies). */
+  groundingMode: string | null
   sources: ChatSource[]
   dataSufficient: boolean
   /** Unknown shape: render only through SafeValue. */
@@ -786,6 +788,7 @@ export function normalizeChatReply(r: RawChatReply): ChatReply {
     source: strOrNull(r.source) ?? '',
     // Missing grounding is "not passed": never assume a check that was not reported.
     groundingPassed: r.grounding?.passed === true,
+    groundingMode: strOrNull(r.grounding?.mode),
     sources: (Array.isArray(r.sources) ? r.sources : []).filter((s) => s && typeof s === 'object')
       .map((s) => ({ ref: typeof s.ref === 'string' ? s.ref : '', text: typeof s.text === 'string' ? s.text : '' })),
     // Missing data_sufficient is "insufficient": never assume enough evidence.
@@ -806,12 +809,12 @@ export function normalizeChatReply(r: RawChatReply): ChatReply {
   }
 }
 
-export interface ChatSend { message: string; building?: string; hours?: number; sessionState?: ChatSessionState }
+export interface ChatSend { message: string; building?: string; hours?: number; sessionState?: ChatSessionState; history?: { role: 'user' | 'assistant'; content: string }[] }
 
-/** `history` and `use_llm` are not sent (history item shape unverified). No system_type: POST /chat does not support it.
+/** `use_llm` is not sent. No system_type: POST /chat does not support it.
  *  `session_state` is passed through untouched: undefined is omitted by JSON, null stays null. */
 export function chatSendToBody(s: ChatSend): RawChatRequest {
-  return { message: s.message, building_code: s.building, hours: s.hours, session_state: s.sessionState }
+  return { message: s.message, building_code: s.building, hours: s.hours, session_state: s.sessionState, history: s.history }
 }
 
 export interface AnalyticsRun {

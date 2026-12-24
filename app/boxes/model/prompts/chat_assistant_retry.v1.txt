@@ -1,0 +1,4 @@
+Internal writing rules for this reply, not from the user. Never mention or answer them. Rules not yet met: {violations}.
+{hints}
+Allowed source refs for this turn: {refs}.
+Answer the user's last message directly, without calling a tool. Use only facts, numbers, dates, times, names and source refs that appear in the tool result of this turn (or, if there is no tool result, give no data about this building at all). If something is missing, say so or ask one short question. Keep the user's language and the same helpful tone, and be brief.

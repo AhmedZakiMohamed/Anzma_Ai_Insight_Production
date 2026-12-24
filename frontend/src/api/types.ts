@@ -1982,7 +1982,7 @@ export interface components {
          * @description One chat answer. The seven fields below are in every answer; the keys a path adds are optional (not fields, so a body carries only its
          *     own): count, severity, open_only, metric, value, ts, asset_name, threshold, alert_id, session_state (the context the widget sends back
          *     in the next request), and, on the analytics path, result (the POST /api/v1/analytics/execute envelope, rows capped at 200 in chat),
-         *     limitations, data_as_of and tool_routing (MODEL_TOOL | DETERMINISTIC_FALLBACK).
+         *     limitations, data_as_of and tool_routing (MODEL_TOOL | DETERMINISTIC_FALLBACK | MODEL_CONVERSATION).
          */
         ChatAnswerResponse: {
             /** Answer */
@@ -1994,7 +1994,7 @@ export interface components {
             language: string;
             /**
              * Source
-             * @description DATABASE | FALLBACK | RULES | DETERMINISTIC_ANALYTICS
+             * @description DATABASE | FALLBACK | RULES | DETERMINISTIC_ANALYTICS | ASSISTANT (conversation chat, no data read)
              */
             source: string;
             grounding: components["schemas"]["ChatGroundingResponse"];
@@ -2030,6 +2030,8 @@ export interface components {
         ChatGroundingResponse: {
             /** Passed */
             passed: boolean;
+            /** @description Conversation chat only (CHAT_MODE=conversation): verified | general | clarification | fallback */
+            mode?: string;
         } & {
             [key: string]: unknown;
         };

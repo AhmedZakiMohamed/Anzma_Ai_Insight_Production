@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.boxes.config.api import Settings, load_settings
 
-CONTRACT_VERSION = "2.2.0"
+CONTRACT_VERSION = "2.3.0"
 
 
 class FakeConfig:
@@ -18,6 +18,9 @@ class FakeConfig:
 
     def model(self, environ=None):
         return self._settings.model
+
+    def chat(self, environ=None):
+        return self._settings.chat
 
     def auth(self, environ=None):
         return self._settings.auth

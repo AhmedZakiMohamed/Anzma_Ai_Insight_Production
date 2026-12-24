@@ -21,7 +21,7 @@ class FakeChatReads:
                 "camera_status": {"as_of": None, "offline": [], "online": 0, "unknown": []},
                 "alert_records": (0, [], None), "alert_event_counts": None,
                 "open_incidents": [], "open_incident_count": 0, "crac_latest_temperature": [],
-                "latest_high_temp_alert": [], "get_alert": None}
+                "latest_high_temp_alert": [], "get_alert": None, "name_lexicon": [], "data_freshness": None}
     unknown_building = False
 
     def system_allowed(self, system_code):

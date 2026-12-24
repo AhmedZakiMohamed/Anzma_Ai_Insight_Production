@@ -105,6 +105,8 @@ class ChatReadSession(Protocol):
     def crac_latest_temperature(self) -> list[dict]: ...                            # 0 or 1 row
     def latest_high_temp_alert(self, asset_id: int) -> list[dict]: ...              # 0 or 1 row
     def get_alert(self, alert_id: int) -> dict | None: ...                          # None also when outside the scope
+    def data_freshness(self) -> dict | None: ...                 # {"latest_by_system": {code: ts}, "<kind>_stale_s"}, scoped
+    def name_lexicon(self) -> list[str]: ...                                         # all asset/zone names, unscoped, verifier detection only
 
 
 class ChatReads(Protocol):

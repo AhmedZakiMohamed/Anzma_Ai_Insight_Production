@@ -36,6 +36,10 @@ class FakeShared:
             raise self.NoDataError("no data")
         return START, END, LAST
 
+    def data_freshness(self, cur, **scope):
+        self._rec("data_freshness", **scope)
+        return self.script.get("freshness")
+
     def latest_metric_reading(self, cur, metric, needle, **scope):
         self._rec("latest_metric_reading", metric=metric, needle=needle, **scope)
         if not needle.strip():

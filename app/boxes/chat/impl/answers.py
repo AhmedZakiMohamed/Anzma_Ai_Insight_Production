@@ -12,9 +12,10 @@ The response uses the field names chat-widget.js reads (answer, language, source
 """
 import logging
 import re
+from datetime import timedelta
 
 from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired, ChatUnavailable
-from app.boxes.chat.impl import tool_router
+from app.boxes.chat.impl import access, freshness, tool_router
 from dataclasses import dataclass
 
 from app.boxes.config.api import ALERT_THRESHOLDS
@@ -82,6 +83,7 @@ def _camera_question(reads, body, lang, msg_low):
 def _camera_core(reads, lang):
     if not reads.system_allowed("CCTV"):
         return _out_of_scope(lang)      # a scope without CCTV never sees camera state (and is not told "no events")
+    info = reads.data_freshness()
     status = reads.camera_status()      # the Dashboard's fault-state rule, in the session scope (db box, shared)
     as_of, rows, unknown = status["as_of"], status["offline"], status["unknown"]
     if as_of is None:
@@ -92,8 +94,8 @@ def _camera_core(reads, lang):
         else:
             answer = ("No camera status events are stored, so I cannot tell which cameras are offline." if lang == "en"
                       else "لا توجد أحداث مخزنة لحالة الكاميرات، لذلك لا أستطيع تحديد الكاميرات غير المتصلة.")
-        return _reply(answer, lang, "DATABASE", False, sources=[{"ref": "Q1", "text": "Camera status events — none stored"}],
-                      sufficient=False, extra={"count": 0, "session_state": {"last_assets": []}})
+        return _noted(_reply(answer, lang, "DATABASE", False, sources=[{"ref": "Q1", "text": "Camera status events — none stored"}],
+                             sufficient=False, extra={"count": 0, "session_state": {"last_assets": []}}), freshness.feed_note(info, lang, ("CCTV",)))
     passed = _grounding_compute(True, rows=rows)
     total = len(rows)
     names = ", ".join(r["asset_name"] for r in rows[:5])
@@ -112,8 +114,9 @@ def _camera_core(reads, lang):
             answer += f" {len(unknown)} من الكاميرات بلا أي حدث حالة، لذلك حالتها غير معروفة: {', '.join(unknown[:5])}."
     sources = [{"ref": "Q1", "text": f"Camera status events up to {as_of} — {total} offline camera{'' if total == 1 else 's'}"
                                      + (f"; {len(unknown)} with unknown state" if unknown else "")}]
-    return _reply(answer, lang, "DATABASE", passed, sources, sufficient=not unknown,
-                  extra={"count": total, "session_state": {"last_assets": [r["asset_name"] for r in rows]}})
+    return _noted(_reply(answer, lang, "DATABASE", passed, sources, sufficient=not unknown,
+                         extra={"count": total, "session_state": {"last_assets": [r["asset_name"] for r in rows]}}),
+                  freshness.record_note(as_of, "event", lang, info))
 
 
 def _metric_question(reads, body, lang, msg_low):
@@ -134,7 +137,24 @@ def _metric_question(reads, body, lang, msg_low):
     return _metric_core(reads, lang, metric, target)
 
 
+_METRIC_AR = {"temperature": "لدرجة الحرارة", "humidity": "للرطوبة"}
+
+
+_CELSIUS = {"c", "°c", "degc"}
+
+
+def _with_unit(number: str, unit) -> str:
+    """The number with the unit stored for its metric ("23.40 °C"). No stored unit, no unit: one is never assumed."""
+    unit = str(unit or "").strip()
+    if not unit:
+        return number
+    if unit.lower() in _CELSIUS:
+        unit = "°C"
+    return number + ("" if unit == "%" else " ") + unit
+
+
 def _metric_core(reads, lang, metric, target):
+    info = reads.data_freshness()
     row, status = reads.metric_latest(metric, target)
     if status == "no_target":      # no asset or zone named: ask, instead of reading a row that does not exist
         answer = ("Which asset or zone do you mean? Name it, for example \"Server Room\" or \"CRAC Unit 1\"." if lang == "en"
@@ -142,17 +162,19 @@ def _metric_core(reads, lang, metric, target):
         return _reply(answer, lang, "DATABASE", False, sufficient=False, extra={"count": 0, "metric": metric, "target": target})
     if status == "no_data":
         label = "humidity" if metric == "humidity" else "temperature"
-        answer = f"There is no {label} data for that asset or zone in the database." if lang == "en" else f"لا توجد بيانات {label} لهذا الأصل أو المنطقة في قاعدة البيانات."
+        answer = f"There is no {label} data for that asset or zone in the database." if lang == "en" else f"لا توجد قراءات {_METRIC_AR[label]} لهذا الأصل أو المنطقة في قاعدة البيانات."
         return _reply(answer, lang, "DATABASE", True, sources=[{"ref": "Q1", "text": f"{metric.capitalize()} readings for that asset or zone — no readings"}],
                       sufficient=False, extra={"count": 0, "metric": metric, "target": target})
     timestamp = row["ts"]
     value = float(row["value"])
     label = "humidity" if metric == "humidity" else "temperature"
+    shown = _with_unit(f"{value:.2f}", row.get("unit"))
     answer = (
-        f"The latest {label} reading for {row['asset_name']} is {value:.2f} at {timestamp}." if lang == "en" else f"آخر قراءة {label} لـ {row['asset_name']} هي {value:.2f} في {timestamp}."
+        f"The latest {label} reading for {row['asset_name']} is {shown} at {timestamp}." if lang == "en" else f"آخر قراءة {_METRIC_AR[label]} في {row['asset_name']}: {shown}، بتاريخ {timestamp}."
     )
     passed = _grounding_compute(True, rows=[row])
-    return _reply(answer, lang, "DATABASE", passed, [{"ref": "Q1", "text": f"{metric.capitalize()} readings for {row['asset_name']} — latest {value:.2f} at {timestamp}"}], extra={"count": 1, "metric": metric, "value": value, "ts": str(timestamp), "asset_name": row["asset_name"]})
+    return _noted(_reply(answer, lang, "DATABASE", passed, [{"ref": "Q1", "text": f"{metric.capitalize()} readings for {row['asset_name']} — latest {shown} at {timestamp}"}], extra={"count": 1, "metric": metric, "value": value, "ts": str(timestamp), "asset_name": row["asset_name"]}),
+                  freshness.record_note(timestamp, "telemetry", lang, info))
 
 
 _ALERT_WORD = re.compile(r"(?:alert|alerts|تنبيه|تنبيهات|إنذار|إنذارات|ال(?:ا?)رت|ال(?:ا?)لت|ال(?:ا?)لرت)")
@@ -198,14 +220,15 @@ def _alert_count_answer(reads, body, lang, message):
 def _window_text(lang, hours, window):
     if window is None or window is False:
         return ""
-    end = window[1]
-    return (f" (window of {hours} h ending at the newest stored record, {end})" if lang == "en"
-            else f" (نافذة {hours} ساعة تنتهي عند أحدث سجل مخزن، {end})")
+    start, end = (t.strftime("%Y-%m-%d %H:%M UTC") if hasattr(t, "strftime") else str(t) for t in window)
+    return (f" (the last {hours} h, from {start} to {end})" if lang == "en"
+            else f" (آخر {hours} ساعة، من {start} إلى {end})")
 
 
 def _alert_event_core(reads, lang, kpi, hours):
     """Dashboard KPI ``critical_alerts`` / ``alerts_raised`` (event_records), same service, same window anchor."""
     asked = hours if hours is not None else DEFAULT_EVENT_HOURS
+    info = reads.data_freshness()
     counts = reads.alert_event_counts(asked)
     if counts is None:
         text = ("There is no stored data, so I cannot count alert events." if lang == "en"
@@ -217,21 +240,21 @@ def _alert_event_core(reads, lang, kpi, hours):
     label_en = "critical event" if kpi == "critical_alerts" else "alert event (warning or critical)"
     label_ar = "حدث حرج" if kpi == "critical_alerts" else "حدث تنبيه (تحذير أو حرج)"
     tile = "Critical events" if kpi == "critical_alerts" else "Alerts raised"
-    note_en = f"This is the dashboard's \"{tile}\" value for the same window and scope."
-    note_ar = f"هذه هي قيمة \"{tile}\" في لوحة المتابعة لنفس النافذة والنطاق."
-    default_note = "" if hours is not None else (f" No period was given, so the dashboard's default {asked}-hour window was used."
-                                                 if lang == "en" else f" لم تُحدَّد فترة، لذا استُخدمت نافذة لوحة المتابعة الافتراضية ({asked} ساعة).")
+    note_en = f"The dashboard's \"{tile}\" tile counts back from the newest stored record, so it can differ from this figure."
+    note_ar = f"بطاقة \"{tile}\" في لوحة المتابعة تحسب من أحدث سجل مخزن، لذلك قد تختلف عن هذا الرقم."
+    default_note = "" if hours is not None else (f" No period was given, so the last {asked} hours were used."
+                                                 if lang == "en" else f" لم تُحدَّد فترة، لذا استُخدمت آخر {asked} ساعة.")
     if lang == "ar":
         answer = f"عدد {label_ar}: {count}{_window_text(lang, asked, window)}. {note_ar}{default_note}"
     else:
         answer = (f"There is 1 {label_en}" if count == 1 else f"There are {count} {label_en}s") + \
             f"{_window_text(lang, asked, window)}. {note_en}{default_note}"
     passed = _grounding_compute(True, rows=[{"n": count}])
-    sources = [{"ref": "Q1", "text": f"Dashboard \"{tile}\" tile ({'critical-severity' if kpi == 'critical_alerts' else 'warning and critical'} "
-                                     f"alert events, {window[0]} to {window[1]}) — {count}"}]
-    return _reply(answer, lang, "DATABASE", passed, sources, hours=asked,
-                  extra={"count": count, "metric": kpi, "severity": "critical" if kpi == "critical_alerts" else None,
-                         "open_only": False, "session_state": {"last_assets": []}})
+    sources = [{"ref": "Q1", "text": f"Alert events ({'critical-severity' if kpi == 'critical_alerts' else 'warning and critical'}, "
+                                     f"{window[0]} to {window[1]}) — {count}"}]
+    return _noted(_reply(answer, lang, "DATABASE", passed, sources, hours=asked,
+                         extra={"count": count, "metric": kpi, "severity": "critical" if kpi == "critical_alerts" else None,
+                                "open_only": False, "session_state": {"last_assets": []}}), freshness.feed_note(info, lang))
 
 
 def _alert_filters(severity, open_only):
@@ -241,6 +264,7 @@ def _alert_filters(severity, open_only):
 def _alert_count_core(reads, lang, severity, open_only, hours):
     """Alert RECORDS (rows of the ``alerts`` table, what the Alerts list shows), in the Dashboard window when ``hours``."""
     sev, statuses = _alert_filters(severity, open_only)
+    info = reads.data_freshness()
     count, _, window = reads.alert_records(severity=sev, statuses=statuses, hours=hours)
     if window is False:
         text = ("There is no stored data, so I cannot count alert records in a time window." if lang == "en"
@@ -265,46 +289,60 @@ def _alert_count_core(reads, lang, severity, open_only, hours):
     passed = _grounding_compute(True, rows=[{"n": count}])
     sources = [{"ref": "Q1", "text": "Alert records" + (f" ({', '.join(checked)})" if checked else "")
                                      + f" — {count} match{'' if count == 1 else 'es'}; not the dashboard's event-based alert tiles"}]
-    return _reply(answer, lang, "DATABASE", passed, sources, hours=hours,
-                  extra={"count": count, "metric": "alert_records", "severity": severity, "open_only": open_only,
-                         "session_state": {"last_assets": []}})
+    return _noted(_reply(answer, lang, "DATABASE", passed, sources, hours=hours,
+                         extra={"count": count, "metric": "alert_records", "severity": severity, "open_only": open_only,
+                                "session_state": {"last_assets": []}}), freshness.feed_note(info, lang))
+
+
+_SEVERITY_AR = {"critical": "حرج", "warning": "تحذيري", "info": "معلوماتي"}
+_STATUS_AR = {"open": "مفتوح", "acknowledged": "تم الإقرار", "resolved": "تم الحل", "closed": "مغلق"}
+
+
+def _severity_status(lang, severity, status=None):
+    """"CRITICAL (open)" for a list line; in Arabic the two words only (names on the same line are never translated)."""
+    if lang == "ar":
+        word = _SEVERITY_AR.get(str(severity), str(severity))
+        return word if status is None else f"{word} ({_STATUS_AR.get(str(status), status)})"
+    return str(severity).upper() if status is None else f"{str(severity).upper()} ({status})"
 
 
 def _alert_list(reads, lang, severity, open_only, hours, limit=5):
     """The actual alert records (newest first) with their details, from the Alerts read service's filter."""
     sev, statuses = _alert_filters(severity, open_only)
+    info = reads.data_freshness()
     total, rows, window = reads.alert_records(severity=sev, statuses=statuses, hours=hours, limit=limit)
     if window is False:
         return _alert_count_core(reads, lang, severity, open_only, hours)
     if not rows:
         text = ("No alert records match that request." if lang == "en" else "لا توجد سجلات تنبيهات مطابقة لهذا الطلب.")
-        return _reply(text, lang, "DATABASE", _grounding_compute(True, rows=[]),
-                      sources=[{"ref": "Q1", "text": "Alert records — 0 match"}], hours=hours,
-                      extra={"count": 0, "metric": "alert_records", "session_state": {"last_assets": []}})
+        return _noted(_reply(text, lang, "DATABASE", _grounding_compute(True, rows=[]),
+                             sources=[{"ref": "Q1", "text": "Alert records — 0 match"}], hours=hours,
+                             extra={"count": 0, "metric": "alert_records", "session_state": {"last_assets": []}}), freshness.feed_note(info, lang))
     shown = f" (showing {len(rows)} of {total})" if total > len(rows) else ""
     shown_ar = f" (عرض {len(rows)} من {total})" if total > len(rows) else ""
     lines = [f"Alert records, newest first{shown}:" if lang == "en" else f"سجلات التنبيهات، الأحدث أولاً{shown_ar}:"]
     sources = []
     for idx, row in enumerate(rows, 1):
         ref = f"F{idx}"
-        lines.append(f"- [{ref}] {str(row['severity']).upper()} ({row['status']}): {row['title']} — {row['asset_name']}, {row['zone']}")
+        lines.append(f"- [{ref}] {_severity_status(lang, row['severity'], row['status'])}: {row['title']} — {row['asset_name']}, {row['zone']}")
         sources.append({"ref": ref, "text": f"Alert {row['id']} — {row['severity']} {row['status']}, "
                                             f"{row['asset_name']} ({row['system']}, {row['zone']}), {row['first_ts']} to {row['last_ts']}"
                                             + (f"; incident {row['incident_id']}" if row.get("incident_id") else "")})
-    return _reply("\n".join(lines), lang, "DATABASE", _grounding_compute(True, rows=rows), sources, hours=hours,
-                  extra={"count": total, "metric": "alert_records", "severity": severity, "open_only": open_only,
-                         "session_state": {"last_alert_id": rows[0]["id"], "last_assets": []}})
+    return _noted(_reply("\n".join(lines), lang, "DATABASE", _grounding_compute(True, rows=rows), sources, hours=hours,
+                         extra={"count": total, "metric": "alert_records", "severity": severity, "open_only": open_only,
+                                "session_state": {"last_alert_id": rows[0]["id"], "last_assets": []}}), freshness.feed_note(info, lang))
 
 
 def _incident_list(reads, body, lang):
     """Open incidents: the Dashboard "Open incidents" value and its rows, one scope predicate (db box, shared)."""
+    info = reads.data_freshness()
     rows = reads.open_incidents()
     total = reads.open_incident_count()
     passed = _grounding_compute(True, rows=rows)
     if not rows:
         text = "There are no open incidents in the database." if lang == "en" else "لا توجد حوادث مفتوحة في قاعدة البيانات."
-        return _reply(text, lang, "FALLBACK", passed, sources=[{"ref": "F1", "text": "Incident records — 0 open incidents"}],
-                      extra={"count": total})
+        return _noted(_reply(text, lang, "FALLBACK", passed, sources=[{"ref": "F1", "text": "Incident records — 0 open incidents"}],
+                             extra={"count": total}), freshness.feed_note(info, lang))
 
     shown = ""
     if total > len(rows):
@@ -314,14 +352,15 @@ def _incident_list(reads, body, lang):
     for idx, row in enumerate(rows, 1):
         alert_ids = row["alert_ids"] or []
         fact_ref = f"F{idx}"
-        lines.append(f"- [{fact_ref}] {row['severity'].upper()}: {row['title']}")
+        lines.append(f"- [{fact_ref}] {_severity_status(lang, row['severity'])}: {row['title']}")
         linked = ", ".join(str(a) for a in alert_ids) or "none"
         sources.append({"ref": fact_ref, "text": f"Incident {row['incident_id']} — {row['status']} from {row['first_ts']} to {row['last_ts']}; linked alerts: {linked}"})
-    return _reply("\n".join(lines), lang, "FALLBACK", passed, sources,
-                  extra={"count": total, "session_state": {"last_incident_id": rows[0]["incident_id"]}})
+    return _noted(_reply("\n".join(lines), lang, "FALLBACK", passed, sources,
+                         extra={"count": total, "session_state": {"last_incident_id": rows[0]["incident_id"]}}), freshness.feed_note(info, lang))
 
 
 def _hvac_temp_higher_fallback(reads, body, lang):
+    info = reads.data_freshness()
     temp_rows = reads.crac_latest_temperature()
     if not temp_rows:
         return _reply(
@@ -335,39 +374,45 @@ def _hvac_temp_higher_fallback(reads, body, lang):
 
     latest = temp_rows[0]
     latest_temp = float(latest["value"])
+    reading = _with_unit(f"{latest_temp:.2f}", latest.get("unit"))
     if alert_cfg is None:
         return _reply("The configured HVAC temperature rule is unavailable, so I cannot validate a threshold." if lang == "en" else "قاعدة حد حرارة التكييف غير متاحة، لذلك لا أستطيع التحقق من الحد.",
                        lang, "FALLBACK", False,
-                       sources=[{"ref": "F1", "text": f"Temperature readings for {latest['asset_name']} — latest {latest_temp:.2f}C at {latest['ts']}"}],
+                       sources=[{"ref": "F1", "text": f"Temperature readings for {latest['asset_name']} — latest {reading} at {latest['ts']}"}],
                        sufficient=False)
     threshold_key = "server_temp_warn" if latest["zone"] == "Server Room" else "hvac_temp_warn"
     threshold = float(ALERT_THRESHOLDS[threshold_key])   # the Config box's dict, the same object as alert_config.T (G-69)
-    alert_rows = reads.latest_high_temp_alert(latest["asset_id"])
+    try:
+        alert_rows = reads.latest_high_temp_alert(latest["asset_id"])
+    except access.AccessDenied:
+        alert_rows = []                                  # equipment access without alert access: the reading only
     alert = alert_rows[0] if alert_rows else None
     high = latest_temp > threshold
+    limit = _with_unit(f"{threshold:g}", latest.get("unit"))
     passed = _grounding_compute(True, rows=temp_rows)
     asset_name = latest["asset_name"]
     answer = (
-        f"{asset_name} temperature is above its configured {threshold:g}C warning threshold: the latest reading was {latest_temp:.2f}C at {latest['ts']} [F1]."
+        f"{asset_name} temperature is above its configured {limit} warning threshold: the latest reading was {reading} at {latest['ts']} [F1]."
         if high and lang == "en" else (
-            f"{asset_name} temperature is not above its configured {threshold:g}C warning threshold: latest reading {latest_temp:.2f}C at {latest['ts']} [F1]."
+            f"{asset_name} temperature is not above its configured {limit} warning threshold: latest reading {reading} at {latest['ts']} [F1]."
             if not high and lang == "en" else (
-                f"حرارة {asset_name} أعلى من حد التحذير المهيأ {threshold:g}C: آخر قراءة {latest_temp:.2f}C في {latest['ts']} [F1]."
-                if high else f"حرارة {asset_name} ليست أعلى من حد التحذير المهيأ {threshold:g}C: آخر قراءة {latest_temp:.2f}C في {latest['ts']} [F1]."
+                f"حرارة {asset_name} أعلى من حد التحذير المهيأ {limit}: آخر قراءة {reading} في {latest['ts']} [F1]."
+                if high else f"حرارة {asset_name} ليست أعلى من حد التحذير المهيأ {limit}: آخر قراءة {reading} في {latest['ts']} [F1]."
             )
         )
     )
     if alert is not None and high:
         answer += (" The high-temperature alert was raised at " if lang == "en" else " وتم إنشاء تنبيه ارتفاع الحرارة في ") + f"{alert['first_ts']} [F2]."
-    sources = [{"ref": "F1", "text": f"Temperature readings for {asset_name} — latest {latest_temp:.2f}C at {latest['ts']}; "
-                                         f"configured warning threshold {threshold:g}C"}]
+    sources = [{"ref": "F1", "text": f"Temperature readings for {asset_name} — latest {reading} at {latest['ts']}; "
+                                         f"configured warning threshold {limit}"}]
     if alert is not None:
         sources.append({"ref": "F2", "text": f"High-temperature alert for {asset_name} — {alert['title']}, first raised {alert['first_ts']}"})
     extra = {"count": 1, "asset_name": asset_name, "threshold": threshold,
              "session_state": {"last_alert_id": alert['alert_id'] if alert else None}}
     if alert is not None and alert['alert_id']:
         extra['alert_id'] = int(alert['alert_id'])
-    return _reply(answer, lang, "FALLBACK", passed, sources, hours=body.hours, extra=extra)
+    return _noted(_reply(answer, lang, "FALLBACK", passed, sources, hours=body.hours, extra=extra),
+                  freshness.record_note(latest["ts"], "telemetry", lang, info))
 
 
 def _lang(text: str) -> str:
@@ -396,6 +441,9 @@ OUT_OF_SCOPE = {
           "العمل، والأجهزة غير المتصلة، والتنبيهات، والحوادث المفتوحة، والكاميرات غير المتصلة، وقراءات الحرارة أو "
           "الرطوبة. مثال: \"ما الأبواب التي فُتحت خارج ساعات العمل؟ من فضلك حدّد تاريخ البداية والنهاية.\"",
 }
+# A restricted account asked for an analysis outside its building/system scope (also recognised by the conversation layer).
+SCOPE_DENIED = {"en": "This analysis is not available for the selected account scope.",
+                "ar": "هذا التحليل غير متاح ضمن نطاق حسابك."}
 # Step 3: three different alert numbers. Chat's record counts say so; the dashboard's event tiles are answered by the same shared read.
 ALERT_COUNT_NOTE = {"en": "This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.",
                     "ar": "هذا يعد سجلات التنبيهات المخزنة؛ أما بطاقتا \"Alerts raised\" و\"Critical events\" في لوحة المتابعة فتعدّان الأحداث."}
@@ -546,6 +594,19 @@ def _run_analytics(door_intent, start_date, end_date, lang, *, analytics, buildi
     the model-selected path, so both give the same numbers, evidence and limits. ``system_note``: the system the user
     narrowed an offline ranking to, named in the answer."""
     from collections import Counter
+    effective = access.scoped(authorization, ("analytics.run",))
+    if authorization is not None:
+        if effective is None:
+            raise access.AccessDenied("analytics")
+        if not effective.is_unrestricted:              # never read a system the analytics permission does not cover
+            eligible = {"ACCESS_CONTROL"} if door_intent else {"NETWORKING", "CCTV"}
+            wanted = eligible if allowed_systems is None else set(allowed_systems)
+            if not effective.has_all_systems:
+                wanted = wanted & set(effective.system_codes)
+            if not wanted:
+                raise access.AccessDenied("analytics")
+            allowed_systems = sorted(wanted)
+        authorization = effective
     try:
         if end_date < start_date:
             raise ValueError("end_date must be on or after start_date")
@@ -614,18 +675,26 @@ def _run_analytics(door_intent, start_date, end_date, lang, *, analytics, buildi
             result["limitations"].append("Chat response shows the first 200 result rows; aggregate counts use the full query result.")
         if len(refs) > 50:
             result["limitations"].append("Chat citation list shows the first 50 event references; row-level evidence_refs remain in the result.")
-        return _reply(answer, lang, "DETERMINISTIC_ANALYTICS", True, source_rows,
-                          sufficient=result.get("complete") is True, extra={"result": result,
-                          "limitations": result["limitations"], "data_as_of": result["data_as_of"],
-                          "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
+        reply = _reply(answer, lang, "DETERMINISTIC_ANALYTICS", True, source_rows,
+                       sufficient=result.get("complete") is True, extra={"result": result,
+                       "limitations": result["limitations"], "data_as_of": result["data_as_of"],
+                       "tool_routing": "MODEL_TOOL" if from_model else "DETERMINISTIC_FALLBACK"})
+        systems = tuple(allowed_systems) if allowed_systems else (("ACCESS_CONTROL",) if door_intent else ("NETWORKING", "CCTV"))
+        info = None
+        recent = not result["rows"] or end_date >= freshness.now().date() - timedelta(days=1)
+        if recent and hasattr(analytics, "chat_reads"):      # an analytics object without reads cannot say how old data is
+            with _open_reads(analytics, _ReadScope(building_code, systems, authorization)) as reads:
+                info = reads.data_freshness()
+        seen = [at for at in map(freshness.parse, ((info or {}).get("latest_by_system") or {}).values()) if at]
+        if info is not None and (not seen or end_date >= min(seen).date()):   # the system silent longest decides
+            _noted(reply, freshness.feed_note(info, lang, systems))
+        return reply
     except ValueError as exc:
         reason = str(exc).rstrip(".")  # the message may already end with a full stop
         return _reply(f"I cannot compute this query: {reason}." if lang == "en" else f"لا يمكنني حساب هذا الاستعلام. {AR_REASON_NOTE} {reason}.",
                       lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
     except PermissionError as exc:
-        message = "This analysis is not available for the selected account scope."
-        return _reply(message if lang == "en" else "هذا التحليل غير متاح ضمن نطاق حسابك.",
-                      lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+        return _reply(SCOPE_DENIED[lang], lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
 
 
 def _last_alert_id(session_state):
@@ -732,10 +801,31 @@ class _ReadScope:
     """The scope every Chat read runs in: ``building_code`` (None = all buildings) and ``allowed_systems`` (None = all)."""
     building_code: str | None = None
     allowed_systems: tuple[str, ...] | None = None
+    authorization: object = None
 
 
 def _open_reads(analytics, scope: _ReadScope):
-    return analytics.chat_reads(building_code=scope.building_code, allowed_systems=scope.allowed_systems)
+    """Every read goes through the permission guard (``access``)."""
+    return access.guarded_reads(analytics, scope.authorization, building_code=scope.building_code, allowed_systems=scope.allowed_systems)
+
+
+def _feed_note(reads, lang, systems=None):
+    return freshness.feed_note(reads.data_freshness(), lang, systems)
+
+
+def _with_notes(reply: dict) -> dict:
+    """Append the code-written freshness warnings to a router reply (conversation mode appends its own)."""
+    notes = reply.pop("notes", None)
+    if notes:
+        reply["answer"] = "\n\n".join([reply["answer"], *notes])
+    return reply
+
+
+def _noted(reply: dict, *notes) -> dict:
+    kept = list(dict.fromkeys([*reply.get("notes", []), *(n for n in notes if n)]))
+    if kept:
+        reply["notes"] = kept
+    return reply
 
 
 def _unknown_building_reply(lang):
@@ -745,6 +835,17 @@ def _unknown_building_reply(lang):
 
 
 def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
+    """POST /chat in router mode (see ``_answer``), with the permission refusal and the freshness warnings applied."""
+    try:
+        return _with_notes(_answer(body, analytics=analytics, model_provider=model_provider, use_llm_default=use_llm_default,
+                                   identity=identity, db_errors=db_errors, authorization=authorization,
+                                   scoped_systems=scoped_systems))
+    except access.AccessDenied:
+        lang = _lang(body.message.strip())
+        return _reply(SCOPE_DENIED[lang], lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+
+
+def _answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
     """POST /chat: one question -> one answer dict. Raises ChatInvalid (blank message), ChatScopeRequired (a restricted
     user asked something no scoped tool answers), ChatUnavailable (a database error; only its type name is logged)."""
     text = body.message.strip()
@@ -811,7 +912,7 @@ def answer(body, *, analytics, model_provider, use_llm_default, identity, db_err
 
     response = _deterministic_answer(text, low, lang, body, session_state, analytics=analytics, authz=authz,
                                      run_operational=run_operational, db_errors=db_errors,
-                                     scope=_ReadScope(body.building_code, None))
+                                     scope=_ReadScope(body.building_code, None, authz))
     return _model_unavailable(response, lang) if model_down else response
 
 
@@ -853,7 +954,7 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
         if selection.tool == "list_open_incidents" and any(word in low for word in _SYSTEM_WORDS):
             return {**_out_of_scope(lang), "tool_routing": "MODEL_TOOL"}     # the incident list has no system filter (G-30)
 
-        with _open_reads(analytics, _ReadScope(body.building_code, None)) as reads:
+        with _open_reads(analytics, _ReadScope(body.building_code, None, authorization)) as reads:
             if reads.unknown_building:
                 return {**_unknown_building_reply(lang), "tool_routing": "MODEL_TOOL"}
             if selection.tool == "count_alerts":
@@ -874,6 +975,28 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
     except (tool_router.InvalidSelection, tool_router.ToolNotPermitted) as exc:
         log.info("chat model selection rejected (%s)", type(exc).__name__)
         return None
+
+
+def _metric_against_threshold(reads, body, lang, target):
+    """The newest temperature of an HVAC asset or zone against its configured warning threshold (the alert engine's own rule:
+    the server-room threshold in the Server Room, the HVAC one elsewhere). None when no configured threshold applies."""
+    info = reads.data_freshness()
+    row, status = reads.metric_latest("temperature", target)
+    if status != "ok" or row.get("system") != "HVAC" or str(row.get("unit") or "C").lower() not in _CELSIUS:
+        return None                                   # the configured thresholds are in Celsius
+    threshold = float(ALERT_THRESHOLDS["server_temp_warn" if row.get("location_name") == "Server Room" else "hvac_temp_warn"])
+    value, name, ts = float(row["value"]), row["asset_name"], row["ts"]
+    reading, limit = _with_unit(f"{value:.2f}", row.get("unit")), _with_unit(f"{threshold:g}", row.get("unit"))
+    if lang == "en":
+        answer = (f"{name} temperature is {'above' if value > threshold else 'not above'} its configured {limit} warning "
+                  f"threshold: latest reading {reading} at {ts} [Q1].")
+    else:
+        answer = (f"حرارة {name} {'أعلى' if value > threshold else 'ليست أعلى'} من حد التحذير المهيأ {limit}: "
+                  f"آخر قراءة {reading} في {ts} [Q1].")
+    source = {"ref": "Q1", "text": f"Temperature readings for {name} — latest {reading} at {ts}; configured warning threshold {limit}"}
+    return _noted(_reply(answer, lang, "DATABASE", _grounding_compute(True, rows=[row]), [source], hours=body.hours,
+                         extra={"count": 1, "metric": "temperature", "value": value, "ts": str(ts), "asset_name": name, "threshold": threshold}),
+                  freshness.record_note(ts, "telemetry", lang, info))
 
 
 def _is_crac_high_question(low: str) -> bool:
