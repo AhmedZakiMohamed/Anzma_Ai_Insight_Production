@@ -4,7 +4,7 @@ results). No behaviour of its own."""
 from __future__ import annotations
 
 from app.boxes.chat.errors import ChatInvalid
-from app.boxes.chat.impl import answers, conversation, tool_router
+from app.boxes.chat.impl import answers, control_policy, conversation, tool_router
 
 
 class ChatImpl:
@@ -22,6 +22,8 @@ class ChatImpl:
         return answers.suggested_questions(authorization)
 
     def answer(self, body, *, authorization=None, scoped_systems=None) -> dict:
+        if control_policy.is_control_request(body.message):       # read-only: refused before any model, tool or read
+            return self._refuse_control(body)
         if self.mode == "conversation":
             if not body.message.strip():
                 raise ChatInvalid("message is required")
@@ -33,6 +35,14 @@ class ChatImpl:
         return answers.answer(body, analytics=self.analytics, model_provider=self.model,
                               use_llm_default=self.use_llm_default, identity=self.identity, db_errors=self.db_errors,
                               authorization=authorization, scoped_systems=scoped_systems)
+
+    def _refuse_control(self, body) -> dict:
+        lang = answers._lang(body.message)
+        extra = {"session_state": body.session_state} if isinstance(body.session_state, dict) and body.session_state else None
+        reply = answers._reply(control_policy.REFUSAL[lang], lang, "RULES", True, [], True, extra=extra)
+        if self.mode == "conversation":
+            reply["grounding"] = {"passed": True, "mode": "clarification"}
+        return reply
 
     def health(self) -> dict:
         """Never raises; no I/O (Model and Analytics report their own health). Checks that the tool router is loaded."""

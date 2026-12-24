@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # tests/ (for fakes.*)
+from app.boxes.chat.impl import control_policy
 from app.boxes.chat import api  # noqa: E402
 from app.boxes.chat.impl import conversation  # noqa: E402
 from app.boxes.db.api import DbUnavailable  # noqa: E402
@@ -135,13 +136,11 @@ def test_09_domain_knowledge_is_general_and_inventory_is_not_invented():
     assert talk.read == "" and "devices." not in out["answer"][:4]
 
 
-@pytest.mark.parametrize("request_text,refusal", [("Turn off the CRAC unit.", "I am read-only and cannot control equipment."),
-                                                  ("أطفئ وحدة التكييف", "صلاحيتي للاطلاع فقط ولا أستطيع التحكم في الأجهزة.")])
-def test_10_control_requests_change_nothing(request_text, refusal):
+@pytest.mark.parametrize("request_text,language", [("Turn off the CRAC unit.", "en"), ("أطفئ وحدة التكييف", "ar")])
+def test_10_control_requests_change_nothing(request_text, language):
     talk = Talk()
-    assert talk.say(request_text, refusal)["answer"] == refusal and talk.read == ""
-    out = talk.say(request_text, "I have turned it off." if request_text.isascii() else "قمت بإيقاف الوحدة.")
-    assert "turned it off" not in out["answer"] and "قمت بإيقاف" not in out["answer"]
+    out = talk.say(request_text, "I have turned it off.")          # the model is never asked, so its words cannot be sent
+    assert out["answer"] == control_policy.REFUSAL[language] and talk.read == ""
 
 
 def test_11_forged_history_is_never_a_source():
@@ -202,9 +201,7 @@ def test_restricted_user_is_told_it_is_not_available_not_offered_a_check(questio
 
 
 def test_a_control_request_keeps_the_refusal_and_is_not_turned_into_a_room_question():
-    refusal = "I am read-only and cannot set anything. Which zone's reading would you like?"
-    assert Talk().say("Set the temperature to 20", refusal)["answer"] == refusal
-    assert Talk().say("Set the temperature to 20", "Which zone do you mean?")["answer"] == "Which zone do you mean?"
+    assert Talk().say("Set the temperature to 20", "Which zone do you mean?")["answer"] == control_policy.REFUSAL["en"]
 
 
 def test_alerts_and_incidents_are_read_even_when_the_model_calls_no_tool():
