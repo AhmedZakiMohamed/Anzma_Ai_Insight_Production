@@ -1,6 +1,6 @@
 # Charts: turn discovered devices into Core assets
 
-Status: **stages 1 and 2 committed and pushed (a5e604f, 0373b00); stage 3 built 2026-12-26, not committed; stages 4-5 not started.** Stage 3 passes unit, contract and database tests. **"Done when" met 2026-12-26** on a clean throwaway install with no demo seed, after a connector fix (a batch refused only as `ASSET_UNRESOLVED` no longer fails the instance): 9 assets created, matching the preview, and a second discovery changed nothing. The changed end-to-end test `tests/e2e/test_runtime_core_e2e.py` has not been run.
+Status: **stages 1-3 committed and pushed (up to b5491b0); stages 4 and 5 done 2026-12-27, not committed.** Results and what is still open are under "Stage 5 results" at the end.
 
 **Scope, decided by Amr 2026-12-23 ("Only the link", as relayed by the hand-over session):** build the asset creation and link, the matching test data, the replay of early events and the preview. The on-screen "not linked" list is **deferred**. No new charts. **Stage 2 waits for Amr's go, and Ahmed needs notice before its code.**
 
@@ -147,3 +147,11 @@ He accepted all the recommendations ("I accept all of your notes"), as relayed b
 8. **Server-room rules do not apply to discovered rooms; a known limit for this plan.** Alerts and maintenance screening look for a location named exactly `Server Room` (`alert_engine.py:193, 362`, `maintenance_candidates.py:210-230`), so `B12 / F3 / Server Room` gets normal HVAC limits. Devices with no room also share one floor location, so incident grouping may link unrelated ones. A room kind from the connector may come later. Nothing is guessed from names.
 9. **Keep the safer choice on four points found in the stage 2 review** ("Keep safer choices"): equipment already sending events by its `asset_code` is not created again; floors below 0 are not linked; one test link blocks live creation in that database; names with right-to-left marks, zero-width characters or non-breaking spaces are refused. Each can be loosened later; a created link cannot be undone.
 10. **Keep the safer choice for a source that lists more than one building** ("Keep the safer choice for the multi-building source"): nothing from it, or sharing a floor with it, is linked. A source belongs to one building for access, so its other buildings would be visible to that building's users. Cost: such sites stay unlinked, and if such a source later touches an already linked floor, those assets stay but are no longer renamed or moved. It can be loosened later.
+
+## Stage 5 results (2026-12-27)
+
+- **Chart walk on a clean install** (no demo seed, reference connector, building-only user): 9 assets, 11 early events replayed exactly once, a second discovery added nothing; chart numbers matched the database except one event left out at the end of a time window ("Events by system").
+- **Stage 4 adds migration 035** (`ingestion_rejection_replays`); Ahmed needs to know, with 034.
+- **Open, needs Amr:** replayed past events raise open alerts carrying old times; chat answers contain device names (an exception to "vendor text never in answer text"); event `details` reach the optional AI explanation as source text.
+- **Seen on the walk, outside this plan (not checked whether older):** a building-only user gets 403 in chat and on live alerts and errors on first open; "What alerts are open for camera 02?" answered about offline cameras; one camera outage raises two alerts; inviting a user without mail settings returns 503 but leaves the account.
+- **Not tested:** the changed end-to-end test (not approved), the AI model, real EBO data.

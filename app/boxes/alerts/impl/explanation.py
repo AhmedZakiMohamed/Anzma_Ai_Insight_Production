@@ -23,6 +23,11 @@ def parse_json(raw):
         raise
 
 
+def _without_source_text(values, keep=()):
+    """Numbers, true/false and empty values only, plus Core's own words: text from a source system can carry instructions."""
+    return {k: v for k, v in values.items() if k in keep or v is None or isinstance(v, (bool, int, float))}
+
+
 def _finish(summary, causes, actions, pkg, source, confidence, grounding, model=None):
     return {"summary": summary, "probable_causes": causes, "recommended_actions": actions,
             "evidence_refs": [event["ref"] for event in pkg["events"]], "confidence": confidence,
@@ -50,8 +55,12 @@ def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
         return _fallback(alert, pkg, causes, actions,
                          {"llm_attempted": True, "llm_error": "No model provider is configured."})
 
+    # names and free text come from the source system, so the model never sees them (and their digits are not evidence)
+    model_pkg = {**pkg, "alert": {**pkg["alert"], "asset": "this device", "zone": "this area"},
+                 "facts": _without_source_text(pkg["facts"], keep=("unit", "direction", "regime")),
+                 "events": [{**e, "details": _without_source_text(e["details"] or {})} for e in pkg["events"]]}
     user = json.dumps({
-        "evidence": pkg,
+        "evidence": model_pkg,
         "allowed_causes": [{"id": cause["id"], "text": cause["text"]} for cause in causes],
         "allowed_actions": [{"id": action["id"], "text": action["text"]} for action in actions],
         "reminder": REMINDER
@@ -74,7 +83,7 @@ def explain(alert, asset, *, use_llm=True, provider: ModelAPI | None = None):
 
         summary = str(data.get("summary", "")).strip()
         summary, normalized = normalize_summary(summary)
-        violations = check_text(summary, pkg) if summary else ["empty summary"]
+        violations = check_text(summary, model_pkg) if summary else ["empty summary"]
         refs = {event["ref"] for event in pkg["events"]}
         for evidence_ref in data.get("evidence_refs", []):
             got, malformed = parse_citations(f"[{evidence_ref}]")
