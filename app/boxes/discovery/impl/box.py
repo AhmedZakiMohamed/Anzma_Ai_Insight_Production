@@ -282,6 +282,10 @@ class DiscoveryImpl:
             entry = {"source_code": code, "run_id": head["run_id"], "test_data": head["test_data"],
                      "error": None if head["run_id"] else "NO_DISCOVERY_RUN", "counts": None}
             report["sources"].append(entry)
+            if head["complete"] is False:   # what is missing may be a second building, and a link can never be removed
+                for d in report["devices"]:
+                    if d["source_code"] == code and d["reason"] is None:
+                        d["reason"] = "listing_incomplete"
             ready = [d for d in report["devices"] if d["source_code"] == code and d["reason"] is None]
             if not ready:
                 continue

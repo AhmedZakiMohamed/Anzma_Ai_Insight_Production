@@ -71,6 +71,7 @@ The preview script lists each device with its reason, and a count. The same list
 | "Building has no number, or the source lists several" | the device belongs to, or shares a floor with, a source that lists two or more buildings, numbered or not (`building_not_numbered`; decision 10) |
 | "Negative floor" | floors below 0 are not linked (decision 9) |
 | "Equipment code already exists" | the external id equals an `asset_code` already in the building (equipment fed by code has no link row). Only the sync checks this, not the preview's qualify rule (`asset_code_exists`; decision 9) |
+| "Listing incomplete" | the source's newest run did not list everything (`listing_incomplete`; decision 11) |
 | "Invalid input" | a text field too long or with unprintable characters, including right-to-left marks, zero-width characters and non-breaking spaces (`invalid_input`; decision 9) |
 
 While any test link exists, live creation is also refused in that database, for good (links are permanent; decision 9).
@@ -152,6 +153,12 @@ He accepted all the recommendations ("I accept all of your notes"), as relayed b
 
 - **Chart walk on a clean install** (no demo seed, reference connector, building-only user): 9 assets, 11 early events replayed exactly once, a second discovery added nothing; chart numbers matched the database except one event left out at the end of a time window ("Events by system").
 - **Stage 4 adds migration 035** (`ingestion_rejection_replays`); Ahmed needs to know, with 034.
-- **Open, needs Amr:** replayed past events raise open alerts carrying old times; chat answers contain device names (an exception to "vendor text never in answer text"); event `details` reach the optional AI explanation as source text.
+- **Open, needs Amr:** replayed past events raise open alerts carrying old times; chat answers contain device names (an exception to "vendor text never in answer text"); a source whose first listing shows only one of its two buildings could have that building linked for good. (Event `details` and names no longer reach the AI explanation: fixed in d28985c.)
 - **Seen on the walk, outside this plan (not checked whether older):** a building-only user gets 403 in chat and on live alerts and errors on first open; "What alerts are open for camera 02?" answered about offline cameras; one camera outage raises two alerts; inviting a user without mail settings returns 503 but leaves the account.
 - **Not tested:** the changed end-to-end test (not approved), the AI model, real EBO data.
+
+## Decided by Amr, 2026-12-27
+
+- **Old alerts:** alerts raised by replayed past events are kept ("Keep the alerts").
+- **Chat names:** device names in chat answers are allowed, an exception to "vendor text never in answer text" ("Allow names").
+- **11. Incomplete listings** ("Skip incomplete lists"): equipment is created or updated from a source only when its newest run is complete. A source that always lists incompletely stays unlinked. **This does not close the two-building risk:** a connector whose account cannot see a building still reports a complete list, and another source sharing a floor with the incomplete one is still linked. Before the switch is turned on, someone must check in the preview that every building the source serves is listed.

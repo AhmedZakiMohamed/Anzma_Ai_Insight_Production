@@ -2,6 +2,7 @@
 the sync port is a recorder. The SQL and the whole path: tests/integration/test_asset_creation.py."""
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 import sys
 import threading
@@ -325,3 +326,15 @@ def test_the_report_escapes_source_text_and_counts(capsys):
     out = capsys.readouterr().out
     assert "\x1b" not in out and "‮" not in out and "no_floor" in out
     assert "would be created: 1" in out and "not_linked (no_floor): 1" in out
+
+
+def test_an_incomplete_listing_creates_nothing_until_it_is_complete(store):
+    """Its missing part may be a second building, and a link can never be removed."""
+    box, sync = make()
+    partial = tree(node("d", "device", "r"))
+    partial[0] = replace(partial[0], listing_complete=False)
+    box.run_discovery_from_nodes("A", partial)
+    assert sync.calls == []
+    assert [d["reason"] for d in box.create_assets("A")["devices"]] == ["listing_incomplete"]
+    box.run_discovery_from_nodes("A", tree(node("d", "device", "r")))
+    assert [c[:2] for c in sync.calls] == [("A", ["d"])]
