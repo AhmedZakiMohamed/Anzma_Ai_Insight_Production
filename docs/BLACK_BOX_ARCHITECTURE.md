@@ -18,10 +18,12 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.5.0 | alerts | 1.0.0 |
-| db | 4.2.0 | chat | 2.0.0 |
+| db | 4.3.0 | chat | 2.0.0 |
 | identity | 3.3.0 | dashboards | 3.0.0 |
-| model | 1.2.0 | ingestion | 1.7.0 |
-| analytics | 1.0.0 | discovery | 2.1.0 |
+| model | 1.2.0 | ingestion | 1.8.0 |
+| analytics | 1.0.0 | discovery | 2.2.0 |
+
+**Ingestion 1.8.0 / Discovery 2.2.0 / DB 4.3.0 (2026-12-26; charts stage 4; MINOR, additive; migration 035).** `asset_sync(db).replay_unresolved(source_code, accept_test_data=)` replays records refused as `ASSET_UNRESOLVED` whose id is linked now, through the normal ingestion checks, once each. Discovery calls it through the same port after a run or placement (not from `create_assets`, so the preview never replays). The two Alerts reads of a source's latest connector status skip the replay batches.
 
 **Discovery 2.1.0 / Config 2.5.0 / DB 4.2.0 (2026-12-23; charts stage 3; MINOR, additive; no migration).** After a committed discovery run or placement, Discovery calls Ingestion's asset sync through a port (`discovery_box(asset_sync=)`; the Container passes it only when `ANZMA_DISCOVERY_CREATE_ASSETS=1`, default off). All sources of the Core building qualify together (`db.building_source_codes`), then one sync per source with its run's `test_data`. A failure never reaches the run or placement. `create_assets` is also what `scripts/preview_assets.py` runs on a rolled-back connection. This ends "no route creates a Core row".
 

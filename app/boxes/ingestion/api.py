@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.7.0"   # 1.7.0: asset_sync / AssetSync (assets and links from discovered devices, migration 034; in-process only, not on IngestAPI; MINOR, additive; called by Discovery when the install switch is on). 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
+CONTRACT_VERSION = "1.8.0"   # 1.8.0: AssetSync.replay_unresolved (records refused as ASSET_UNRESOLVED, replayed once their id is linked; migration 035; in-process only; MINOR, additive). 1.7.0: asset_sync / AssetSync (assets and links from discovered devices, migration 034; in-process only, not on IngestAPI; MINOR, additive; called by Discovery when the install switch is on). 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
@@ -146,6 +146,18 @@ class AssetSync(Protocol):
         discovery link exists) / TEST_DATA_PRESENT (live data while any discovery_test link exists) / NO_MATCHING_RUN /
         ASSET_SYNC_CONFLICT (retryable), 422 SOURCE_CODE_INVALID / TEST_DATA_INVALID / USER_ID_INVALID / TOO_MANY_DEVICES,
         503 ASSET_SYNC_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE (retryable, also a lock not obtained in 5 seconds)."""
+
+    def replay_unresolved(self, source_code: str, *, accept_test_data: bool) -> dict[str, Any]:
+        """One transaction. This source's records refused as ASSET_UNRESOLVED whose external id is now linked in its building run
+        through the normal ingestion checks, as a new batch (connector ``anzma.core-replay``, BACKFILL) of the same source; the
+        back-date and future limits and the fact's received_at use each record's first receipt. A record that fails now is kept in
+        ingestion_rejections with its new reason. Each refused record is replayed once; at most 5000 distinct records per call.
+        Record kinds no working key of the source may ingest wait. The source's health columns are not changed. A source with a
+        test-data discovery run is replayed only when ``accept_test_data`` and no live discovery run or link exists (else all zero).
+        Records Core's replay refused are never replayed again.
+
+        Returns {source_code, accepted, duplicate, rejected}. IngestionError: 404 SOURCE_NOT_FOUND, 403 SOURCE_DISABLED,
+        409 REPLAY_CONFLICT (retryable), 503 REPLAY_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE (retryable)."""
 
 
 def asset_sync(db: ConnectionProvider) -> AssetSync:

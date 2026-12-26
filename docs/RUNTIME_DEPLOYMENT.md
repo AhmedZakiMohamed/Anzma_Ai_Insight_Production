@@ -74,7 +74,7 @@ The building must already exist with that `building_code`.
 **Asset mapping has two layers, and both must agree.** The adapter's Site Mapping decides which points the adapter reads. Core's identity mapping
 (`--map`, `ingestion_admin.py map-asset`) decides which external ids Core accepts for that source. A vendor id with no Core mapping is **rejected**
 (`ASSET_UNRESOLVED`) and kept with its payload in `ingestion_rejections`. If that is the only reason, the run still completes and the instance stays
-`RUNNING` (so discovery can list the devices); the records are not in the event/telemetry tables, and nothing replays them yet. Telemetry additionally needs the
+`RUNNING` (so discovery can list the devices); the records are not in the event/telemetry tables until the id is linked and Core replays them (only with `ANZMA_DISCOVERY_CREATE_ASSETS=1`, section 4). Telemetry additionally needs the
 metric registered in Core and compatible with the asset's system type, with the canonical unit (`UNIT_MISMATCH` otherwise).
 Core's back-date limit (default 90 days, per source `set-backdate-limit`) applies to old timestamps.
 
@@ -95,7 +95,19 @@ Discovery (section 8) also reads two OPTIONAL top-level fields of the instance f
 (without it the discover route answers `409 INSTANCE_NOT_READY`) and `"simulator": true` for a simulator-backed instance, whose snapshot then says
 `evidence_origin` `lab_restored_backup` instead of `live_customer_site` (owner decision O3; Core stores only live snapshots unless the test switch below is on). A test install may accept test data (`ANZMA_DISCOVERY_ACCEPT_TEST_DATA=1`). The reference REST adapter is always marked as test data.
 
-**Creating assets from discovery (off by default).** With `ANZMA_DISCOVERY_CREATE_ASSETS=1` (exactly `1`), a successful discovery run and an engineer's placement create or update Core assets, locations and links for the qualifying devices of every source in that building. **A link can never be removed; turning the switch off only stops new writes.** Before turning it on:
+**Creating assets from discovery (off by default).** With `ANZMA_DISCOVERY_CREATE_ASSETS=1` (exactly `1`), a successful discovery run and an engineer's placement create or update Core assets, locations and links for the qualifying devices of every source in that building. **A link can never be removed; turning the switch off only stops new writes.** The same switch turns on the replay of earlier refused records (`docs/INGESTION_CONTRACT.md`, "Replay"): after the run, events sent before the link existed appear with their own times, and the alert rules (they run every 60 s over the 30 days before the newest record) may raise alerts for them. The preview does not show them.
+
+**Lab data: use a separate source, or better a separate database.** Records carry no test marker. A source with both a test-data and a live discovery run is never replayed, but a source that sent lab records and only ever ran discovery live cannot be told apart.
+
+Records the replay refuses are logged as a warning (`anzma.ingestion`: source, count, batch id). Read them with `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`:
+
+```sql
+SELECT r.record_index, r.record_type, r.external_id, r.reason_code, r.message
+FROM ingestion_rejections r JOIN ingestion_batches b USING (ingestion_batch_id)
+WHERE b.batch_id = '<batch id from the warning>' ORDER BY r.record_index;
+```
+
+Before turning it on:
 
 1. Run discovery with the switch empty.
 2. Read the preview, once per building (it writes nothing): `docker compose exec api python scripts/preview_assets.py --source <any source_code of the building>`. It lists what would be created and, for every other device, why not. Run it at a quiet time: while it runs, mapping a device by hand waits and a real creation is skipped after 5 s; a preview of test data also makes every new discovery run wait.

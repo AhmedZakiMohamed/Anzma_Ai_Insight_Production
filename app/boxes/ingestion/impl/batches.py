@@ -4,11 +4,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import math
 import re
+import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.boxes.db.api import json_param
 from app.boxes.ingestion.errors import IdentityNotFound, IngestionError, RecordRejected
@@ -23,6 +23,7 @@ FUTURE_TOLERANCE = timedelta(minutes=5)
 ASSET_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 REASON_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 QUALITY = {"GOOD", "UNCERTAIN", "BAD"}
+REPLAY_CONNECTOR = "anzma.core-replay"   # alerts skips it when it reads a source's latest connector status
 SCOPES = {"telemetry": "ingest:telemetry", "event": "ingest:event", "state": "ingest:state"}
 
 
@@ -177,7 +178,8 @@ def _validate_record(cur, source: dict[str, Any], building_code: str, record: An
         if metric["unit"] != unit:
             raise RecordRejected("UNIT_MISMATCH", f"unit '{unit}' does not match canonical unit '{metric['unit']}'.")
         observed_at = _observed_at(record, source, received_at)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not -sys.float_info.max <= value <= sys.float_info.max:   # NaN, infinity, an int no float holds
             raise RecordRejected("INVALID_VALUE", "value must be a finite JSON number.")
         if metric["min_plausible"] is not None and float(value) < float(metric["min_plausible"]):
             quality = "BAD"
@@ -196,7 +198,7 @@ def _validate_record(cur, source: dict[str, Any], building_code: str, record: An
         if not isinstance(event_type, str):
             raise RecordRejected("SCHEMA_INVALID", "event_type must be a string.")
         severity = record.get("severity", "INFO")
-        if not isinstance(severity, str) or severity.upper() not in {"INFO", "WARNING", "CRITICAL"}:
+        if not isinstance(severity, str) or severity.lower() not in {"info", "warning", "critical"}:
             raise RecordRejected("SCHEMA_INVALID", "severity must be INFO, WARNING, or CRITICAL.")
         details = _opaque(record.get("details"), "details") or {}
         cur.execute(
@@ -352,6 +354,9 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
         raise IngestionError(422, "SCHEMA_INVALID", "source.connector_status must be an object.", batch_id=batch_text)
     if connector_status is not None and len(json.dumps(connector_status, separators=(",", ":")).encode("utf-8")) > MAX_OPAQUE_BYTES:
         raise IngestionError(422, "SCHEMA_INVALID", "source.connector_status exceeds 8 KiB.", batch_id=batch_text)
+    connector = body.get("source", {}).get("connector")
+    if isinstance(connector, dict) and connector.get("name") == REPLAY_CONNECTOR:
+        raise IngestionError(422, "SCHEMA_INVALID", "source.connector.name is reserved for Core.", batch_id=batch_text)
     records = body.get("records")
     if not isinstance(records, list) or len(records) > MAX_RECORDS:
         raise IngestionError(413, "BATCH_TOO_LARGE", "records must contain no more than 5000 items.", batch_id=batch_text)
@@ -371,24 +376,64 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
                    AND status NOT IN ('DISABLED','ERROR') FOR UPDATE""", (source["source_id"],))
     if not cur.fetchone():
         raise IngestionError(403, "SOURCE_DISABLED", "This source is disabled.", batch_id=batch_text)
-    delivery_mode = body.get("delivery_mode", "LIVE")
+    batch_pk = _insert_batch(cur, source, batch_uuid, payload_hash, received_at, sent_at, body["source"]["connector"],
+                             body.get("delivery_mode", "LIVE"), connector_status)
+    response, rejected = _store_records(cur, source, body["building_code"], batch_pk, batch_text,
+                                        [(record, received_at) for record in records], received_at)
+    accepted_count, duplicate_count = response["counts"]["accepted"], response["counts"]["duplicate"]
+    rejected_count = response["counts"]["rejected"]
+    last_success_at = received_at if accepted_count + duplicate_count > 0 or not records else None
+    if rejected_count:
+        first_rejection = rejected[0]
+        last_error = f"{first_rejection['reason_code']}: {first_rejection['message']}"[:500]
+        cur.execute(
+            """UPDATE data_sources
+               SET last_received_at=%s, last_success_at=COALESCE(%s,last_success_at),
+                   last_error_at=%s, last_error=%s
+               WHERE source_id=%s""",
+            (received_at, last_success_at, received_at, last_error, source["source_id"]),
+        )
+    else:
+        cur.execute(
+            """UPDATE data_sources SET last_received_at=%s, last_success_at=COALESCE(%s,last_success_at)
+               WHERE source_id=%s""",
+            (received_at, last_success_at, source["source_id"]),
+        )
+    return response, False
+
+
+def replay_batch(cur, source: dict[str, Any], items: list[tuple[dict[str, Any], datetime]],
+                 now: datetime) -> tuple[int, str, dict[str, int]]:
+    """Records Core refused earlier, as a new batch of the same source. Each item is (record, first receipt): the time the age
+    limits are measured from and the fact's received_at. The source's health columns are not touched: nothing was received."""
+    batch_text = str(uuid4())
+    batch_pk = _insert_batch(cur, source, batch_text, json_hash({"records": [record for record, _ in items]}), now, now,
+                             {"name": REPLAY_CONNECTOR, "version": CONTRACT_VERSION}, "BACKFILL", None)
+    response, _ = _store_records(cur, source, source["building_code"], batch_pk, batch_text, items, now)
+    return batch_pk, batch_text, {k: response["counts"][k] for k in ("accepted", "duplicate", "rejected")}
+
+
+def _insert_batch(cur, source, batch_uuid, payload_hash, received_at, sent_at, connector, delivery_mode, connector_status) -> int:
     cur.execute(
         """INSERT INTO ingestion_batches
            (source_id,batch_id,contract_version,payload_sha256,received_at,sent_at,connector_name,connector_version,
             delivery_mode,connector_status,received_count,accepted_count,duplicate_count,rejected_count,response_payload)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,0,0,'{}'::jsonb) RETURNING ingestion_batch_id""",
         (source["source_id"], batch_uuid, CONTRACT_VERSION, payload_hash, received_at, sent_at,
-         body["source"]["connector"]["name"], body["source"]["connector"]["version"], delivery_mode,
+         connector["name"], connector["version"], delivery_mode,
          json_param(cur, connector_status) if connector_status is not None else None),
     )
-    batch_pk = cur.fetchone()["ingestion_batch_id"]
+    return cur.fetchone()["ingestion_batch_id"]
 
+
+def _store_records(cur, source, building_code, batch_pk, batch_text, items, batch_received_at) -> tuple[dict, list[dict]]:
+    """Check and store each (record, received_at), keep the refused ones, close the batch row. Returns (response, rejected)."""
     results, rejected, warnings = [], [], []
     accepted_count = duplicate_count = rejected_count = 0
-    for index, record in enumerate(records):
+    for index, (record, received_at) in enumerate(items):
         kind = record.get("record_type") if isinstance(record, dict) else None
         try:
-            kind, validated, row_warnings = _validate_record(cur, source, body["building_code"], record, received_at)
+            kind, validated, row_warnings = _validate_record(cur, source, building_code, record, received_at)
             warnings.extend({"index": index, **warning} for warning in row_warnings)
             outcome, record_id = _insert_record(cur, source, batch_pk, CONTRACT_VERSION, kind, validated, received_at)
             if outcome == "accepted":
@@ -411,11 +456,13 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
                              "message": exc.message, "payload": payload, "external_id": external_id})
 
     status = "PARTIAL" if rejected_count else "ACCEPTED"
+    if items and accepted_count == 0 and duplicate_count == 0:
+        status = "REJECTED"
     response = {
         "batch_id": batch_text, "status": status,
-        "received_at": received_at.isoformat(timespec="microseconds").replace("+00:00", "Z"),
+        "received_at": batch_received_at.isoformat(timespec="microseconds").replace("+00:00", "Z"),
         "contract_version": CONTRACT_VERSION,
-        "counts": {"received": len(records), "accepted": accepted_count,
+        "counts": {"received": len(items), "accepted": accepted_count,
                    "duplicate": duplicate_count, "rejected": rejected_count},
         "results": results,
         "rejected": [{"index": row["record_index"], "record_type": row["record_type"],
@@ -435,28 +482,6 @@ def process_batch(cur, source: dict[str, Any], body: dict[str, Any], received_at
     cur.execute(
         """UPDATE ingestion_batches SET received_count=%s, accepted_count=%s, duplicate_count=%s, rejected_count=%s,
                response_payload=%s WHERE ingestion_batch_id=%s""",
-        (len(records), accepted_count, duplicate_count, rejected_count, json_param(cur, response), batch_pk),
+        (len(items), accepted_count, duplicate_count, rejected_count, json_param(cur, response), batch_pk),
     )
-    last_success_at = received_at if accepted_count + duplicate_count > 0 or not records else None
-    if rejected_count:
-        first_rejection = rejected[0]
-        last_error = f"{first_rejection['reason_code']}: {first_rejection['message']}"[:500]
-        cur.execute(
-            """UPDATE data_sources
-               SET last_received_at=%s, last_success_at=COALESCE(%s,last_success_at),
-                   last_error_at=%s, last_error=%s
-               WHERE source_id=%s""",
-            (received_at, last_success_at, received_at, last_error, source["source_id"]),
-        )
-    else:
-        cur.execute(
-            """UPDATE data_sources SET last_received_at=%s, last_success_at=COALESCE(%s,last_success_at)
-               WHERE source_id=%s""",
-            (received_at, last_success_at, source["source_id"]),
-        )
-    if records and accepted_count == 0 and duplicate_count == 0:
-        response["status"] = "REJECTED"
-        cur.execute("UPDATE ingestion_batches SET response_payload=%s WHERE ingestion_batch_id=%s",
-                    (json_param(cur, response), batch_pk))
-    return response, False
-
+    return response, rejected

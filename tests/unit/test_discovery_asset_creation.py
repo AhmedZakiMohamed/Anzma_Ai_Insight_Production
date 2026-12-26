@@ -41,6 +41,17 @@ class SyncFailed(Exception):
 class Sync:
     def __init__(self, db, fail=None):
         self.db, self.calls, self.fail = db, [], fail or {}
+        self.replays, self.replay_fail, self.accept, self.waiting = [], {}, [], {}   # waiting: calls that still find records
+
+    def replay_unresolved(self, source_code, *, accept_test_data):
+        self.accept.append(accept_test_data)
+        assert all(c.closed for c in self.db.opened), "called inside an open discovery transaction"
+        self.replays.append(source_code)
+        if source_code in self.replay_fail:
+            raise self.replay_fail[source_code]
+        found = self.waiting.get(source_code, [])
+        accepted, duplicate, rejected = found.pop(0) if found else (0, 0, 0)
+        return {"source_code": source_code, "accepted": accepted, "duplicate": duplicate, "rejected": rejected}
 
     def sync_assets(self, source_code, devices, *, test_data, user_id=None):
         assert all(c.closed for c in self.db.opened), "called inside an open discovery transaction"
@@ -129,6 +140,50 @@ def test_an_unavailable_database_stops_after_one_wait_and_other_refusals_do_not(
         c_dev = next(d for d in report["devices"] if d["external_id"] == "c-dev")
         assert (c_dev["outcome"], c_dev["reason"]) == (("not_tried", code) if status == 503 else ("created", None))
         assert next(s for s in report["sources"] if s["source_code"] == "A")["error"] == code
+
+
+# ---------------------------------------------------------------- replay of refused records
+def test_after_the_sync_every_source_with_a_run_is_replayed_even_with_nothing_to_link(store):
+    box, sync = make()
+    seed(box)   # B has no linkable device: ids linked by hand must still be picked up
+    box.run_discovery_from_nodes("A", tree(node("d", "device", "r")))
+    assert sync.replays == ["A", "B", "C"] and "B" not in [c[0] for c in sync.calls]
+
+
+def test_after_a_run_replay_repeats_until_nothing_is_left_and_after_a_placement_once(store):
+    box, sync = make(accept_test_data=True)
+    sync.waiting["A"] = [(5000, 0, 0), (0, 3, 0), (0, 0, 2)]
+    box.run_discovery_from_nodes("A", tree(node("d", "device", "r"), node("loose", "device")))
+    assert sync.replays == ["A"] * 4 and sync.accept == [True] * 4
+    sync.replays.clear()
+    sync.waiting["A"] = [(5000, 0, 0), (1, 0, 0)]
+    box.place_item("A", "loose", 7, site_sources=("A",), parent_external_id="r")
+    assert sync.replays == ["A"]
+
+
+def test_the_preview_path_never_replays(store):
+    box, sync = make()
+    seed(box)
+    box.create_assets("B")
+    assert sync.replays == []
+
+
+def test_a_failing_replay_never_fails_the_run_or_the_placement(store, caplog):
+    box, sync = make()
+    sync.replay_fail["A"] = SyncFailed(403, "SOURCE_DISABLED")
+    seed(box)
+    run = box.run_discovery_from_nodes("A", tree(node("d", "device", "r"), node("loose", "device")))
+    placed = box.place_item("A", "loose", 7, site_sources=("A",), parent_external_id="r")
+    assert run.node_count == 5 and placed["parent_external_id"] == "r" and sync.replays == ["A", "B", "C"] * 2
+    assert "SOURCE_DISABLED" in caplog.text and "canary" not in caplog.text
+
+
+def test_an_unavailable_database_stops_the_replays(store):
+    box, sync = make()
+    sync.replay_fail["A"] = SyncFailed(503, "SERVICE_UNAVAILABLE")
+    seed(box)
+    box.run_discovery_from_nodes("A", tree(node("d", "device", "r")))
+    assert sync.replays == ["A"]
 
 
 # ---------------------------------------------------------------- what is passed on

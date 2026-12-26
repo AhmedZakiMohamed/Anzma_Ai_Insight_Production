@@ -6,7 +6,7 @@ WITH expected_tables(name) AS (VALUES
   ('buildings'),('locations'),('system_types'),('assets'),('metric_types'),('event_types'),
   ('metric_type_system_compat'),('event_type_system_compat'),('telemetry_records'),('event_records'),
   ('alerts'),('incidents'),('scenario_runs'),('schema_migrations'),('data_sources'),('source_credentials'),
-  ('asset_external_ids'),('ingestion_batches'),('ingestion_rejections'),('equipment_state_records'),
+  ('asset_external_ids'),('ingestion_batches'),('ingestion_rejections'),('ingestion_rejection_replays'),('equipment_state_records'),
   ('reporting_expectations'),('data_gaps'),('series_freshness_current'),('source_liveness_current'),
   ('source_liveness_transitions'),('data_gap_cause_history'),('asset_state_current'),('asset_state_history'),
   ('users'),('permissions'),('roles'),('user_roles'),('role_permissions'),('role_scopes'),('audit_log'),

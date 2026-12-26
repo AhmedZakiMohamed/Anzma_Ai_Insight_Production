@@ -224,7 +224,7 @@ class DiscoveryImpl:
             now = {**setting, **values, **({"parent_source": parent_source or source_code} if "parent_external_id" in values else {})}
             if now.get("parent_source") not in (source_code, *site_sources):   # say nothing about a source the caller cannot see
                 now = {**now, "parent_source": None, "parent_external_id": None}
-        self._create_after(source_code, user_id)
+        self._create_after(source_code, user_id, drain=False)   # a person is waiting: one replay call per source
         return {"source": source_code, "external_id": external_id,
                 **{k: now.get(k) for k in ("parent_source", "parent_external_id", "system")}}
 
@@ -305,14 +305,34 @@ class DiscoveryImpl:
                 d.update(outcome=result["outcome"], reason=result["reason"])
         return report
 
-    def _create_after(self, source_code: str, user_id: int | None = None) -> None:
+    def _create_after(self, source_code: str, user_id: int | None = None, *, drain: bool = True) -> None:
         """After a committed run or placement. A failure changes neither; the next run or placement tries again."""
         if self._asset_sync is None:
             return
         try:
-            self.create_assets(source_code, user_id=user_id)
+            report = self.create_assets(source_code, user_id=user_id)
         except Exception as exc:
             logger.warning("asset creation after discovery of %s failed: %s", source_code, getattr(exc, "code", None) or type(exc).__name__)
+            return
+        self._replay([s["source_code"] for s in report["sources"] if s["run_id"]], drain)   # not in create_assets: the preview writes nothing
+
+    def _replay(self, source_codes: list[str], drain: bool) -> None:
+        """Records refused while their id had no link. Every source, so that ids linked by hand are picked up too. ``drain``:
+        call again until a call finds nothing (each call is bounded and marks what it did)."""
+        for code in source_codes:
+            try:
+                while True:
+                    out = self._asset_sync.replay_unresolved(code, accept_test_data=self._accept_test_data)
+                    if not (out["accepted"] or out["duplicate"] or out["rejected"]):
+                        break
+                    logger.info("replay of source %s: accepted %d, duplicate %d, rejected %d", code, out["accepted"], out["duplicate"],
+                                out["rejected"])
+                    if not drain:
+                        break
+            except Exception as exc:   # its text is never logged
+                logger.warning("replay for source %s failed: %s", code, getattr(exc, "code", None) or type(exc).__name__)
+                if getattr(exc, "status", None) == 503:
+                    return
 
     def latest_tree(self, source_code, view="physical") -> DiscoveryTree:
         if view not in VIEWS:
