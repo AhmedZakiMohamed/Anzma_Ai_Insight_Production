@@ -502,7 +502,7 @@ Full rules in `CONNECTOR_ARCHITECTURE.md` §7. Contract-level rules:
 
 Resolution: `(source, external_id)` → asset through `asset_external_ids`. An `asset_code` is accepted only for assets in the source's own building.
 
-**Unmapped devices.** A record whose `external_id` has no mapping is **rejected** with `ASSET_UNRESOLVED`. A record never creates an asset. (Core can create assets from a source's discovered inventory, `sync_assets`, migration 034; nothing calls it yet.) The rejected payload plus `source_id` and `external_id` are kept in `ingestion_rejections`; `v_unmapped_external_assets` reports source, external ID, count, first seen, and last seen. After mapping, the connector (or a replay tool) resends the records in a **new** batch. `ASSET_NOT_PERMITTED` is returned when a known asset resolves outside the authenticated source's building.
+**Unmapped devices.** A record whose `external_id` has no mapping is **rejected** with `ASSET_UNRESOLVED`. A record never creates an asset. (Core can create assets from a source's discovered inventory, `sync_assets`, migration 034: Discovery calls it after a run or a placement, only on an install with `ANZMA_DISCOVERY_CREATE_ASSETS=1`; default off. See `docs/RUNTIME_DEPLOYMENT.md` section 4.) The rejected payload plus `source_id` and `external_id` are kept in `ingestion_rejections`; `v_unmapped_external_assets` reports source, external ID, count, first seen, and last seen. After mapping, the connector (or a replay tool) resends the records in a **new** batch. The bundled connectors treat a committed batch whose rejections are **all** `ASSET_UNRESOLVED` as delivered and move on (also when it answers `422`); they do not resend those records, and Core has no replay yet. `ASSET_NOT_PERMITTED` is returned when a known asset resolves outside the authenticated source's building.
 
 ---
 
@@ -826,6 +826,7 @@ Database-unavailable `503` responses set `retryable: true`; retry the same `batc
 | Response | Connector action |
 |---|---|
 | `200` (`ACCEPTED` / `PARTIAL`) | Done. Keep rejected records for operator review; do not resend them unchanged. |
+| `422` with `status: REJECTED` where every rejection is `ASSET_UNRESOLVED` | Done: Core has committed and kept the records. Do not stop the connector for this. |
 | `422`, `400`, `401`, `403`, `409`, `413` | Do not retry blindly. Fix the cause (credentials, mapping, payload, size). |
 | Database `503`, network error | Retry the **same batch with the same `batch_id`** and exponential backoff with jitter. For schema-not-applied `503`, wait until migrations 006–008 are deployed. |
 

@@ -134,6 +134,8 @@ services:
       ANZMA_DISCOVERY_SOURCE_MAP: ${ANZMA_DISCOVERY_SOURCE_MAP:-}
       ANZMA_DISCOVERY_TIMEOUT_SECONDS: ${ANZMA_DISCOVERY_TIMEOUT_SECONDS:-700}
       ANZMA_DISCOVERY_ACCEPT_TEST_DATA: ${ANZMA_DISCOVERY_ACCEPT_TEST_DATA:-}
+      # Off unless exactly 1. Creates Core assets after discovery; a created link cannot be removed. Preview first.
+      ANZMA_DISCOVERY_CREATE_ASSETS: ${ANZMA_DISCOVERY_CREATE_ASSETS:-}
     # PostgreSQL and a successful migration pass are hard dependencies. The
     # app falls back gracefully when Ollama is down or the model is downloading.
     depends_on:

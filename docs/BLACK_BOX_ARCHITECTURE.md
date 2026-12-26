@@ -17,13 +17,15 @@ This is the one place that says what the code is **now**; the sections below kee
 
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
-| config | 2.4.0 | alerts | 1.0.0 |
-| db | 4.1.0 | chat | 2.0.0 |
+| config | 2.5.0 | alerts | 1.0.0 |
+| db | 4.2.0 | chat | 2.0.0 |
 | identity | 3.3.0 | dashboards | 3.0.0 |
 | model | 1.2.0 | ingestion | 1.7.0 |
-| analytics | 1.0.0 | discovery | 2.0.0 |
+| analytics | 1.0.0 | discovery | 2.1.0 |
 
-**Ingestion 1.7.0 / DB 4.1.0 (2026-12-23; charts stage 2; fakes only; migration 034).** `asset_sync(db).sync_assets` (in-process, not on `IngestAPI`) creates locations, assets and links from discovered devices; Discovery's private `impl/qualify.py` decides who qualifies. No caller yet.
+**Discovery 2.1.0 / Config 2.5.0 / DB 4.2.0 (2026-12-23; charts stage 3; MINOR, additive; no migration).** After a committed discovery run or placement, Discovery calls Ingestion's asset sync through a port (`discovery_box(asset_sync=)`; the Container passes it only when `ANZMA_DISCOVERY_CREATE_ASSETS=1`, default off). All sources of the Core building qualify together (`db.building_source_codes`), then one sync per source with its run's `test_data`. A failure never reaches the run or placement. `create_assets` is also what `scripts/preview_assets.py` runs on a rolled-back connection. This ends "no route creates a Core row".
+
+**Ingestion 1.7.0 / DB 4.1.0 (2026-12-23; charts stage 2; fakes only; migration 034).** `asset_sync(db).sync_assets` (in-process, not on `IngestAPI`) creates locations, assets and links from discovered devices; Discovery's private `impl/qualify.py` decides who qualifies. Called since charts stage 3 (above).
 
 **Discovery 2.0.0 / DB 4.0.0 / Dashboards 3.0.0 (2026-12-23; connector-labels stage 6, fakes only; MAJOR).** The word list and the review step are removed: `impl/classify.py`, `review.py`, `matching.py`, `db/impl/discovery_class_rows.py`, the methods `classify_latest` / `latest_classification` / `proposals` / `decide`, their types, `SourceHealth.classification`, the `classification` health check and the routes `GET /api/v1/discovery/{source}/proposals` and `POST .../proposals/{id}/decision`. Nothing infers what a node is: estate counts and node `kind` are the connector's role label (unlabelled = `other`), and safety items carry `safety` plus `safety_confirmed` (false when unknown). The migration 029 / 030 tables stay, no longer written. The dated paragraphs below that mention classification, proposals or decisions are history, not current behaviour.
 

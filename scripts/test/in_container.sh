@@ -30,7 +30,7 @@ c = psycopg.connect(host="db", port=5432, dbname="postgres", user=os.environ["PG
 for name in ["anzma_e2_it", "anzma_e3_it", "anzma_e4a_it", "anzma_e4b_it", "anzma_e5_it", "anzma_g3_template",
              "anzma_account_tokens_test", "anzma_admin_api_test", "anzma_personal_access_test",
              "anzma_dashboard_builder_test", "anzma_g1_it", "anzma_char_it",
-             "anzma_asset_sync_it", "anzma_verify_it", "anzma_backup_it", "anzma_restore_src_it", "anzma_users_it", "anzma_g3_parity_it", "anzma_e2e_s1_it"]:
+             "anzma_asset_sync_it", "anzma_asset_create_it", "anzma_verify_it", "anzma_backup_it", "anzma_restore_src_it", "anzma_users_it", "anzma_g3_parity_it", "anzma_e2e_s1_it"]:
     c.execute(f'CREATE DATABASE "{name}" TEMPLATE "anzma"')
     print("created", name)
 PY
@@ -49,7 +49,7 @@ SEPARATE=(test_freshness_admin test_freshness_schema test_freshness_job test_fre
           test_data_integrity test_day2_integration test_frontend_api
           test_tool_runner_sql test_devices_offline_frequency_sql test_maintenance_candidates_sql
           test_identity_lock_sql test_doors_after_hours_sql
-          test_asset_sync_store)
+          test_asset_sync_store test_asset_creation)
 IGN=(); for f in "${SEPARATE[@]}"; do IGN+=(--ignore=$I/$f.py); done
 
 start A_main        env PGDATABASE=anzma "${PT[@]}" $I "${IGN[@]}"
@@ -72,6 +72,7 @@ for f in test_data_integrity test_day2_integration test_frontend_api; do   # scr
 done
 
 start F_asset_sync  env PGDATABASE=anzma_asset_sync_it ANZMA_ASSET_SYNC_TESTS=1 "${PT[@]}" $I/test_asset_sync_store.py
+start F_asset_create env PGDATABASE=anzma_asset_create_it ANZMA_ASSET_CREATE_TESTS=1 "${PT[@]}" $I/test_asset_creation.py
 
 # G1: the Core API runs as a process inside this container (the connector e2e test hard-codes
 # http://127.0.0.1:8000) on the stack's own database anzma_g1_it. Admin user, source, key and mappings

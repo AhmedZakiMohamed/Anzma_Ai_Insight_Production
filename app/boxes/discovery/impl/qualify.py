@@ -26,7 +26,7 @@ def _sync_accepts(node: TreeNode, room: str | None) -> bool:
 
 
 def _places(sources) -> dict:
-    """(source_code, external_id) of every device under a floor -> (building number, floor number, room name, ambiguous building)."""
+    """(source_code, external_id) of every device under a floor -> (building number, floor number, room name, held by a many-building source)."""
     # build_site keeps a device without a system out of the floors, and no system is needed here: give every node a stand-in
     stand_in = [(code, nodes, {**rows, **{n.external_id: {**rows.get(n.external_id, {}), "system": "-"} for n in nodes}})
                 for code, nodes, rows in sources]
@@ -35,12 +35,14 @@ def _places(sources) -> dict:
     found = {}
     for building in build_site(stand_in)["buildings"]:
         number = _client_number(building)
-        # no number, from a source with several buildings: their floors and rooms would share one location name
-        ambiguous = number is None and any(listed[i["source_code"]] > 1 for i in building["items"])
         for floor in building["floors"]:
+            # a floor holding anything of a source that lists several buildings is not linked: a one-building user must gain nothing
+            held = [*floor["items"], *(i for r in floor["rooms"] for i in r["items"]),
+                    *(d for part in (floor, *floor["rooms"]) for s in part["systems"] for d in s["devices"])]
+            many = any(listed[i["source_code"]] > 1 for i in held)
             for room, systems in [(None, floor["systems"]), *((r["name"], r["systems"]) for r in floor["rooms"])]:
                 for device in (d for s in systems for d in s["devices"]):
-                    found[(device["source_code"], device["external_id"])] = (number, _client_number(floor), room, ambiguous)
+                    found[(device["source_code"], device["external_id"])] = (number, _client_number(floor), room, many)
     return found
 
 

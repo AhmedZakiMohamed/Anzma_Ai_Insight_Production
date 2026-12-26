@@ -84,7 +84,42 @@ def test_test_sources_has_no_default():
 
 def test_with_two_buildings_an_unnumbered_one_is_not_linked():
     nodes = [*tree(node("d", "device", "f")), node("b2", "building"), node("g", "floor", "b2", number="3"), node("e", "device", "g")]
-    assert reasons(qualify([("s", nodes, {})], test_sources=())) == {("s", "d"): None, ("s", "e"): "building_not_numbered"}
+    assert reasons(qualify([("s", nodes, {})], test_sources=())) == {("s", "d"): "building_not_numbered", ("s", "e"): "building_not_numbered"}
+
+
+def test_a_source_of_two_numbered_buildings_links_nothing():
+    nodes = [*tree(node("d", "device", "f")), node("b2", "building", number="13"), node("g", "floor", "b2", number="3"), node("e", "device", "g")]
+    assert reasons(qualify([("s", nodes, {})], test_sources=())) == {("s", "d"): "building_not_numbered", ("s", "e"): "building_not_numbered"}
+
+
+def test_a_missing_second_building_does_not_let_the_other_borrow_a_number():
+    many = [node("x", "building"), node("y", "building", status="missing"), node("f", "floor", "x", number="4"), node("e", "device", "f")]
+    rows = qualify([("a", [node("b", "building", number="12")], {}), ("b", many, {})], test_sources=())
+    assert reasons(rows) == {("b", "e"): "building_not_numbered"}
+
+
+@pytest.mark.parametrize("held", ["floor", "room", "room_of_the_floor", "device"])
+def test_a_floor_or_room_holding_items_of_a_many_building_source_is_refused(held):
+    one_building = [*tree(node("on_floor", "device", "f"), node("in_room", "device", "r"))]
+    towers = [node("x", "building", number="12"), node("y", "building", number="13")]
+    placed = {}
+    if held == "floor":
+        towers.append(node("f3", "floor", "x", number="3"))
+    elif held == "device":
+        towers.append(node("e", "device"))
+        placed = {"e": {"parent_source": "a", "parent_external_id": "f"}}
+    else:
+        towers.append(node("r2", "room", name="Plant" if held == "room" else "Other"))
+        placed = {"r2": {"parent_source": "a", "parent_external_id": "f"}}
+    rows = qualify([("a", one_building, {}), ("b", towers, placed)], test_sources=())
+    assert {k: v for k, v in reasons(rows).items() if k[0] == "a"} == {("a", "on_floor"): "building_not_numbered",
+                                                                      ("a", "in_room"): "building_not_numbered"}
+
+
+def test_another_floor_of_the_same_building_is_still_linked():
+    towers = [node("x", "building", number="12"), node("y", "building", number="13"), node("f9", "floor", "x", number="9")]
+    rows = qualify([("a", tree(node("d", "device", "f")), {}), ("b", towers, {})], test_sources=())
+    assert reasons(rows) == {("a", "d"): None}
 
 
 def test_placed_on_a_floor_of_another_sources_unnumbered_buildings():

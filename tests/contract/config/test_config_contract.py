@@ -16,7 +16,7 @@ def box(request):
 
 
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "2.4.0"
+    assert api.CONTRACT_VERSION == "2.5.0"
     assert list(inspect.signature(api.ConfigAPI.load_settings).parameters) == ["self", "environ"]
     assert list(inspect.signature(api.ConfigAPI.health).parameters) == ["self"]
 

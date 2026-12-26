@@ -24,7 +24,7 @@ from app.boxes.discovery.errors import DiscoveryError, GatewayError  # noqa: F40
 from app.boxes.discovery.types import (GAP_REASONS, KIND_UNCLASSIFIED, MAX_NODES, ROLES,  # noqa: F401  (re-exported)
                                        DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, RawNode, RunDiff, SourceHealth, TreeNode)
 
-CONTRACT_VERSION = "2.0.0"   # 2.0.0: the word list and review are gone: classify_latest, latest_classification, proposals, decide, their types and SourceHealth.classification removed; confirmed_safety added (MAJOR, connector-labels stage 6). 1.10.0: site_tree / place_item / confirm_safety and node labels (migration 033); single_building_run is decided by the labels and source_health no longer needs a classification (documented-behaviour change; MINOR). 1.9.0: discovery_box(accept_test_data=) lets a test install discover data marked lab_restored_backup (off by default; MINOR, additive). 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
+CONTRACT_VERSION = "2.1.0"   # 2.1.0: create_assets and discovery_box(asset_sync=): assets after a run or placement, off unless the port is passed (MINOR, additive). 2.0.0: the word list and review are gone: classify_latest, latest_classification, proposals, decide, their types and SourceHealth.classification removed; confirmed_safety added (MAJOR, connector-labels stage 6). 1.10.0: site_tree / place_item / confirm_safety and node labels (migration 033); single_building_run is decided by the labels and source_health no longer needs a classification (documented-behaviour change; MINOR). 1.9.0: discovery_box(accept_test_data=) lets a test install discover data marked lab_restored_backup (off by default; MINOR, additive). 1.8.0: single_building_run (which run a caller of one building may read; MINOR, additive). 1.7.0: a strong safety item is auto_approved (flag and audit line kept; owner decision 2026-12-21, documented-behaviour change, MINOR). 1.6.0: source_health (the one healthy rule, moved out of the gaps route; MINOR, additive). 1.5.0: latest_classification (which discovery run the newest classification was made from; slice 4; MINOR, additive). 1.4.0: latest_tree(view=) physical | logical, DiscoveryTree.view, discover_now classifies after a success (3.6 to 3.8, no migration; MINOR, additive). 1.3.0: discover_now / discovery_state / sources_due / run_due (slice 2b, in-memory state, no migration; MINOR, additive). 1.2.0: classify_latest / proposals / decide (slice 3, migration 029; MINOR, additive). 1.1.0: every gap reason is stored per node (gaps() returns one Gap per node and reason), RunDiff.returned and DiscoveryRun.returned_count (MINOR, additive). 1.0.0: run_discovery_from_nodes / run_discovery_from_inventory / latest_tree / diff_runs / gaps (slice 1, migration 027)
 
 
 class InventoryStore(Protocol):
@@ -46,6 +46,12 @@ def http_connector_gateway(settings: DiscoverySettings) -> ConnectorGateway | No
         return None
     from app.boxes.discovery.impl.gateway import HttpConnectorGateway   # lazy: impl imports api.py
     return HttpConnectorGateway(settings)
+
+
+class AssetSync(Protocol):
+    """Port for creating Core assets; the Container passes Ingestion's ``asset_sync`` (Discovery never imports that box)."""
+
+    def sync_assets(self, source_code: str, devices: Sequence[dict], *, test_data: bool, user_id: int | None = None) -> dict: ...
 
 
 class DiscoveryAPI(Protocol):
@@ -101,6 +107,15 @@ class DiscoveryAPI(Protocol):
         newer run is 404 SOURCE_NOT_FOUND. The reply names no parent outside ``site_sources`` and the item's source. Stored per source,
         data kind and external_id, wins over the connector, survives rediscovery, audited. Applies no permission or scope. Raises DiscoveryError (404 SOURCE_NOT_FOUND / ITEM_NOT_FOUND, 409 ITEM_NOT_PLACEABLE / PARENT_INVALID,
         422 NOTHING_TO_CHANGE / PLACEMENT_INVALID / SYSTEM_UNKNOWN / DECIDED_BY_INVALID, 503)."""
+
+    def create_assets(self, source_code: str, *, user_id: int | None = None) -> dict:
+        """Create or update the Core assets of every source in ``source_code``'s building (who qualifies: all of them together;
+        writes: one sync per source, with that source's run's test_data; one call at a time in this process). Runs by itself after a run and after ``place_item`` when
+        the box has an ``asset_sync``; then a failure is logged and never reaches the caller. Returns {sources: [{source_code,
+        run_id, test_data, error, counts}], devices: [{source_code, external_id, outcome, reason, device}]}; outcome: the sync's
+        (created / updated / unchanged / skipped / refused), not_linked (did not qualify) or not_tried (an earlier source hit an
+        unavailable database). Applies no permission or scope. Raises DiscoveryError (503 ASSET_CREATION_OFF / SERVICE_UNAVAILABLE,
+        404 SOURCE_NOT_FOUND, 422 SITE_TOO_LARGE)."""
 
     def confirm_safety(self, source_code: str, external_id: str, user_id: int, *, confirmed: Mapping[str, int] | None = None) -> dict:
         """Record that a person checked one safety item; audited. Raises DiscoveryError (404 ITEM_NOT_FOUND, 422 NOTHING_TO_CHANGE when
@@ -163,8 +178,9 @@ def confirmed_safety(box: DiscoveryAPI, source_code: str, run_id: int, nodes: Se
 
 def discovery_box(db: ConnectionProvider, *, inventory_store: InventoryStore | None = None,
                   gateway: ConnectorGateway | None = None, source_map: Sequence[tuple[str, str, str]] = (),
-                  accept_test_data: bool = False) -> DiscoveryAPI:
+                  accept_test_data: bool = False, asset_sync: AssetSync | None = None) -> DiscoveryAPI:
     """The real implementation over the operational connections. ``inventory_store`` and ``gateway`` are the slice 2b ports (None =
-    that link is not configured); ``source_map`` is (source_code, instance_id, connector_id) triples."""
+    that link is not configured); ``source_map`` is (source_code, instance_id, connector_id) triples. ``asset_sync`` None = no run or
+    placement writes Core (the switch ANZMA_DISCOVERY_CREATE_ASSETS is off)."""
     from app.boxes.discovery.impl.box import DiscoveryImpl   # lazy: impl imports api.py
-    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store, gateway, source_map, accept_test_data)
+    return DiscoveryImpl(db, CONTRACT_VERSION, inventory_store, gateway, source_map, accept_test_data, asset_sync)

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.boxes.discovery.api import DiscoveryError, DiscoveryRun, DiscoveryState, DiscoveryTree, RunDiff, SourceHealth
 
-CONTRACT_VERSION = "2.0.0"
+CONTRACT_VERSION = "2.1.0"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 RUN = DiscoveryRun(1, "fake", NOW, True, 0, 0, 0, 0, 0)
 
@@ -30,6 +30,10 @@ class FakeDiscovery:
     def run_discovery_from_inventory(self, source_code, *, evidence_origin="live_customer_site"):
         self._go("run_discovery_from_inventory", source_code, evidence_origin=evidence_origin)
         return RUN
+
+    def create_assets(self, source_code, *, user_id=None):
+        self._go("create_assets", source_code, user_id=user_id)
+        return {"sources": [], "devices": []}
 
     def latest_tree(self, source_code, view="physical"):
         self._go("latest_tree", source_code, view)

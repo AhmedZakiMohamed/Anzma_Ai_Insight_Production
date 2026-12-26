@@ -28,6 +28,13 @@ def find_source_id(cur, source_code: str) -> int | None:
     return row["source_id"] if row else None
 
 
+def building_source_codes(cur, source_code: str) -> list[str]:
+    """The source codes of the Core building of ``source_code`` (itself included), sorted."""
+    cur.execute("""SELECT source_code FROM data_sources WHERE building_id = (SELECT building_id FROM data_sources WHERE source_code = %s)
+                   ORDER BY source_code""", (source_code,))
+    return [r["source_code"] for r in cur.fetchall()]
+
+
 def lock_discovery_source(cur, source_id: int) -> None:
     """Serialise the runs of one source until the transaction ends, so a run always compares with the one before it."""
     cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", (_LOCK_NAMESPACE, int(source_id) % 2_147_483_647))

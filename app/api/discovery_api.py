@@ -1,5 +1,6 @@
 """Discovery routes: read the tree and gaps of one source, start a discovery; place an item and confirm a safety item.
-Routes translate requests; the Discovery box owns every rule. No route here creates or changes a Core row.
+Routes translate requests; the Discovery box owns every rule. Discover-now and a placement create or update Core assets only when
+ANZMA_DISCOVERY_CREATE_ASSETS=1 (the box does it after its own commit).
 Authorization (the middleware already refused users without the permission and narrowed the scopes to the roles that grant it; this
 module checks again, fail closed): reads need ``sources.view``, the writes need ``sources.manage`` (the permission that guards
 source setup). Only building-wide scope rows count, because one source feeds several systems. A source outside the caller's buildings

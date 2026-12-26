@@ -73,7 +73,8 @@ The building must already exist with that `building_code`.
 
 **Asset mapping has two layers, and both must agree.** The adapter's Site Mapping decides which points the adapter reads. Core's identity mapping
 (`--map`, `ingestion_admin.py map-asset`) decides which external ids Core accepts for that source. A vendor id with no Core mapping is **rejected**
-(`ASSET_UNRESOLVED`), the run fails with `CORE_REJECTED` and the instance opens its circuit: it never reports success. Telemetry additionally needs the
+(`ASSET_UNRESOLVED`) and kept with its payload in `ingestion_rejections`. If that is the only reason, the run still completes and the instance stays
+`RUNNING` (so discovery can list the devices); the records are not in the event/telemetry tables, and nothing replays them yet. Telemetry additionally needs the
 metric registered in Core and compatible with the asset's system type, with the canonical unit (`UNIT_MISMATCH` otherwise).
 Core's back-date limit (default 90 days, per source `set-backdate-limit`) applies to old timestamps.
 
@@ -93,6 +94,16 @@ Core's back-date limit (default 90 days, per source `set-backdate-limit`) applie
 Discovery (section 8) also reads two OPTIONAL top-level fields of the instance file (not `settings`, so every adapter can use them): `"source_code": "<Core source code>"`
 (without it the discover route answers `409 INSTANCE_NOT_READY`) and `"simulator": true` for a simulator-backed instance, whose snapshot then says
 `evidence_origin` `lab_restored_backup` instead of `live_customer_site` (owner decision O3; Core stores only live snapshots unless the test switch below is on). A test install may accept test data (`ANZMA_DISCOVERY_ACCEPT_TEST_DATA=1`). The reference REST adapter is always marked as test data.
+
+**Creating assets from discovery (off by default).** With `ANZMA_DISCOVERY_CREATE_ASSETS=1` (exactly `1`), a successful discovery run and an engineer's placement create or update Core assets, locations and links for the qualifying devices of every source in that building. **A link can never be removed; turning the switch off only stops new writes.** Before turning it on:
+
+1. Run discovery with the switch empty.
+2. Read the preview, once per building (it writes nothing): `docker compose exec api python scripts/preview_assets.py --source <any source_code of the building>`. It lists what would be created and, for every other device, why not. Run it at a quiet time: while it runs, mapping a device by hand waits and a real creation is skipped after 5 s; a preview of test data also makes every new discovery run wait.
+3. Set `ANZMA_DISCOVERY_CREATE_ASSETS=1` and recreate **both** services: `docker compose --profile runtime up -d api connector-runtime` (recreating `api` alone leaves the runtime on the old network, unable to reach Core). Assets appear after the next discovery run or placement. **Nobody has to click for that to happen:** with discovery configured, Core checks every 60 s for due sources, and a restart of the connector runtime triggers new runs. So read the preview before this step.
+
+A failure to create assets does not fail discovery; it is logged as a warning (`anzma.discovery`, a fixed code). Successful counts are not shown in the `api` log; run the preview to see what now exists. **It is not retried by itself**, because a healthy source is not due again: press discover-now, place an item, or restart the connector runtime.
+
+The request waits for the creation. A locked table adds about 5 s. Creations run one at a time, so a request can also wait for the one before it, and a very large first run takes longer (not measured).
 
 `source_code` and `building_code` in `settings` must match the provisioned source. Adapter settings are in each adapter's registration module
 (`connectors/<adapter>/registration.py`).
@@ -121,7 +132,8 @@ container will report unhealthy: use another health mechanism in that mode.
   cannot create duplicate rows.
 * 401/403 (key unknown, revoked or lacking scope) are **never retried**; the instance's circuit opens (`FAILED`) until an operator
   fixes the cause and runs `reset`. 400/422 are never retried either (with the outbox, that batch is quarantined and the queue continues; see below). Retryable failures back off (1, 2, 4, 8 s) and open the circuit after `max_consecutive_failures`.
-* A batch is accepted only if Core reports **zero rejected records**; otherwise the run fails (`CORE_REJECTED`).
+* A batch is delivered only if Core reports **zero rejected records**, or every rejected record is `ASSET_UNRESOLVED` and the transaction committed (Core keeps
+  them; a warning with the count is logged). Otherwise the run fails (`CORE_REJECTED`).
 * The circuit state and last success time survive a restart. The state directory must therefore be a persistent volume.
 * **Durable outbox (BACnet/IP, MQTT, EBO EWS; built, tested offline only).** Every batch these adapters build is written to disk in
   `<state dir>/outbox/<instance_id>/pending/` (atomic write, mode 0600, readings only, never a credential) before Core is called, and is removed only after Core
@@ -132,7 +144,7 @@ container will report unhealthy: use another health mechanism in that mode.
   * **Limits per instance:** 72 hours of data and 1 GiB (`outbox_max_hours`, `outbox_max_bytes` in the instance file; hours must be at most 2160, bytes at least 1024). When
     either is exceeded the **oldest** batches are dropped and every record is counted (`dropped_records`, also sent in `source.connector_status` of later batches). A full
     buffer therefore still loses the oldest data. Age is counted from the moment the batch was stored.
-  * **Core rejects a batch** (4xx such as 422 or 413, or a reply with rejected records): the batch moves to `rejected/` (newest 50 kept; the reason category is in the
+  * **Core rejects a batch** (4xx such as 422 or 413, or a reply with rejected records, except rejections that are all `ASSET_UNRESOLVED`, which Core keeps): the batch moves to `rejected/` (newest 50 kept; the reason category is in the
     file name) and is counted (`quarantined_batches`); the rest of the queue continues. **Transient errors** (429, 5xx, timeout) keep the batch and stop that drain.
     401/403 or a protocol error keep the batch and fail the run as before (circuit opens).
   * **Status** (`outbox` per instance): buffered batches/records/bytes, oldest age, dropped and quarantined counts, last drain error category, the two limits. No batch id,
@@ -148,7 +160,7 @@ container will report unhealthy: use another health mechanism in that mode.
 * Real Core + PostgreSQL (needs Docker; builds the images; about 5 minutes; disposable project, torn down at the end):
   `ANZMA_RT_E2E=1 python -m pytest tests/e2e/test_runtime_core_e2e.py -q -s` from the repository root.
   It brings up Core and PostgreSQL, provisions three sources, **stops Core**, starts the runtime, brings Core back, and verifies: recovery without
-  duplicates; the 11 fixture events persisted once; a replay of a batch through the real API; an unmapped source rejected by Core; an unknown key
+  duplicates; the 11 fixture events persisted once; a replay of a batch through the real API; an unmapped source whose records Core rejects and keeps while the instance stays running; an unknown key
   refused with 401; circuits restored after a runtime restart; no secret in any log.
   It generates every secret per run, publishes only one random `127.0.0.1` port and never touches another Compose project or database.
 

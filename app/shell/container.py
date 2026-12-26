@@ -18,7 +18,7 @@ from app.boxes.dashboards.api import dashboards_box
 from app.boxes.db.api import OPERATIONAL_ERRORS, DbUnavailable, db_box
 from app.boxes.discovery.api import discovery_box, http_connector_gateway
 from app.boxes.identity.api import InMemoryTokenBucket, identity_box
-from app.boxes.ingestion.api import ingestion_box, trusted_inventory_store
+from app.boxes.ingestion.api import asset_sync, ingestion_box, trusted_inventory_store
 from app.boxes.model.api import model_box
 from app.shell.health import BoxHealth
 
@@ -60,12 +60,15 @@ class Container:
         # detect / poll intervals of the live feed
         self.alerts = alerts if alerts is not None else alerts_box(self.operational_db, self.model, self.analytics,
                                                                    settings.loops)
-        # Discovery box: the operational connections only (it reads inventory and writes its own tables through the DB box)
+        # Discovery box: the operational connections (it reads inventory and writes its own tables through the DB box). Core assets are
+        # written only through Ingestion's asset sync, passed only when ANZMA_DISCOVERY_CREATE_ASSETS=1
         self.discovery = discovery if discovery is not None else discovery_box(self.operational_db,
                                                                                     inventory_store=trusted_inventory_store(self.operational_db),
                                                                                     gateway=http_connector_gateway(settings.discovery),
                                                                                     source_map=settings.discovery.source_map,
-                                                                                    accept_test_data=settings.discovery.accept_test_data)
+                                                                                    accept_test_data=settings.discovery.accept_test_data,
+                                                                                    asset_sync=asset_sync(self.operational_db)
+                                                                                    if settings.discovery.create_assets else None)
         # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
         # chat route) so a database failure becomes its typed ChatUnavailable. Its discovery tool gets the Discovery API and Ingestion's
         # source_status (Chat may not import either box); Discovery is built first for this

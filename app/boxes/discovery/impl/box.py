@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import contextmanager
 from time import perf_counter
 from typing import Any, Mapping, Sequence
@@ -11,6 +12,7 @@ from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailab
 from app.boxes.discovery.errors import DiscoveryError
 from app.boxes.discovery.impl import adapter, engine, site
 from app.boxes.discovery.impl.attempts import Attempts
+from app.boxes.discovery.impl.qualify import qualify
 from app.boxes.discovery.types import (MAX_LABEL_LENGTH, MAX_NODES, STATUS_ACTIVE, STATUS_MISSING, VIEWS, DiscoveryRun, DiscoveryState, DiscoveryTree, Gap, RawNode, RunDiff,
                                        SourceHealth, TreeNode)
 
@@ -50,8 +52,11 @@ def _row(node: Any) -> dict[str, Any]:
 
 class DiscoveryImpl:
     def __init__(self, db: ConnectionProvider, contract_version: str, inventory_store: Any = None, gateway: Any = None,
-                 source_map: Sequence[tuple[str, str, str]] = (), accept_test_data: bool = False):
+                 source_map: Sequence[tuple[str, str, str]] = (), accept_test_data: bool = False, asset_sync: Any = None):
         self.db = db
+        self._asset_sync = asset_sync   # None = this install creates no assets
+        self._accept_test_data = accept_test_data
+        self._creating = threading.Lock()   # assumes one api process; more workers need a database advisory lock
         self._version = contract_version
         self._seen = None if accept_test_data else False   # which runs readers may see: all, or live data only
         # discover_now / retry / state / due selection (step 2b.10); gateway or store None = runtime link not configured
@@ -219,8 +224,9 @@ class DiscoveryImpl:
             now = {**setting, **values, **({"parent_source": parent_source or source_code} if "parent_external_id" in values else {})}
             if now.get("parent_source") not in (source_code, *site_sources):   # say nothing about a source the caller cannot see
                 now = {**now, "parent_source": None, "parent_external_id": None}
-            return {"source": source_code, "external_id": external_id,
-                    **{k: now.get(k) for k in ("parent_source", "parent_external_id", "system")}}
+        self._create_after(source_code, user_id)
+        return {"source": source_code, "external_id": external_id,
+                **{k: now.get(k) for k in ("parent_source", "parent_external_id", "system")}}
 
     def confirm_safety(self, source_code, external_id, user_id, *, confirmed=None) -> dict:
         _user_id(user_id)
@@ -238,7 +244,9 @@ class DiscoveryImpl:
     def run_discovery_from_nodes(self, source_code, nodes, *, unmapped_points=None) -> DiscoveryRun:
         engine.validate_nodes(nodes)   # refuse bad input before any connection is opened
         with self._session() as (conn, cur):
-            return self._store(conn, cur, self._source_id(cur, source_code), source_code, nodes, unmapped_points)
+            run = self._store(conn, cur, self._source_id(cur, source_code), source_code, nodes, unmapped_points)
+        self._create_after(source_code)
+        return run
 
     def run_discovery_from_inventory(self, source_code, *, evidence_origin="live_customer_site") -> DiscoveryRun:
         if evidence_origin not in EVIDENCE_ORIGINS:
@@ -250,7 +258,61 @@ class DiscoveryImpl:
                 raise _not_found("NO_INVENTORY", "The source has no stored inventory snapshot.")
             nodes, unmapped = adapter.nodes_from_inventory(db_api.inventory_nodes(cur, source_id, snap["snapshot_pk"]),
                                                            complete=snap["complete"])
-            return self._store(conn, cur, source_id, source_code, nodes, unmapped, evidence_origin != "live_customer_site")
+            run = self._store(conn, cur, source_id, source_code, nodes, unmapped, evidence_origin != "live_customer_site")
+        self._create_after(source_code)
+        return run
+
+    def create_assets(self, source_code, *, user_id=None) -> dict:
+        with self._creating:   # read and write as one step: an older reading must not overwrite a newer placement
+            return self._create_assets(source_code, user_id)
+
+    def _create_assets(self, source_code: str, user_id: int | None) -> dict:
+        if self._asset_sync is None:
+            raise DiscoveryError(503, "ASSET_CREATION_OFF", "This install does not create assets.")
+        with self._session() as (_, cur):
+            self._source_id(cur, source_code)
+            heads, sources = self._load(cur, db_api.building_source_codes(cur, source_code))
+            live = db_api.live_discovery_run_exists(cur)
+        found = qualify(sources, test_sources={h["source_code"] for h in heads if h["test_data"]},
+                        test_switch=self._accept_test_data, live_run_exists=live)
+        report = {"sources": [], "devices": [{**f, "outcome": "not_linked"} for f in found]}
+        stopped = None
+        for head in heads:   # the discovery transaction is over: inside it, a test-data sync would wait on itself
+            code = head["source_code"]
+            entry = {"source_code": code, "run_id": head["run_id"], "test_data": head["test_data"],
+                     "error": None if head["run_id"] else "NO_DISCOVERY_RUN", "counts": None}
+            report["sources"].append(entry)
+            ready = [d for d in report["devices"] if d["source_code"] == code and d["reason"] is None]
+            if not ready:
+                continue
+            if stopped:
+                for d in ready:
+                    d.update(outcome="not_tried", reason=stopped)
+                continue
+            try:
+                out = self._asset_sync.sync_assets(code, [d["device"] for d in ready], test_data=head["test_data"], user_id=user_id)
+            except Exception as exc:   # the Ingestion error, duck-typed; its text is never logged
+                entry["error"] = getattr(exc, "code", None) or type(exc).__name__
+                logger.warning("asset creation for source %s failed: %s", code, entry["error"])
+                for d in ready:
+                    d.update(outcome="refused", reason=entry["error"])
+                if getattr(exc, "status", None) == 503:   # the database or the table lock: the next source would wait just as long
+                    stopped = entry["error"]
+                continue
+            entry["counts"] = out["counts"]
+            logger.info("assets of source %s: %s", code, out["counts"])
+            for d, result in zip(ready, out["devices"]):
+                d.update(outcome=result["outcome"], reason=result["reason"])
+        return report
+
+    def _create_after(self, source_code: str, user_id: int | None = None) -> None:
+        """After a committed run or placement. A failure changes neither; the next run or placement tries again."""
+        if self._asset_sync is None:
+            return
+        try:
+            self.create_assets(source_code, user_id=user_id)
+        except Exception as exc:
+            logger.warning("asset creation after discovery of %s failed: %s", source_code, getattr(exc, "code", None) or type(exc).__name__)
 
     def latest_tree(self, source_code, view="physical") -> DiscoveryTree:
         if view not in VIEWS:
