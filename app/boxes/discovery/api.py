@@ -4,7 +4,8 @@ Discovery reads what a source system lists (raw nodes), builds and stores the lo
 talks to a vendor and imports no connector code. Every node is stored ``unclassified``: what it is comes only from the connector's labels,
 never from its name or type. The HTTP routes are app/api/discovery_api.py. Callers authorize: this box applies no user or building scope.
 
-Rules every method keeps: a node that disappears is kept and marked ``missing``, never deleted (``DiscoveryRun.missing_count`` = ALL
+Rules every method keeps: a node that disappears from a complete listing is kept and marked ``missing``, never deleted; an
+incomplete listing marks nothing missing, and a node it does not list keeps its earlier status (``DiscoveryRun.missing_count`` = ALL
 nodes currently marked missing; ``RunDiff.missing`` = the nodes that went missing IN that run; a missing node that is listed again
 is ``RunDiff.returned``, not new); an incomplete listing is shown as a
 gap (``discovery_incomplete``), never hidden; every run writes one audit line "auto-approved by discovery" (counts only).

@@ -125,6 +125,13 @@ def diff_nodes(before: Sequence[RawNode], after: Sequence[RawNode], previously_m
                    missing=tuple(sorted(a.keys() - b.keys())), returned=tuple(sorted(b.keys() & gone - a.keys())))
 
 
+def keep_unlisted(nodes: Sequence[RawNode], before: Sequence[RawNode]) -> list[RawNode]:
+    """For a partial listing, which proves nothing about removal: the nodes plus every node of ``before`` it does not list, kept
+    as not completely listed. ``before`` holds no missing node, so a missing one stays missing."""
+    listed = {n.external_id for n in nodes}
+    return [*nodes, *(replace(n, listing_complete=False) for n in before if n.external_id not in listed)]
+
+
 def carry_missing(current: Sequence[TreeNode], previous: Sequence[TreeNode]) -> list[TreeNode]:
     """The current tree plus every earlier node it no longer lists, kept as-is and marked ``missing`` (never deleted)."""
     present = {n.external_id for n in current}

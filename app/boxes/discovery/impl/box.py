@@ -88,17 +88,23 @@ class DiscoveryImpl:
         return source_id
 
     def _store(self, conn, cur, source_id: int, source_code: str, nodes: Sequence[RawNode],
-               unmapped_points: Mapping[str, int] | None, test_data: bool = False) -> DiscoveryRun:
+               unmapped_points: Mapping[str, int] | None, test_data: bool = False, complete: bool = True) -> DiscoveryRun:
         engine.validate_nodes(nodes)
         db_api.lock_discovery_source(cur, source_id)
         previous = db_api.recent_discovery_runs(cur, source_id, 1, test_data)   # test data is never compared with live
         before = [_raw(r) for r in db_api.discovery_raw_nodes(cur, previous[0]["run_id"])] if previous else []
         earlier = [_tree(r) for r in db_api.discovery_tree_nodes(cur, previous[0]["run_id"])] if previous else []
-        tree = engine.carry_missing(engine.build_tree(nodes, unmapped_points), earlier)
-        diff = engine.diff_nodes(before, nodes, {n.external_id for n in earlier if n.status == STATUS_MISSING})
-        counts = engine.run_counts(tree, diff, complete=all(n.listing_complete for n in nodes))
+        complete = complete and all(n.listing_complete for n in nodes)   # an empty partial listing has no node to say so
+        known, unmapped = list(nodes), dict(unmapped_points or {})
+        if not complete:
+            known = engine.keep_unlisted(nodes, before)
+            listed = {n.external_id for n in nodes}
+            unmapped.update({n.external_id: 1 for n in earlier if n.external_id not in listed and "unmapped_points" in n.gap_reasons})
+        tree = engine.carry_missing(engine.build_tree(known, unmapped), earlier)
+        diff = engine.diff_nodes(before, known, {n.external_id for n in earlier if n.status == STATUS_MISSING})
+        counts = engine.run_counts(tree, diff, complete=complete)
         made = db_api.insert_discovery_run(cur, source_id, counts, counts["complete"], test_data)
-        db_api.insert_discovery_nodes(cur, made["run_id"], [_row(n) for n in nodes], [_row(n) for n in tree])
+        db_api.insert_discovery_nodes(cur, made["run_id"], [_row(n) for n in known], [_row(n) for n in tree])
         db_api.insert_discovery_audit(cur, made["run_id"], engine.audit_entry(made["run_id"], counts))
         self._number(cur, source_id, test_data, made["run_id"], tree)
         flagged = {n.external_id for n in nodes if (n.labels or {}).get("safety") is True}
@@ -258,7 +264,8 @@ class DiscoveryImpl:
                 raise _not_found("NO_INVENTORY", "The source has no stored inventory snapshot.")
             nodes, unmapped = adapter.nodes_from_inventory(db_api.inventory_nodes(cur, source_id, snap["snapshot_pk"]),
                                                            complete=snap["complete"])
-            run = self._store(conn, cur, source_id, source_code, nodes, unmapped, evidence_origin != "live_customer_site")
+            run = self._store(conn, cur, source_id, source_code, nodes, unmapped, evidence_origin != "live_customer_site",
+                              complete=snap["complete"])
         self._create_after(source_code)
         return run
 

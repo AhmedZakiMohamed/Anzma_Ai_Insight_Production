@@ -1,7 +1,6 @@
 # MQTT and database discovery through connectors: design
 
-Status: **DRAFT, 2026-12-23. Q1-Q7 decided by Amr, Q8 open; nothing built.** Amr wants to ask questions before any
-building starts (section 9).
+Status: **DRAFT, 2026-12-23. Q1-Q7 decided by Amr, Q8 open. Stage 1 (Core, Q4) built 2026-12-27; stages 2-5 not built.**
 Written from code and documents read on 2026-12-23. No stack, database or broker was run.
 
 ## 1. Goal
@@ -87,9 +86,8 @@ Discovery still reads no client database: it receives labelled nodes, as from an
 - **Never complete.** A quiet topic cannot be seen, so every MQTT page says `complete=False`. Two effects today:
   the source never shows as healthy (`discovery/impl/box.py:320`), and every node carries the `discovery_incomplete` gap
   (`impl/engine.py:88`). Both are honest. See Q3.
-- **A Core fix is needed (Q4).** Today a node that is not listed again is marked `missing` even when the new listing is
-  partial (`impl/box.py:92`, `impl/engine.py:128-133`), and missing items drop out of counts (`impl/site.py:62-63`). With MQTT
-  every quiet device would "disappear". Fix: on an incomplete run, keep the earlier node's status.
+- **Core fix (Q4), built 2026-12-27 (stage 1).** On an incomplete run a node that is not listed keeps its earlier status
+  (`impl/engine.py` `keep_unlisted`, `impl/box.py` `_store`), so a quiet MQTT device does not "disappear".
 
 ## 5. Database: approaches
 
