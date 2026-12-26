@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import io
 import os
 import json
 import threading
 import tempfile
 import unittest
+import urllib.error
 from datetime import date, datetime, time, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -145,6 +147,35 @@ class ConnectorMappingTests(unittest.TestCase):
             connector.require_full_acceptance({"batch_id": "batch-1", "status": "PARTIAL",
                                                "counts": {"received": 8, "accepted": 7,
                                                           "duplicate": 0, "rejected": 1}})
+
+    def test_only_a_committed_and_fully_listed_unlinked_refusal_counts_as_delivered(self):
+        def answer(*reasons, status="PARTIAL", **changes):
+            return {"batch_id": "b", "status": status, "transaction": "COMMITTED",
+                    "counts": {"rejected": len(reasons)},
+                    "results": [{"outcome": "ACCEPTED"}] + [{"outcome": "REJECTED", "reason_code": r} for r in reasons], **changes}
+
+        connector.require_full_acceptance(answer("ASSET_UNRESOLVED", "ASSET_UNRESOLVED"))
+        connector.require_full_acceptance(answer("ASSET_UNRESOLVED", status="REJECTED"))
+        for refused in (answer("ASSET_UNRESOLVED", "CONFLICT"), answer("ASSET_NOT_PERMITTED"),
+                        answer("ASSET_UNRESOLVED", counts={"rejected": 2}),          # not every refusal is listed
+                        answer("ASSET_UNRESOLVED", transaction=None),                # nothing says Core kept them
+                        answer("ASSET_UNRESOLVED", results=None)):
+            with self.assertRaisesRegex(connector.ConnectorError, "source sync is incomplete"):
+                connector.require_full_acceptance(refused)
+
+    def test_command_line_push_reads_a_422_that_only_means_not_linked_yet(self):
+        kept = {"batch_id": "b", "status": "REJECTED", "transaction": "COMMITTED", "counts": {"rejected": 1},
+                "results": [{"outcome": "REJECTED", "reason_code": "ASSET_UNRESOLVED"}]}
+        other = {**kept, "results": [{"outcome": "REJECTED", "reason_code": "UNIT_MISMATCH"}]}
+
+        def refuse(document):
+            return urllib.error.HTTPError("http://core.test", 422, "x", {}, io.BytesIO(json.dumps(document).encode()))
+
+        with patch.object(connector.urllib.request, "urlopen", side_effect=refuse(kept)):
+            self.assertEqual(connector.push_to_core("http://core.test", "key", {}), kept)
+        with patch.object(connector.urllib.request, "urlopen", side_effect=refuse(other)):
+            with self.assertRaisesRegex(connector.ConnectorError, "HTTP 422"):
+                connector.push_to_core("http://core.test", "key", {})
 
     def test_core_fully_accepted_batch_is_success(self):
         connector.require_full_acceptance({"batch_id": "batch-2", "status": "ACCEPTED",

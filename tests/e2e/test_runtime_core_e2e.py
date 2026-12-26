@@ -11,7 +11,7 @@ no development database and no host port other than one random 127.0.0.1 port fo
 
 Scenario (one runtime, three instances, three different Core sources, one per-instance key each):
   good      mapped source: its 11 fixture events must land exactly once
-  unmapped  valid key but no asset mappings: Core must reject every record and the instance must fail loudly (never "succeed")
+  unmapped  valid key but no asset mappings: Core rejects and keeps every record; the instance stays RUNNING so discovery can run
   badkey    a key Core does not know: Core answers 401 and the instance must open its circuit with an AUTHENTICATION error
 Order: Core is STOPPED first, so the first deliveries fail (retry, record CONNECTION failures, keep the batch in the adapter's outbox);
 Core is then started and the runtime recovers by itself, with no duplicate rows.
@@ -203,9 +203,9 @@ class RuntimeToCoreEndToEnd(unittest.TestCase):
         self.assertEqual(second["counts"], first["counts"])
         self.assertEqual(source_rows(sid, "event_records"), len(FIXTURE))
 
-    def test_t5_an_unmapped_source_is_rejected_by_core_and_fails_loudly(self):
-        unmapped = wait_for(lambda: (i := instance("ref-unmapped"))["state"] == "FAILED" and i, "ref-unmapped opens its circuit", 90)
-        self.assertEqual(unmapped["last_error"]["category"], "CORE_REJECTED")
+    def test_t5_an_unmapped_source_is_rejected_and_kept_by_core_and_stays_running(self):
+        unmapped = wait_for(lambda: (i := instance("ref-unmapped"))["last_success_at"] and i, "ref-unmapped finishes a sync", 90)
+        self.assertEqual(unmapped["state"], "RUNNING")
         sid = self.sources["unmapped"]
         self.assertEqual(source_rows(sid, "event_records"), 0)
         reasons = {r[0] for r in sql(f"SELECT DISTINCT r.reason_code FROM ingestion_rejections r JOIN ingestion_batches b USING (ingestion_batch_id) "
@@ -224,7 +224,7 @@ class RuntimeToCoreEndToEnd(unittest.TestCase):
         wait_for(lambda: operator_status()["service"]["phase"] == "running", "runtime running after restart", 90)
         time.sleep(25)                                                    # at least two scheduled runs
         self.assertEqual(instance("ref-badkey")["state"], "FAILED")       # saved circuit restored, no new attempt with the bad key
-        self.assertEqual(instance("ref-unmapped")["state"], "FAILED")
+        self.assertEqual(instance("ref-unmapped")["state"], "RUNNING")
         self.assertEqual(instance("ref-good")["state"], "RUNNING")
         self.assertEqual(source_rows(sid, "event_records"), len(FIXTURE))
 

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from connectors.sdk import (CanonicalEvent, ConnectorHealth, ConnectorManifest, ConnectionTest,
                             LabelledNode, Page, load_manifest)
-from connectors.engine.acceptance import require_full_acceptance  # noqa: F401  (moved to the engine; same function)
+from connectors.engine.acceptance import require_full_acceptance, unlinked_refusal  # noqa: F401  (the gate moved to the engine; same function)
 from connectors.engine.batch import envelope
 from connectors.engine.errors import ConnectorError
 from connectors.engine.records import event_record
@@ -326,6 +326,9 @@ def push_to_core(base_url: str, token: str, batch: dict, timeout: float = 15.0) 
                 result = json.loads(response.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as exc:
+            result = unlinked_refusal(exc)
+            if result is not None:
+                break
             if not is_retryable_http_status(exc.code) or attempt == MAX_RETRIES:
                 raise ConnectorError(f"Core ingestion returned HTTP {exc.code}", category=_core_http_category(exc.code)) from None
             time.sleep(retry_delay_seconds(attempt, exc.headers))
