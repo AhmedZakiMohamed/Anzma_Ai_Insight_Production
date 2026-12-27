@@ -134,6 +134,8 @@ client-made views and a read-only account: install note and sample SQL in `conne
 it. A listing is always reported incomplete: a topic that stays quiet in the window is not seen. Restrict publish rights under that prefix at the
 broker too: any topic published there becomes an item.
 
+A building can hold 50,000 discovered items across all its sources, missing items included; past that its tree stops loading.
+
 **Size and clearing (MQTT and database discovery; reasoned from the walk's 0.1 s pause per device, not measured).** The practical limit is about
 6,000 devices with points at the default 600 s walk, and less for MQTT, whose listen window counts in the walk. For a larger site raise
 `ANZMA_DISCOVERY_WALK_SECONDS` (runtime, at most 3600) and Core's `ANZMA_DISCOVERY_TIMEOUT_SECONDS` (at least 60 s more). Nothing is cleared

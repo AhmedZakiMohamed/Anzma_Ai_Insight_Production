@@ -42,6 +42,8 @@ printable, or when `safety` is not a boolean. A parent that is not listed, or a 
 
 A column that is not text is read as text (`safety` excepted).
 
+Use whole numbers for floor and building `number`: a `numeric` 3.0 is read as "3.0" and will not match another source's "3".
+
 **Size and clearing.** The practical limit is about 6,000 devices with points at the default 600 s walk. For a larger site raise
 `ANZMA_DISCOVERY_WALK_SECONDS` (runtime, at most 3600) and Core's `ANZMA_DISCOVERY_TIMEOUT_SECONDS` (at least 60 s more). Nothing is
 cleared yet: while a bad row keeps the listing incomplete, items removed from the views stay active. Fix the row first.

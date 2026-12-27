@@ -125,6 +125,8 @@ anzma_points (external_id, node_id, name, data_type, unit)
 
 ## Limits found in review (2026-12-27)
 
+- The 50,000 limit is per building, across all sources and including missing items; past it the building tree answers
+  `SITE_TOO_LARGE`. The refusal added here covers only one source's listed and kept items.
 - Practical limit about 6,000 devices with points at the default 600 s walk (reasoned from the 0.1 s pause per device, not measured), less
   for MQTT, whose listen window counts. Raise `ANZMA_DISCOVERY_WALK_SECONDS` (at most 3600) and Core's `ANZMA_DISCOVERY_TIMEOUT_SECONDS`.
 - Nothing is cleared yet (no expiry, owner's decision): items kept from a wrong MQTT layout or from removed devices stay active, and the
