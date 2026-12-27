@@ -69,6 +69,8 @@ def _analytics(**over):
 
 LAYOUT = {"version": 1, "theme": "dark", "widgets": [{"widget_id": "overview", "x": 0, "y": 0, "w": 6, "h": 4}]}
 DASH = "/api/v1/dashboard/dashboards"
+CONNS = "/api/v1/bms-connections"
+NO_CONN = f"{CONNS}/00000000-0000-4000-8000-000000000000"
 ADMIN_MAIL, RESTRICTED_MAIL = "char-admin@example.test", "char-restricted@example.test"
 
 
@@ -205,6 +207,20 @@ CASES = [
          "/api/v1/connectors/test-connection", 403, {"json": CONNECTION}),
     Case("POST /api/v1/connectors/test-connection", "validation-extra-field", "admin", "POST",
          "/api/v1/connectors/test-connection", 422, {"json": {**CONNECTION, "extra": 1}}),
+    # guided BMS connections: reads and refusals only (no connection is saved, no connector runtime is called). The restricted
+    # user holds sources.view for ONE system only, which these routes refuse. Goldens are recorded on the next characterisation run.
+    Case("GET /api/v1/bms-connections", "admin-none", "admin", "GET", CONNS, 200, {}),
+    Case("GET /api/v1/bms-connections", "forbidden-system-restricted-scope", "restricted", "GET", CONNS, 403, {}),
+    Case("GET /api/v1/bms-connections/profiles", "admin", "admin", "GET", f"{CONNS}/profiles", 200, {}),
+    Case("GET /api/v1/bms-connections/profiles", "forbidden-system-restricted-scope", "restricted", "GET", f"{CONNS}/profiles", 403, {}),
+    Case("GET /api/v1/bms-connections/{connection_id}", "unknown", "admin", "GET", NO_CONN, 404, {}),
+    Case("GET /api/v1/bms-connections/{connection_id}", "forbidden-system-restricted-scope", "restricted", "GET", NO_CONN, 403, {}),
+    Case("POST /api/v1/bms-connections", "forbidden-no-permission", "restricted", "POST", CONNS, 403, {"json": {}}),
+    Case("POST /api/v1/bms-connections", "validation-empty-body", "admin", "POST", CONNS, 422, {"json": {}}),
+    Case("PUT /api/v1/bms-connections/{connection_id}", "forbidden-no-permission", "restricted", "PUT", NO_CONN, 403, {"json": {}}),
+    Case("DELETE /api/v1/bms-connections/{connection_id}", "forbidden-no-permission", "restricted", "DELETE", NO_CONN, 403, {}),
+    Case("DELETE /api/v1/bms-connections/{connection_id}", "unknown", "admin", "DELETE", NO_CONN, 404, {}),
+    Case("POST /api/v1/bms-connections/{connection_id}/test", "forbidden-no-permission", "restricted", "POST", f"{NO_CONN}/test", 403, {}),
     # --- dashboard builder
     Case("GET /api/v1/dashboard/widgets", "admin", "admin", "GET", "/api/v1/dashboard/widgets", 200, {}),
     Case("GET /api/v1/dashboard/widgets", "restricted", "restricted", "GET", "/api/v1/dashboard/widgets", 200, {}),
@@ -243,6 +259,18 @@ CASES = [
          {"json": {"name": "My view", "from_role_default": True}}),
     Case("GET /api/v1/dashboard/dashboards", "admin-two", "admin", "GET", DASH, 200, {}),
     Case("GET /api/v1/dashboard/dashboards", "restricted-one", "restricted", "GET", DASH, 200, {}),
+    # sharing (dashboard.share). No grant is written. Goldens for these are recorded on the next characterisation run.
+    Case("GET /api/v1/dashboard/dashboards/share-targets", "admin", "admin", "GET", f"{DASH}/share-targets", 200, {}),
+    Case("GET /api/v1/dashboard/dashboards/share-targets", "forbidden-no-permission", "restricted", "GET", f"{DASH}/share-targets", 403, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}/grants", "admin-owner", "admin", "GET",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/grants", 200, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}/grants", "unknown", "admin", "GET", f"{DASH}/999999/grants", 404, {}),
+    Case("GET /api/v1/dashboard/dashboards/{dashboard_id}/grants", "forbidden-no-permission", "restricted", "GET",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/grants", 403, {}),
+    Case("PUT /api/v1/dashboard/dashboards/{dashboard_id}/grants", "forbidden-no-permission", "restricted", "PUT",
+         lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}/grants", 403, {"json": {"grants": []}}),
+    Case("PUT /api/v1/dashboard/dashboards/{dashboard_id}/grants", "unknown", "admin", "PUT", f"{DASH}/999999/grants", 404,
+         {"json": {"grants": []}}),
     Case("GET /api/v1/dashboard/dashboards/{dashboard_id}", "admin", "admin", "GET",
          lambda c: f"{DASH}/{_nth(c, ADMIN_MAIL, 0)}", 200, {}),
     Case("GET /api/v1/dashboard/dashboards/{dashboard_id}", "unknown", "admin", "GET", f"{DASH}/999999", 404, {}),

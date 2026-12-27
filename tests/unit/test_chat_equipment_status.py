@@ -15,6 +15,12 @@ from tests.fakes.scripted_model import ScriptedModel, tool
 END = datetime(2026, 11, 16, 21, 45, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_name_cache():
+    """The verifier caches asset names by id(analytics); a new fake can reuse a discarded one's id and inherit its names."""
+    conversation._lexicon_cache.clear()
+
+
 def asset(name, zone, system, status, reason, seen=END):
     return {"asset_id": 1, "name": name, "zone": zone, "system": system, "building": "HQ", "floor": "1", "status": status,
             "reason": reason, "last_seen": seen}

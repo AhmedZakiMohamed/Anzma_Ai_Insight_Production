@@ -241,7 +241,7 @@ class ConnectionTester:
         first_target, first_addresses = resolved[0]
         stages.append(Stage("dns", "passed", "The host name resolved." if not _is_ip(first_target.host) else "The address was used as entered.",
                             details={"host": first_target.host, "addresses": first_addresses[:4]}, started_at=started, duration_ms=ms))
-        # 4 TCP and 5 TLS (only for TCP targets; BACnet/IP is UDP: there is no connection to open)
+        # 4 TCP and 5 TLS (only for TCP targets; over UDP there is no connection to open)
         if first_target.transport == "udp":
             stages.append(Stage("tcp", "not_applicable", "This protocol uses UDP: there is no connection to open before the protocol exchange."))
             stages.append(Stage("tls", "not_applicable", "This protocol has no TLS layer."))
