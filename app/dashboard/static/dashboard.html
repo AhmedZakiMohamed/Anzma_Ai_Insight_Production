@@ -477,6 +477,7 @@
 
     const state = {
       building: "",
+      onlyBuilding: false,
       system: "",
       hours: 24,
       windowFrom: null,
@@ -605,11 +606,20 @@
       return `${url.pathname}${url.search}`;
     }
 
+    // The server's refusals are {detail: {code, message}}; older routes send a plain string.
+    function apiError(response, body, label) {
+      const detail = body && body.detail;
+      const message = typeof detail === "string" ? detail : detail && detail.message;
+      const error = new Error(message || `${label}HTTP ${response.status}`);
+      error.status = response.status;
+      return error;
+    }
+
     async function api(path) {
       const response = await fetch(apiPath(path));
 
       if (!response.ok) {
-        throw new Error(`${path}: HTTP ${response.status}`);
+        throw apiError(response, await response.json().catch(() => null), `${path}: `);
       }
 
       return response.json();
@@ -1087,8 +1097,9 @@
 
         console.error("Dashboard loading error:", error);
 
-        $("msg").textContent =
-          `Could not load dashboard data (${error.message}). Check that the API and the database are running and that the database contains data.`;
+        $("msg").textContent = error.status === 403
+          ? error.message
+          : `Could not load dashboard data (${error.message}). Check that the API and the database are running and that the database contains data.`;
 
         $("msg").style.display = "block";
       }
@@ -1153,6 +1164,12 @@
         if (!response.ok) throw new Error(`Building filters: HTTP ${response.status}`);
         const data = await response.json();
         const select = $("buildingFilter");
+        const buildings = (data.buildings || []).filter(building => building.building_code);
+        // Asset counts are hidden only from restricted users, who get 403 without a building.
+        if (buildings.length === 1 && (data.systems || []).some(s => s.assets === null)) {
+          state.building = buildings[0].building_code;
+          state.onlyBuilding = true;   // every live alert this user receives is from it
+        }
         for (const building of data.buildings || []) {
           if (!building.building_code) continue;
           const option = document.createElement("option");
@@ -1178,6 +1195,7 @@
       loadError: false,
       lastAlertId: 0,
       cursorInitialized: false,
+      replayDenied: false,
       backfillPromise: null,
       backfillRetryMs: 1000,
 
@@ -1536,7 +1554,7 @@
       if (AC.cursorInitialized) AC.lastAlertId = Math.max(AC.lastAlertId, alertId);
       if (AC.seen.has(alert.id)) return;
 
-      if (state.building) {
+      if (state.building && !state.onlyBuilding) {
         if (isLive) void loadInitialAlerts();
         return;
       }
@@ -1610,8 +1628,11 @@
 
     async function initializeAlertCursor() {
       if (AC.cursorInitialized) return true;
+      if (AC.replayDenied) return false;
       try {
         const response = await fetch("/api/v1/alerts/stream/latest");
+        // A restricted scope has no replay; asking again would only add refusals to the audit log.
+        if (response.status === 403) AC.replayDenied = true;
         if (!response.ok) throw new Error(`Alert cursor API: HTTP ${response.status}`);
         const data = await response.json();
         const latestId = Number(data && data.latest_event_id);
@@ -1696,7 +1717,13 @@
       if (AC.backfillPromise) return AC.backfillPromise;
       if (alertSocket && alertSocket.connected) setAlertStatus("syncing", true);
       AC.backfillPromise = (async () => {
-        if (!await initializeAlertCursor()) {
+        const ready = await initializeAlertCursor();
+        if (AC.replayDenied) {
+          await loadInitialAlerts();   // recovers missed alerts; live ones still arrive on the socket
+          if (alertSocket && alertSocket.connected) setAlertStatus("live", true);
+          return;
+        }
+        if (!ready) {
           throw new Error("Cannot replay alerts until the global cursor is available.");
         }
         let afterId = AC.lastAlertId;
@@ -1863,7 +1890,7 @@
       let body = null;
       try { body = await response.json(); } catch (_) { /* no JSON body */ }
       if (!response.ok) {
-        throw new Error((body && body.detail) || `HTTP ${response.status}`);
+        throw apiError(response, body, "");
       }
       return body;
     }
@@ -2084,20 +2111,13 @@
       loadIncidents();
     };
 
-    void loadBuildingOptions();
-
-    // Load dashboard once
-    load();
-
-
-    // Load existing alerts once
-    loadInitialAlerts();
-    // Load incidents once
-    loadIncidents();
-
-
-    // Establish one Socket.io connection
-    connectAlerts();
+    // The building options come first: a one-building user's requests are refused without it.
+    void loadBuildingOptions().then(() => {
+      load();
+      loadInitialAlerts();
+      loadIncidents();
+      connectAlerts();
+    });
 
 
     console.log(

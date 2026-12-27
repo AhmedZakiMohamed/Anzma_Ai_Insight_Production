@@ -74,6 +74,8 @@ def _humidity_question(reads, body, lang, msg_low):
 
 
 def _camera_question(reads, body, lang, msg_low):
+    if _ALERT_WORD.search(msg_low):
+        return None      # "alerts for camera 02" asks about alert records, which stay open after the camera recovers
     if "camera" not in msg_low and "كاميرا" not in msg_low and "offline" not in msg_low and "غير متصلة" not in msg_low and "لا تعمل" not in msg_low:
         return None
     return _camera_core(reads, lang)
@@ -193,6 +195,15 @@ def _alert_count_answer(reads, body, lang, message):
         return _alert_event_core(reads, lang, "alerts_raised" if raised and severity != "critical" else "critical_alerts",
                                  hours)
     return _alert_count_core(reads, lang, severity, open_only, hours)
+
+
+def _with_filter_note(reply, lang, low):
+    """The alert reads cannot narrow to one asset or system: say so when the question named one."""
+    if not any(word in low for word in _SYSTEM_WORDS):
+        return reply
+    note = ("Note: this covers all assets and systems in scope; I cannot filter by one asset or system." if lang == "en"
+            else "ملاحظة: يشمل هذا كل الأصول والأنظمة ضمن النطاق؛ لا أستطيع التصفية حسب أصل أو نظام واحد.")
+    return {**reply, "answer": f"{reply['answer']}\n\n{note}"}
 
 
 def _window_text(lang, hours, window):
@@ -867,6 +878,9 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
         if selection.tool == "list_open_incidents" and any(word in low for word in _SYSTEM_WORDS):
             return {**_out_of_scope(lang), "tool_routing": "MODEL_TOOL"}     # the incident list has no system filter (G-30)
 
+        if selection.tool == "list_offline_cameras" and _ALERT_WORD.search(low):
+            return None                              # an alert question: the deterministic routing answers from alerts
+
         with _open_reads(analytics, _ReadScope(body.building_code, None)) as reads:
             if reads.unknown_building:
                 return {**_unknown_building_reply(lang), "tool_routing": "MODEL_TOOL"}
@@ -876,6 +890,7 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
                     reply = _alert_event_core(reads, lang, "critical_alerts", hours)    # the dashboard's Critical events
                 else:
                     reply = _alert_count_core(reads, lang, args.get("severity"), bool(args.get("open_only")), hours)
+                reply = _with_filter_note(reply, lang, low)
             elif selection.tool == "list_open_incidents":
                 reply = _incident_list(reads, body, lang)
             elif selection.tool == "list_offline_cameras":
@@ -911,7 +926,7 @@ def _deterministic_answer(text, low, lang, body, session_state, *, analytics, au
 
             if "how many" in low or "كم" in low or "count" in low or "عدد" in low:
                 if "alert" in low or "تنبيه" in low or "إنذار" in low:
-                    return _alert_count_answer(reads, body, lang, text)
+                    return _with_filter_note(_alert_count_answer(reads, body, lang, text), lang, low)
 
             if _looks_like_fix_question(low):
                 last_alert_id = _last_alert_id(session_state)
@@ -942,7 +957,7 @@ def _deterministic_answer(text, low, lang, body, session_state, *, analytics, au
                 return _incident_list(reads, body, lang)
 
             if "alert" in low or "تنبيه" in low or "إنذار" in low or "الرت" in low or "الالت" in low:
-                return _alert_count_answer(reads, body, lang, text)
+                return _with_filter_note(_alert_count_answer(reads, body, lang, text), lang, low)
 
             return _out_of_scope(lang)
     except db_errors as exc:  # noqa: F821

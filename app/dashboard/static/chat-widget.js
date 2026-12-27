@@ -311,6 +311,8 @@
   function buildRequestBody(text, hoursValue) {
     const body = { message: text };
     if (hoursValue) body.hours = Number(hoursValue);
+    const building = document.getElementById("buildingFilter")?.value;   // a restricted user must name one
+    if (building) body.building_code = building;
     body.history = recentTurns();
     body.session_state = { ...chatState };
     return body;

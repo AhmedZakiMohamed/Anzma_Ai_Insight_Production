@@ -295,6 +295,19 @@ class ToolExecutionTests(unittest.TestCase):
             self.assertIn("Cam North", out["answer"])
             self.assertEqual(out["session_state"], {"last_assets": ["Cam North"]})
 
+    def test_an_alert_question_naming_a_camera_is_answered_from_alerts_not_camera_state(self):
+        for use_llm in (False, True):       # keyword routing, and a model that picks the camera tool anyway
+            analytics, reads = make_env()
+            out = ask("What alerts are open for camera 02?", tool("list_offline_cameras"), analytics, use_llm=use_llm)
+            reads.camera_status.assert_not_called()
+            self.assertEqual(out["metric"], "alert_records", use_llm)
+            self.assertIn("cannot filter by one asset or system", out["answer"], use_llm)
+
+    def test_an_alert_question_without_a_device_or_system_gets_no_filter_note(self):
+        analytics, _ = make_env()
+        out = ask("How many open alerts are there?", tool("count_alerts", open_only=True), analytics)
+        self.assertNotIn("cannot filter", out["answer"])
+
     def test_latest_reading(self):
         for text, args, metric, target in (
                 ("What is the temperature in the server room?", {"metric": "temperature", "target": "Server Room"}, "temperature", "Server Room"),
