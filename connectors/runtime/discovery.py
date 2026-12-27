@@ -42,7 +42,7 @@ _ERRORS = {
 }
 _BY_CATEGORY = {ErrorCategory.CONNECTION: "SOURCE_UNREACHABLE", ErrorCategory.TIMEOUT: "SOURCE_UNREACHABLE",
                 ErrorCategory.RATE_LIMITED: "SOURCE_UNREACHABLE", ErrorCategory.AUTHENTICATION: "SOURCE_AUTH_FAILED",
-                ErrorCategory.AUTHORIZATION: "SOURCE_AUTH_FAILED"}
+                ErrorCategory.AUTHORIZATION: "SOURCE_AUTH_FAILED", ErrorCategory.UNSUPPORTED_CAPABILITY: "CAPABILITY_MISSING"}
 
 
 class DiscoveryError(Exception):

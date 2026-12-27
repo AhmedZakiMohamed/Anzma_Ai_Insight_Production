@@ -1,9 +1,11 @@
-"""MQTT connector: lifecycle (connect test, health) and current-value reads of the exact topics of an approved mapping. Read-only.
+"""MQTT connector: lifecycle (connect test, health), current-value reads of the exact topics of an approved mapping, and discovery of the
+topic names under the installer's ``topic_layout``. Read-only.
 
 Ids: point ``mqtt:<topic>`` (an exact topic name; wildcards are never point ids). Counting (units differ: ``no_message`` counts POINTS, the rest count MESSAGES; each received message is counted exactly once as delivered, superseded or
 unsolicited). Honesty rules: the publisher's timestamp is the only
 sample time (a payload with none, or one in the future beyond the allowed skew, yields no reading and is counted); a silent topic is
 counted as ``no_message``, never filled from an earlier read; the state token is passed to the engine, which maps it via the mapping.
+Discovery can never claim a complete listing (a quiet topic cannot be seen), so every page says ``complete=False``.
 """
 from __future__ import annotations
 
@@ -16,12 +18,14 @@ from pathlib import Path
 from typing import Callable
 
 from connectors.engine.telemetry import SourceReading
-from connectors.sdk import (ConnectionTest, ConnectorFailure, ConnectorHealth, ConnectorManifest, ErrorCategory, TelemetryReading,
-                            load_manifest)
+from connectors.sdk import (ConnectionTest, ConnectorFailure, ConnectorHealth, ConnectorManifest, ErrorCategory, ExternalPoint, Page,
+                            TelemetryReading, load_manifest)
+from connectors.sdk.inventory_v13 import LabelledNode
 
 from .client import MqttClient
 from .codec import valid_topic_name
 from .config import MqttConfig
+from .discovery import PREFIX, build_tree
 from .payload import PayloadError, parse_payload
 from .transport import TcpTransport, Transport
 
@@ -29,7 +33,7 @@ log = logging.getLogger("anzma.connectors.mqtt")
 MANIFEST = load_manifest(Path(__file__).with_name("manifest.json"))
 MAX_POINTS = 1000
 MAX_FUTURE_SKEW = timedelta(minutes=5)
-PREFIX = "mqtt:"
+MAX_DISCOVER_TOPICS = 50_000
 
 
 def point_id(topic: str) -> str:
@@ -63,6 +67,7 @@ class MqttConnector:
         self._client = MqttClient(factory, config.username, password, client_id=config.client_id, timeout=config.timeout,
                                   listen_seconds=config.listen_seconds, max_messages=config.max_messages, keepalive=config.keepalive)
         self._last_ok: str | None = None
+        self._tree: tuple[tuple[LabelledNode, ...], dict[str, tuple[ExternalPoint, ...]]] | None = None
 
     def __repr__(self) -> str:
         return "MqttConnector(...)"
@@ -90,6 +95,43 @@ class MqttConnector:
             return ConnectorHealth("DISCONNECTED", checked_at, self._last_ok, checked_at, exc.category.value, exc.message, ms)
         self._last_ok = checked_at
         return ConnectorHealth("CONNECTED", checked_at, checked_at, None, None, None, int((time.monotonic() - started) * 1000))
+
+    # -- discovery ---------------------------------------------------------------------------------------------------------------
+    def discover_nodes(self, *, cursor: str | None = None, limit: int = 100) -> Page[LabelledNode]:
+        """The first page listens for ``discover_seconds``; later pages come from that listing."""
+        if cursor is None:
+            self._tree = None
+            self._tree = self._walk()
+        return self._page(self._listed()[0], cursor, limit)
+
+    def discover_points(self, asset_external_id: str, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalPoint]:
+        return self._page(self._listed()[1].get(asset_external_id, ()), cursor, limit)
+
+    def _walk(self):
+        layout = self._config.topic_layout
+        if layout is None:
+            raise ConnectorFailure(ErrorCategory.UNSUPPORTED_CAPABILITY, "topic_layout is not set for this instance")
+        got = self._client.list_topics(layout.filter, self._config.discover_seconds, lambda t: layout.segments(t) is not None,
+                                       MAX_DISCOVER_TOPICS)
+        if got.refused:
+            raise ConnectorFailure(ErrorCategory.AUTHORIZATION, "the broker refused the discovery subscription")
+        if got.truncated:
+            log.warning("discovery reached the topic limit of %d; further topics are not listed", MAX_DISCOVER_TOPICS)
+        self._last_ok = _now()
+        return build_tree(layout, got.messages)
+
+    def _listed(self):
+        if self._tree is None:
+            raise ConnectorFailure(ErrorCategory.UNCLASSIFIED, "list the nodes first", retryable=False)
+        return self._tree
+
+    @staticmethod
+    def _page(items: tuple, cursor: str | None, limit: int) -> Page:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000 or not (cursor is None or cursor.isdecimal()):
+            raise ConnectorFailure(ErrorCategory.UNCLASSIFIED, "invalid cursor or limit", retryable=False)
+        start = int(cursor or 0)
+        end = start + limit
+        return Page(items[start:end], str(end) if end < len(items) else None, False)
 
     # -- telemetry ---------------------------------------------------------------------------------------------------------------
     def read_points(self, point_ids: tuple[str, ...], now: datetime | None = None) -> ReadResult:

@@ -6,13 +6,30 @@
     {
       "name": "telemetry.current",
       "limitations": [
-        "subscribes only to the exact topics of the approved Site Mapping and keeps the latest message per topic received within a bounded listen window; a topic that stays silent in the window yields no reading and is counted as source silence",
+        "telemetry subscribes only to the exact topics of the approved Site Mapping and keeps the latest message per topic received within a bounded listen window; a topic that stays silent in the window yields no reading and is counted as source silence",
         "the publisher must follow the documented JSON payload convention (numeric value, ISO-8601 timestamp WITH a zone, state token); the timestamp is the publisher's own, a payload without a usable timestamp yields no sendable reading and the collector's clock is never substituted",
         "retained messages are delivered with the publisher's original timestamp, so a stale retained value is reported with its old time, never as fresh",
         "no quality is defined by MQTT: the payload state token is mapped to a quality only by the approved Site Mapping's explicit quality rules, an unlisted or missing token is not sent",
-        "MQTT 3.1.1 only, QoS 0 subscription, no discovery, no history, no Sparkplug B decoding, no broker-side topic listing; the client id is derived from the runtime's instance id (poll and health sessions use different suffixes), so it is unique per instance within one runtime; two separate runtimes using the same instance id against one broker need an explicit client_id",
+        "MQTT 3.1.1 only, QoS 0 subscription, no history, no Sparkplug B decoding; the client id is derived from the runtime's instance id (poll and health sessions use different suffixes), so it is unique per instance within one runtime; two separate runtimes using the same instance id against one broker need an explicit client_id",
         "a username and password are required: anonymous brokers are not supported",
         "tls is on by default; tls=false needs allow_cleartext=true and is refused for a public broker address; a payload number that is not a finite float is dropped and counted"
+      ]
+    },
+    {
+      "name": "discovery.raw_tree",
+      "limitations": [
+        "needs the installer's topic_layout setting; labels are only what its levels state, and category, safety and vendor are always empty",
+        "lists only topics that sent a message within discover_seconds (default 60, at most 300), so a listing is never complete",
+        "subscribes to the layout with each placeholder replaced by +; payloads are dropped unread; topics longer than 123 characters or with an empty or unprintable level are skipped; at most 50000 topics",
+        "one message over 256 KiB under the filter fails the listing",
+        "practical limit below about 6,000 devices with points at the default 600 s walk, because the listen window counts in the walk; raise ANZMA_DISCOVERY_WALK_SECONDS (max 3600) and Core's ANZMA_DISCOVERY_TIMEOUT_SECONDS (at least 60 s more)",
+        "nothing is cleared yet: items kept from a wrong topic_layout or from removed devices stay active; restrict publish rights under the layout's prefix at the broker"
+      ]
+    },
+    {
+      "name": "discovery.points",
+      "limitations": [
+        "a point is a topic seen during the node listing; its data type is unknown and it has no unit"
       ]
     }
   ],

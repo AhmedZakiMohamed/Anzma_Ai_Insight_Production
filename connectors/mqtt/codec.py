@@ -29,8 +29,8 @@ def _text(value: str) -> bytes:
     return len(raw).to_bytes(2, "big") + raw
 
 
-def valid_topic_filter(text: str) -> bool:
-    if not text or len(text.encode("utf-8", "replace")) > MAX_TOPIC or "\x00" in text:
+def valid_topic_filter(text: str, limit: int = MAX_TOPIC) -> bool:
+    if not text or len(text.encode("utf-8", "replace")) > limit or "\x00" in text:
         return False
     levels = text.split("/")
     for i, level in enumerate(levels):
@@ -41,8 +41,8 @@ def valid_topic_filter(text: str) -> bool:
     return True
 
 
-def valid_topic_name(text: str) -> bool:
-    return valid_topic_filter(text) and "#" not in text and "+" not in text
+def valid_topic_name(text: str, limit: int = MAX_TOPIC) -> bool:
+    return valid_topic_filter(text, limit) and "#" not in text and "+" not in text
 
 
 def encode_connect(client_id: str, username: str, password: str, keepalive: int = 30) -> bytes:
@@ -112,7 +112,7 @@ def decode_suback(body: bytes) -> tuple[int, tuple[int, ...]]:
     return int.from_bytes(body[:2], "big"), tuple(body[2:])
 
 
-def decode_publish(flags: int, body: bytes) -> Publish:
+def decode_publish(flags: int, body: bytes, max_topic: int = MAX_TOPIC) -> Publish:
     qos, retain = (flags >> 1) & 0x03, bool(flags & 1)
     if qos == 3 or len(body) < 2:
         raise MqttDecodeError("malformed PUBLISH")
@@ -123,7 +123,7 @@ def decode_publish(flags: int, body: bytes) -> Publish:
         topic = body[2:2 + n].decode("utf-8")
     except UnicodeDecodeError:
         raise MqttDecodeError("topic is not UTF-8") from None
-    if not valid_topic_name(topic):
+    if not valid_topic_name(topic, max_topic):
         raise MqttDecodeError("invalid topic name")
     rest, packet_id = body[2 + n:], None
     if qos:

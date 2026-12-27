@@ -98,6 +98,8 @@ class DiscoveryImpl:
         known, unmapped = list(nodes), dict(unmapped_points or {})
         if not complete:
             known = engine.keep_unlisted(nodes, before)
+            if len(known) > MAX_NODES:   # nothing expires, so storing it would make the building's tree unreadable for good
+                raise DiscoveryError(422, "TOO_MANY_NODES", f"The listing and the items kept from earlier runs exceed {MAX_NODES} nodes.")
             listed = {n.external_id for n in nodes}
             unmapped.update({n.external_id: 1 for n in earlier if n.external_id not in listed and "unmapped_points" in n.gap_reasons})
         tree = engine.carry_missing(engine.build_tree(known, unmapped), earlier)

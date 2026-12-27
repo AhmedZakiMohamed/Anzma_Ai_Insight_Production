@@ -48,7 +48,7 @@ def test_descriptor_must_match_manifest_and_stay_read_only():
 
 def test_builtin_registry_holds_the_shipped_adapters_and_no_write_capability():
     reg = default_registry()
-    assert reg.adapter_ids() == ("anzma.bacnet-ip", "anzma.ebo-ews", "anzma.mqtt", "anzma.reference-rest")
+    assert reg.adapter_ids() == ("anzma.bacnet-ip", "anzma.ebo-ews", "anzma.mqtt", "anzma.postgres", "anzma.reference-rest")
     for item in reg.describe():
         assert item["operation_policy"] == "read_only"
 

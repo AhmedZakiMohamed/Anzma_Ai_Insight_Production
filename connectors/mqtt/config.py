@@ -6,6 +6,7 @@ Policy boundary (enforced here and in ``transport.py``):
     site network only. TLS is allowed to any port because the password is sent only after the server proves its identity.
   * ``client_id`` is derived from the runtime's INSTANCE id (plus broker, port, username), so it is stable across restarts for the same instance,
     different for every instance (even with identical settings), and needs no configuration; an explicit ``client_id`` setting overrides it.
+  * discovery is off without ``topic_layout`` (``discovery.py``); ``discover_seconds`` (default 60, 1 to 300) is its listen window.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from .discovery import Layout, parse_layout
 from .transport import parse_broker
 
 _BOOL = {"true": True, "false": False}
@@ -46,10 +48,14 @@ class MqttConfig:
     timeout: float = 5.0
     max_messages: int = 5000
     keepalive: int = 30
+    topic_layout: Layout | None = None
+    discover_seconds: float = 60.0
 
     def __post_init__(self) -> None:
         if not 0.1 <= self.listen_seconds <= 60 or not 0.1 <= self.timeout <= 60 or not 1 <= self.max_messages <= 100000:
             raise ValueError("listen_seconds, timeout_seconds or max_messages out of range")
+        if not 1 <= self.discover_seconds <= 300:
+            raise ValueError("discover_seconds must be from 1 to 300")
         if isinstance(self.keepalive, bool) or not isinstance(self.keepalive, int) or not 1 <= self.keepalive <= 600:
             raise ValueError("keepalive_seconds must be an integer from 1 to 600")
         if not self.username or len(self.username) > 128 or not self.client_id.isascii() or not 1 <= len(self.client_id) <= 20:
@@ -69,7 +75,9 @@ class MqttConfig:
             client_id = explicit or derive_client_id(instance_id, host, port, username)
             return cls(host, port, username, client_id, tls, _flag(settings.get("allow_cleartext"), False), str(ca) if ca else None,
                        float(settings.get("listen_seconds", 5.0)), float(settings.get("timeout_seconds", 5.0)),
-                       int(settings.get("max_messages", 5000)), settings.get("keepalive_seconds", 30))
+                       int(settings.get("max_messages", 5000)), settings.get("keepalive_seconds", 30),
+                       parse_layout(settings["topic_layout"]) if "topic_layout" in settings else None,
+                       float(settings.get("discover_seconds", 60.0)))
         except (KeyError, TypeError, ValueError):
             raise ValueError("invalid MQTT settings (broker, username, tls/allow_cleartext, ca_file, listen_seconds, timeout_seconds, "
-                             "max_messages, keepalive_seconds, client_id)") from None
+                             "max_messages, keepalive_seconds, client_id, topic_layout, discover_seconds)") from None

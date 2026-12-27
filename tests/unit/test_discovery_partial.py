@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # tests/ (for fakes)
-from app.boxes.discovery.api import RawNode, discovery_box  # noqa: E402
+from app.boxes.discovery.api import DiscoveryError, RawNode, discovery_box  # noqa: E402
 from fakes.db import FakeDb  # noqa: E402
 from fakes.discovery import MemoryStore  # noqa: E402
 
@@ -75,3 +75,12 @@ def test_an_empty_partial_snapshot_marks_nothing_missing(box, store):
     store.snapshots[1] = ({"snapshot_pk": 1, "complete": False}, [])
     run = box.run_discovery_from_inventory("A")
     assert (run.complete, run.node_count, run.missing_count) == (False, 1, 0) and status(box) == {"a": "active"}
+
+
+def test_a_partial_listing_that_would_grow_past_the_cap_is_refused_and_the_last_run_stays(box, monkeypatch):
+    monkeypatch.setattr("app.boxes.discovery.impl.box.MAX_NODES", 2)
+    box.run_discovery_from_nodes("A", [node("a"), node("b")])
+    with pytest.raises(DiscoveryError) as refused:
+        box.run_discovery_from_nodes("A", partial(node("c")))
+    assert refused.value.code == "TOO_MANY_NODES"
+    assert status(box) == {"a": "active", "b": "active"}

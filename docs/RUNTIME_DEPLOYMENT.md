@@ -120,6 +120,26 @@ The request waits for the creation. A locked table adds about 5 s. Creations run
 `source_code` and `building_code` in `settings` must match the provisioned source. Adapter settings are in each adapter's registration module
 (`connectors/<adapter>/registration.py`).
 
+**Client database (PostgreSQL, asset list only; tested against a fake connection only).** The `anzma.postgres` instance needs two
+client-made views and a read-only account: install note and sample SQL in `connectors/postgres/README.md`.
+
+**MQTT discovery (optional; tested only against the in-process simulator).** Add two `settings` to the `anzma.mqtt` instance:
+
+| Setting | Value |
+|---|---|
+| `topic_layout` | the site's topic tree, one placeholder per whole level, e.g. `site/{floor_number}/{room}/{system}/{device}/{point}`. Placeholders: `{building}` or `{building_number}`, `{floor}` or `{floor_number}`, `{room}`, `{system}`, `{device}`, `{point}`; other levels are literal text. `{device}` is required, `{point}` is last, places come in that order, `{system}` is before `{device}`, and a layout with no literal level needs three levels |
+| `discover_seconds` | listen window, 1 to 300, default 60. The instance does not poll while it listens |
+
+`source_code` must be set on the instance. Limit the broker account to subscribe on the layout's prefix, and leave levels that name people out of
+it. A listing is always reported incomplete: a topic that stays quiet in the window is not seen. Restrict publish rights under that prefix at the
+broker too: any topic published there becomes an item.
+
+**Size and clearing (MQTT and database discovery; reasoned from the walk's 0.1 s pause per device, not measured).** The practical limit is about
+6,000 devices with points at the default 600 s walk, and less for MQTT, whose listen window counts in the walk. For a larger site raise
+`ANZMA_DISCOVERY_WALK_SECONDS` (runtime, at most 3600) and Core's `ANZMA_DISCOVERY_TIMEOUT_SECONDS` (at least 60 s more). Nothing is cleared
+yet: items kept from a wrong MQTT layout or from removed devices stay active, and so do items removed from a database source while a bad row
+keeps its listing incomplete. A run whose listed and kept items exceed 50,000 nodes is refused and the last good run stays.
+
 ## 5. Start it
 
 ```

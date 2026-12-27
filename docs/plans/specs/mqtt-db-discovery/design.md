@@ -1,6 +1,6 @@
 # MQTT and database discovery through connectors: design
 
-Status: **DRAFT, 2026-12-23. Q1-Q7 decided by Amr, Q8 open. Stage 1 (Core, Q4) built 2026-12-27; stages 2-5 not built.**
+Status: **DRAFT, 2026-12-23. Q1-Q7 decided by Amr, Q8 open. Stage 1 (Core, Q4) and stages 2-4 built 2026-12-27 (fakes only); stage 5 not done.**
 Written from code and documents read on 2026-12-23. No stack, database or broker was run.
 
 ## 1. Goal
@@ -81,6 +81,9 @@ Discovery still reads no client database: it receives labelled nodes, as from an
 - **Missing levels** follow the existing rules: no floor goes to Needs placing `no_floor`, no system to `no_system`.
   The layout may give `{floor}` (a name) instead of `{floor_number}`; it then matches no other source's floor. A segment
   like `L03` stays `L03`; it is not parsed into `3`.
+- **As built (stage 2, 2026-12-27, simulator tests only):** places must come in the order building, floor, room, device, once
+  each; `{system}` is before `{device}`. A `{system}` level above a place is written `+` in that place's id (`mqtt:s/+/3`), so
+  one floor is not split per system. Points have `data_type` `unknown`.
 - **Skipped, never repaired:** a topic over 123 characters (the id limit with the prefix), or a segment that is empty or not printable.
   Topics with another depth than the layout are not received at all.
 - **Never complete.** A quiet topic cannot be seen, so every MQTT page says `complete=False`. Two effects today:
@@ -116,6 +119,17 @@ anzma_points (external_id, node_id, name, data_type, unit)
   would be flagged "no data" falsely.
 - A missing view or column is a fixed source error, never an empty tree.
 - Capabilities: `discovery.raw_tree`, `discovery.points`. Nothing else in this design.
+- **As built (stage 3, 2026-12-27, fake connection only):** every row of a repeated id is skipped (choosing one would be a guess). A node
+  whose parent is not listed, or that is in a parent loop, is kept without a parent and the listing says incomplete. An unknown `role`
+  is `other`. Text columns are cut at 129 characters in the SELECT, so a huge value is skipped as too long without being transferred.
+
+## Limits found in review (2026-12-27)
+
+- Practical limit about 6,000 devices with points at the default 600 s walk (reasoned from the 0.1 s pause per device, not measured), less
+  for MQTT, whose listen window counts. Raise `ANZMA_DISCOVERY_WALK_SECONDS` (at most 3600) and Core's `ANZMA_DISCOVERY_TIMEOUT_SECONDS`.
+- Nothing is cleared yet (no expiry, owner's decision): items kept from a wrong MQTT layout or from removed devices stay active, and the
+  same for a database source while a bad row keeps it incomplete. A run that would exceed 50,000 nodes with the kept items is refused.
+- Restrict publish rights under the MQTT prefix at the broker: any topic published there becomes an item.
 
 ## 6. Read-only and security rules
 

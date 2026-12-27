@@ -3,7 +3,8 @@
 Settings: ``broker`` (host[:port]) and ``username`` (required); ``tls`` (default true: certificate and host name verified, optional
 ``ca_file``; ``tls=false`` also needs ``allow_cleartext=true`` and a non-public broker), ``listen_seconds``, ``timeout_seconds``,
 ``keepalive_seconds``, ``max_messages``, ``client_id`` (default derived from the runtime's instance id, broker and username) and ``mapping_path``. The ``password`` is a secret
-reference. With ``mapping_path`` (an APPROVED mqtt site mapping) the instance subscribes to exactly the mapped topics on its interval and
+reference. With ``topic_layout`` (e.g. ``site/{floor_number}/{room}/{system}/{device}/{point}``; optional ``discover_seconds``, default 60,
+1 to 300) the instance can be discovered. With ``mapping_path`` (an APPROVED mqtt site mapping) the instance subscribes to exactly the mapped topics on its interval and
 delivers through the runtime's sink using the shared engine; without it the instance is monitored only (connect/auth health).
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ from .transport import Transport
 
 _DIR = Path(__file__).parent
 OPTIONAL = ("tls", "allow_cleartext", "ca_file", "listen_seconds", "timeout_seconds", "max_messages", "client_id", "keepalive_seconds",
-            "mapping_path")
+            "mapping_path", "topic_layout", "discover_seconds")
 
 
 def _validate(settings: Mapping[str, Any]) -> None:
