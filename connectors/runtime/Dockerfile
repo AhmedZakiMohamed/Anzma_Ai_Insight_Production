@@ -9,9 +9,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/anzma
 
-# Third-party code the shipped adapters need: only the EBO EWS adapter (zeep, requests). Core, the SDK and the other adapters use the standard library.
+# Third-party code the shipped adapters need: EBO EWS (zeep, requests) and PostgreSQL (psycopg). Core, the SDK and the other adapters use the standard library.
 COPY connectors/ebo_ews/requirements.txt ./ebo-requirements.txt
-RUN pip install --default-timeout=300 --retries=10 -r ebo-requirements.txt
+COPY connectors/postgres/requirements.txt ./postgres-requirements.txt
+RUN pip install --default-timeout=300 --retries=10 -r ebo-requirements.txt -r postgres-requirements.txt
 
 COPY connectors/sdk ./connectors/sdk
 COPY connectors/engine ./connectors/engine
@@ -20,6 +21,7 @@ COPY connectors/reference_rest ./connectors/reference_rest
 COPY connectors/bacnet_ip ./connectors/bacnet_ip
 COPY connectors/mqtt ./connectors/mqtt
 COPY connectors/ebo_ews ./connectors/ebo_ews
+COPY connectors/postgres ./connectors/postgres
 # reference_rest imports the shared peer-address guard from the probe runner.
 COPY connectors/runner ./connectors/runner
 

@@ -54,6 +54,22 @@ def test_there_is_no_write_or_control_capability_in_the_vocabulary():
     assert not [c for c in CAPABILITIES if c.split(".")[0] in {"write", "control", "command", "actuate"}]
 
 
+def test_raw_tree_is_a_read_only_capability_with_a_keyword_only_paged_method():
+    import inspect
+    from connectors.sdk.capabilities import CAPABILITY_METHODS
+    from connectors.bacnet_ip.connector import BacnetIpConnector
+    assert CAPABILITY_METHODS["discovery.raw_tree"] == ("discover_nodes",)
+    params = inspect.signature(BacnetIpConnector.discover_nodes).parameters
+    assert [p for p in params if p != "self"] == ["cursor", "limit"]
+    assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in ("cursor", "limit")) and params["limit"].default == 100
+
+
+def test_every_adapter_but_ebo_declares_raw_tree():
+    for name in ("bacnet_ip", "ebo_ews", "mqtt", "postgres", "reference_rest"):
+        d = load_descriptor(REPO / "connectors" / name / "descriptor.json")
+        assert ("discovery.raw_tree" in d.capability_names) == (name != "ebo_ews"), name
+
+
 def test_core_connector_id_is_the_validated_manifest_id():
     from app.api import connector_setup_api as api
     assert declared_names(load_manifest(REST / "manifest.json")) == frozenset({"history.events"})   # what the runtime registers in Core
@@ -65,7 +81,7 @@ def test_both_descriptors_load_and_agree_with_their_manifests():
     for path in (REST, EBO):
         d = load_descriptor(path / "descriptor.json", load_manifest(path / "manifest.json"))
         assert d.read_only and d.operation_policy == "read_only"
-    assert load_descriptor(REST / "descriptor.json").capability_names == ("events.history",)
+    assert load_descriptor(REST / "descriptor.json").capability_names == ("events.history", "discovery.raw_tree")
     ebo = load_descriptor(EBO / "descriptor.json")
     assert ebo.capability_names == ("discovery.assets", "discovery.points")   # manifest 1.0 can only say discovery.assets
     assert ebo.timestamps.availability == "unknown" and ebo.quality.availability == "unknown"   # nothing is claimed that is not known

@@ -57,8 +57,9 @@ def tool_reply(name, **arguments):
 
 
 def build_database(db, name):
-    """Base seed with the now() anchor pinned, 003-012, then the real migration runner, then chat events."""
-    seed = (ROOT / "db/init/anzma_schema_and_seed.sql").read_text(encoding="utf-8")
+    """Schema, then the demo seed with the now() anchor pinned, 003-012, then the real migration runner, then chat events."""
+    db.execute((ROOT / "db/init/anzma_schema.sql").read_text(encoding="utf-8"))
+    seed = (ROOT / "db/init/anzma_demo_seed.sql").read_text(encoding="utf-8")
     assert "extract(epoch FROM now())" in seed, "seed anchor changed: re-check the pinned-anchor replacement"
     db.execute(seed.replace("extract(epoch FROM now())", f"extract(epoch FROM {PINNED_NOW})"))
     for migration in PRE_013:

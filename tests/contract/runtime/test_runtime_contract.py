@@ -86,7 +86,7 @@ def test_no_runtime_public_operation_is_a_write_or_control_verb():
     from connectors.runtime import RuntimeEngine, Instance
     allowed_verbs = {"add_instance", "remove_instance", "test_connection", "start", "stop", "reset", "health", "status",
                      "statuses", "tick", "run_scheduler", "shutdown", "initialize", "claim", "execute",
-                     "persistable", "restore"}    # P7-1: local state bookkeeping only (what survives a restart); no source is contacted
+                     "persistable", "restore", "discovering"}    # P7-1: local state bookkeeping only (what survives a restart); no source is contacted; "discovering" holds the run slot for a read-only discovery walk
     for cls in (RuntimeEngine, Instance):
         public = {n for n in dir(cls) if not n.startswith("_") and callable(getattr(cls, n))}
         assert public <= allowed_verbs, public - allowed_verbs

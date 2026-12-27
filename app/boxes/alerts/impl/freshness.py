@@ -385,7 +385,7 @@ def _evaluate_source_liveness(cur: Any, now: datetime, config: SourceLivenessCon
              ) stats ON TRUE
              LEFT JOIN LATERAL (
                  SELECT b.connector_status FROM ingestion_batches b
-                  WHERE b.source_id=ds.source_id
+                  WHERE b.source_id=ds.source_id AND b.connector_name<>'anzma.core-replay'
                   ORDER BY b.received_at DESC,b.ingestion_batch_id DESC LIMIT 1
              ) batch ON TRUE
             ORDER BY ds.source_id""",

@@ -77,7 +77,8 @@ class RoutePermissionMatrixTests(unittest.TestCase):
                 continue
             concrete = (path.replace("{incident_id}", "1").replace("{alert_id}", "1")
                         .replace("{user_id}", "1").replace("{role_id}", "1").replace("{source}", "SRC")
-                        .replace("{dashboard_id}", "1"))
+                        .replace("{dashboard_id}", "1")
+                        .replace("{proposal_id}", "1"))
             for method in getattr(route, "methods", set()) or set():
                 if method in {"HEAD", "OPTIONS"}:
                     continue

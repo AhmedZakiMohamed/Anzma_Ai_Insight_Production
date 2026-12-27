@@ -1,6 +1,6 @@
 """
 test_frontend_api.py - the API the dashboard page calls, tested on a REAL PostgreSQL built from the files Docker uses:
-db/init/anzma_schema_and_seed.sql, then db/migrations/003 incidents, 004 views, 005 alert uniqueness and 006 ingestion.
+db/init/anzma_schema.sql and anzma_demo_seed.sql, then db/migrations/003 incidents, 004 views, 005 alert uniqueness and 006 ingestion.
 
 Run:  PGHOST=localhost PGUSER=postgres PGPASSWORD=... python test_frontend_api.py      (user may CREATE DATABASE)
 """
@@ -35,7 +35,8 @@ with psycopg.connect(host=HOST, port=PORT, user=USER, password=PASSWORD, dbname=
     admin.execute(f"CREATE DATABASE {TEST_DB}")
 DB = psycopg.connect(host=HOST, port=PORT, user=USER, password=PASSWORD, dbname=TEST_DB, row_factory=dict_row,
                      autocommit=True)
-DB.execute(sql_file("db/init/anzma_schema_and_seed.sql"))
+DB.execute(sql_file("db/init/anzma_schema.sql"))
+DB.execute(sql_file("db/init/anzma_demo_seed.sql"))
 for _m in ("003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation",
            "007_event_source_identity", "008_ingestion_contract_conformance", "009_freshness_expectations",
            "010_data_gap_lifecycle", "011_source_liveness", "012_asset_state_shadow"):   # init sequence

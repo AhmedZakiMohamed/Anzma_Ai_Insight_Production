@@ -262,9 +262,11 @@ def test_sdk_view_requires_numeric_value_and_zoned_timestamp(broker):
 
 
 def test_conformance(broker):
-    c = conn(broker)
+    c = conn(broker, topic_layout="site/{device}/{point}", discover_seconds=1)
     d = load_descriptor(mc.Path(mc.__file__).with_name("descriptor.json"), c.manifest)
-    report = assert_conforms(c, c.manifest, d, probes={"telemetry.current": lambda: c.read_current(("mqtt:site/ahu1/temp",))},
+    report = assert_conforms(c, c.manifest, d, probes={"telemetry.current": lambda: c.read_current(("mqtt:site/ahu1/temp",)),
+                                                       "discovery.raw_tree": c.discover_nodes,
+                                                       "discovery.points": lambda: c.discover_points("mqtt:site/ahu1")},
                              error_cases={"auth": (ConnectorFailure(ErrorCategory.AUTHENTICATION, "x"), ErrorCategory.AUTHENTICATION)},
                              secrets=[PW])
     assert "read_only" in report.checked and "timestamp_quality_honesty" in report.checked

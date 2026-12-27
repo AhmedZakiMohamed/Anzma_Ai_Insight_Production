@@ -61,7 +61,7 @@ An empty `records: []` batch is a keepalive (§4, §8.1): it updates source live
 
 ### Seed-derived coverage
 
-The current synthetic catalogue and point series are in [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql), in the asset, metric/event catalogue, and telemetry `VALUES` sections. It defines 12 assets and these 15 telemetry points:
+The current synthetic catalogue and point series are in [`db/init/anzma_demo_seed.sql`](../db/init/anzma_demo_seed.sql) (reference catalogues in `anzma_schema.sql`), in the asset, metric/event catalogue, and telemetry `VALUES` sections. It defines 12 assets and these 15 telemetry points:
 
 The seed's location/building references place `HVAC-CRAC-01`, `NET-SW-02`, and `CCTV-CAM-02` in Data Center Annex; the other nine assets are in Main Tower. A simulator instance selects one seed building so its emitted source and external-ID mappings stay within the contract's one-building source scope (§4, §6). These site labels are fixture groupings from the checked-in seed, not Core `building_code` values.
 
@@ -174,7 +174,7 @@ The repository search found one actual demo data seeder and these related paths:
 
 | Path | Verified role | D1 retirement boundary |
 |---|---|---|
-| [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql) | Initializes schema/reference catalogues and directly inserts synthetic telemetry, heartbeat, and event history. Its data section is the demo data the simulator could replace. | Do not remove its schema/reference data. Retire or make optional only the direct demo-fact seed after parity approval; no change now. |
+| [`db/init/anzma_schema.sql`](../db/init/anzma_schema.sql) + [`anzma_demo_seed.sql`](../db/init/anzma_demo_seed.sql) | The schema file initializes schema/reference catalogues; the seed file directly inserts synthetic telemetry, heartbeat, and event history. Its data section is the demo data the simulator could replace. | Do not remove its schema/reference data. Retire or make optional only the direct demo-fact seed after parity approval; no change now. |
 | [`tests/scenarios/e2e_s1.py`](../tests/scenarios/e2e_s1.py) | S1 evidence runner; `--build` creates a test database and loads the seed before checking the seeded CRAC fault. It is not a separate connector or vendor injector. | Keep as a regression/evidence consumer until an equivalent end-to-end simulator scenario passes; do not copy its `app/` imports or database access into the simulator. |
 | [`tests/integration/test_day2_integration.py`](../tests/integration/test_day2_integration.py), [`tests/integration/test_frontend_api.py`](../tests/integration/test_frontend_api.py), [`tests/integration/test_data_integrity.py`](../tests/integration/test_data_integrity.py) | Test-only database fixtures and conformance/compatibility checks; `test_frontend_api.py` also exercises the legacy `POST /events`/`POST /alerts` routes and the 16 contract vectors. | These are tests, not demo seed paths. Keep them and their assertions; D2/D3 add connector tests rather than retire them. |
 | `POST /events` in [`app/main.py`](../app/main.py) | Existing legacy HTTP event route, tested for compatibility. It is not a simulator package. | Do not remove or repurpose it in this design. Any later retirement needs a separate approved compatibility plan. |

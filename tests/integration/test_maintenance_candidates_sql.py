@@ -42,8 +42,8 @@ class MaintenanceCandidatesPostgresTests(unittest.TestCase):
         self.conn = psycopg.connect(host=HOST, port=PORT, dbname=self.database, user=USER, password=PASSWORD,
                                     autocommit=True, row_factory=dict_row)
         self.addCleanup(self.cleanup_database)
-        for name in ["base", *PRE_013]:
-            path = ROOT / ("db/init/anzma_schema_and_seed.sql" if name == "base" else f"db/migrations/{name}.sql")
+        for name in ["anzma_schema", "anzma_demo_seed", *PRE_013]:
+            path = ROOT / (f"db/init/{name}.sql" if name.startswith("anzma_") else f"db/migrations/{name}.sql")
             self.conn.execute(path.read_text(encoding="utf-8"))
         env = dict(os.environ, PGDATABASE=self.database)
         run = subprocess.run([sys.executable, str(ROOT / "scripts/apply_migrations.py"), "--yes"],

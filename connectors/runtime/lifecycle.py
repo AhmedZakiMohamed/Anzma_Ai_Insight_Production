@@ -20,6 +20,7 @@ from connectors.sdk import ConnectorFailure, ErrorCategory, classify_exception, 
 from connectors.sdk.errors import default_retryable
 
 from .config import ConfigurationError, InstanceConfig, SecretStore, resolve_secrets
+from .discovery import DiscoveryError
 from .outbox import Outbox, OutboxSink
 from .registry import AdapterRegistration
 
@@ -301,6 +302,21 @@ class Instance:
                 return False
             self._busy = True
             return True
+
+    @contextmanager
+    def discovering(self):
+        """Hold the one-run-at-a-time slot for a discovery walk: yields ``(connector, stop-signal)``. Only a RUNNING instance with a built connector."""
+        with self._lock:
+            if self.state != State.RUNNING or self._connector is None:
+                raise DiscoveryError("INSTANCE_NOT_READY")
+            if self._busy:
+                raise DiscoveryError("INSTANCE_BUSY")
+            self._busy, connector = True, self._connector
+        try:
+            yield connector, self._stop.is_set
+        finally:
+            with self._lock:
+                self._busy = False
 
     def execute(self, now: datetime) -> dict[str, Any]:
         """Run one scheduled unit (sync job if the adapter has one, otherwise a health poll). Call only after ``claim``."""

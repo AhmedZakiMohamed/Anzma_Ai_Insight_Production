@@ -52,7 +52,11 @@ STILL_UNTYPED = {("post", "/alerts"), ("post", "/events"), ("post", "/api/v1/ing
                  ("get", "/api/v1/alerts/stream"), ("get", "/api/v1/alerts/stream/latest"), ("post", "/api/v1/connectors/test-connection"),
                  ("put", "/api/v1/dashboard/layout/default/{role_id}"),
                  ("post", "/api/v1/ingest/manifests"), ("get", "/api/v1/connectors"), ("get", "/api/v1/connectors/manifests"),
-                 ("get", "/api/v1/connectors/{source}/status"), ("get", "/api/v1/connectors/{source}/mapping-review")}
+                 ("get", "/api/v1/connectors/{source}/status"), ("get", "/api/v1/connectors/{source}/mapping-review"),
+                 ("get", "/api/v1/discovery/{source}/tree"), ("get", "/api/v1/discovery/{source}/gaps"),
+                 ("post", "/api/v1/discovery/{source}/discover-now"),
+                 ("get", "/api/v1/estate"), ("get", "/api/v1/estate/{source}/nodes"),
+                 ("get", "/api/v1/estate/tree"), ("post", "/api/v1/discovery/{source}/placements"), ("post", "/api/v1/discovery/{source}/safety-confirmations")}
 REQUEST_BODIES = {("post", "/incidents/{incident_id}/status"): "IncidentStatusIn", ("post", "/api/v1/analytics/execute"): "AnalyticsRequest",
                   ("post", "/chat"): "ChatIn", ("post", "/auth/login"): "LoginRequest"}
 
@@ -128,6 +132,12 @@ class SchemaDetails(unittest.TestCase):
         self.assertEqual(sorted(row["required"]), ["asset_code", "building_code", "canonical_values", "evidence_refs"])
         for key in ("door", "observed_at_utc", "observed_at_local", "device", "offline_incidents"):
             self.assertIn(key, row["properties"])
+
+    def test_window_may_be_null_on_the_three_dashboard_routes(self):   # empty site, Dashboards 2.0.0
+        for name in ("DashboardViewOverviewResponse", "DashboardViewTrendsResponse", "DashboardViewEquipmentHealthResponse"):
+            with self.subTest(name):
+                self.assertIn({"type": "null"}, component(name)["properties"]["window"]["anyOf"])
+                self.assertIn("window", component(name)["required"])
 
     def test_aliased_names_are_the_wire_names(self):
         self.assertEqual(sorted(component("AlertDetectWindowResponse")["properties"]), ["from", "to"])

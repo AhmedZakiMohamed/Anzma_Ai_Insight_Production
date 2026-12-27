@@ -59,7 +59,7 @@ def test_reference_rest_conforms(rest_url):
     manifest = load_manifest(REPO / "connectors" / "reference_rest" / "manifest.json")
     report = cf.assert_conforms(
         adapter, manifest, load_descriptor(REPO / "connectors" / "reference_rest" / "descriptor.json", manifest),
-        probes={"events.history": lambda: adapter.read_events(*WINDOW, limit=5)},
+        probes={"events.history": lambda: adapter.read_events(*WINDOW, limit=5), "discovery.raw_tree": lambda: adapter.discover_nodes(limit=5)},
         error_cases={"wrong token": (http_error(), ErrorCategory.AUTHENTICATION)}, secrets=(TOKEN, "wrong-" + TOKEN))
     assert report.ok and len(report.checked) == 8
 
@@ -108,6 +108,16 @@ def test_a_declared_capability_must_be_implemented_and_an_implemented_one_must_b
     d = descriptor("events.history")
     found = cf.check_capabilities_implemented(A(), d)
     assert rules(found) == {"capability.missing", "capability.undeclared"}
+
+
+def test_raw_tree_needs_discover_nodes_and_discover_nodes_needs_the_declaration():
+    class WithMethod(_Base):
+        def discover_nodes(self, *, cursor=None, limit=100):
+            return Page((), None, True)
+
+    assert rules(cf.check_capabilities_implemented(_Base(), descriptor("discovery.raw_tree"))) == {"capability.missing"}
+    assert rules(cf.check_capabilities_implemented(WithMethod(), descriptor("events.history"))) == {"capability.missing", "capability.undeclared"}
+    assert cf.check_capabilities_implemented(WithMethod(), descriptor("discovery.raw_tree")) == []
 
 
 def test_an_exposed_but_undeclared_capability_must_refuse_not_return_empty():

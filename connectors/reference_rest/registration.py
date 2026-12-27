@@ -20,7 +20,7 @@ from connectors.sdk import load_descriptor, load_manifest
 
 _DIR = Path(__file__).parent
 SYNC_KEYS = ("source_code", "building_code", "state_path")
-DEFAULT_LOOKBACK_SECONDS = 86400
+DEFAULT_LOOKBACK_SECONDS = 90 * 86400   # reaches the made-up November events; Core accepts nothing older than 90 days
 
 
 def _validate(settings: Mapping[str, Any]) -> None:
@@ -78,4 +78,5 @@ def registration() -> AdapterRegistration:
     manifest = load_manifest(_DIR / "manifest.json")
     return AdapterRegistration(manifest, load_descriptor(_DIR / "descriptor.json", manifest), _build, _build_sync,
                                optional_settings=("timeout_seconds", "lookback_seconds") + SYNC_KEYS, durable_outbox=False,     # it has its own checkpoint and outbox
+                               synthetic=True,           # made-up data, never a customer site
                                validate_settings=_validate_settings)

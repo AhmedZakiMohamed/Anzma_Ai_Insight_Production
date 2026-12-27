@@ -4,7 +4,7 @@ exist with their columns, that migrations 005/006 constraints hold, and pins the
 CURRENT behaviour of the *_compat tables (not enforced by the database).
 
 Builds a throw-away database (anzma_integrity_test) with the official sequence:
-  db/init/anzma_schema_and_seed.sql -> 003_incidents.sql -> 004_chat_views.sql -> 005_alert_uniqueness.sql -> 006_ingestion_foundation.sql -> 007_event_source_identity.sql -> 008_ingestion_contract_conformance.sql -> 009_freshness_expectations.sql -> 010_data_gap_lifecycle.sql -> 011_source_liveness.sql
+  db/init/anzma_schema.sql -> db/init/anzma_demo_seed.sql -> 003_incidents.sql -> 004_chat_views.sql -> 005_alert_uniqueness.sql -> 006_ingestion_foundation.sql -> 007_event_source_identity.sql -> 008_ingestion_contract_conformance.sql -> 009_freshness_expectations.sql -> 010_data_gap_lifecycle.sql -> 011_source_liveness.sql
 (migrations are applied twice to prove idempotency). Never touches any other database.
 
 Run:  python test_data_integrity.py      (needs a reachable PostgreSQL; PGHOST/PGPORT/PGUSER/PGPASSWORD as in the other tests)
@@ -24,7 +24,8 @@ from pg_guard import require_disposable_pg  # R3-15: explicit PGHOST/PGPORT in 1
 HOST, PORT = require_disposable_pg()
 USER, PASSWORD = os.getenv("PGUSER", "anzma"), os.getenv("PGPASSWORD", "anzma")
 TEST_DB = "anzma_integrity_test"
-SEQUENCE = [os.path.join(REPO, "db", "init", "anzma_schema_and_seed.sql"),
+SEQUENCE = [os.path.join(REPO, "db", "init", "anzma_schema.sql"),
+            os.path.join(REPO, "db", "init", "anzma_demo_seed.sql"),
             os.path.join(ROOT, "db", "migrations", "003_incidents.sql"),
             os.path.join(ROOT, "db", "migrations", "004_chat_views.sql"),
             os.path.join(ROOT, "db", "migrations", "005_alert_uniqueness.sql"),
@@ -358,7 +359,7 @@ def _():
     CONN.commit()
     CUR.execute("SAVEPOINT s")
     try:
-        CUR.execute(open(SEQUENCE[3], encoding="utf-8").read())
+        CUR.execute(open(SEQUENCE[4], encoding="utf-8").read())
         raise AssertionError("migration applied over existing duplicates")
     except AssertionError:
         raise
@@ -366,7 +367,7 @@ def _():
         CONN.rollback()
         assert "duplicate" in str(exc).lower(), exc
     CUR.execute("DELETE FROM alerts WHERE rule_id='PRE' AND alert_id NOT IN (SELECT min(alert_id) FROM alerts WHERE rule_id='PRE')")
-    CUR.execute(open(SEQUENCE[3], encoding="utf-8").read())  # restore the index for the rest of the run
+    CUR.execute(open(SEQUENCE[4], encoding="utf-8").read())  # restore the index for the rest of the run
     CONN.commit()
 
 

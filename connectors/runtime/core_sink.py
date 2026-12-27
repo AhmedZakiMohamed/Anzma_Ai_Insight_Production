@@ -14,6 +14,7 @@ import urllib.request
 from typing import Any, Callable, Iterable, Mapping, Protocol
 from urllib.parse import urlsplit
 
+from connectors.engine.acceptance import unlinked_refusal
 from connectors.engine.batch import CONTRACT_VERSION
 from connectors.engine.retry import is_retryable_http_status, retry_delay_seconds
 from connectors.sdk import ConnectorFailure, ErrorCategory, classify_http_status
@@ -87,6 +88,9 @@ class HttpCoreSink:
                 if is_retryable_http_status(exc.code) and attempt < self._retries:
                     self._sleep(retry_delay_seconds(attempt, exc.headers))
                     continue
+                kept = unlinked_refusal(exc)
+                if kept is not None:          # not a failure: the delivery gate (require_full_acceptance) judges it
+                    return kept
                 raise ConnectorFailure(_http_category(exc.code), f"Core ingestion returned HTTP {exc.code}", sensitive=(self._key,)) from None
             except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
                 if attempt < self._retries:

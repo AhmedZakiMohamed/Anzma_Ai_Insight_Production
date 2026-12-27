@@ -44,6 +44,8 @@ class AdapterRegistration:
     instance_aware: bool = False
     # Default True: the runtime puts a durable outbox between this adapter and Core. False only for an adapter that keeps its own (Reference REST).
     durable_outbox: bool = True
+    # True for an adapter whose source is made-up data: its discovery is always marked as test data, whatever the instance says.
+    synthetic: bool = False
 
     def __post_init__(self) -> None:
         try:

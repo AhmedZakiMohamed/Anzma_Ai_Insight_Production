@@ -15,6 +15,7 @@ from .contracts import ConnectorManifest, TelemetryReading
 
 DISCOVERY_ASSETS = "discovery.assets"
 DISCOVERY_POINTS = "discovery.points"
+DISCOVERY_RAW_TREE = "discovery.raw_tree"
 TELEMETRY_CURRENT = "telemetry.current"
 TELEMETRY_HISTORY = "telemetry.history"
 EVENTS_HISTORY = "events.history"
@@ -25,6 +26,7 @@ STATE_CURRENT = "state.current"
 CAPABILITY_METHODS: Mapping[str, tuple[str, ...]] = {
     DISCOVERY_ASSETS: ("discover_assets",),
     DISCOVERY_POINTS: ("discover_points",),
+    DISCOVERY_RAW_TREE: ("discover_nodes",),
     TELEMETRY_CURRENT: ("read_current",),
     TELEMETRY_HISTORY: ("read_telemetry",),
     EVENTS_HISTORY: ("read_events",),

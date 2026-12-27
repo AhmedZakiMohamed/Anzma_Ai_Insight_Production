@@ -15,7 +15,7 @@ import re
 from datetime import timedelta
 
 from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired, ChatUnavailable
-from app.boxes.chat.impl import access, freshness, tool_router
+from app.boxes.chat.impl import access, discovery_tool, freshness, tool_router
 from dataclasses import dataclass
 
 from app.boxes.config.api import ALERT_THRESHOLDS
@@ -75,6 +75,8 @@ def _humidity_question(reads, body, lang, msg_low):
 
 
 def _camera_question(reads, body, lang, msg_low):
+    if _ALERT_WORD.search(msg_low):
+        return None      # "alerts for camera 02" asks about alert records, which stay open after the camera recovers
     if "camera" not in msg_low and "كاميرا" not in msg_low and "offline" not in msg_low and "غير متصلة" not in msg_low and "لا تعمل" not in msg_low:
         return None
     return _camera_core(reads, lang)
@@ -215,6 +217,15 @@ def _alert_count_answer(reads, body, lang, message):
         return _alert_event_core(reads, lang, "alerts_raised" if raised and severity != "critical" else "critical_alerts",
                                  hours)
     return _alert_count_core(reads, lang, severity, open_only, hours)
+
+
+def _with_filter_note(reply, lang, low):
+    """The alert reads cannot narrow to one asset or system: say so when the question named one."""
+    if not any(word in low for word in _SYSTEM_WORDS):
+        return reply
+    note = ("Note: this covers all assets and systems in scope; I cannot filter by one asset or system." if lang == "en"
+            else "ملاحظة: يشمل هذا كل الأصول والأنظمة ضمن النطاق؛ لا أستطيع التصفية حسب أصل أو نظام واحد.")
+    return {**reply, "answer": f"{reply['answer']}\n\n{note}"}
 
 
 def _window_text(lang, hours, window):
@@ -500,6 +511,15 @@ def _match_text(text: str) -> str:
     return _TASHKEEL.sub("", text).lower()
 
 
+def _door_offline_intent(low: str) -> tuple[bool, bool]:
+    door = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
+        word in low for word in ("open", "opened", "after", "8 pm", "20:00", "مساء", "فتح"))
+    offline = ("offline" in low or "غير متصل" in low or "انقطاع" in low) and any(
+        word in low for word in ("device", "devices", "asset", "assets", "most", "highest", "incident",
+                                 "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
+    return door, offline
+
+
 def _operational_query(text: str, lang: str, *, analytics, model_provider=None, use_llm=True,
                        building_code_override: str | None = None,
                        allowed_systems: list[str] | tuple[str, ...] | None = None,
@@ -508,11 +528,7 @@ def _operational_query(text: str, lang: str, *, analytics, model_provider=None, 
     from datetime import date, time
 
     low = _match_text(text)
-    door_intent = ("door" in low or "doors" in low or "باب" in low or "أبواب" in low) and any(
-        word in low for word in ("open", "opened", "after", "8 pm", "20:00", "مساء", "فتح"))
-    offline_intent = ("offline" in low or "غير متصل" in low or "انقطاع" in low) and any(
-        word in low for word in ("device", "devices", "asset", "assets", "most", "highest", "incident",
-                                 "frequency", "frequent", "أجهزة", "الأجهزة", "أكثر"))
+    door_intent, offline_intent = _door_offline_intent(low)
     if not door_intent and not offline_intent:
         return None
     if allowed_systems is not None:
@@ -834,18 +850,27 @@ def _unknown_building_reply(lang):
                   lang, "DATABASE", False, sufficient=False)
 
 
-def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
+def answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None,
+           discovery=None, source_status=None):
     """POST /chat in router mode (see ``_answer``), with the permission refusal and the freshness warnings applied."""
     try:
         return _with_notes(_answer(body, analytics=analytics, model_provider=model_provider, use_llm_default=use_llm_default,
                                    identity=identity, db_errors=db_errors, authorization=authorization,
-                                   scoped_systems=scoped_systems))
+                                   scoped_systems=scoped_systems, discovery=discovery, source_status=source_status))
     except access.AccessDenied:
         lang = _lang(body.message.strip())
         return _reply(SCOPE_DENIED[lang], lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
 
 
-def _answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None):
+def is_discovery_question(text: str, discovery, source_status) -> bool:
+    """The one keyword route to the discovery tool, for both chat modes. The door / offline analyses keep their questions."""
+    low = _match_text(text.strip())
+    return (discovery is not None and source_status is not None and discovery_tool.is_question(low)
+            and not any(_door_offline_intent(low)))
+
+
+def _answer(body, *, analytics, model_provider, use_llm_default, identity, db_errors=(), authorization=None, scoped_systems=None,
+           discovery=None, source_status=None):
     """POST /chat: one question -> one answer dict. Raises ChatInvalid (blank message), ChatScopeRequired (a restricted
     user asked something no scoped tool answers), ChatUnavailable (a database error; only its type name is logged)."""
     text = body.message.strip()
@@ -854,6 +879,13 @@ def _answer(body, *, analytics, model_provider, use_llm_default, identity, db_er
     low = _match_text(text)
     lang = _lang(text)
     session_state = body.session_state or {}
+    if is_discovery_question(text, discovery, source_status):
+        # Keyword-routed, never the model: discovery node names must not reach a prompt (discovery_tool docstring)
+        text_out, result, cites = discovery_tool.answer_question(low, body, discovery=discovery, source_status=source_status,
+                                                                 identity=identity, authorization=authorization)
+        return _reply(text_out, lang, "DISCOVERY", result["status"] != "INSUFFICIENT_DATA", cites, sufficient=result["status"] == "COMPLETE",
+                      extra={"result": result, "limitations": result["limitations"], "data_as_of": result["data_as_of"],
+                             "tool_routing": "DETERMINISTIC_TOOL"})
 
     def run_operational(*args, **kwargs):
         # The Analytics API owns its database access; chat passes no cursor (G-70).
@@ -954,6 +986,9 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
         if selection.tool == "list_open_incidents" and any(word in low for word in _SYSTEM_WORDS):
             return {**_out_of_scope(lang), "tool_routing": "MODEL_TOOL"}     # the incident list has no system filter (G-30)
 
+        if selection.tool == "list_offline_cameras" and _ALERT_WORD.search(low):
+            return None                              # an alert question: the deterministic routing answers from alerts
+
         with _open_reads(analytics, _ReadScope(body.building_code, None, authorization)) as reads:
             if reads.unknown_building:
                 return {**_unknown_building_reply(lang), "tool_routing": "MODEL_TOOL"}
@@ -963,6 +998,7 @@ def _run_selected_tool(selection, text, lang, body, *, analytics, authorization)
                     reply = _alert_event_core(reads, lang, "critical_alerts", hours)    # the dashboard's Critical events
                 else:
                     reply = _alert_count_core(reads, lang, args.get("severity"), bool(args.get("open_only")), hours)
+                reply = _with_filter_note(reply, lang, low)
             elif selection.tool == "list_open_incidents":
                 reply = _incident_list(reads, body, lang)
             elif selection.tool == "list_offline_cameras":
@@ -1020,7 +1056,7 @@ def _deterministic_answer(text, low, lang, body, session_state, *, analytics, au
 
             if "how many" in low or "كم" in low or "count" in low or "عدد" in low:
                 if "alert" in low or "تنبيه" in low or "إنذار" in low:
-                    return _alert_count_answer(reads, body, lang, text)
+                    return _with_filter_note(_alert_count_answer(reads, body, lang, text), lang, low)
 
             if _looks_like_fix_question(low):
                 last_alert_id = _last_alert_id(session_state)
@@ -1051,7 +1087,7 @@ def _deterministic_answer(text, low, lang, body, session_state, *, analytics, au
                 return _incident_list(reads, body, lang)
 
             if "alert" in low or "تنبيه" in low or "إنذار" in low or "الرت" in low or "الالت" in low:
-                return _alert_count_answer(reads, body, lang, text)
+                return _with_filter_note(_alert_count_answer(reads, body, lang, text), lang, low)
 
             return _out_of_scope(lang)
     except db_errors as exc:  # noqa: F821

@@ -8,7 +8,7 @@ PostgreSQL 16 (Docker Compose, `postgres:16`). The pre-006 deployed baseline is 
 
 | # | File | Adds | State |
 |---|---|---|---|
-| 1 | `db/init/anzma_schema_and_seed.sql` | 12 tables (reference, facts, alerts, scenario_runs) + seed | tracked; clean install exit 0 (evidence) |
+| 1 | `db/init/anzma_schema.sql` (+ `db/init/anzma_demo_seed.sql`, demo only: compose overlay `docker-compose.demo-seed.yml`) | 12 tables (reference, facts, alerts, scenario_runs) + reference data; the seed adds the demo rows | tracked; clean install exit 0 (evidence) |
 | 2 | `db/migrations/003_incidents.sql` | `incidents`, `alerts.incident_id`, 3 indexes | present; idempotent by design |
 | 3 | `db/migrations/004_chat_views.sql` | 5 views `v_*` | present; idempotent by design |
 | 4 | `db/migrations/005_alert_uniqueness.sql` | UNIQUE index `uq_alerts_rule_asset_first_ts` | present; verified on the fresh isolated test database: index exists and `verify_schema.sql` reports OVERALL OK (tested commit 441110d; see `test_logs/441110d/schema.txt`) |
@@ -16,7 +16,7 @@ PostgreSQL 16 (Docker Compose, `postgres:16`). The pre-006 deployed baseline is 
 | 6 | `db/migrations/007_event_source_identity.sql` | replaces full legacy event unique constraint with source-aware partial keys | implemented; distinct source IDs and legacy duplicates tested in isolated DB; not applied to shared DB |
 | 7 | `db/migrations/008_ingestion_contract_conformance.sql` | date limit, batch diagnostics, rejection source/external identifiers and view, metric plausibility bounds | implemented; migration idempotence, API behavior, and schema verified in disposable DB; not applied to shared DB |
 
-Not authoritative: `data-model.sql` (22-table draft, not loaded by Compose). `db/init/anzma_schema_and_seed.sql` is the single bootstrap schema-and-seed file; tests use this path directly.
+Not authoritative: `data-model.sql` (22-table draft, not loaded by Compose). `db/init/anzma_schema.sql` is the single bootstrap schema file (plus reference data); the demo rows are in `db/init/anzma_demo_seed.sql`, loaded after it by the demo and the test runner only. Tests use these paths directly.
 
 ## 2. Pre-006 tables (13)
 
@@ -93,4 +93,4 @@ The path consolidation in §1 and §7 was verified on commit `441110d` (2026-11-
 
 3. Contradictory schema references. **Fixed:** `DATA_MODEL.md` and `data-model.sql` carry a DRAFT / NOT AUTHORITATIVE banner. An earlier audit note incorrectly said README and RUN_DEMO omitted migrations 004 and 005; that claim is removed because those references do not occur in the current guides. `DECISION_MATRIX.md` has a historical plan reference to `migrations/001_unified_schema.sql`.
 
-4. Tests use the single bootstrap file at `db/init/anzma_schema_and_seed.sql`; no duplicate schema copy is required.
+4. Tests use the bootstrap files `db/init/anzma_schema.sql` and `db/init/anzma_demo_seed.sql`; no duplicate schema copy is required.

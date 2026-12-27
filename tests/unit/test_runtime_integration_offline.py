@@ -38,6 +38,8 @@ class FakeCore(BaseHTTPRequestHandler):
         if type(self).mode == "down":
             return self._send(503, {})
         type(self).batches.append(body)
+        if type(self).mode in ("unlinked", "mixed"):          # what Core answers when nothing is linked yet: HTTP 422
+            return self._send(422, refused(body, "ASSET_UNRESOLVED", last="UNIT_MISMATCH" if type(self).mode == "mixed" else None))
         rejected = 1 if type(self).mode == "reject" else 0
         self._send(200, {"batch_id": body["batch_id"], "status": "ACCEPTED",
                          "counts": {"received": len(body["records"]), "accepted": len(body["records"]) - rejected, "rejected": rejected}})
@@ -51,6 +53,16 @@ class FakeCore(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+
+def refused(body, reason, last=None):
+    """Core's answer when it refuses every record of a batch (status REJECTED, committed)."""
+    codes = [reason] * len(body["records"])
+    if last:
+        codes[-1] = last
+    return {"batch_id": body["batch_id"], "status": "REJECTED", "transaction": "COMMITTED",
+            "counts": {"received": len(codes), "accepted": 0, "duplicate": 0, "rejected": len(codes)},
+            "results": [{"index": i, "record_type": "event", "outcome": "REJECTED", "reason_code": c} for i, c in enumerate(codes)]}
 
 
 def serve(handler):
@@ -152,6 +164,26 @@ def test_core_rejecting_records_opens_the_circuit_and_is_not_retried(world):
     s = world.status("rest-a")
     assert s["state"] == "FAILED" and s["last_error"]["category"] == "CORE_REJECTED"
     assert run(world, T0 + timedelta(days=1)) == []
+
+
+def test_records_for_devices_not_linked_yet_do_not_fail_the_instance_so_discovery_can_run(world):
+    world.rest("rest-a", "src-a", interval=60)
+    world.start("rest-a")
+    FakeCore.mode = "unlinked"
+    assert run(world, T0)[0]["ok"] is True                              # the cursor moved: Core keeps the refused records
+    s = world.status("rest-a")
+    assert s["state"] == "RUNNING" and s["last_error"] is None
+    run(world, T0 + timedelta(seconds=60))
+    assert len(FakeCore.batches) == 2 and FakeCore.batches[1]["records"] == []      # not the same batch again
+
+
+def test_an_unlinked_refusal_mixed_with_any_other_reason_still_opens_the_circuit(world):
+    world.rest("rest-a", "src-a")
+    world.start("rest-a")
+    FakeCore.mode = "mixed"
+    run(world, T0)
+    s = world.status("rest-a")
+    assert s["state"] == "FAILED" and s["last_error"]["category"] == "CORE_REJECTED"
 
 
 def test_core_credential_rejected_is_an_authentication_failure_and_the_key_is_never_stored(world):

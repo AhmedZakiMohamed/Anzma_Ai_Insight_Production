@@ -4,6 +4,7 @@ lifecycle hooks. Wiring only: the routers hold the request translation, the boxe
 it returns (the socket registry lives on ``api.state.live``)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 
@@ -15,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
-                     connector_status_api, dashboard_builder_api, frontend_api, freshness_api, ingestion_api)
+                     connector_status_api, dashboard_builder_api, discovery_api, estate_api, frontend_api, freshness_api, ingestion_api)
 from app.api.auth_middleware import create_middleware
 from app.api.operational_response_models import HealthResponse, ReadyResponse
 from app.boxes.config.api import auth_off_warning, validate_security
@@ -24,6 +25,7 @@ from app.security import configure_cors, socketio_cors_origins
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard", "static")
 logger = logging.getLogger("anzma")
+DISCOVERY_TICK_SECONDS = 60   # how often Discovery looks for sources that need an attempt (steps 2b.10 / 2b.11)
 
 
 def _warn_if_auth_off(settings) -> None:
@@ -39,6 +41,7 @@ class LiveAlerts:
     def __init__(self, container, cors_origins):
         self.container = container
         self.sockets = {}                   # sid -> principal (None when authentication is off)
+        self._discovery_task = None
         self.sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=socketio_cors_origins(cors_origins))
         self.sio.on("connect", self.connect)
         self.sio.on("disconnect", self.disconnect)
@@ -78,9 +81,23 @@ class LiveAlerts:
         c.db.require_password()   # G-42: fail closed at startup too (no connect is made)
         c.identity.require_service_token()
         c.alerts.start_feed(self)
+        if c.settings.discovery.runtime_url and c.settings.discovery.source_map:
+            self._discovery_task = asyncio.create_task(self._discovery_loop())
+
+    async def _discovery_loop(self):
+        """One tick: run every due source (a walk blocks for minutes, so in a worker thread, one source at a time)."""
+        while True:
+            try:
+                await asyncio.to_thread(self.container.discovery.run_due)
+            except Exception as exc:
+                logger.warning("discovery tick failed: %s", type(exc).__name__)
+            await asyncio.sleep(DISCOVERY_TICK_SECONDS)
 
     async def shutdown(self):
         self.container.alerts.stop_feed()
+        if self._discovery_task is not None:
+            self._discovery_task.cancel()
+            self._discovery_task = None
 
 
 def create_app(container) -> FastAPI:
@@ -128,6 +145,8 @@ def create_app(container) -> FastAPI:
     api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
     api.include_router(connector_setup_api.create_router(container.identity, container.ingest))
     api.include_router(connector_status_api.create_router(container.ingest))
+    api.include_router(discovery_api.create_router(container.ingest, container.discovery))
+    api.include_router(estate_api.create_router(container.ingest, container.dashboards))
     api.include_router(freshness_api.create_router(container.alerts))
     api.include_router(dashboard_builder_api.create_router(container.operational_db, db_errors=db_errors))
     api.include_router(alert_stream_api.create_router(container.alerts))

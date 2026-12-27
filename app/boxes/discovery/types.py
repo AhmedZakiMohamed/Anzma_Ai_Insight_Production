@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, Mapping
 
 MAX_NODES = 50_000            # one run; a larger listing is refused, never cut
 MAX_ID_LENGTH = 128           # same bound as the inventory tables (migration 025)
 MAX_TEXT_LENGTH = 2048        # vendor_type, name, path
-KIND_UNCLASSIFIED = "unclassified"   # slice 1 classifies nothing; slice 3 adds building / floor / system / asset
+KIND_UNCLASSIFIED = "unclassified"   # the stored kind of every node: Discovery copies labels and infers nothing
+KIND_SOURCE = "source"
+VIEWS = ("physical", "logical")      # latest_tree views; physical is the default
 STATUS_ACTIVE, STATUS_MISSING = "active", "missing"
+# The connector's own labels on a node (inventory/1.3); copied, never inferred. None on a node = unlabelled.
+LABELS = ("role", "system", "category", "safety", "number", "vendor")
+ROLES = ("building", "floor", "room", "device", "other")
+MAX_LABEL_LENGTH = 128
 # Gap reasons. A node stores EVERY reason that applies, in this order.
 GAP_REASONS = ("orphan_parent_missing", "parent_cycle", "discovery_incomplete", "no_data", "unmapped_points")
 
@@ -24,6 +31,7 @@ class RawNode:
     path: str | None
     point_count: int                  # points held directly by this node
     listing_complete: bool = True     # False: the vendor listing for this node was partial or failed
+    labels: Mapping[str, Any] | None = None   # LABELS keys
 
 
 @dataclass(frozen=True)
@@ -38,6 +46,7 @@ class TreeNode:
     name: str | None
     path: str | None
     point_count: int
+    labels: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -60,12 +69,14 @@ class DiscoveryRun:
     missing_count: int                # ALL nodes currently marked missing (not only the ones that went missing in this run)
     gap_count: int                    # (node, reason) pairs
     returned_count: int = 0
+    test_data: bool = False           # made from test data, not a customer site: every reader says so
 
 
 @dataclass(frozen=True)
 class DiscoveryTree:
     run: DiscoveryRun
     nodes: tuple[TreeNode, ...]
+    view: str = "physical"            # physical | logical (logical adds a derived source node and maybe an "unlinked" group)
 
 
 @dataclass(frozen=True)
@@ -74,3 +85,25 @@ class Gap:
     name: str | None
     path: str | None
     reason: str
+
+
+@dataclass(frozen=True)
+class DiscoveryState:
+    """Where discovery of one source stands (memory of this process plus whether a run exists). ``status``: never_run | retrying |
+    failed | unverified | ok. ``last_error_code`` is a fixed token (a gateway code, a Discovery code, or INCOMPLETE)."""
+    status: str
+    last_run_id: int | None
+    last_good_run_at: datetime | None
+    last_attempt_at: datetime | None
+    next_attempt_at: datetime | None
+    last_error_code: str | None
+    attempts: int                     # consecutive failed attempts with the same code
+
+
+@dataclass(frozen=True)
+class SourceHealth:
+    """The one health answer of a source. ``healthy`` only when ``discovery.status`` is ok AND the newest run is complete.
+    ``run`` is None for a source that never ran."""
+    discovery: DiscoveryState
+    healthy: bool
+    run: DiscoveryRun | None

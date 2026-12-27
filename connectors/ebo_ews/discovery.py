@@ -17,7 +17,7 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
-from connectors.sdk import ExternalAsset, ExternalPoint
+from connectors.sdk import ExternalAsset, ExternalNode, ExternalPoint
 
 from .client import (AuthenticationFailed, EwsClient, EwsError, EwsItem, EwsResult, EwsTimeout, IdError)
 from .config import EboConfig
@@ -45,6 +45,7 @@ NODE_CAP, DEPTH_CAP = "node_cap", "depth_cap"
 CONTAINER_TIMEOUT, CONTAINER_INVALID, CONTAINER_ERROR = "container_timeout", "container_invalid", "container_error"
 PAGING_CUT, POINT_DETAIL_MISSING = "paging_cut", "point_detail_missing"
 ITEM_ERROR, UNRELATED_ERROR = "item_error", "unrelated_error"  # an ErrorResult for an id we did not request
+PARENT_UNLISTED = "parent_unlisted"   # raw tree: a node of a resumed walk whose listing parent was not seen in this process (counted)
 
 
 class DiscoveryError(EwsError):
@@ -174,6 +175,8 @@ class Discoverer:
         self.report = DiscoveryReport()
         self._root: str | None = config.root_id
         self._values: dict[str, tuple[EwsItem, ...]] = {}   # asset id -> its directly held value items
+        self.raw_nodes: list[ExternalNode] = []             # inventory/1.2: EVERY listed container of the current walk, folders too
+        self._raw_parent: dict[str, str] = {}               # container id -> the container whose listing returned it
         self._first_request = True
         self._requested: set[str] = set()   # every container id ever requested (diagnostics only)
         self._children_seen: set[str] = set()  # every id ever returned as a child (diagnostics only)
@@ -383,6 +386,7 @@ class Discoverer:
             root = self.resolve_root()
             queue = deque([Frontier(root, root.split("/")[-1], ROOT_TYPE, 0, None, "")])
             nodes, carried = 0, Counter()
+            self.raw_nodes, self._raw_parent = [], {}
         else:
             frontier, nodes, carried = decode_cursor(cursor)
             queue = deque(frontier)
@@ -414,6 +418,16 @@ class Discoverer:
                 nodes += len(kids)
                 values = tuple(k for k in kids if _is_value(k))
                 is_asset = bool(values)
+                # raw tree (1.2): the container is kept whether or not it holds values; no classification, EBO's own type.
+                # The walk root (depth 0; may sit below the server) has no parent. A resumed walk in a NEW Discoverer has not seen
+                # who listed a node: its parent stays None (never guessed from the id) and the walk is counted incomplete.
+                parent = self._raw_parent.get(entry.id)
+                if parent is None and entry.depth > 0:
+                    rep.incomplete_reasons[PARENT_UNLISTED] += 1
+                self.raw_nodes.append(ExternalNode(
+                    external_id=entry.id, asset_type=entry.type or "unknown", name=entry.name,
+                    parent_external_id=parent, location=entry.location or None,
+                    metadata={"kind": "program"} if entry.type == PROGRAM_TYPE else None, holds_points=is_asset))
                 if is_asset:
                     self._values[entry.id] = values
                     rep.assets_by_type[entry.type or "unknown"] += 1
@@ -429,6 +443,7 @@ class Discoverer:
                         elif entry.depth + 1 > cfg.max_depth:
                             rep.incomplete_reasons[DEPTH_CAP] += 1
                         else:
+                            self._raw_parent[kid.id] = entry.id
                             queue.append(Frontier(kid.id, kid.name, kid.type, entry.depth + 1,
                                                   entry.id if is_asset else entry.asset_ancestor, child_loc))
                     elif kind_of(kid.id) == ALARM_PREFIX:

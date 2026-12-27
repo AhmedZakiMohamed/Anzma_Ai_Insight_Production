@@ -1,6 +1,6 @@
 """
 test_day2_integration.py - end-to-end tests on a REAL PostgreSQL database (no Ollama needed).
-Builds a throw-away database: 1) anzma_schema_and_seed.sql  2) migrations/003_incidents.sql, then 004 and 005 (each applied twice to prove
+Builds a throw-away database: 1) anzma_schema.sql + anzma_demo_seed.sql  2) migrations/003_incidents.sql, then 004 and 005 (each applied twice to prove
 it is idempotent), then drives fact -> alert -> incident -> evidence -> explanation -> grounding check ->
 recommendation through the real code.
 
@@ -20,7 +20,7 @@ HOST, PORT = require_disposable_pg()
 USER, PASSWORD = os.getenv("PGUSER", "anzma"), os.getenv("PGPASSWORD", "anzma")
 TEST_DB = "anzma_day2_test"
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SCHEMA_FILE = os.path.join(ROOT, "db", "init", "anzma_schema_and_seed.sql")  # sole runtime schema + demo seed
+SCHEMA_FILES = [os.path.join(ROOT, "db", "init", n) for n in ("anzma_schema.sql", "anzma_demo_seed.sql")]  # runtime schema, then the demo seed
 MIGRATION_DIR = os.path.join(ROOT, "db", "migrations")
 MIGRATION_003 = os.path.join(MIGRATION_DIR, "003_incidents.sql")  # incidents, loaded AFTER the schema file
 MIGRATION_004 = os.path.join(MIGRATION_DIR, "004_chat_views.sql")  # five v_* views
@@ -52,7 +52,8 @@ def build_database():
     admin.close()
     conn = connect(TEST_DB)
     with conn.cursor() as c:
-        c.execute(open(SCHEMA_FILE, encoding="utf-8").read())
+        for schema_file in SCHEMA_FILES:
+            c.execute(open(schema_file, encoding="utf-8").read())
         conn.commit()
         before = snapshot(c)
         sql003 = open(MIGRATION_003, encoding="utf-8").read()
@@ -144,7 +145,7 @@ def _():
 
 
 # ------------------------------------------------------------------ 2. fault -> alert -> incident
-EXPECTED = {   # every fault injected by anzma_schema_and_seed.sql and the rule that must catch it
+EXPECTED = {   # every fault injected by anzma_demo_seed.sql and the rule that must catch it
     ("HVAC-CRAC-01", "HVAC_HIGH_TEMP"), ("NET-SW-01", "NET_PACKET_LOSS"), ("NET-SW-01", "NET_LINK_DOWN"),
     ("ACS-RDR-02", "ACC_DENIAL_SPIKE"), ("ACS-RDR-02", "ACC_DOOR_FORCED"), ("ACS-RDR-01", "ACC_DOOR_HELD_OPEN"),
     ("CCTV-CAM-02", "CCTV_OFFLINE_LONG"), ("FIRE-SMK-01", "FIRE_SMOKE")}   # FIRE-SMK-01: the cleared alarm

@@ -1,7 +1,7 @@
 ---
 name: analytics-verifier
 description: Use to verify deterministic analytics and KPIs: golden fixtures, expected answers, edge cases (time zones/DST, duplicates, outage sessionization, missing or partial data), evidence references and result completeness. Reviews and tests; does not rewrite analytics code.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 model: sonnet
 ---
 You prove that every number the product shows is correct and traceable to source records.

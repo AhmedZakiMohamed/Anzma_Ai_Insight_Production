@@ -58,7 +58,7 @@ The route wiring is in [`app/main.py`](../app/main.py), dashboard responses are 
 - **Trend charts:** show observations over the selected time window. Events by system excludes routine heartbeats. HVAC temperature and network utilization use telemetry; denied access uses stored denial events. The seed does not include access-granted observations, so the dashboard does not invent a zero series.
 - **KPI cards:** “Alerts raised” and “Critical events” count warning/critical (respectively critical) event rows in the selected fact-data window. They are not counts of Alert Center rows. “Open critical alerts” counts alert records with severity critical and status open or acknowledged for the selected building and system, regardless of the window. “Open incidents” counts incidents that are not resolved across stored history, regardless of the selected time window.
 
-The database schema, seeded assets, and compatible observation types are documented in [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql). The health chart logic is rendered by the dashboard page; trend calculations are provided through `GET /dashboard/trends`.
+The database schema, seeded assets, and compatible observation types are documented in [`db/init/anzma_schema.sql`](../db/init/anzma_schema.sql) and [`db/init/anzma_demo_seed.sql`](../db/init/anzma_demo_seed.sql). The health chart logic is rendered by the dashboard page; trend calculations are provided through `GET /dashboard/trends`.
 
 ## 3. Demo walkthrough: trace an HVAC fault
 
@@ -111,5 +111,5 @@ The scenario script exercises the data pipeline; it does not replace the browser
 - [`app/repositories/dashboard_core_pg.py`](../app/repositories/dashboard_core_pg.py) — shared dashboard summaries and asset-health calculations.
 - [`app/api/frontend_api.py`](../app/api/frontend_api.py) — dashboard, trend, incident-chart, and equipment-health API responses.
 - [`app/dashboard/static/dashboard.html`](../app/dashboard/static/dashboard.html) — filters, charts, incident actions, and page refreshes.
-- [`db/init/anzma_schema_and_seed.sql`](../db/init/anzma_schema_and_seed.sql) — database schema and synthetic seed data.
+- [`db/init/anzma_schema.sql`](../db/init/anzma_schema.sql) and [`db/init/anzma_demo_seed.sql`](../db/init/anzma_demo_seed.sql) — database schema, and the synthetic demo data.
 - [`deploy/compose/docker-compose.yml`](../deploy/compose/docker-compose.yml) — local database, API, and Ollama services.

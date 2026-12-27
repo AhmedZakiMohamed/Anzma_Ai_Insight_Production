@@ -27,7 +27,7 @@ class DashboardScopeIsolationTests(unittest.TestCase):
             request.state.authorization = authorization
             return await call_next(request)
 
-        app.include_router(frontend_api.create_router(FakeAlerts(), dashboards_box(None, None, identity_box(False, None))))
+        app.include_router(frontend_api.create_router(FakeAlerts(), dashboards_box(None, None, identity_box(False, None), None)))
         return TestClient(app)
 
     def test_overview_passes_only_authorized_building_and_system_to_database_api(self):

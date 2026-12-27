@@ -2,6 +2,8 @@
 
 from .inventory import BlockingIssue, InventorySnapshot, InventoryValidationError
 from .inventory_v11 import InventorySnapshotV11, parse_inventory_snapshot, upgrade_to_1_1
+from .inventory_v12 import ExternalNode, InventorySnapshotV12, parse_snapshot
+from .inventory_v13 import InventorySnapshotV13, LabelledNode
 from .contracts import (
     AssetDiscoveryConnector,
     CanonicalEvent,
@@ -29,7 +31,8 @@ from .quality import CORE_QUALITIES, QualityNotSendable, quality_for_core, requi
 
 __all__ = [
     "BlockingIssue", "InventorySnapshot", "InventorySnapshotV11", "InventoryValidationError",
-    "parse_inventory_snapshot", "upgrade_to_1_1",
+    "parse_inventory_snapshot", "upgrade_to_1_1", "ExternalNode", "InventorySnapshotV12", "parse_snapshot",
+    "InventorySnapshotV13", "LabelledNode",
     "AssetDiscoveryConnector", "CanonicalEvent", "ConnectorHealth", "ConnectorLifecycle",
     "ConnectorManifest", "ConnectionTest", "CurrentStateConnector", "EventHistoryConnector",
     "EventSubscriptionConnector", "ExternalAsset", "ExternalPoint", "Page", "StateObservation",

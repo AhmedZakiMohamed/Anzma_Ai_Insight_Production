@@ -15,7 +15,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Run once, on first start of an EMPTY volume, in filename order.
-      - ../../db/init/anzma_schema_and_seed.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      # Schema + reference data only (a client install has no demo rows). docker-compose.demo-seed.yml adds 01b-demo-seed.sql.
+      # Named 01a/01b (not 01-/01b) so the order also holds under a locale that ignores punctuation when sorting.
+      - ../../db/init/anzma_schema.sql:/docker-entrypoint-initdb.d/01a-schema.sql:ro
       - ../../db/migrations/003_incidents.sql:/docker-entrypoint-initdb.d/02-incidents.sql:ro
       - ../../db/migrations/004_chat_views.sql:/docker-entrypoint-initdb.d/03-chat-views.sql:ro
       - ../../db/migrations/005_alert_uniqueness.sql:/docker-entrypoint-initdb.d/04-alert-uniqueness.sql:ro
@@ -126,6 +128,15 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-}
       INVITATION_ACCEPT_PATH: ${INVITATION_ACCEPT_PATH:-/accept-invitation}
       PASSWORD_RESET_PATH: ${PASSWORD_RESET_PATH:-/reset-password}
+      # Discovery (opt-in): Core calls the connector runtime on the shared loopback (the runtime joins THIS container's network, see
+      # connector-runtime below). All empty = not configured. The token is a FILE (never a variable); docs/RUNTIME_DEPLOYMENT.md section 8.
+      ANZMA_DISCOVERY_RUNTIME_URL: ${ANZMA_DISCOVERY_RUNTIME_URL:-}
+      ANZMA_DISCOVERY_TOKEN_FILE: ${ANZMA_DISCOVERY_TOKEN_FILE:-}
+      ANZMA_DISCOVERY_SOURCE_MAP: ${ANZMA_DISCOVERY_SOURCE_MAP:-}
+      ANZMA_DISCOVERY_TIMEOUT_SECONDS: ${ANZMA_DISCOVERY_TIMEOUT_SECONDS:-700}
+      ANZMA_DISCOVERY_ACCEPT_TEST_DATA: ${ANZMA_DISCOVERY_ACCEPT_TEST_DATA:-}
+      # Off unless exactly 1. Creates Core assets after discovery; a created link cannot be removed. Preview first.
+      ANZMA_DISCOVERY_CREATE_ASSETS: ${ANZMA_DISCOVERY_CREATE_ASSETS:-}
     # PostgreSQL and a successful migration pass are hard dependencies. The
     # app falls back gracefully when Ollama is down or the model is downloading.
     depends_on:
@@ -135,6 +146,9 @@ services:
         condition: service_completed_successfully
     ports:
       - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8000}:8000"
+    volumes:
+      # ONE read-only file: the discovery token only (never the runtime secrets volume). Unset = /dev/null = an empty file = discovery not configured.
+      - ${ANZMA_DISCOVERY_TOKEN_HOST_FILE:-/dev/null}:/run/anzma-discovery/discovery_token:ro
 
 
   # Apply every unapplied 006+ migration before the API starts. On an empty
@@ -184,13 +198,16 @@ services:
 
   # Connector runtime (opt-in profile "runtime"): runs the configured adapter instances and delivers their batches to Core's
   # ingestion API (POST /api/v1/ingest/batches) with per-source keys. Setup, provisioning and secrets: docs/RUNTIME_DEPLOYMENT.md.
-  # NO published port: the operator surface binds to the container's own loopback. It starts with no instances until instance
-  # files exist in the config volume. The three mounts are named volumes by default; set the ANZMA_RUNTIME_*_HOST_DIR variables to a host path to bind-mount.
+  # NO published port: the operator surface binds to the loopback of the api container's network namespace (network_mode below), so
+  # Core reaches it at http://127.0.0.1:18113 and no TLS, listener or second network is needed (docs/RUNTIME_DEPLOYMENT.md 8.6). A
+  # service in that mode cannot have `ports:` or `networks:`; its ports must not clash with the api's (8000 Core, 18113 runtime).
+  # It starts with no instances until instance files exist in the config volume. The three mounts are named volumes by default; set the ANZMA_RUNTIME_*_HOST_DIR variables to a host path to bind-mount.
   connector-runtime:
     build:
       context: ../..
       dockerfile: connectors/runtime/Dockerfile
     profiles: ["runtime"]
+    network_mode: "service:api"
     init: true
     # Name resolution for the EBO lab laptop (the container does not read the Mac's /etc/hosts). The server certificate's SAN is this name,
     # so EBO_BASE_URL must use it. Override the whole "name:ip" pair with ANZMA_RUNTIME_EBO_HOST when the laptop's address changes.
@@ -198,14 +215,24 @@ services:
       - "${ANZMA_RUNTIME_EBO_HOST:-DESKTOP-2J0L3QF:192.168.1.24}"
     restart: unless-stopped
     stop_grace_period: 40s
+    # The namespace belongs to the api container: when api is RECREATED the runtime must follow it. `restart: true` does that for restarts
+    # made through Compose; a Docker auto-restart of api alone is NOT covered, so the health check below also proves Core is reachable.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).read()\" && (python -c \"import os,ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:%s/livez' % os.environ.get('ANZMA_RUNTIME_PORT','18113'), timeout=3, context=ssl._create_unverified_context()).read()\" || python -c \"import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/livez' % os.environ.get('ANZMA_RUNTIME_PORT','18113'), timeout=3).read()\")"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
     environment:
       ANZMA_RUNTIME_CONFIG_DIR: /etc/anzma-runtime/instances
       ANZMA_RUNTIME_STATE_DIR: /var/lib/anzma-runtime/state
       ANZMA_SECRETS_MODE: files
       ANZMA_SECRETS_DIR: /run/anzma-secrets
-      ANZMA_CORE_URL: ${ANZMA_CORE_URL:-http://api:8000}
-      # Plain HTTP to Core only for the compose-internal service name; use an https ANZMA_CORE_URL across hosts.
-      ANZMA_CORE_ALLOW_HTTP_HOSTS: ${ANZMA_CORE_ALLOW_HTTP_HOSTS:-api}
+      # Same network namespace as Core: the name `api` does not resolve here, loopback does (plain HTTP to loopback is allowed).
+      ANZMA_CORE_URL: ${ANZMA_CORE_URL:-http://127.0.0.1:8000}
+      ANZMA_CORE_ALLOW_HTTP_HOSTS: ${ANZMA_CORE_ALLOW_HTTP_HOSTS:-}
+      ANZMA_DISCOVERY_TOKEN_REF: ${ANZMA_DISCOVERY_TOKEN_REF:-discovery_token}
+      ANZMA_DISCOVERY_WALK_SECONDS: ${ANZMA_DISCOVERY_WALK_SECONDS:-600}
       ANZMA_RUNTIME_MAX_WORKERS: ${ANZMA_RUNTIME_MAX_WORKERS:-4}
       ANZMA_RUNTIME_SHUTDOWN_SECONDS: ${ANZMA_RUNTIME_SHUTDOWN_SECONDS:-30}
     volumes:
@@ -217,6 +244,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
+        restart: true
 
 
   # Opt-in, database-only evaluator; the API container does not own its lifecycle.

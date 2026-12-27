@@ -3,13 +3,13 @@ from ``app/api/chat_lite.py``) or, with CHAT_MODE=conversation, to ``conversatio
 results). No behaviour of its own."""
 from __future__ import annotations
 
-from app.boxes.chat.errors import ChatInvalid
+from app.boxes.chat.errors import ChatInvalid, ChatScopeRequired
 from app.boxes.chat.impl import answers, control_policy, conversation, tool_router
 
 
 class ChatImpl:
     def __init__(self, model, analytics, identity, *, use_llm_default: bool, db_errors: tuple, contract_version: str,
-                 mode: str = "router"):
+                 mode: str = "router", discovery=None, source_status=None):
         self.mode = mode          # CHAT_MODE: "router" (original, default and rollback) | "conversation"
         self.model = model
         self.analytics = analytics
@@ -17,6 +17,7 @@ class ChatImpl:
         self.use_llm_default = use_llm_default
         self.db_errors = db_errors
         self._version = contract_version
+        self.discovery, self.source_status = discovery, source_status
 
     def suggested_questions(self, authorization=None) -> dict:
         return answers.suggested_questions(authorization)
@@ -27,6 +28,8 @@ class ChatImpl:
         if self.mode == "conversation":
             if not body.message.strip():
                 raise ChatInvalid("message is required")
+            if answers.is_discovery_question(body.message, self.discovery, self.source_status):
+                return self._discovery(body, authorization)          # keyword-routed like router mode, never the model
             use_llm = self.use_llm_default if body.use_llm is None else body.use_llm
             kwargs = dict(analytics=self.analytics, identity=self.identity, db_errors=self.db_errors, authorization=authorization)
             if self.model is not None and use_llm:
@@ -34,7 +37,22 @@ class ChatImpl:
             return conversation.respond_without_model(body, **kwargs)
         return answers.answer(body, analytics=self.analytics, model_provider=self.model,
                               use_llm_default=self.use_llm_default, identity=self.identity, db_errors=self.db_errors,
-                              authorization=authorization, scoped_systems=scoped_systems)
+                              authorization=authorization, scoped_systems=scoped_systems, discovery=self.discovery,
+                              source_status=self.source_status)
+
+    def _discovery(self, body, authorization) -> dict:
+        try:
+            reply = answers.answer(body.model_copy(update={"use_llm": False}), analytics=self.analytics, model_provider=None,
+                                   use_llm_default=False, identity=self.identity, db_errors=self.db_errors,
+                                   authorization=authorization, discovery=self.discovery, source_status=self.source_status)
+            reply["grounding"] = {**reply["grounding"], "mode": "verified"}
+        except ChatScopeRequired:
+            lang = answers._lang(body.message)
+            reply = answers._reply(answers.SCOPE_DENIED[lang], lang, "DETERMINISTIC_ANALYTICS", False, sufficient=False)
+            reply["grounding"] = {"passed": False, "mode": "clarification"}
+        if isinstance(body.session_state, dict) and body.session_state:
+            reply["session_state"] = body.session_state
+        return reply
 
     def _refuse_control(self, body) -> dict:
         lang = answers._lang(body.message)

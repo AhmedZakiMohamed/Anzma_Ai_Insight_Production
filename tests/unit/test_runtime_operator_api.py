@@ -1,6 +1,7 @@
 """P7-1: the operator surface. Authenticated, internal, credential-free, and limited to the runtime's own instances."""
 import json
 import socket
+from datetime import datetime
 
 import pytest
 
@@ -24,7 +25,9 @@ def svc(tmp_path):
 
 def test_livez_is_the_only_unauthenticated_path_and_carries_no_data(svc, monkeypatch):
     monkeypatch.setattr(operator_api, "MAX_FAILURES", 1000)       # this test sends 20 wrong credentials on purpose; the limiter has its own tests
-    assert call(svc, "GET", "/livez", token=None)[:2] == (200, {"status": "ok"})
+    status, body, raw = call(svc, "GET", "/livez", token=None)
+    assert status == 200 and set(body) == {"status", "started_at"} and body["status"] == "ok" and "site-a" not in raw
+    assert datetime.fromisoformat(body["started_at"]).tzinfo is not None   # the process start, nothing about instances or versions
     for method, path in (("GET", "/v1/instances"), ("GET", "/v1/instances/site-a"), ("POST", "/v1/instances/site-a/stop"), ("GET", "/anything")):
         for token in (None, "wrong-token-" + "x" * 30, TOKEN[:-1], TOKEN + "x", ""):
             status, body, raw = call(svc, method, path, token=token, body=b"" if method == "POST" else None)

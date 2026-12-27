@@ -4,12 +4,14 @@ former route body. Database and domain failures become the box typed errors here
 from __future__ import annotations
 
 import logging
+import math
 from contextlib import contextmanager
 from time import perf_counter
 
 from app.boxes.analytics.api import AnalyticsAuthorizationError, AnalyticsBuildingNotFound, AnalyticsDataUnavailable
 from app.boxes.config.api import SYSTEM_CODES
 from app.boxes.dashboards.api import SYSTEM_TO_UI
+from app.boxes.dashboards.impl import estate
 from app.boxes.dashboards.errors import (DashboardsAuthorizationError, DashboardsBuildingNotFound, DashboardsInvalid,
                                          DashboardsNoData, DashboardsUnavailable)
 from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailable
@@ -82,10 +84,11 @@ def _dashboard_scope(identity, system_code, building_code, authorization, narrow
 
 
 class DashboardsImpl:
-    def __init__(self, db: ConnectionProvider, analytics, identity, contract_version: str):
+    def __init__(self, db: ConnectionProvider, analytics, identity, discovery, contract_version: str):
         self.db = db
         self.analytics = analytics
         self.identity = identity
+        self.discovery = discovery
         self._version = contract_version
 
     def filter_options(self, authorization=None) -> dict:
@@ -113,14 +116,23 @@ class DashboardsImpl:
         return result
 
     def overview(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
-        with _typed():
-            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization, narrow=False)
-            return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
+        try:
+            with _typed():
+                building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization, narrow=False)
+                return database_api.get_dashboard_overview(hours, system_code, building_code, allowed_systems=allowed)
+        except DashboardsNoData:   # empty site: no telemetry and no events (contract 2.0.0)
+            return {"window": None, "systems": [], "kpis": [], "incident_bars": []}
 
     def trends(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
-        with _typed():
-            building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization)
-            return database_api.get_dashboard_trends(hours, system_code, building_code, allowed_systems=allowed)
+        try:
+            with _typed():
+                building_code, system_code, allowed = _dashboard_scope(self.identity, system_code, building_code, authorization)
+                return database_api.get_dashboard_trends(hours, system_code, building_code, allowed_systems=allowed)
+        except DashboardsNoData:   # empty site; bucket_minutes is the populated path's formula (db/impl/stored_reads.py)
+            return {"window": None, "bucket_minutes": max(15, math.ceil(hours * 60 / 24 / 15) * 15), "buckets": [],
+                    "events_by_system": {}, "hvac_avg_temp": [], "bandwidth_avg": [], "bandwidth_peak": [],
+                    "bandwidth_unit": "%", "access_granted": None, "access_denied": None,
+                    "top_assets": {"labels": [], "values": []}}
 
     def equipment_health(self, hours, *, system_code=None, building_code=None, authorization=None) -> dict:
         try:
@@ -130,8 +142,8 @@ class DashboardsImpl:
             raise DashboardsAuthorizationError(exc.code, str(exc)) from exc
         except AnalyticsBuildingNotFound as exc:
             raise DashboardsBuildingNotFound(str(exc)) from exc
-        except AnalyticsDataUnavailable as exc:
-            raise DashboardsNoData(str(exc)) from exc
+        except AnalyticsDataUnavailable:   # empty site (contract 2.0.0)
+            return {"window": None, "items": []}
         except DbUnavailable as exc:
             logger.warning("dashboard database error: %s", type(exc).__name__)
             raise DashboardsUnavailable() from exc
@@ -148,6 +160,15 @@ class DashboardsImpl:
                   "last_seen": _iso(row["last_seen"]) if row["last_seen"] else None} for row in rows]
         items.sort(key=lambda item: (_RANK[item["status"]], item["system_type"], item["name"]))
         return {"window": {"from": _iso(start), "to": _iso(last), "hours": hours}, "items": items}
+
+    def estate_overview(self, sources, *, all_buildings=False) -> dict:
+        return estate.overview(self.discovery, sources, all_buildings)
+
+    def estate_tree(self, sources, *, all_buildings=False) -> dict:
+        return estate.tree(self.discovery, sources, all_buildings)
+
+    def estate_nodes(self, source, kind=None, limit=200, offset=0, *, all_buildings=False) -> dict:
+        return estate.nodes(self.discovery, source, kind, limit, offset, all_buildings)
 
     def health(self) -> dict:
         """Never raises; plain data; the message names the failure type only. Checks the tables the dashboard reads."""

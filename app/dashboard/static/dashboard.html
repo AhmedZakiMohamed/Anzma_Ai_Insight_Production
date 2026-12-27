@@ -244,6 +244,28 @@
       background: #eef0f3;
       color: #475467;
     }
+    .estate-source { border-top: 1px solid var(--line, #e3e6ea); padding: 10px 0; overflow-wrap: anywhere; }
+    .estate-source h4 { margin: 0 0 8px; }
+    .estate-banner { padding: 8px 12px; border-radius: 8px; border: 1px solid; margin: 0 0 8px; }
+    .estate-banner.good { border-color: #067647; background: #ecfdf3; color: #054f31; }
+    .estate-banner.bad { border-color: #b42318; background: #fef3f2; color: #7a271a; }
+    .estate-muted { color: var(--muted, #667085); font-size: 13px; margin: 4px 0; }
+    .estate-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; margin: 0 6px 4px 0; border-radius: 12px; border: 1px solid #98a2b3; background: #f2f4f7; color: #1b2733; }
+    .estate-badge.bad { border-color: #b42318; background: #fef3f2; color: #7a271a; }
+    .estate-badge.warn { border-color: #b54708; background: #fffaeb; color: #7a2e0e; }
+    .estate-dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0 0 8px; }
+    .estate-dl dd { margin: 0; }
+    .estate-list { list-style: none; margin: 8px 0 0; padding: 0; }
+    .estate-list li { padding: 6px 0; border-top: 1px solid #eef1f6; }
+    .estate-btn { font: inherit; padding: 8px 12px; border: 1px solid #ccd3e1; border-radius: 8px; background: #fff; color: #1b2733; cursor: pointer; }
+    .estate-btn:focus-visible { outline: 3px solid #7266ed; outline-offset: 2px; }
+    .estate-node { margin: 4px 0 4px 12px; }
+    .estate-node > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+    .estate-node > summary:focus-visible, .estate-field select:focus-visible { outline: 3px solid #7266ed; outline-offset: 2px; }
+    .estate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .estate-form { margin: 8px 0; }
+    .estate-field { display: block; margin: 0 0 8px; }
+    .estate-field select { display: block; font: inherit; padding: 6px; max-width: 100%; }
   </style>
 </head>
 
@@ -258,6 +280,7 @@
         <option value="">All buildings</option>
       </select>
       <a href="/setup" style="align-self:center;padding:9px 12px;border:1px solid var(--line,#d0d5dd);border-radius:8px;color:inherit;text-decoration:none">Connect a system</a>
+      <a href="/static/discovery.html" style="align-self:center;padding:9px 12px;border:1px solid var(--line,#d0d5dd);border-radius:8px;color:inherit;text-decoration:none">Discovery</a>
       <div class="seg" id="sysFilter" role="group" aria-label="System filter"></div>
       <div class="seg" id="hoursFilter" role="group" aria-label="Time window"></div>
       <button id="refresh" type="button">Refresh</button>
@@ -313,6 +336,12 @@
         <button id="incRun" type="button">Run detection</button>
       </p>
       <div id="incDetail" class="inc-detail" hidden></div>
+    </section>
+
+    <section id="estatePanel" class="panel" aria-labelledby="estateTitle">
+      <h3 id="estateTitle">Discovered estate</h3>
+      <p id="estateStatus" role="status">Loading…</p>
+      <div id="estateBody"></div>
     </section>
 
     <section id="freshnessPanel" class="panel" aria-labelledby="freshnessTitle">
@@ -422,6 +451,7 @@
   </main>
 
   <script src="/static/chart.umd.js"></script>
+  <script src="/static/estate.js"></script>
   <script>
     /* =========================================================
        1. Dashboard Configuration
@@ -447,6 +477,7 @@
 
     const state = {
       building: "",
+      onlyBuilding: false,
       system: "",
       hours: 24,
       windowFrom: null,
@@ -575,11 +606,20 @@
       return `${url.pathname}${url.search}`;
     }
 
+    // The server's refusals are {detail: {code, message}}; older routes send a plain string.
+    function apiError(response, body, label) {
+      const detail = body && body.detail;
+      const message = typeof detail === "string" ? detail : detail && detail.message;
+      const error = new Error(message || `${label}HTTP ${response.status}`);
+      error.status = response.status;
+      return error;
+    }
+
     async function api(path) {
       const response = await fetch(apiPath(path));
 
       if (!response.ok) {
-        throw new Error(`${path}: HTTP ${response.status}`);
+        throw apiError(response, await response.json().catch(() => null), `${path}: `);
       }
 
       return response.json();
@@ -1019,6 +1059,13 @@
           return;
         }
 
+        // Empty site: the server answers 200 with window null (no telemetry or events stored yet).
+        if (summary.window === null || trends.window === null || health.window === null) {
+          $("ref").textContent = "No data yet: no telemetry or events are stored for this site.";
+          void loadFreshness();
+          return;
+        }
+
         state.windowFrom = new Date(summary.window.from).getTime();
         state.windowTo = new Date(summary.window.to).getTime();
         renderAlerts();
@@ -1050,8 +1097,9 @@
 
         console.error("Dashboard loading error:", error);
 
-        $("msg").textContent =
-          `Could not load dashboard data (${error.message}). Check that the API and the database are running and that the database contains data.`;
+        $("msg").textContent = error.status === 403
+          ? error.message
+          : `Could not load dashboard data (${error.message}). Check that the API and the database are running and that the database contains data.`;
 
         $("msg").style.display = "block";
       }
@@ -1116,6 +1164,12 @@
         if (!response.ok) throw new Error(`Building filters: HTTP ${response.status}`);
         const data = await response.json();
         const select = $("buildingFilter");
+        const buildings = (data.buildings || []).filter(building => building.building_code);
+        // Asset counts are hidden only from restricted users, who get 403 without a building.
+        if (buildings.length === 1 && (data.systems || []).some(s => s.assets === null)) {
+          state.building = buildings[0].building_code;
+          state.onlyBuilding = true;   // every live alert this user receives is from it
+        }
         for (const building of data.buildings || []) {
           if (!building.building_code) continue;
           const option = document.createElement("option");
@@ -1141,6 +1195,7 @@
       loadError: false,
       lastAlertId: 0,
       cursorInitialized: false,
+      replayDenied: false,
       backfillPromise: null,
       backfillRetryMs: 1000,
 
@@ -1499,7 +1554,7 @@
       if (AC.cursorInitialized) AC.lastAlertId = Math.max(AC.lastAlertId, alertId);
       if (AC.seen.has(alert.id)) return;
 
-      if (state.building) {
+      if (state.building && !state.onlyBuilding) {
         if (isLive) void loadInitialAlerts();
         return;
       }
@@ -1573,8 +1628,11 @@
 
     async function initializeAlertCursor() {
       if (AC.cursorInitialized) return true;
+      if (AC.replayDenied) return false;
       try {
         const response = await fetch("/api/v1/alerts/stream/latest");
+        // A restricted scope has no replay; asking again would only add refusals to the audit log.
+        if (response.status === 403) AC.replayDenied = true;
         if (!response.ok) throw new Error(`Alert cursor API: HTTP ${response.status}`);
         const data = await response.json();
         const latestId = Number(data && data.latest_event_id);
@@ -1659,7 +1717,13 @@
       if (AC.backfillPromise) return AC.backfillPromise;
       if (alertSocket && alertSocket.connected) setAlertStatus("syncing", true);
       AC.backfillPromise = (async () => {
-        if (!await initializeAlertCursor()) {
+        const ready = await initializeAlertCursor();
+        if (AC.replayDenied) {
+          await loadInitialAlerts();   // recovers missed alerts; live ones still arrive on the socket
+          if (alertSocket && alertSocket.connected) setAlertStatus("live", true);
+          return;
+        }
+        if (!ready) {
           throw new Error("Cannot replay alerts until the global cursor is available.");
         }
         let afterId = AC.lastAlertId;
@@ -1826,7 +1890,7 @@
       let body = null;
       try { body = await response.json(); } catch (_) { /* no JSON body */ }
       if (!response.ok) {
-        throw new Error((body && body.detail) || `HTTP ${response.status}`);
+        throw apiError(response, body, "");
       }
       return body;
     }
@@ -2047,20 +2111,13 @@
       loadIncidents();
     };
 
-    void loadBuildingOptions();
-
-    // Load dashboard once
-    load();
-
-
-    // Load existing alerts once
-    loadInitialAlerts();
-    // Load incidents once
-    loadIncidents();
-
-
-    // Establish one Socket.io connection
-    connectAlerts();
+    // The building options come first: a one-building user's requests are refused without it.
+    void loadBuildingOptions().then(() => {
+      load();
+      loadInitialAlerts();
+      loadIncidents();
+      connectAlerts();
+    });
 
 
     console.log(

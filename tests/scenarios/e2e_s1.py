@@ -46,7 +46,8 @@ def build(db):
     admin.close()
     conn = connect(db)
     with conn.cursor() as c:
-        for f in (os.path.join(ROOT, "db", "init", "anzma_schema_and_seed.sql"),
+        for f in (os.path.join(ROOT, "db", "init", "anzma_schema.sql"),
+                  os.path.join(ROOT, "db", "init", "anzma_demo_seed.sql"),
                   os.path.join(ROOT, "db", "migrations", "003_incidents.sql"),
                   os.path.join(ROOT, "db", "migrations", "004_chat_views.sql"),
                   os.path.join(ROOT, "db", "migrations", "005_alert_uniqueness.sql"),

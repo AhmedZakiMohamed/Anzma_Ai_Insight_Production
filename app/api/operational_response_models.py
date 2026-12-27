@@ -346,7 +346,7 @@ class DashboardViewIncidentBarResponse(_Out):
 
 
 class DashboardViewOverviewResponse(_Out):
-    window: DashboardViewOverviewWindowResponse
+    window: DashboardViewOverviewWindowResponse | None   # null while the database holds no telemetry or events
     systems: list[DashboardViewSystemTileResponse]
     kpis: list[DashboardViewKpiCardResponse]
     incident_bars: list[DashboardViewIncidentBarResponse]
@@ -358,7 +358,7 @@ class DashboardViewTopAssetsResponse(_Out):
 
 
 class DashboardViewTrendsResponse(_Out):
-    window: DashboardViewWindowResponse
+    window: DashboardViewWindowResponse | None
     bucket_minutes: int
     buckets: list[Timestamp]
     events_by_system: dict[str, list[int]] = Field(description="Event counts per bucket, keyed by the page's system name (HVAC, NETWORK...).")
@@ -389,7 +389,7 @@ class DashboardViewEquipmentItemResponse(_Out):
 
 
 class DashboardViewEquipmentHealthResponse(_Out):
-    window: DashboardViewWindowResponse
+    window: DashboardViewWindowResponse | None
     items: list[DashboardViewEquipmentItemResponse]
 
 

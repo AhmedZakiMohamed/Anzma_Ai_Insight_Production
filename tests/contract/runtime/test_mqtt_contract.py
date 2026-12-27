@@ -59,7 +59,7 @@ def test_no_publish_or_control_packet_can_be_built():
 
 def test_registered_descriptor_is_read_only_secret_safe_and_matches_the_manifest():
     reg = default_registry().get("anzma.mqtt")
-    assert reg.descriptor.operation_policy == "read_only" and reg.descriptor.capability_names == ("telemetry.current",)
+    assert reg.descriptor.operation_policy == "read_only" and reg.descriptor.capability_names == ("telemetry.current", "discovery.raw_tree", "discovery.points")
     assert {(f.name, f.secret) for f in reg.descriptor.required_config} == {("broker", False), ("username", False), ("password", True)}
     assert reg.descriptor.timestamps.source == "source_system" and reg.descriptor.quality.availability == "unknown"
     assert "tls" in reg.optional_settings and "password" not in reg.optional_settings

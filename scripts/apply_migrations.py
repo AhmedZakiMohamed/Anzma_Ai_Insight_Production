@@ -58,7 +58,7 @@ def _pending_migrations(cur) -> tuple[int, list[Path]]:
 def _register_seed_building_codes(cur) -> int:
     """Give the two repository seed buildings stable codes before migration 013.
 
-    These names are the explicit rows in db/init/anzma_schema_and_seed.sql. Only
+    These names are the explicit rows in db/init/anzma_demo_seed.sql (it does nothing on a database without them). Only
     NULL/blank codes are filled; operator-provided values are never overwritten.
     Other buildings remain subject to migration 013's actionable preflight.
     """

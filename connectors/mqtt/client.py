@@ -1,9 +1,10 @@
-"""MQTT client: connect, subscribe to exact topics, collect a bounded window of messages, disconnect. Failures carry SDK categories.
+"""MQTT client: connect, subscribe, collect a bounded window of messages, disconnect. Failures carry SDK categories. Polls subscribe to exact
+topics; only ``list_topics`` (discovery) uses a wildcard filter, and it keeps topic names, never payloads.
 
 Keep-alive (MQTT 3.1.1 s3.1.2.10, s3.12, s3.13): CONNECT declares ``keepalive`` seconds. While a window is open the client sends PINGREQ whenever
 half the keep-alive has passed since it last sent anything, and requires a PINGRESP within the broker response ``timeout``; no PINGRESP in
 time is a retryable TIMEOUT (the connection is treated as dead). Client identity: ``<base>-p`` for polling sessions and ``<base>-h`` for health
-sessions, so a health check never takes over a running poll (s3.1.4: a second connection with one client id drops the first).
+sessions (``<base>-d`` for discovery), so a health check never takes over a running poll (s3.1.4: a second connection with one client id drops the first).
 """
 from __future__ import annotations
 
@@ -99,15 +100,25 @@ class MqttClient:
         mapped = frozenset(topics)
         if not wanted or any(not codec.valid_topic_name(t) for t in wanted):
             raise ConnectorFailure(ErrorCategory.UNCLASSIFIED, "topics must be exact MQTT topic names", retryable=False)
-        transport = self._open("p")
+        return self._collect("p", tuple(sorted(wanted)), mapped, self._listen)
+
+    def list_topics(self, topic_filter: str, seconds: float, keep: Callable[[str], bool], cap: int) -> Collected:
+        """Listen for the whole window and keep the NAMES of at most ``cap`` topics that pass ``keep`` (``messages`` values are None)."""
+        return self._collect("d", (topic_filter,), frozenset(), seconds, keep, cap)
+
+    def _collect(self, role: str, filters: tuple[str, ...], mapped: frozenset[str], listen: float,
+                 keep: Callable[[str], bool] | None = None, cap: int = 0) -> Collected:
+        wanted = set(filters)
+        listing = keep is not None
+        transport = self._open(role)
         result = Collected({})
         half = self._keepalive / 2
         subscribed = ended_by_window = False
         try:
-            transport.send(codec.encode_subscribe(1, tuple(sorted(wanted))))
+            transport.send(codec.encode_subscribe(1, filters))
             subscribed = True
             last_send = time.monotonic()
-            end = last_send + self._listen
+            end = last_send + listen
             pending: float | None = None          # deadline for the PINGRESP of a PINGREQ in flight
             acked = False
             while True:
@@ -136,13 +147,20 @@ class MqttClient:
                     if not wanted:
                         break
                 elif ptype == codec.PUBLISH:
-                    msg = codec.decode_publish(flags, body)
+                    msg = codec.decode_publish(flags, body, 65535 if listing else codec.MAX_TOPIC)   # a long name is skipped, not fatal
                     if msg.qos == 2:
                         raise ConnectorFailure(ErrorCategory.PROTOCOL, "the broker sent QoS 2 although QoS 0 was requested")
                     if msg.qos == 1 and msg.packet_id:
                         transport.send(codec.encode_puback(msg.packet_id))
                         last_send = time.monotonic()
                     result.received += 1
+                    if listing:
+                        if keep(msg.topic) and msg.topic not in result.messages:
+                            if len(result.messages) < cap:
+                                result.messages[msg.topic] = None          # the name only; the payload is dropped unread
+                            else:
+                                result.truncated = True
+                        continue
                     if msg.topic not in mapped:
                         result.ignored += 1
                         if result.ignored >= self._max:          # a flood of unsolicited messages still ends the window, and says so
@@ -166,7 +184,7 @@ class MqttClient:
                 raise ConnectorFailure(ErrorCategory.TIMEOUT, "the broker did not acknowledge the subscription")
             return result
         except BaseException as exc:
-            raise self._with_context(self._classify(exc), result, len(mapped), subscribed) from None
+            raise self._with_context(self._classify(exc), result, len(mapped), subscribed and not listing) from None
         finally:
             try:
                 transport.send(codec.DISCONNECT_PACKET)

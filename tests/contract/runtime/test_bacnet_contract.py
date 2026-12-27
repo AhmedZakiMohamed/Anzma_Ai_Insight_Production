@@ -108,7 +108,7 @@ def test_no_write_or_control_message_can_be_built():
 def test_registered_descriptor_is_read_only_and_matches_the_manifest():
     reg = default_registry().get("anzma.bacnet-ip")
     assert reg.descriptor.operation_policy == "read_only" and reg.manifest.authentication_modes == ("none",)
-    assert set(reg.descriptor.capability_names) == {"discovery.assets", "discovery.points", "telemetry.current"}
+    assert set(reg.descriptor.capability_names) == {"discovery.assets", "discovery.points", "telemetry.current", "discovery.raw_tree"}
     assert reg.descriptor.required_config == (type(reg.descriptor.required_config[0])("device_addresses", False),)
     assert reg.descriptor.timestamps.availability == "provided" and "device's own clock" in reg.descriptor.capabilities[2].limitations[0]
 

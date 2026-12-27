@@ -1,0 +1,31 @@
+{
+  "descriptor_contract": "adapter-descriptor/1.0",
+  "adapter_id": "anzma.postgres",
+  "adapter_version": "0.1.0",
+  "capabilities": [
+    {
+      "name": "discovery.raw_tree",
+      "limitations": [
+        "lists only the rows of the client-made view anzma_nodes; labels are copied from its columns and never guessed; a bad row is skipped and the listing is marked incomplete",
+        "PostgreSQL only; at most 50000 nodes (more is refused, not cut); tls is on by default and tls=false is refused for a public address",
+        "practical limit about 6,000 devices with points at the default 600 s walk; raise ANZMA_DISCOVERY_WALK_SECONDS (max 3600) and Core's ANZMA_DISCOVERY_TIMEOUT_SECONDS (at least 60 s more)",
+        "nothing is cleared yet: while a bad row keeps the listing incomplete, items removed from the views stay active"
+      ]
+    },
+    {
+      "name": "discovery.points",
+      "limitations": ["lists only the rows of the client-made view anzma_points (at most 200000); no value, reading or timestamp is read"]
+    }
+  ],
+  "collection_modes": ["poll"],
+  "timestamps": {"availability": "unavailable", "source": "none"},
+  "quality": {"availability": "unavailable", "source": "none"},
+  "max_batch_size": null,
+  "operation_policy": "read_only",
+  "required_config": [
+    {"name": "host", "secret": false},
+    {"name": "database", "secret": false},
+    {"name": "user", "secret": false},
+    {"name": "password", "secret": true}
+  ]
+}

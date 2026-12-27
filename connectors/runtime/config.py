@@ -14,6 +14,7 @@ from .outbox import validate_limits
 from .registry import SENSITIVE_NAME, SETTING_NAME, AdapterRegistration
 
 INSTANCE_ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
+SOURCE_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")     # the Core source code pattern (inventory snapshots name their source)
 SECRET_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}")
 MAX_SETTING_TEXT = 2048
 MIN_INTERVAL, MAX_INTERVAL = 1.0, 86400.0
@@ -68,6 +69,8 @@ class InstanceConfig:
     outbox_max_hours: float = 72.0        # durable outbox limits (owner-approved defaults), per instance
     outbox_max_bytes: int = 1 << 30
     core_key_ref: str = ""      # optional: reference of THIS instance's Core ingestion key (a Core key belongs to one source); empty = the runtime's default key
+    source_code: str = ""       # optional: the Core source this instance feeds; a discovery snapshot names it (empty = discovery refused)
+    simulator: bool = False     # explicit flag (owner O3): a simulator-backed instance never states live_customer_site
 
     def __repr__(self) -> str:   # settings are non-secret, but a repr is never the place to find out
         return f"InstanceConfig(instance_id={self.instance_id!r}, adapter_id={self.adapter_id!r})"
@@ -91,6 +94,10 @@ def validate_instance_config(config: InstanceConfig, registration: AdapterRegist
         raise ConfigurationError(str(exc)) from None
     if config.core_key_ref and (not isinstance(config.core_key_ref, str) or not SECRET_REF.fullmatch(config.core_key_ref)):
         raise ConfigurationError("core_key_ref is not a valid secret reference")
+    if config.source_code and (not isinstance(config.source_code, str) or not SOURCE_CODE.fullmatch(config.source_code)):
+        raise ConfigurationError("source_code is not a valid Core source code")
+    if not isinstance(config.simulator, bool):
+        raise ConfigurationError("simulator must be true or false")
     if not isinstance(config.settings, Mapping) or not isinstance(config.secret_refs, Mapping):
         raise ConfigurationError("settings and secret_refs must be objects")
     fields = {f.name: f for f in registration.descriptor.required_config}

@@ -119,7 +119,7 @@ def _evidence(conn: Any, asset_id: int) -> tuple[list[dict[str, Any]], dict[str,
                  LEFT JOIN source_liveness_current sl USING (source_id)
                  LEFT JOIN LATERAL (
                      SELECT connector_status,delivery_mode FROM ingestion_batches b
-                      WHERE b.source_id=ds.source_id
+                      WHERE b.source_id=ds.source_id AND b.connector_name<>'anzma.core-replay'
                       ORDER BY b.received_at DESC,b.ingestion_batch_id DESC LIMIT 1
                  ) ib ON true
                 WHERE ds.source_id=%s""",
