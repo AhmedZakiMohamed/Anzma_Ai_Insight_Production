@@ -10,6 +10,8 @@ import binascii
 import json
 import logging
 import re
+import threading
+import uuid
 from urllib.parse import unquote
 import time
 import zlib
@@ -39,6 +41,7 @@ ROOT_ATTEMPTS = 3
 MAX_CURSOR_CHARS = 16384
 MAX_CURSOR_BYTES_DECOMPRESSED = 1 << 20
 MAX_FRONTIER = 20000
+NODE_CALL_SECONDS = 10.0        # discover_nodes starts no further batch after this long, so the caller can stop or time out the walk
 
 # incomplete reasons (counts only)
 NODE_CAP, DEPTH_CAP = "node_cap", "depth_cap"
@@ -167,7 +170,10 @@ def decode_cursor(cursor: str) -> tuple[list[Frontier], int, Counter]:
 
 # --------------------------------------------------------------------------- the walker
 class Discoverer:
-    """Holds the per-run report and the cache of value children per asset. One instance per connector."""
+    """Holds the per-run report and the cache of value children per asset. One instance per connector.
+
+    A walk starts at ``cursor=None`` and drops everything the previous walk kept. The public methods hold one lock, so two
+    threads never change that state at the same time."""
 
     def __init__(self, client: EwsClient, config: EboConfig, *, sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic):
@@ -184,6 +190,8 @@ class Discoverer:
         self._ordinal = 0                                    # request counter for diagnostics
         self._origin: dict[int, tuple[Any, int, str]] = {}   # id(IdError) -> (error, request ordinal, operation)
         self._known: set[str] = set()   # lower-case words of names and id segments seen: redacted from error patterns
+        self._lock = threading.RLock()
+        self._pending: tuple[str, str, int, tuple[Frontier, ...], int] | None = None  # discover_nodes: cursor, walk id, page, queue, nodes
 
     def _learn(self, items) -> None:
         for item in items:
@@ -380,13 +388,27 @@ class Discoverer:
         return children, failed
 
     # -- assets -----------------------------------------------------------------------
+    def _new_walk(self) -> deque:
+        """Forget the previous walk (report, diagnostics, caches, raw tree, pending cursor) and queue the root."""
+        self.reset_report()
+        self._pending = None
+        self._values.clear()
+        self._requested.clear()
+        self._children_seen.clear()
+        self._known.clear()
+        self.raw_nodes, self._raw_parent = [], {}
+        root = self.resolve_root()
+        return deque([Frontier(root, root.split("/")[-1], ROOT_TYPE, 0, None, "")])
+
     def discover_assets(self, cursor: str | None, limit: int) -> tuple[tuple[ExternalAsset, ...], str | None, bool]:
+        with self._lock:
+            return self._discover_assets(cursor, limit)
+
+    def _discover_assets(self, cursor: str | None, limit: int) -> tuple[tuple[ExternalAsset, ...], str | None, bool]:
         cfg, rep = self.config, self.report
         if cursor is None:
-            root = self.resolve_root()
-            queue = deque([Frontier(root, root.split("/")[-1], ROOT_TYPE, 0, None, "")])
-            nodes, carried = 0, Counter()
-            self.raw_nodes, self._raw_parent = [], {}
+            queue = self._new_walk()
+            rep, nodes, carried = self.report, 0, Counter()
         else:
             frontier, nodes, carried = decode_cursor(cursor)
             queue = deque(frontier)
@@ -404,59 +426,104 @@ class Discoverer:
                 if token is not None:  # when the frontier does not fit the bound, keep walking until it does
                     rep.nodes_seen = max(rep.nodes_seen, nodes)
                     return tuple(assets), token, rep.complete
-            take = min(cfg.container_batch, max(1, limit - len(assets)))
-            batch = [queue.popleft() for _ in range(min(take, len(queue)))]
-            children, failed = self._list([b.id for b in batch])
-            for entry in batch:
-                reason = failed.get(entry.id)
-                if reason:
-                    rep.incomplete_reasons[reason] += 1
-                    continue
-                rep.containers_listed += 1
-                rep.containers_by_type[entry.type or "unknown"] += 1
-                kids = children[entry.id]
-                nodes += len(kids)
-                values = tuple(k for k in kids if _is_value(k))
-                is_asset = bool(values)
-                # raw tree (1.2): the container is kept whether or not it holds values; no classification, EBO's own type.
-                # The walk root (depth 0; may sit below the server) has no parent. A resumed walk in a NEW Discoverer has not seen
-                # who listed a node: its parent stays None (never guessed from the id) and the walk is counted incomplete.
-                parent = self._raw_parent.get(entry.id)
-                if parent is None and entry.depth > 0:
-                    rep.incomplete_reasons[PARENT_UNLISTED] += 1
-                self.raw_nodes.append(ExternalNode(
-                    external_id=entry.id, asset_type=entry.type or "unknown", name=entry.name,
-                    parent_external_id=parent, location=entry.location or None,
-                    metadata={"kind": "program"} if entry.type == PROGRAM_TYPE else None, holds_points=is_asset))
-                if is_asset:
-                    self._values[entry.id] = values
-                    rep.assets_by_type[entry.type or "unknown"] += 1
-                    assets.append(ExternalAsset(
-                        external_id=entry.id, asset_type=entry.type or "unknown", name=entry.name,
-                        parent_external_id=entry.asset_ancestor, location=entry.location or None,
-                        metadata={"kind": "program"} if entry.type == PROGRAM_TYPE else None))
-                child_loc = " / ".join(p for p in (entry.location, entry.name or "") if p)
-                for kid in kids:
-                    if _is_container(kid):
-                        if kid.type == GRAPHIC_TYPE:
-                            rep.skipped["graphic"] += 1   # drawings are never expanded
-                        elif entry.depth + 1 > cfg.max_depth:
-                            rep.incomplete_reasons[DEPTH_CAP] += 1
-                        else:
-                            self._raw_parent[kid.id] = entry.id
-                            queue.append(Frontier(kid.id, kid.name, kid.type, entry.depth + 1,
-                                                  entry.id if is_asset else entry.asset_ancestor, child_loc))
-                    elif kind_of(kid.id) == ALARM_PREFIX:
-                        rep.skipped["alarm"] += 1
-                    elif kind_of(kid.id) == HISTORY_PREFIX:
-                        rep.skipped["history"] += 1
-                    elif not _is_value(kid):
-                        rep.skipped["other"] += 1
+            nodes += self._step(queue, min(cfg.container_batch, max(1, limit - len(assets))), assets)
         rep.nodes_seen = max(rep.nodes_seen, nodes)
         return tuple(assets), None, rep.complete
 
+    def _step(self, queue: deque, take: int, assets: list) -> int:
+        """List the next ``take`` containers of ``queue``: append their nodes and assets, queue their subcontainers.
+        Returns the number of children seen (what ``max_nodes`` counts)."""
+        cfg, rep, nodes = self.config, self.report, 0
+        batch = [queue.popleft() for _ in range(min(take, len(queue)))]
+        children, failed = self._list([b.id for b in batch])
+        for entry in batch:
+            reason = failed.get(entry.id)
+            if reason:
+                rep.incomplete_reasons[reason] += 1
+                continue
+            rep.containers_listed += 1
+            rep.containers_by_type[entry.type or "unknown"] += 1
+            kids = children[entry.id]
+            nodes += len(kids)
+            values = tuple(k for k in kids if _is_value(k))
+            is_asset = bool(values)
+            # raw tree (1.2): the container is kept whether or not it holds values; no classification, EBO's own type.
+            # The walk root (depth 0; may sit below the server) has no parent. A resumed walk in a NEW Discoverer has not seen
+            # who listed a node: its parent stays None (never guessed from the id) and the walk is counted incomplete.
+            parent = self._raw_parent.get(entry.id)
+            if parent is None and entry.depth > 0:
+                rep.incomplete_reasons[PARENT_UNLISTED] += 1
+            self.raw_nodes.append(ExternalNode(
+                external_id=entry.id, asset_type=entry.type or "unknown", name=entry.name,
+                parent_external_id=parent, location=entry.location or None,
+                metadata={"kind": "program"} if entry.type == PROGRAM_TYPE else None, holds_points=is_asset))
+            if is_asset:
+                self._values[entry.id] = values
+                rep.assets_by_type[entry.type or "unknown"] += 1
+                assets.append(ExternalAsset(
+                    external_id=entry.id, asset_type=entry.type or "unknown", name=entry.name,
+                    parent_external_id=entry.asset_ancestor, location=entry.location or None,
+                    metadata={"kind": "program"} if entry.type == PROGRAM_TYPE else None))
+            child_loc = " / ".join(p for p in (entry.location, entry.name or "") if p)
+            for kid in kids:
+                if _is_container(kid):
+                    if kid.type == GRAPHIC_TYPE:
+                        rep.skipped["graphic"] += 1   # drawings are never expanded
+                    elif entry.depth + 1 > cfg.max_depth:
+                        rep.incomplete_reasons[DEPTH_CAP] += 1
+                    else:
+                        self._raw_parent[kid.id] = entry.id
+                        queue.append(Frontier(kid.id, kid.name, kid.type, entry.depth + 1,
+                                              entry.id if is_asset else entry.asset_ancestor, child_loc))
+                elif kind_of(kid.id) == ALARM_PREFIX:
+                    rep.skipped["alarm"] += 1
+                elif kind_of(kid.id) == HISTORY_PREFIX:
+                    rep.skipped["history"] += 1
+                elif not _is_value(kid):
+                    rep.skipped["other"] += 1
+        return nodes
+
+    # -- raw tree ---------------------------------------------------------------------
+    def discover_nodes(self, cursor: str | None, limit: int) -> tuple[tuple[ExternalNode, ...], str | None, bool]:
+        """The same walk, paged by containers: one call lists at most ``limit`` of them. The queue stays in memory and the
+        cursor only names it, so it is good for one next page of this walk in this object; anything else (a restart, a newer
+        walk, an already used cursor) raises ``InvalidCursor``. A call that raises changes neither queue nor tree, so the
+        same cursor can be sent again."""
+        with self._lock:
+            if cursor is None:
+                queue, walk, page, nodes = self._new_walk(), uuid.uuid4().hex, 0, 0
+            else:
+                if self._pending is None or cursor != self._pending[0]:
+                    raise InvalidCursor("cursor does not belong to the walk in progress; start the walk again")
+                _, walk, page, pending, nodes = self._pending
+                queue = deque(pending)
+            cfg, rep = self.config, self.report
+            start, listed, began = len(self.raw_nodes), 0, self._clock()
+            try:
+                while queue and listed < limit:
+                    if nodes >= cfg.max_nodes:
+                        rep.incomplete_reasons[NODE_CAP] = max(rep.incomplete_reasons[NODE_CAP], 1)
+                        queue.clear()
+                        break
+                    take = min(cfg.container_batch, limit - listed, len(queue))
+                    nodes += self._step(queue, take, [])
+                    listed += take
+                    if self._clock() - began >= NODE_CALL_SECONDS:
+                        break
+            except BaseException:
+                del self.raw_nodes[start:]
+                raise
+            rep.nodes_seen = max(rep.nodes_seen, nodes)
+            token = f"nodes:{walk}:{page + 1}" if queue else None
+            self._pending = (token, walk, page + 1, tuple(queue), nodes) if token else None
+            return tuple(self.raw_nodes[start:]), token, rep.complete
+
     # -- points -------------------------------------------------------------------------
     def discover_points(self, asset_id: str, cursor: str | None, limit: int) -> tuple[tuple[ExternalPoint, ...], str | None, bool]:
+        with self._lock:
+            return self._discover_points(asset_id, cursor, limit)
+
+    def _discover_points(self, asset_id: str, cursor: str | None, limit: int) -> tuple[tuple[ExternalPoint, ...], str | None, bool]:
         rep = self.report
         offset = _decode_offset(cursor)
         complete = True

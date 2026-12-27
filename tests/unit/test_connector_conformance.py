@@ -73,7 +73,8 @@ def test_ebo_conforms():
               "forbidden op": (OperationNotAllowed("x"), ErrorCategory.UNSUPPORTED_CAPABILITY)}
     cf.assert_conforms(
         adapter, EBO_MANIFEST, descriptor,
-        probes={"discovery.assets": lambda: adapter.discover_assets(limit=10),
+        probes={"discovery.raw_tree": lambda: adapter.discover_nodes(limit=10),
+                "discovery.assets": lambda: adapter.discover_assets(limit=10),
                 "discovery.points": lambda: adapter.discover_points("00/Srv/Plant/AHU1", limit=10)},
         error_cases=errors, read_only_allow={"set_diagnostics"})   # set_diagnostics attaches a passive recorder; it sends nothing
 

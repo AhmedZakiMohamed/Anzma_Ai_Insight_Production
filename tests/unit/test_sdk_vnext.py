@@ -64,10 +64,10 @@ def test_raw_tree_is_a_read_only_capability_with_a_keyword_only_paged_method():
     assert all(params[p].kind is inspect.Parameter.KEYWORD_ONLY for p in ("cursor", "limit")) and params["limit"].default == 100
 
 
-def test_every_adapter_but_ebo_declares_raw_tree():
+def test_every_shipped_adapter_declares_raw_tree():
     for name in ("bacnet_ip", "ebo_ews", "mqtt", "postgres", "reference_rest"):
         d = load_descriptor(REPO / "connectors" / name / "descriptor.json")
-        assert ("discovery.raw_tree" in d.capability_names) == (name != "ebo_ews"), name
+        assert "discovery.raw_tree" in d.capability_names, name
 
 
 def test_core_connector_id_is_the_validated_manifest_id():
@@ -83,7 +83,7 @@ def test_both_descriptors_load_and_agree_with_their_manifests():
         assert d.read_only and d.operation_policy == "read_only"
     assert load_descriptor(REST / "descriptor.json").capability_names == ("events.history", "discovery.raw_tree")
     ebo = load_descriptor(EBO / "descriptor.json")
-    assert ebo.capability_names == ("discovery.assets", "discovery.points")   # manifest 1.0 can only say discovery.assets
+    assert ebo.capability_names == ("discovery.raw_tree", "discovery.assets", "discovery.points")   # manifest 1.0 can only say discovery.assets
     assert ebo.timestamps.availability == "unknown" and ebo.quality.availability == "unknown"   # nothing is claimed that is not known
 
 

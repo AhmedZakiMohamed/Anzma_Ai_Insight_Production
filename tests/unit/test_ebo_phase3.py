@@ -141,7 +141,7 @@ def test_descriptor_matches_manifest_and_code():
 
 def test_ebo_declares_only_what_it_implements_and_stays_honest_about_unknowns():
     adapter = EboEwsConnector(cfg(), FakeEws(), sleep=lambda s: None)
-    assert set(DESCRIPTOR.capability_names) == {"discovery.assets", "discovery.points"}
+    assert set(DESCRIPTOR.capability_names) == {"discovery.assets", "discovery.points", "discovery.raw_tree"}
     assert not set(DESCRIPTOR.capability_names) & READING_CAPABILITIES
     for capability, methods in CAPABILITY_METHODS.items():
         for method in methods:
@@ -154,7 +154,8 @@ def test_the_existing_discovery_conformance_suite_still_passes_for_ebo():
     adapter = EboEwsConnector(cfg(), FakeEws(), sleep=lambda s: None)
     report = cf.assert_conforms(
         adapter, MANIFEST, DESCRIPTOR,
-        probes={"discovery.assets": lambda: adapter.discover_assets(limit=10),
+        probes={"discovery.raw_tree": lambda: adapter.discover_nodes(limit=10),
+                "discovery.assets": lambda: adapter.discover_assets(limit=10),
                 "discovery.points": lambda: adapter.discover_points("00/Srv/Plant/AHU1", limit=10)},
         read_only_allow={"set_diagnostics"})
     assert report.ok

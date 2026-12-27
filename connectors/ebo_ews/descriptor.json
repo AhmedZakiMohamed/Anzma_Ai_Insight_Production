@@ -3,6 +3,7 @@
   "adapter_id": "anzma.ebo-ews",
   "adapter_version": "0.1.0",
   "capabilities": [
+    {"name": "discovery.raw_tree", "limitations": ["containers of one EBO server, with no labels or classification; drawings are not expanded; alarm and history items are not listed"]},
     {"name": "discovery.assets", "limitations": ["a discovery run can be incomplete (unavailable subordinate servers); completeness is reported, never assumed"]},
     {"name": "discovery.points", "limitations": ["point lists are as complete as the discovered folder; unavailable references are reported as blocking issues"]}
   ],

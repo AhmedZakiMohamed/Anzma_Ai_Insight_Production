@@ -1,6 +1,7 @@
 """EBO EWS connector, phase 1: lifecycle and read-only asset/point discovery.
 
-Implements ConnectorLifecycle and AssetDiscoveryConnector from the SDK. The manifest declares only what exists here.
+Implements ConnectorLifecycle and AssetDiscoveryConnector from the SDK, plus the raw tree (discovery.raw_tree, declared in
+descriptor.json only). The manifest declares only what exists here.
 """
 from __future__ import annotations
 
@@ -103,10 +104,15 @@ class EboEwsConnector:
 
     def discover_assets(self, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalAsset]:
         self._guard(limit)
-        if cursor is None:
-            self._discoverer.reset_report()
         items, next_cursor, complete = self._run(self._discoverer.discover_assets, cursor, limit)
         log.info("discover_assets: %d assets, complete=%s, reasons=%s", len(items), complete, self.report.reasons_text())
+        return Page(items, next_cursor, complete)
+
+    def discover_nodes(self, *, cursor: str | None = None, limit: int = 100) -> Page[ExternalNode]:
+        """The raw tree (inventory/1.2), one page of listed containers at a time. EBO nodes carry no labels."""
+        self._guard(limit)
+        items, next_cursor, complete = self._run(self._discoverer.discover_nodes, cursor, limit)
+        log.info("discover_nodes: %d nodes, complete=%s, reasons=%s", len(items), complete, self.report.reasons_text())
         return Page(items, next_cursor, complete)
 
     def raw_nodes(self) -> tuple[ExternalNode, ...]:
