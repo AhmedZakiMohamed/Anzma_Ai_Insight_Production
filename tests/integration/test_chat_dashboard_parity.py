@@ -14,7 +14,8 @@ from __future__ import annotations
 import os
 import sys
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import psycopg
 from psycopg.rows import dict_row
@@ -33,6 +34,16 @@ from app.boxes.db.impl import dashboard_core                            # noqa: 
 from app.boxes.db.impl.provider import PgDatabase                       # noqa: E402
 
 HOURS = (24, 48, 168)
+
+
+def chat_clock(at):
+    """Chat's time window ends at the CURRENT time (owner decision 2026-12-23), the Dashboard's at the newest stored record.
+    Setting Chat's clock to that record's instant compares both over the same records."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at.astimezone(tz or timezone.utc)
+    return mock.patch("app.boxes.analytics.impl.chat_reads.datetime", Clock)
 
 
 def _dsn():
@@ -175,6 +186,11 @@ class AlertMetricParityTests(ParityBase):
               dict(building=None, system="HVAC"), dict(building=B1, system="HVAC"), dict(building=B1, system="NETWORKING"),
               dict(building=B2, system="CCTV")]
 
+    def setUp(self):
+        clock = chat_clock(self.conn_last() + timedelta(seconds=1))
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def test_chat_event_counts_equal_the_dashboard_tiles_for_every_scope_and_window(self):
         for scope in self.SCOPES:
             for hours in HOURS:
@@ -183,9 +199,9 @@ class AlertMetricParityTests(ParityBase):
                 with self.subTest(scope=scope, hours=hours):
                     self.assertEqual(chat["alerts_raised"], self.card(over, "alerts_raised")["value"])
                     self.assertEqual(chat["critical_alerts"], self.card(over, "critical_alerts")["value"])
-                    # the same time boundary: the Dashboard window, anchored on the newest stored record
-                    self.assertEqual(chat["end"] - timedelta(seconds=1), self.conn_last())
-                    self.assertEqual(chat["start"], chat["end"] - timedelta(seconds=1) - timedelta(hours=hours))
+                    # Chat's window ends at its current time and has exactly the asked length
+                    self.assertEqual(chat["end"], self.conn_last() + timedelta(seconds=1))
+                    self.assertEqual(chat["start"], chat["end"] - timedelta(hours=hours))
 
     def test_allowed_systems_scope_equals_the_dashboard_system_filter(self):
         for system in ("HVAC", "NETWORKING"):
@@ -233,13 +249,15 @@ class AlertMetricParityTests(ParityBase):
         total, _, _ = self.reads(B1).alert_records()
         self.assertEqual(open_n + resolved, total)
 
-    def test_record_window_is_anchored_on_the_latest_record_not_the_wall_clock(self):
+    def test_record_window_counts_back_from_the_current_time_not_the_latest_record(self):
         inside, rows, window = self.reads(B1).alert_records(hours=24, limit=50)
         self.assertEqual(inside, 5)                                    # the 36 h and 100 h records are outside the window
         self.assertTrue(all(window[0] <= r["first_ts"] < window[1] for r in rows))
-        self.assertEqual(window[1], self.conn_last() + timedelta(seconds=1))      # the newest stored record, never NOW()
         wide, _, _ = self.reads(B1).alert_records(hours=48)
         self.assertEqual(wide, 6)
+        with chat_clock(self.conn_last() + timedelta(days=10)):        # no new data for ten days: "last 24 hours" holds nothing
+            later, _, window = self.reads(B1).alert_records(hours=24)
+        self.assertEqual((later, window[1]), (0, self.conn_last() + timedelta(days=10)))
 
     def test_listing_returns_real_records_with_details(self):
         total, rows, _ = self.reads(B1).alert_records(severity="critical", limit=5)

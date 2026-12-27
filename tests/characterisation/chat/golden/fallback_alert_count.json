@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are 0 warning alert records in the database (all time). This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.",
+    "answer": "There are 0 warning alert records in the database (all time). This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.\n\nWarning: no new source data since 2026-11-03 12:00 UTC (51 days ago). A zero or short result here does not mean nothing happened or that the systems are healthy.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {

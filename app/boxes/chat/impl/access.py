@@ -27,6 +27,7 @@ TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "list_open_incidents": ("incidents.view",),
     "list_offline_cameras": ("equipment.view",),
     "get_latest_reading": ("equipment.view",),
+    "get_equipment_status": ("equipment.view",),
     "suggest_alert_actions": ("alerts.view", "alerts.explain"),
 }
 

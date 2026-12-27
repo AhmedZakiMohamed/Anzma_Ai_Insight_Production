@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
-from app.boxes.chat.impl import access, answers, lexicon, tool_router
+from app.boxes.chat.impl import access, answers, equipment_status, lexicon, tool_router
 from app.boxes.chat.impl.tool_router import REGISTRY, InvalidSelection, ToolNotPermitted, ToolSpec
 
 log = logging.getLogger("anzma.chat")
@@ -27,7 +27,7 @@ _SUGGEST_SPEC = ToolSpec(SUGGEST_ACTIONS,
                          "Playbook-based suggested actions for the alert the user was just shown or asked about. Takes no arguments "
                          "(the alert is taken from the conversation context). Use when the user asks how to fix or handle it.",
                          {}, scoped_ok=False)
-CONVERSATION_SPECS: dict[str, ToolSpec] = {**REGISTRY, SUGGEST_ACTIONS: _SUGGEST_SPEC}
+CONVERSATION_SPECS: dict[str, ToolSpec] = {**REGISTRY, SUGGEST_ACTIONS: _SUGGEST_SPEC, equipment_status.TOOL: equipment_status.SPEC}
 # conversation-only wording (the router mode's declarations are pinned and unchanged)
 for _name, _description in {
     "count_alerts": "Alerts (تنبيهات / إنذارات): count or list stored alert records, optionally only open ones or one severity, "
@@ -92,6 +92,7 @@ class TurnContext:
     identity: Any
     user_prior: list = field(default_factory=list)      # earlier USER messages of the history, newest first
     session_state: dict = field(default_factory=dict)
+    names: list = field(default_factory=list)           # stored asset and zone names (for recognising, never for showing)
 
     @property
     def restricted(self) -> bool:
@@ -422,6 +423,8 @@ def _run_tool(name: str, raw_args: Any, ctx: TurnContext) -> ToolOutcome:
     said = ctx.all_user_text
     if name == "list_open_incidents" and answers._ALERT_WORD.search(said.lower()) and not _INCIDENT_WORD.search(ctx.text):
         name, raw_args = "count_alerts", {}
+    if name in ("count_alerts", "list_open_incidents") and equipment_status.is_status_question(ctx.text, ctx.names):
+        name, raw_args = equipment_status.TOOL, equipment_status.arguments_from(ctx.text, ctx.names) or {}
     spec = CONVERSATION_SPECS.get(name)
     if spec is None:
         return _error(name, "That tool does not exist. Use only the tools you were given, or answer without a tool.")
@@ -430,7 +433,8 @@ def _run_tool(name: str, raw_args: Any, ctx: TurnContext) -> ToolOutcome:
     except ToolNotPermitted:
         return _denied(name)
     try:
-        args = tool_router.validate_arguments(name, raw_args) if name in REGISTRY else {}
+        args = tool_router.validate_arguments(name, raw_args) if name in REGISTRY else (
+            equipment_status.validate(raw_args or {}) if name == equipment_status.TOOL else {})
     except InvalidSelection:
         return _error(name, "The tool arguments were not valid. Ask the user for what is missing, or answer without a tool.")
 
@@ -464,6 +468,15 @@ def _run_tool(name: str, raw_args: Any, ctx: TurnContext) -> ToolOutcome:
         # code-resolved period, so the reply may repeat it ("the last 7 days") in a follow-up that did not say it again
         outcome.facts["period"] = {"start_date": str(dates[0]), "end_date": str(dates[1]), "days": (dates[1] - dates[0]).days + 1}
         return outcome
+
+    if name == equipment_status.TOOL:
+        reply = equipment_status.run(args, lang=lang, text=ctx.text, user_text=ctx.all_user_text, building=building, hours=body.hours,
+                                     analytics=analytics, authorization=authz)
+        if reply == "building":
+            return _needs(name, "building", "Ask which building they mean.")
+        if isinstance(reply, str):
+            return _needs(name, reply, "Ask which room, zone or asset they mean. Do not give example names.")
+        return outcome_from_reply(name, reply)
 
     low = answers._match_text(ctx.text)
     if name == "list_open_incidents" and any(word in low for word in answers._SYSTEM_WORDS):

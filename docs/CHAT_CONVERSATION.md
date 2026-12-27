@@ -56,6 +56,12 @@ Restricted accounts converse naturally but see exactly what the router chat allo
 
 Chat windows ("last 24 hours") end at the current time; the Dashboard's end at the newest stored record, so the figures can differ and the reply says so. Code (`chat/impl/freshness.py`), never the model, appends a warning when a reading, status or feed is older than the limit, when nothing is stored, or when no limit is configured. A reply that carries a warning is worded entirely by code. Limits are the `GLOBAL` rows of `reporting_expectations` (interval x stale multiplier; the `event` row is applied to all events). Per-asset, per-type and per-source overrides are **not** applied. Timestamps in warnings and windows are UTC.
 
+## Equipment status (Phase 2, wave A1)
+
+`get_equipment_status(target?, system?, hours?)` states what the Equipment page states (`analytics.equipment_health`), needs
+`equipment.view`, and the service applies the caller's building and system scope. Code writes the whole reply. A target,
+system or window counts only if the user wrote it. Not offered in `CHAT_MODE=router`.
+
 ## Egyptian small talk
 
 A message that is only a listed greeting, thanks, goodbye, compliment, "who are you" or joke request gets a fixed masculine Egyptian reply (`greetings.py`). Other messages go to the model; a user who has written Egyptian keeps getting the Egyptian instruction. The verifier rejects feminine address unless the user writes that way, offers to control equipment, characters from other scripts, and talk about tools or instructions.

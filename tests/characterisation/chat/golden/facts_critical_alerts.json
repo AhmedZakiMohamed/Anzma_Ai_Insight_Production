@@ -1,7 +1,7 @@
 {
   "body": {
-    "answer": "There are 2 critical events (window of 24 h ending at the newest stored record, 2026-11-03 12:00:01+00:00). This is the dashboard's \"Critical events\" value for the same window and scope.",
-    "count": 2,
+    "answer": "There are 0 critical events (the last 24 h, from 2026-12-23 12:00 UTC to 2026-12-24 12:00 UTC). The dashboard's \"Critical events\" tile counts back from the newest stored record, so it can differ from this figure.\n\nWarning: no new source data since 2026-11-03 12:00 UTC (51 days ago). A zero or short result here does not mean nothing happened or that the systems are healthy.",
+    "count": 0,
     "data_sufficient": true,
     "grounding": {
       "passed": true
@@ -17,7 +17,7 @@
     "sources": [
       {
         "ref": "Q1",
-        "text": "Dashboard \"Critical events\" tile (critical-severity alert events, 2026-11-02 12:00:00+00:00 to 2026-11-03 12:00:01+00:00) — 2"
+        "text": "Alert events (critical-severity, 2026-12-23 12:00:00+00:00 to 2026-12-24 12:00:00+00:00) — 0"
       }
     ],
     "window": {

@@ -18,7 +18,7 @@ import time
 from typing import Any
 
 from app.boxes.chat.errors import ChatScopeRequired, ChatUnavailable
-from app.boxes.chat.impl import answers, context, greetings, lexicon, tool_outcomes, verifier
+from app.boxes.chat.impl import answers, context, equipment_status, greetings, lexicon, tool_outcomes, verifier
 from app.boxes.chat.impl.tool_outcomes import ToolOutcome, TurnContext
 from app.boxes.model.api import ModelReply, ToolCall, model_options
 
@@ -77,6 +77,9 @@ RESTRICTED_SAFE = {
     "ar": "لا أستطيع الإجابة عن ذلك بشكل موثوق ضمن صلاحياتك. يمكنني البحث في فتح الأبواب بعد ساعات العمل وفي الأجهزة التي انقطع "
           "اتصالها، ضمن ما يشمله حسابك. ماذا تريد أن تتحقق منه؟",
 }
+# added to the two replies above and below for an account that can look up equipment status
+_WITH_STATUS = {"en": ("door openings and devices that went offline", "door openings, devices that went offline and equipment status"),
+                "ar": ("وفي الأجهزة التي انقطع اتصالها", "وفي الأجهزة التي انقطع اتصالها وفي حالة الأجهزة")}
 NO_THRESHOLD_NOTE = {"en": "No threshold is available here, so I cannot say whether that is normal.",
                      "ar": "لا يتوفر هنا حد مرجعي، لذلك لا أستطيع أن أقول إن كان ذلك طبيعياً."}
 NO_DATA_ACCESS = {
@@ -125,6 +128,12 @@ def _lexicon(analytics: Any) -> list[str]:
         return cached[1] if cached else []
 
 
+def _echoable(ctx: TurnContext) -> str:
+    """Earlier USER words whose names a reply may repeat, for an account that may not see every asset. Rejecting the echo of a
+    real name but not of a made-up one would tell the two apart. Claims about an asset are still refused (verifier)."""
+    return "" if ctx.names else ctx.all_user_text
+
+
 def _clarification_text(outcome: ToolOutcome, lang: str) -> str:
     missing = outcome.missing[0] if outcome.missing else ""
     if missing in CLARIFY:
@@ -146,11 +155,17 @@ def _merge_sources(outcomes: list[ToolOutcome]) -> list[dict]:
 _AR_DAY_BEFORE_DATE = re.compile(r"اليوم(?=\s*\d{4}-\d{2}-\d{2})")
 
 
+# "what state is X in", "equipment status": answered by the equipment tool, whatever system X belongs to
+_ASKS_STATE = re.compile(r"\bequipment\b|\bwhat state\b|\bstate of\b|حالة (?:ال)?(?:أجهزة|اجهزة|معدات)", re.I)
+
+
 def _outside_access(ctx: TurnContext, names: list[str]) -> bool:
     """The words ask by name for data this account may not read with any tool: alerts, incidents, a room's reading, the
     cameras' current state (a period or "most" means the offline ranking), or doors."""
     low = ctx.text.lower()
-    if re.search(r"door|باب|أبواب|ابواب", low):
+    if _ASKS_STATE.search(low) or equipment_status.is_status_question(ctx.text, names):
+        wanted = [equipment_status.TOOL]
+    elif re.search(r"door|باب|أبواب|ابواب", low):
         wanted = ["analyze_after_hours_doors"]
     else:
         wanted = [tool for tool, asked in (("count_alerts", answers._ALERT_WORD.search(low)),
@@ -170,7 +185,8 @@ def _safe_text(ctx: TurnContext, restricted_text: dict, open_text: dict | None) 
     if not offered:
         return NO_DATA_ACCESS[ctx.lang]
     if ctx.restricted or open_text is None:
-        return restricted_text[ctx.lang]
+        text = restricted_text[ctx.lang]
+        return text.replace(*_WITH_STATUS[ctx.lang]) if equipment_status.TOOL in offered else text
     return open_text[ctx.lang]
 
 
@@ -242,6 +258,8 @@ def _carries_records(outcome: ToolOutcome, names: list[str]) -> bool:
     reply = outcome.reply
     if outcome.status != "ok" or reply is None:
         return False
+    if outcome.tool == equipment_status.TOOL:
+        return True
     answer = str(reply.get("answer", ""))
     if reply.get("notes"):
         return True                  # old data: code writes the figures, so nothing can call them current
@@ -326,26 +344,36 @@ def respond(body, *, model, analytics, identity, db_errors, authorization) -> di
         return _words_reply(greeting, ctx, mode="general")
     deterministic = lambda: _deterministic(body, ctx, analytics=analytics, identity=identity, db_errors=db_errors,
                                            authorization=authorization)
+    # the name list is unscoped, so an account that may not see every asset is never routed or answered by it
+    ctx.names = _lexicon(analytics) if not ctx.restricted and tool_outcomes.may_use(authorization, equipment_status.TOOL) else []
     messages = context.build_messages(history, text, lang)
     tools = tool_outcomes.tools_for(authorization)
     outcomes: list[ToolOutcome] = []
     tokens = 0
     try:
-        follow = tool_outcomes.follow_up(ctx, _lexicon(analytics)) if ctx.user_prior else None
+        follow = tool_outcomes.follow_up(ctx, ctx.names) if ctx.user_prior else None
         implied = [follow] if follow else tool_outcomes.two_part(ctx)
+        if (not implied and equipment_status.is_status_question(text, ctx.names) and tool_outcomes.may_use(authorization, equipment_status.TOOL)
+                and (arguments := equipment_status.arguments_from(text, ctx.names)) is not None
+                # a limited account naming something is left to the model: routing by name would tell a hidden name from a wrong one
+                and not (ctx.restricted and equipment_status.may_name_something(text))):
+            implied = [(equipment_status.TOOL, arguments)]                           # a clear status question: no routing call
         if implied:                              # code already knows which reads are meant: no routing call
             reply = ModelReply(tool_calls=tuple(ToolCall(*call) for call in implied))
         else:
             reply = _complete(model, messages, tools, model_options("chat_tool_step"), started)
         tokens += reply.prompt_tokens or 0
-        if not reply.tool_calls and _outside_access(ctx, _lexicon(analytics)):
+        if not reply.tool_calls and _outside_access(ctx, ctx.names):
             # no tool of this account answers it: say so, whatever the model wrote (it offered to "check", or asked for a period)
             return _words_reply(_safe_text(ctx, NOT_AVAILABLE, None), ctx, mode="clarification", source="RULES", passed=False,
                                 sufficient=False)
         dictated = tool_outcomes.dictates_a_value(ctx.text)         # no retry or forced read turns this into a data lookup
+        if (not reply.tool_calls and not dictated and equipment_status.asks_all(ctx.text)
+                and tool_outcomes.may_use(authorization, equipment_status.TOOL)):
+            reply = ModelReply(tool_calls=(ToolCall(equipment_status.TOOL, equipment_status.named_system(ctx.text)),))      # all equipment is meant
         if not reply.tool_calls and not dictated and len(tool_outcomes.named_reads(ctx)) == 2:
             reply = ModelReply(tool_calls=(ToolCall("count_alerts", {}),))      # both asked for by name, no tool called: route it
-        if not reply.tool_calls and not dictated and not outcomes and (asked := tool_outcomes.named_reading(ctx, _lexicon(analytics))):
+        if not reply.tool_calls and not dictated and not outcomes and (asked := tool_outcomes.named_reading(ctx, ctx.names)):
             reply = ModelReply(tool_calls=(ToolCall(*asked[0]),))      # value, metric and asset are all named: read it, don't promise
         if not reply.tool_calls and not dictated and (reply.content or "").strip():
             # Two live-test failure modes, one retry for both (tools still enabled): the model printed a tool call as text (Arabic), or
@@ -353,7 +381,7 @@ def respond(body, *, model, analytics, identity, db_errors, authorization) -> di
             first = reply.content
             as_text = bool(_TOOL_LIKE.search(first) or _TOOL_NAME.search(first))
             unsourced = not as_text and bool(set(verifier.verify(
-                first, facts=[], sources=[], has_tool_result=False, user_text=text, language=lang, lexicon=_lexicon(analytics),
+                first, facts=[], sources=[], has_tool_result=False, user_text=text, language=lang, lexicon=_lexicon(analytics), echoable=_echoable(ctx),
                 prior_assistant_text=" \n".join(m["content"] for m in history if m["role"] == "assistant"))) - _STYLE_ONLY)
             if as_text or unsourced:
                 routed = _complete(model, [*messages, {"role": "assistant", "content": first},
@@ -431,7 +459,7 @@ def respond(body, *, model, analytics, identity, db_errors, authorization) -> di
 
     def check(candidate: str) -> list[str]:
         found = verifier.verify(candidate, facts=facts, sources=sources, has_tool_result=bool(ok), user_text=text, language=lang,
-                                lexicon=lexicon, needs_question=needs_question, system_prompt=context.SYSTEM_PROMPT + " " + " ".join([*context.LANGUAGE_LINE.values(), context.EGYPTIAN_LINE]),
+                                lexicon=lexicon, needs_question=needs_question, echoable=_echoable(ctx), system_prompt=context.SYSTEM_PROMPT + " " + " ".join([*context.LANGUAGE_LINE.values(), context.EGYPTIAN_LINE]),
                                 prior_assistant_text=" \n".join(m["content"] for m in history if m["role"] == "assistant"))
         if (_TOOL_LIKE.search(candidate) or _TOOL_NAME.search(candidate)) and TOOL_SYNTAX not in found:
             found.append(TOOL_SYNTAX)
@@ -442,7 +470,7 @@ def respond(body, *, model, analytics, identity, db_errors, authorization) -> di
 
     draft = _AR_DAY_BEFORE_DATE.sub("يوم", draft)
     violations = check(draft)
-    if not outcomes and _needs_room(draft, violations, ctx, lexicon):
+    if not outcomes and _needs_room(draft, violations, ctx, ctx.names):
         return _words_reply(CLARIFY["asset_or_zone"][lang], ctx, mode="clarification", source="RULES", passed=False,
                             sufficient=False)
     retried = False

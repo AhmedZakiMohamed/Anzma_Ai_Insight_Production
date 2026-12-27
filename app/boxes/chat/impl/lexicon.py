@@ -87,6 +87,9 @@ METRIC_WORDS = {
     "humidity": _rx(r"\bhumidity\b|\bhumid\b|رطوب"),
 }
 SYSTEM_WORDS = {
+    "HVAC": _rx(r"\bhvac\b|\bair.?condition\w*|تكييف|مكيف"),
+    "ACCESS_CONTROL": _rx(r"\baccess.?control\b|\bdoors?\b|ابواب|(?<![ء-ي])(?:ال)?باب(?![ء-ي])|التحكم في الدخول|اكسس كنترول"),
+    "FIRE_ALARM": _rx(r"\bfire\b|\bsmoke\b|حريق|دخان"),
     "CCTV": _rx(r"\bcctv\b|\bcameras?\b|كاميرا|كاميرات"),
     "NETWORKING": _rx(r"\bnetwork\w*\b|\bswitch(?:es)?\b|\brouters?\b|شبك|سويتش"),
 }
@@ -107,7 +110,7 @@ def system_in(text: str, system: str) -> bool:
 # sends in English is accepted when the user wrote its English name OR one of these aliases. Deployments with other names get
 # the plain rule (the name must appear in the user's text) until an alias registry exists (Phase 2).
 TARGET_ALIASES: dict[str, tuple[str, ...]] = {
-    "server room": ("غرفه السيرفر", "غرفه الخادم", "غرفه الخوادم", "غرفه السيرفرات", "غرفه الخوادم"),
+    "server room": ("اوضه السيرفر", "السيرفر روم", "غرفه السيرفر", "غرفه الخادم", "غرفه الخوادم", "غرفه السيرفرات", "غرفه الخوادم"),
     "lobby": ("اللوبي", "لوبي", "الردهه", "البهو"),
     "control room": ("غرفه التحكم",),
     "cold aisle a": ("الممر البارد",),

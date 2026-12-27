@@ -327,10 +327,11 @@ _DENIES = re.compile(r"(?<![ء-ي])(?:لا|مش|مقدرش|ماقدرش|ما أ�
 
 def verify(text: str, *, facts: Any, sources: Iterable[dict], has_tool_result: bool, user_text: str, language: str,
            lexicon: Iterable[str] = (), needs_question: bool = False, system_prompt: str = "",
-           prior_assistant_text: str = "") -> list[str]:
+           prior_assistant_text: str = "", echoable: str = "") -> list[str]:
     """The violations of ``text`` (see the module docstring). ``facts``: everything the model was given as tool results
     (structure or text); ``sources``: the turn's source dicts (``ref``, ``text``); ``has_tool_result``: a data tool answered
-    OK this turn; ``user_text``: the user's current message (an asset the user named may be echoed back)."""
+    OK this turn; ``user_text``: the user's current message (an asset the user named may be echoed back); ``echoable``: earlier
+    user words whose names may be repeated, without loosening any claim rule."""
     if not text or not text.strip():
         return [EMPTY]
     violations: list[str] = []
@@ -433,7 +434,7 @@ def verify(text: str, *, facts: Any, sources: Iterable[dict], has_tool_result: b
         if _STATE_WORDS.search(body) or any(not _number_ok(v, d, said_by_user) for v, d in _numbers(unnamed)):
             add(UNGROUNDED_OPERATIONAL_CLAIM)
     if mentioned:
-        known = norm(facts_text) + " \n" + norm(user_text)
+        known = norm(facts_text) + " \n" + norm(user_text) + " \n" + norm(echoable)
         for name in mentioned:
             if name not in known:
                 add(ENTITY_NOT_IN_FACTS if has_tool_result else UNGROUNDED_OPERATIONAL_CLAIM)

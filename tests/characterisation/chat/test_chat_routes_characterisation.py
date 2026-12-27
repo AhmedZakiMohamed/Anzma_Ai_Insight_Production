@@ -63,6 +63,8 @@ CASES = {
     # scope: one building, access control only (restricted path never consults the model)
     "restricted_doors_in_scope": ("doors_main", {"message": DOORS, "building_code": "MAIN-TOWER", "use_llm": True},
                                   {DOORS: DOORS_TOOL}),
+    # chat.use alone reads nothing, whatever its data scope (Phase 1 permission rule)
+    "chat_only_doors": ("chat_only", {"message": DOORS, "use_llm": False}, {}),
     "restricted_no_building": ("doors_main", {"message": DOORS}, {}),
     "restricted_offline_out_of_scope": ("doors_main", {"message": OFFLINE, "building_code": "MAIN-TOWER"}, {}),
     "restricted_general_question": ("doors_main", {"message": "What is the building status?",

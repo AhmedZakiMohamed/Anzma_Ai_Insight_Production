@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are 0 open alert records in the last 24 hours (window of 24 h ending at the newest stored record, 2026-11-03 12:00:01+00:00). This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.",
+    "answer": "There are 0 open alert records in the last 24 hours (the last 24 h, from 2026-12-23 12:00 UTC to 2026-12-24 12:00 UTC). This counts stored alert records; the dashboard's \"Alerts raised\" and \"Critical events\" tiles count events.\n\nWarning: no new source data since 2026-11-03 12:00 UTC (51 days ago). A zero or short result here does not mean nothing happened or that the systems are healthy.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {

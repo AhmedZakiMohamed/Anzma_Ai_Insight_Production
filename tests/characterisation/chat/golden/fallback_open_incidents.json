@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There are no open incidents in the database.",
+    "answer": "There are no open incidents in the database.\n\nWarning: no new source data since 2026-11-03 12:00 UTC (51 days ago). A zero or short result here does not mean nothing happened or that the systems are healthy.",
     "count": 0,
     "data_sufficient": true,
     "grounding": {

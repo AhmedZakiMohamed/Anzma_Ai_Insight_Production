@@ -121,15 +121,16 @@ def seed_users(db):
     return {
         "admin": _user(db, "chat-admin@example.test", admin_role),
         "doors_main": _user(db, "chat-doors@example.test",
-                            _role(db, "Char doors MAIN", ["chat.use"], [(1, "ACCESS_CONTROL")])),
+                            _role(db, "Char doors MAIN", ["chat.use", "analytics.run"], [(1, "ACCESS_CONTROL")])),
         # one role: all buildings, access control only (not a mixed-scope user)
         "doors_all": _user(db, "chat-doors-all@example.test",
-                           _role(db, "Char doors ALL", ["chat.use"], [(None, "ACCESS_CONTROL")])),
+                           _role(db, "Char doors ALL", ["chat.use", "analytics.run"], [(None, "ACCESS_CONTROL")])),
+        "chat_only": _user(db, "chat-only@example.test", _role(db, "Char chat only", ["chat.use"], [(None, None)])),
         "no_chat": _user(db, "chat-none@example.test", _role(db, "Char no chat", ["alerts.view"], [(None, None)])),
         # mixed scope, two roles: (MAIN-TOWER, all systems) + (all buildings, access control); restricted since 3b
         "mixed": _user_roles(db, "chat-mixed@example.test", [
-            _role(db, "Char mixed MAIN all systems", ["chat.use"], [(1, None)]),
-            _role(db, "Char mixed ALL doors", ["chat.use"], [(None, "ACCESS_CONTROL")])]),
+            _role(db, "Char mixed MAIN all systems", ["chat.use", "analytics.run"], [(1, None)]),
+            _role(db, "Char mixed ALL doors", ["chat.use", "analytics.run"], [(None, "ACCESS_CONTROL")])]),
     }
 
 

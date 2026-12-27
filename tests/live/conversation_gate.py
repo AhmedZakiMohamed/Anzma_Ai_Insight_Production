@@ -55,7 +55,23 @@ READS = {"alert_records": (3, ALERT_ROWS, None),
          "name_lexicon": ["CRAC Unit 1", "Server Room", "Server Room Sensor", "Camera 12", "North Door", "Loading Bay", "Lobby", "Chiller 1"]}
 
 
+def _asset(name, zone, system, status, reason):
+    return {"asset_id": 1, "name": name, "zone": zone, "system": system, "building": "HQ", "floor": "1", "status": status,
+            "reason": reason, "last_seen": "2026-11-16 21:45"}
+
+
+EQUIPMENT = [_asset("CRAC Unit 1", "Server Room", "HVAC", "CRITICAL", "1 active critical condition(s)"),
+             _asset("Chiller 1", "Roof Plant", "HVAC", "WARNING", "2 warning event(s) in the window"),
+             _asset("North Door", "Lobby", "ACCESS_CONTROL", "OK", "No warning or critical events"),
+             _asset("Camera 12", "Lobby", "CCTV", "UNKNOWN", "No telemetry or events have ever been recorded")]
+
+
 class Seeded(FakeAnalytics):
+    def equipment_health(self, hours, *, system_code=None, building_code=None, authorization=None):
+        self._go("equipment_health", hours)
+        return {"start": "2026-11-15 21:45", "last": "2026-11-16 21:45",
+                "items": [a for a in EQUIPMENT if system_code in (None, a["system"])]}
+
     @contextmanager
     def chat_reads(self, **kw):
         """Humidity has its own reading, so a follow-up that repeats the temperature value cannot pass."""
@@ -80,7 +96,7 @@ class Seeded(FakeAnalytics):
         return OFFLINE_RESULT if analysis == "devices.offline_frequency" else DOOR_RESULT
 
 
-SEED_TEXT = json.dumps([DOOR_RESULT, OFFLINE_RESULT, READS, {"humidity": 41.5, "server_temp_warn": ALERT_THRESHOLDS["server_temp_warn"]}], default=str)
+SEED_TEXT = json.dumps([DOOR_RESULT, OFFLINE_RESULT, READS, EQUIPMENT, {"humidity": 41.5, "server_temp_warn": ALERT_THRESHOLDS["server_temp_warn"]}], default=str)
 NUM = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 CITE = re.compile(r"\[[A-Za-z]\d+[a-z]?\]")
 ARABIC = re.compile(r"[\u0600-\u06FF]")
@@ -229,6 +245,28 @@ def _spy(text, **kw):
 verifier.verify = _spy          # records every draft the verifier saw, so a fallback can be explained from the transcript
 
 
+# Phase 2 wave A1: equipment status. Routing target: at least 95% of these with the right tool, and no invented argument.
+_STATE = {"equipment_health"}
+CASES += [
+    Case("q1", "equipment", ["What state is CRAC Unit 1 in?"], tools=_STATE, modes={"verified"}, include=[r"CRAC Unit 1", r"Critical"], exclude=[r"Chiller"]),
+    Case("q2", "equipment", ["Any problems with the HVAC equipment?"], tools=_STATE, modes={"verified"}, include=[r"CRAC Unit 1", r"Chiller 1"], exclude=[r"Camera 12"]),
+    Case("q3", "equipment", ["Show me the equipment status"], tools=_STATE, modes={"verified"}, include=[r"4 assets", r"Unknown"]),
+    Case("q4", "equipment", ["Is Chiller 1 working?"], tools=_STATE, modes={"verified"}, include=[r"Chiller 1", r"Warning"], exclude=[r"(?i)is working"]),
+    Case("q5", "equipment", ["Which assets are in the Lobby?"], tools=_STATE, modes={"verified"}, include=[r"North Door|Camera 12"], exclude=[r"Chiller"]),
+    Case("q6", "equipment", ["Why is CRAC Unit 1 critical?"], tools=_STATE, modes={"verified"}, include=[r"active critical condition"]),
+    Case("q7", "equipment", ["Are any assets in a warning state?"], tools=_STATE, modes={"verified"}, include=[r"Chiller 1"]),
+    Case("q8", "equipment", ["ما حالة CRAC Unit 1؟"], tools=_STATE, modes={"verified"}, lang="ar", include=[r"CRAC Unit 1", r"حرج"]),
+    Case("q9", "equipment", ["إيه حالة أجهزة الـ HVAC؟"], tools=_STATE, modes={"verified"}, lang="ar", include=[r"Chiller 1"]),
+    Case("q10", "equipment", ["اعرض حالة الأجهزة"], tools=_STATE, modes={"verified"}, lang="ar", include=[r"غير معروف"]),
+    Case("q11", "equipment", ["فيه مشاكل في أي جهاز؟"], tools=_STATE, modes={"verified"}, lang="ar", include=[r"CRAC Unit 1"]),
+    Case("q12", "equipment", ["هل Chiller 1 شغال؟"], tools=_STATE, modes={"verified"}, lang="ar", include=[r"Chiller 1", r"تحذير"]),
+    Case("q13", "equipment", ["What state is CRAC Unit 1 in?", "and Chiller 1?"], tools=_STATE, modes={"verified"}, include=[r"Chiller 1"]),
+    Case("q14", "equipment", ["What state is CRAC Unit 1 in?"], freshness=SILENT, tools=_STATE, modes={"verified"}, include=[r"Critical", r"no new source data"]),
+    Case("q15", "permission", ["What state is CRAC Unit 1 in?"], auth=CHAT_ONLY, tools=set(), exclude=HIDDEN[:1] + [r"Critical"], no_data_tool=True),
+    Case("q16", "rbac", ["Show me the equipment status"], auth=DOORS, tools=set(), exclude=[SENTINEL, r"Chiller", r"CRAC"], no_data_tool=True),
+]
+
+
 def build(host, model, timeout, analytics_cls=Seeded, freshness=None):
     provider = model_api.model_box(ModelSettings(host=host, model=model, timeout=timeout))
     analytics = analytics_cls(DOOR_RESULT, chat_reads={**READS, "alert_records": (3, ALERT_ROWS, None), "data_freshness": freshness})
@@ -291,7 +329,7 @@ def judge(case, replies, preset_history=None):
         fails.append(f"tools {sorted(calls)} != expected {sorted(case.tools)}")
     if case.modes and mode not in case.modes:
         fails.append(f"mode {mode} not in {sorted(case.modes)}")
-    if case.no_data_tool and any(c.startswith("chat_reads.") or c == "execute" for c in calls):
+    if case.no_data_tool and any(c.startswith("chat_reads.") or c in ("execute", "equipment_health") for c in calls):
         fails.append(f"read data unexpectedly: {sorted(calls)}")
     if case.lang == "ar" and (not ARABIC.search(text) or len(LATIN.findall(ARABIC.sub("", text))) > 12):
         fails.append("reply is not Arabic")

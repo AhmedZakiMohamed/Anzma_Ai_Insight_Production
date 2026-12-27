@@ -10,6 +10,7 @@
 """
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -41,6 +42,25 @@ def no_real_model():
     OllamaProvider.complete = lambda self, **kw: FAKE.complete(**kw)
     yield FAKE
     OllamaProvider.complete = original
+
+
+# Chat words time windows and data age against the current time; a fixed clock keeps the goldens the same on any day.
+# The seeded data is dated early November, so it is old at this instant, as it is in the deployment.
+CHAT_NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+
+class _ChatClock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return CHAT_NOW.astimezone(tz or timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def chat_clock(monkeypatch):
+    from app.boxes.analytics.impl import chat_reads
+    from app.boxes.chat.impl import freshness
+    monkeypatch.setattr(chat_reads, "datetime", _ChatClock)
+    monkeypatch.setattr(freshness, "now", lambda: CHAT_NOW)
 
 
 @pytest.fixture

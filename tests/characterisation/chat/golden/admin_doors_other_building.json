@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "In the Core records currently available, I found 0 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. no matching stored events. Upstream history completeness is unverified.",
+    "answer": "In the Core records currently available, I found 0 explicit door-open events at or after 20:00 local time from 2026-11-01 through 2026-11-02. no matching stored events. Upstream history completeness is unverified.\n\nWarning: no source data is stored for this scope, so I cannot say anything about the current state.",
     "data_as_of": null,
     "data_sufficient": false,
     "grounding": {

@@ -1,6 +1,6 @@
 {
   "body": {
-    "answer": "There is 1 offline camera as of 2026-11-03 07:00:00+00:00 (latest camera status event): Control Room Camera. 1 camera(s) have no status event, so their state is unknown: Lobby Camera.",
+    "answer": "There is 1 offline camera as of 2026-11-03 07:00:00+00:00 (latest camera status event): Control Room Camera. 1 camera(s) have no status event, so their state is unknown: Lobby Camera.\n\nWarning: this data is old. The latest record is from 2026-11-03 07:00 UTC (51 days ago), so it does not show the present state.",
     "count": 1,
     "data_sufficient": false,
     "grounding": {

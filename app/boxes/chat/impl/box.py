@@ -69,7 +69,7 @@ class ChatImpl:
             message = "tool router ready" if ok else "tool router incomplete"
             if self.mode == "conversation":
                 from app.boxes.chat.impl import context, tool_outcomes
-                ok = ok and bool(context.SYSTEM_PROMPT) and len(tool_outcomes.CONVERSATION_SPECS) == 7
+                ok = ok and bool(context.SYSTEM_PROMPT) and len(tool_outcomes.CONVERSATION_SPECS) == 8
                 message = "conversation prompts and tools ready" if ok else "conversation layer incomplete"
         except Exception as exc:
             ok, message = False, type(exc).__name__

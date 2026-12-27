@@ -1,0 +1,15 @@
+{
+  "body": {
+    "answer": "This analysis is not available for the selected account scope.",
+    "data_sufficient": false,
+    "grounding": {
+      "passed": false
+    },
+    "language": "en",
+    "source": "DETERMINISTIC_ANALYTICS",
+    "sources": [],
+    "window": null
+  },
+  "model_calls": 0,
+  "status": 200
+}
