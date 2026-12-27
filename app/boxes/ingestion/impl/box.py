@@ -13,6 +13,7 @@ from app.boxes.db.api import OPERATIONAL_ERRORS, ConnectionProvider, DbUnavailab
 from app.boxes.ingestion.api import AdmissionLimiter, BatchOutcome, InventoryOutcome, ManifestOutcome
 from app.boxes.ingestion.errors import EventConflict, EventInvalid, EventUnavailable, IngestionError
 from app.boxes.ingestion.impl import asset_sync, batches, connector_status, inventory, manifests, replay
+from app.boxes.ingestion.impl.connections import ConnectionsMixin
 
 logger = logging.getLogger("anzma.ingestion")
 DB_ERRORS = (*OPERATIONAL_ERRORS, DbUnavailable)
@@ -78,7 +79,7 @@ def _store_snapshot(conn, cur, source_id: int, snap: inventory.ValidSnapshot) ->
          "authority_reason": decision.reason}), False)
 
 
-class IngestionImpl:
+class IngestionImpl(ConnectionsMixin):
     def __init__(self, db: ConnectionProvider, limiter: AdmissionLimiter, contract_version: str):
         self.db = db
         self.limiter = limiter

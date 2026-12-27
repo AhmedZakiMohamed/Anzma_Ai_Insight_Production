@@ -79,7 +79,9 @@ def capture_ebo() -> dict[str, Any]:
         "alarm_window_naive": _err(lambda: pl.process_alarms(t.ALARMS, mapping, policy=t.POLICY, window_start=t.T.replace(tzinfo=None), window_end=t.T + timedelta(hours=1), **kw)),
     }
     # unit conversions of the closed table, each applied to a fixed input
-    out["conversions"] = {name: [spec[0], spec[1], spec[2](100.0)] for name, spec in sorted(sm.CONVERSIONS.items())}
+    # Only the ORIGINAL eight conversions are frozen here: later catalogue versions add conversions (they must not change these).
+    original = ("identity_C", "identity_percent", "identity_kW", "identity_percent_per_m", "identity_fps", "degF_to_C", "K_to_C", "W_to_kW")
+    out["conversions"] = {name: [spec[0], spec[1], spec[2](100.0)] for name, spec in sorted(sm.CONVERSIONS.items()) if name in original}
     return out
 
 

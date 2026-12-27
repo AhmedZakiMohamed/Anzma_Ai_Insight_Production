@@ -418,6 +418,11 @@ class ConnectorSettings:
     runner_secret: str = field(default="", repr=False)    # shared service secret, sent as X-Anzma-Runner-Secret
     runner_timeout_seconds: int = 15    # Core-side hard deadline, above the runner's own 10 s
     runner_ca_file: str = ""    # optional CA bundle for an internal https runner
+    # The connector RUNTIME's operator surface (guided connection setup: configuration is saved by Core, the test runs in the runtime).
+    runtime_url: str = ""    # empty = not configured: connections can be saved but not tested
+    runtime_token: str = field(default="", repr=False)    # the runtime's operator bearer token (never logged, never returned)
+    runtime_ca_file: str = ""    # optional CA bundle for an https runtime operator surface
+    runtime_timeout_seconds: int = 40    # Core-side hard deadline, above the runtime's own 25 s probe deadline
 
 
 def _origins(raw: str) -> frozenset:
@@ -455,6 +460,45 @@ def _runner_url(v: Mapping[str, str]) -> str:
     return raw.rstrip("/")
 
 
+def _runtime_url(v: Mapping[str, str]) -> str:
+    """The runtime operator base URL, or "" (= not configured) when unsafe or malformed. Same rule as the runner URL: http(s) with a host and
+    nothing else; plain http only for loopback or a host listed in ANZMA_RUNTIME_OPERATOR_ALLOW_HTTP_HOSTS. The value is never logged."""
+    raw = v.get("ANZMA_RUNTIME_OPERATOR_URL", "").strip()
+    if not raw:
+        return ""
+    reason = None
+    try:
+        p = urlsplit(raw)
+        host = (p.hostname or "").lower()
+        _ = p.port
+        allowed = {h.strip().lower() for h in v.get("ANZMA_RUNTIME_OPERATOR_ALLOW_HTTP_HOSTS", "").split(",") if h.strip()}
+        loopback = host == "localhost" or (host.replace(".", "").isdigit() and host.startswith("127.")) or host == "::1"
+        if (p.scheme not in ("http", "https") or not host or p.username is not None or p.password is not None
+                or p.query or p.fragment or p.path not in ("", "/") or raw.endswith("?") or "#" in raw):
+            reason = "must be an http(s) URL with a host and no credentials, path, query or fragment"
+        elif p.scheme == "http" and not (loopback or host in allowed):
+            reason = "plain http needs a loopback host or a host listed in ANZMA_RUNTIME_OPERATOR_ALLOW_HTTP_HOSTS"
+    except ValueError:
+        reason = "is not a valid URL"
+    if reason:
+        key = "runtime:" + reason
+        if key not in _WARNED:
+            _WARNED.add(key)
+            logger.warning("ANZMA_RUNTIME_OPERATOR_URL ignored, the connector runtime is treated as not configured: %s", reason)
+        return ""
+    return raw.rstrip("/")
+
+
+def _runtime_token(v: Mapping[str, str]) -> str:
+    token = v.get("ANZMA_RUNTIME_OPERATOR_TOKEN", "")
+    if token and (len(token) < 32 or not token.isascii()):
+        if "runtime-token" not in _WARNED:
+            _WARNED.add("runtime-token")
+            logger.warning("ANZMA_RUNTIME_OPERATOR_TOKEN ignored: it must be ASCII and at least 32 characters")
+        return ""
+    return token
+
+
 def _runner_secret(v: Mapping[str, str]) -> str:
     secret = v.get("ANZMA_RUNNER_SECRET", "")
     if secret and (len(secret) < 16 or not secret.isascii()):
@@ -477,7 +521,9 @@ def load_connector_settings(environ: Mapping[str, str] | None = None) -> Connect
         runner_url=_runner_url(v),
         runner_secret=_runner_secret(v),
         runner_ca_file=v.get("ANZMA_RUNNER_CA_FILE", "").strip(),
-        runner_timeout_seconds=_ranged_int(v.get("ANZMA_RUNNER_TIMEOUT_SECONDS", "15"), 15, 11, 60))
+        runner_timeout_seconds=_ranged_int(v.get("ANZMA_RUNNER_TIMEOUT_SECONDS", "15"), 15, 11, 60),
+        runtime_url=_runtime_url(v), runtime_token=_runtime_token(v), runtime_ca_file=v.get("ANZMA_RUNTIME_OPERATOR_CA_FILE", "").strip(),
+        runtime_timeout_seconds=_ranged_int(v.get("ANZMA_RUNTIME_OPERATOR_TIMEOUT_SECONDS", "40"), 40, 30, 120))
 
 
 _SOURCE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -495,6 +541,7 @@ class DiscoverySettings:
     timeout_seconds: int = 700
     accept_test_data: bool = False                     # test installs only; exactly "1" turns it on
     create_assets: bool = False                        # Core writes that cannot be undone; exactly "1" turns it on
+    ca_file: str = ""                                  # private CA for https (ANZMA_RUNTIME_OPERATOR_CA_FILE); empty = system trust
 
 
 def _discovery_url(raw: str) -> str:
@@ -550,7 +597,8 @@ def load_discovery_settings(environ: Mapping[str, str] | None = None) -> Discove
         return DiscoverySettings(timeout_seconds=timeout, accept_test_data=test_data, create_assets=create)
     if not token_file:
         raise InvalidSetting("ANZMA_DISCOVERY_TOKEN_FILE is required when ANZMA_DISCOVERY_RUNTIME_URL is set.")
-    return DiscoverySettings(_discovery_url(url), token_file, source_map, timeout, test_data, create)
+    return DiscoverySettings(_discovery_url(url), token_file, source_map, timeout, test_data, create,
+                             ca_file=v.get("ANZMA_RUNTIME_OPERATOR_CA_FILE", "").strip())
 
 
 # ---------------------------------------------------------------- the whole object

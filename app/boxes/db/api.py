@@ -22,6 +22,10 @@ from app.boxes.db.impl.inventory_rows import (  # noqa: F401  (re-exported: inve
 from app.boxes.db.impl.connector_rows import (  # noqa: F401  (re-exported: connector manifest registry and status/mapping review, migration 026, G2)
     MAX_STATUS_SOURCES, get_manifest_row, latest_snapshot, list_manifest_rows, manifests_schema_ready, mapping_counts,
     mapping_review_points, register_manifest_row, source_status_rows)
+from app.boxes.db.impl.connection_rows import (  # noqa: F401  (re-exported: saved BMS connections, encrypted credentials, test history, migration 032)
+    MAX_CONNECTIONS, MAX_TEST_HISTORY, connection_secret, connections_schema_ready, delete_connection, get_connection_row,
+    claim_connection_test, insert_connection, insert_connection_audit, insert_test_result, last_test_row, list_connection_rows, name_taken,
+    recent_test_rows, record_connection_status, update_connection)
 from app.boxes.db.impl.discovery_rows import (  # noqa: F401  (re-exported: Discovery runs, nodes, tree, audit, migration 027; plus the inventory read that feeds them)
     MAX_INVENTORY_NODES, discovery_raw_nodes, discovery_schema_ready, discovery_tree_nodes, find_source_id, get_discovery_run,
     insert_discovery_audit, insert_discovery_nodes, insert_discovery_run, inventory_nodes, lock_discovery_source,

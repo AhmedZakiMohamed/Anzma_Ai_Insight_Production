@@ -16,7 +16,7 @@ from connectors.engine.batch import build_batches
 from connectors.engine.errors import ConnectorError
 from connectors.engine.telemetry import SourceReading, normalize_readings
 from connectors.runtime.lifecycle import RunContext, SyncOutcome
-from connectors.runtime.registry import AdapterRegistration
+from connectors.runtime.registry import AdapterRegistration, ConnectionProbeSpec, NetworkTarget
 from connectors.sdk import ConnectorFailure, ErrorCategory, load_descriptor, load_manifest
 
 from .config import BacnetConfig
@@ -30,6 +30,20 @@ OPTIONAL = ("timeout_seconds", "retries", "max_objects", "mapping_path")
 
 def _validate(settings: Mapping[str, Any]) -> None:
     BacnetConfig.from_settings(settings)       # raises ValueError; shape and bounds only, nothing is contacted
+
+
+def _probe_targets(settings: Mapping[str, Any]) -> tuple[NetworkTarget, ...]:
+    return tuple(NetworkTarget(host, port, "udp") for host, port in BacnetConfig.from_settings(settings).devices)
+
+
+def _probe_bounded(settings: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in settings.items() if k in ("device_addresses", "timeout_seconds", "retries")}   # no mapping_path
+    out["timeout_seconds"] = min(float(out.get("timeout_seconds", 3.0)), 5.0)
+    out["retries"] = min(int(out.get("retries", 1)), 1)
+    return out
+
+
+PROBE = ConnectionProbeSpec(_probe_targets, _probe_bounded, False, "BACnet Who-Is / I-Am (unicast)")
 
 
 def registration(transport_factory: Callable[[], Transport] | None = None) -> AdapterRegistration:
@@ -65,4 +79,4 @@ def registration(transport_factory: Callable[[], Transport] | None = None) -> Ad
 
     manifest = load_manifest(_DIR / "manifest.json")
     return AdapterRegistration(manifest, load_descriptor(_DIR / "descriptor.json", manifest), build, build_sync,
-                               optional_settings=OPTIONAL, validate_settings=_validate)
+                               optional_settings=OPTIONAL, validate_settings=_validate, probe=PROBE)

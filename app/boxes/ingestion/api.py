@@ -22,7 +22,7 @@ from app.boxes.ingestion.types import (AssetIdentity, BuildingIdentity, External
                                        IdentityMappings, IdentityStore, MapItemResult, MapManyResult, MappingResult,
                                        MapRequest, SourceIdentity, parse_key_prefix)
 
-CONTRACT_VERSION = "1.8.0"   # 1.8.0: AssetSync.replay_unresolved (records refused as ASSET_UNRESOLVED, replayed once their id is linked; migration 035; in-process only; MINOR, additive). 1.7.0: asset_sync / AssetSync (assets and links from discovered devices, migration 034; in-process only, not on IngestAPI; MINOR, additive; called by Discovery when the install switch is on). 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
+CONTRACT_VERSION = "1.9.0"   # 1.9.0: guided BMS connections (connection_profiles / list / get / create / update / delete_connection, prepare and record a connection test; MINOR, additive). 1.8.0: AssetSync.replay_unresolved (records refused as ASSET_UNRESOLVED, replayed once their id is linked; migration 035; in-process only; MINOR, additive). 1.7.0: asset_sync / AssetSync (assets and links from discovered devices, migration 034; in-process only, not on IngestAPI; MINOR, additive; called by Discovery when the install switch is on). 1.6.0: submit_inventory_snapshot and the trusted store also accept inventory/1.3 (connector labels; migration 031; MINOR, additive: 1.1, 1.2 and every signature unchanged). 1.5.0: trusted_inventory_store / TrustedInventoryStore (in-process inventory store for Discovery, no key, not on IngestAPI; MINOR, additive; no route, ingest 1.0, inventory/1.1, inventory/1.2 or existing signature changes). 1.4.0: submit_inventory_snapshot also accepts inventory/1.2 (raw tree, asset holds_points; migration 028; MINOR, additive; ingest 1.0, inventory/1.1 and every method signature unchanged). 1.3.0: register_manifest / list_manifests / get_manifest / source_status / mapping_review / register_manifest_on (connector manifest registry and read-only status, migration 026, G2; MINOR, additive; ingest 1.0 and inventory/1.1 unchanged). 1.2.0: submit_inventory_snapshot / inventory_state (inventory/1.1, T2; MINOR, additive; ingest 1.0 unchanged)
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,37 @@ class IngestAPI(Protocol):
         """Read-only list of the newest snapshot's points of one source with the Core device each resolves to, or None when
         unmapped (``status`` all | mapped | unmapped; limit 1-500). Raises IngestionError (404 SOURCE_NOT_FOUND for an unknown OR
         out-of-scope source, 422 EVIDENCE_ORIGIN_INVALID / STATUS_INVALID / PAGINATION_INVALID, 503)."""
+
+    # ---- saved BMS connections (connection phase only; no discovery, classification or mapping) -------------------------------
+    def connection_profiles(self) -> list[dict[str, Any]]:
+        """The implemented connection profiles (fields, limits, auth methods, fixed values): the single catalogue the wizard renders."""
+
+    def list_connections(self, *, building_ids: Collection[int] | None) -> list[dict[str, Any]]:
+        """Saved connections in the building scope (None = all), each with status, last test and whether a test may run now. No secret."""
+
+    def get_connection(self, connection_id: str, *, building_ids: Collection[int] | None) -> dict[str, Any]:
+        """One connection with its last test and recent test history. Raises IngestionError (404 CONNECTION_NOT_FOUND, 503)."""
+
+    def create_connection(self, body: dict[str, Any], *, building_id: int | None, actor: dict[str, Any]) -> dict[str, Any]:
+        """Validate and save (credentials encrypted). Raises IngestionError (422 CONNECTION_INVALID with ``field_errors`` / PROFILE_UNKNOWN,
+        503 SECRET_STORAGE_NOT_CONFIGURED / CONNECTIONS_SCHEMA_NOT_APPLIED / SERVICE_UNAVAILABLE)."""
+
+    def update_connection(self, connection_id: str, body: dict[str, Any], *, building_id: int | None,
+                          building_ids: Collection[int] | None, actor: dict[str, Any]) -> dict[str, Any]:
+        """Change a connection; a blank credential keeps the saved one. Raises as create, plus 404 and 409 CONNECTION_CHANGED."""
+
+    def delete_connection(self, connection_id: str, *, building_ids: Collection[int] | None, actor: dict[str, Any]) -> None:
+        """Delete a connection, its credentials and its test history. Raises IngestionError (404, 503)."""
+
+    def prepare_connection_test(self, connection_id: str, *, building_ids: Collection[int] | None) -> dict[str, Any]:
+        """Retry guard + test slot claim + the settings and in-memory credential for the connector runtime. Raises IngestionError
+        (404, 409 AUTH_RETRY_BLOCKED, 429 TEST_TOO_SOON, 503 SECRET_UNREADABLE / SECRET_STORAGE_NOT_CONFIGURED)."""
+
+    def record_connection_test(self, connection_id: str, prepared: dict[str, Any], result: dict[str, Any], *, actor: dict[str, Any]) -> dict[str, Any]:
+        """Classify the runtime's result document, store it and the new status, and return the connection."""
+
+    def record_connection_test_unavailable(self, connection_id: str, *, actor: dict[str, Any], code: str) -> None:
+        """Audit a test that could not reach the runtime (no status change)."""
 
     def create_event(self, *, asset_id: int, event_type: str, ts: datetime, severity: str,
                      details: dict[str, Any] | None) -> dict[str, Any]:

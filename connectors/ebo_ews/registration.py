@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from urllib.parse import urlsplit
 from datetime import timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -23,7 +24,7 @@ from typing import Any, Callable, Mapping
 from connectors.engine.acceptance import deliver_batches
 from connectors.engine.errors import ConnectorError
 from connectors.runtime.lifecycle import RunContext, SyncOutcome
-from connectors.runtime.registry import AdapterRegistration
+from connectors.runtime.registry import AdapterRegistration, ConnectionProbeSpec, NetworkTarget
 from connectors.sdk import ConnectorFailure, ErrorCategory, load_descriptor, load_manifest
 from connectors.sdk.inventory_v11 import EVIDENCE_ORIGINS
 
@@ -75,6 +76,23 @@ def _validate(settings: Mapping[str, Any]) -> None:
             raise ValueError("history_recovery_path must be a non-empty string")
         if not isinstance(settings["history_recovery_sha256"], str) or not _SHA256.fullmatch(settings["history_recovery_sha256"]):
             raise ValueError("history_recovery_sha256 must be 64 lowercase hex characters")
+
+
+def _probe_targets(settings: Mapping[str, Any]) -> tuple[NetworkTarget, ...]:
+    parts = urlsplit(str(settings["base_url"]))
+    tls = parts.scheme == "https"
+    ca = settings.get("ca_file")
+    return (NetworkTarget(str(parts.hostname), parts.port or (443 if tls else 80), "tcp", tls, str(ca) if ca else None,
+                          settings.get("verify_tls", True) is not False),)
+
+
+def _probe_bounded(settings: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in settings.items() if k in ("base_url", "user", "verify_tls", "ca_file", "timeout")}   # no sync, history or mapping key
+    out["timeout"] = min(float(out.get("timeout", 10.0)), 10.0)
+    return out
+
+
+PROBE = ConnectionProbeSpec(_probe_targets, _probe_bounded, True, "GetWebServiceInformation (read-only)")
 
 
 def registration(client_factory: Callable[[EboConfig], Any] | None = None) -> AdapterRegistration:
@@ -152,4 +170,4 @@ def registration(client_factory: Callable[[EboConfig], Any] | None = None) -> Ad
 
     manifest = load_manifest(_DIR / "manifest.json")
     return AdapterRegistration(manifest, load_descriptor(_DIR / "descriptor.json", manifest), build, build_sync,
-                               optional_settings=OPTIONAL, validate_settings=_validate)
+                               optional_settings=OPTIONAL, validate_settings=_validate, probe=PROBE)

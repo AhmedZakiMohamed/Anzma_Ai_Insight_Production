@@ -24,7 +24,7 @@ from app.boxes.config.impl.settings import (COVERAGE_FILE_ENV, AnalyticsSettings
                                             snapshot_max_age_seconds,
                                             validate_security)
 
-CONTRACT_VERSION = "2.6.0"   # 2.6.0: ChatSettings.mode (CHAT_MODE router|conversation) + the chat() section reader (MINOR). 2.5.0: DiscoverySettings.create_assets (ANZMA_DISCOVERY_CREATE_ASSETS, MINOR). 2.4.0: DiscoverySettings.accept_test_data (ANZMA_DISCOVERY_ACCEPT_TEST_DATA, MINOR)
+CONTRACT_VERSION = "2.7.0"   # 2.7.0: DiscoverySettings.ca_file (private CA for the runtime's TLS endpoint; MINOR, additive). 2.6.0: ChatSettings.mode (CHAT_MODE router|conversation) + the chat() section reader (MINOR). 2.5.0: DiscoverySettings.create_assets (ANZMA_DISCOVERY_CREATE_ASSETS, MINOR). 2.4.0: DiscoverySettings.accept_test_data (ANZMA_DISCOVERY_ACCEPT_TEST_DATA, MINOR)
 #                              2.3.0: Settings.discovery + discovery() reader (ANZMA_DISCOVERY_*, MINOR)
 #                              2.0.0: health() returns plain data instead of BoxHealth (MAJOR, no consumer yet); section readers added
 #                              2.2.0: ALERT_THRESHOLDS + fault-event reference constants re-exported (G-68/G-69, MINOR)

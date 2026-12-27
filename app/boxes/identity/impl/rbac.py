@@ -181,6 +181,12 @@ _POLICIES = (
     ("GET", re.compile(r"^/api/v1/estate$"), "dashboard.view"),
     ("GET", re.compile(r"^/api/v1/estate/tree$"), "equipment.view"),   # the merged tree is asset detail, like the node list
     ("GET", re.compile(r"^/api/v1/estate/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}/nodes$"), "equipment.view"),   # the node list is asset detail (owner, 2026-12-21)
+    # Guided BMS connection setup: view = sources.view, change = sources.manage, test = connectors.test
+    ("GET", re.compile(r"^/api/v1/bms-connections(?:/profiles|/[0-9a-fA-F-]{36})?$"), "sources.view"),
+    ("POST", re.compile(r"^/api/v1/bms-connections$"), "sources.manage"),
+    ("PUT", re.compile(r"^/api/v1/bms-connections/[0-9a-fA-F-]{36}$"), "sources.manage"),
+    ("DELETE", re.compile(r"^/api/v1/bms-connections/[0-9a-fA-F-]{36}$"), "sources.manage"),
+    ("POST", re.compile(r"^/api/v1/bms-connections/[0-9a-fA-F-]{36}/test$"), "connectors.test"),
     ("POST", re.compile(r"^/events$"), "sources.manage"),
     ("POST", re.compile(r"^/admin/users/invitations$"), "users.manage"),
     ("POST", re.compile(r"^/admin/users/\d+/invitation/resend$"), "users.manage"),

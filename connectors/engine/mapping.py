@@ -27,7 +27,7 @@ from connectors.sdk import parse_inventory_snapshot
 from connectors.sdk.inventory_v11 import EVIDENCE_ORIGINS
 from connectors.sdk.quality import CORE_QUALITIES
 
-from .units import CONVERSIONS, METRIC_UNITS, finite
+from .units import CONVERSIONS, METRIC_CATALOGUE, METRIC_UNITS, conversions_for, finite, unit_dimension
 
 APPROVER = "Ahmed Zaki"  # sole owner, reviewer, validator and approver of a Site Mapping; nobody else can approve one
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -185,16 +185,19 @@ def parse_mapping(doc: Any, policy: MappingPolicy) -> SiteMapping:
             _fail(f"{where}: fields must be exactly {', '.join(sorted(_POINT))}")
         pid, aid = _exact_id(raw["point_external_id"], f"{where}.point_external_id"), _exact_id(raw["asset_external_id"], f"{where}.asset_external_id")
         metric = raw["metric_code"]
-        if metric not in METRIC_UNITS:
-            _fail(f"{where}: metric_code is not a known Core metric")
+        if not isinstance(metric, str) or metric not in METRIC_UNITS:
+            _fail(f"{where}: metric_code is not a known Core metric (known: {', '.join(METRIC_UNITS)})")
+        definition = METRIC_CATALOGUE[metric]
         conv = raw["conversion"]
-        if conv not in CONVERSIONS:
-            _fail(f"{where}: conversion is not in the closed conversion table")
+        usable = ", ".join(conversions_for(metric))
+        if not isinstance(conv, str) or conv not in CONVERSIONS:
+            _fail(f"{where}: conversion is not in the closed conversion table (for {metric} use one of: {usable})")
         src, target, _ = CONVERSIONS[conv]
         if raw["source_unit"] != src:
-            _fail(f"{where}: source_unit does not match the conversion's declared source unit")
-        if target != METRIC_UNITS[metric]:
-            _fail(f"{where}: the conversion's target unit is not the metric's canonical unit")
+            _fail(f"{where}: source_unit does not match the conversion's declared source unit ('{src}')")
+        if target != definition.unit:
+            _fail(f"{where}: the conversion's target unit is not the metric's canonical unit: {conv} produces {target} "
+                  f"({unit_dimension(target)}) but {metric} is {definition.unit} ({definition.dimension}); use one of: {usable}")
         if pid in seen_ids:
             _fail(f"{where}: duplicate point_external_id")
         if (aid, metric) in seen_keys:

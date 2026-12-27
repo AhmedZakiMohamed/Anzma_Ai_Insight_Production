@@ -42,6 +42,18 @@ def _is_tls(exc: BaseException) -> bool:
 class HttpConnectorGateway:
     def __init__(self, settings, *, transport: httpx.BaseTransport | None = None):
         self._url, self._token_file, self._timeout, self._transport = settings.runtime_url, settings.token_file, settings.timeout_seconds, transport
+        self._ca_file = settings.ca_file
+
+    def _verify(self) -> ssl.SSLContext | bool:
+        """Certificate and host name are always checked. With a CA file only that CA is trusted (read at every call, like the token)."""
+        if not self._ca_file:
+            return True
+        try:
+            context = ssl.create_default_context(cafile=self._ca_file)
+        except (OSError, ValueError):       # ssl.SSLError is an OSError
+            raise GatewayError("TLS_FAILED") from None
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        return context
 
     def _token(self) -> str:
         try:
@@ -68,7 +80,7 @@ class HttpConnectorGateway:
     def _request(self, method: str, path: str, headers: dict, read) -> object:
         deadline = time.monotonic() + self._timeout
         try:
-            with httpx.Client(follow_redirects=False, trust_env=False, transport=self._transport,
+            with httpx.Client(follow_redirects=False, trust_env=False, transport=self._transport, verify=self._verify(),
                               timeout=httpx.Timeout(self._timeout, connect=5)) as client:
                 with client.stream(method, f"{self._url}{path}", headers=headers) as response:
                     return read(response, deadline)

@@ -38,6 +38,5 @@ EXPOSE 18113
 # Operator TLS on: https first, certificate not verified because the target is always this container's own loopback; otherwise plain http.
 # (With client-certificate verification the probe has no client certificate, so use a different health mechanism there.)
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import os,ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:%s/livez' % os.environ.get('ANZMA_RUNTIME_PORT','18113'), timeout=3, context=ssl._create_unverified_context()).read()" \
-     || python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/livez' % os.environ.get('ANZMA_RUNTIME_PORT','18113'), timeout=3).read()"
+    CMD ["python", "-m", "connectors.runtime.healthcheck"]
 ENTRYPOINT ["python", "-m", "connectors.runtime"]

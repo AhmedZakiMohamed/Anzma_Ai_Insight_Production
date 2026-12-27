@@ -325,5 +325,65 @@ class EboCoreCompat(unittest.TestCase):
             pl.process_values({}, mapping, **{**kw, "source_code": "some-live-source"})
 
 
+    # ---- 8. canonical metric catalogue v2 (migration 031): Core validation of the HVAC / energy metrics ----------------
+    def test_8_metric_catalogue_v2_core_validation_and_code_parity(self):
+        from connectors.engine import units as cat
+        self.map_ebo(EBO_HVAC, "hvac")
+        self.map_ebo(EBO_NET, "net")
+        # the DB catalogue is exactly the code catalogue: unit, description, dimension, kind, aggregation, range, system compat
+        rows = {r["name"]: r for r in self.rows("""SELECT name, unit, description, dimension, measurement_kind, default_aggregation,
+                                                   min_plausible, max_plausible FROM metric_types""")}
+        self.assertEqual(set(rows), set(cat.METRIC_CATALOGUE))
+        for code, d in cat.METRIC_CATALOGUE.items():
+            r = rows[code]
+            self.assertEqual((r["unit"], r["description"], r["dimension"], r["measurement_kind"], r["default_aggregation"],
+                              r["min_plausible"], r["max_plausible"]),
+                             (d.unit, d.description, d.dimension, d.kind, d.aggregation, d.min_plausible, d.max_plausible), code)
+        compat = {(r["name"], r["code"]) for r in self.rows("""SELECT m.name, st.code FROM metric_type_system_compat c
+                   JOIN metric_types m USING (metric_id) JOIN system_types st USING (system_type_id)""")}
+        for d in cat.METRICS:
+            for system in d.systems:
+                self.assertIn((d.code, system), compat, d.code)
+
+        n = [0]
+        def tel(metric, value, unit=None, ext=EBO_HVAC, **kw):
+            n[0] += 1
+            return {"record_type": "telemetry", "asset": {"external_id": ext}, "metric_code": metric, "value": value,
+                    "unit": unit or cat.METRIC_UNITS[metric], "observed_at": f"2026-12-07T10:{n[0]:02d}:00Z", **kw}
+        good = {"energy_kwh": 1234.5, "chilled_water_flow": 85.2, "differential_pressure": 120.0, "valve_position": 45.0,
+                "co2_concentration": 612.0}
+        for metric, value in good.items():          # every new metric is accepted at its canonical unit and stored as GOOD
+            self.assertEqual(self.one(tel(metric, value))[0], "accepted", metric)
+        stored = {r["name"]: r for r in self.rows("""SELECT m.name, t.value, t.quality FROM telemetry_records t
+                  JOIN metric_types m USING (metric_id) WHERE t.asset_id=%s AND m.name = ANY(%s)""",
+                                                  self.assets["hvac"][1], list(good))}
+        self.assertEqual({k: (v["value"], v["quality"]) for k, v in stored.items()}, {k: (v, "GOOD") for k, v in good.items()})
+        # Core accepts ONLY the canonical unit: kW is not kWh, Wh/psi/L/s are connector source units, not Core units
+        for metric, unit in (("energy_kwh", "kW"), ("energy_kwh", "Wh"), ("power_kw", "kWh"), ("chilled_water_flow", "m3"),
+                             ("chilled_water_flow", "L/s"), ("differential_pressure", "psi"), ("differential_pressure", "bar"),
+                             ("co2_concentration", "%"), ("valve_position", "ppm")):
+            with self.subTest(metric=metric, unit=unit):
+                self.assertEqual(self.one(tel(metric, 1.0, unit)), ("rejected", "UNIT_MISMATCH"))
+        for metric in good:                          # not valid for another system (a network asset)
+            with self.subTest(metric=metric):
+                self.assertEqual(self.one(tel(metric, 1.0, ext=EBO_NET)), ("rejected", "METRIC_NOT_COMPATIBLE"))
+        self.assertEqual(self.one(tel("energy_kwh", "1")), ("rejected", "INVALID_VALUE"))
+        # out-of-range values are kept but marked BAD (never silently fixed or dropped); a cumulative counter is never negative
+        for metric, value in (("energy_kwh", -1.0), ("co2_concentration", 20000.0), ("valve_position", 130.0),
+                              ("differential_pressure", 9000.0), ("chilled_water_flow", 200000.0)):
+            with self.subTest(metric=metric, value=value):
+                rec = tel(metric, value)
+                result = self.send([rec]).result
+                self.assertEqual(result["results"][0]["outcome"].lower(), "accepted")
+                self.assertTrue(any(w["code"] == "OUT_OF_PLAUSIBLE_RANGE" for w in result["warnings"]), result)
+                self.assertEqual(self.rows("""SELECT t.quality FROM telemetry_records t JOIN metric_types m USING (metric_id)
+                                              WHERE t.asset_id=%s AND m.name=%s AND t.value=%s""",
+                                           self.assets["hvac"][1], metric, value)[0]["quality"], "BAD")
+        # the original metrics keep NULL bounds: an extreme value is still stored as the connector sent it
+        self.assertEqual(self.one(tel("temperature", 900.0))[0], "accepted")
+        self.assertEqual(self.rows("""SELECT t.quality FROM telemetry_records t JOIN metric_types m USING (metric_id)
+                                      WHERE t.asset_id=%s AND m.name='temperature' AND t.value=900""", self.assets["hvac"][1])[0]["quality"], "GOOD")
+
+
 if __name__ == "__main__":
     unittest.main()

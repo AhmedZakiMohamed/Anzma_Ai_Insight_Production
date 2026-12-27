@@ -199,6 +199,13 @@ Canonical unit = `metric_types.unit` **[Existing]**. Current seed values [Verifi
 | `bandwidth_util` | `%` | Alert thresholds currently use provisional utilization percentages (80% warning, 90% critical mean); no per-link capacity is stored for Mbps conversion. |
 | `smoke_level` | `%/m` | |
 | `camera_fps` | `fps` | |
+| `energy_kwh` | `kWh` | **Cumulative** meter register (migration 031). Aggregate as a delta (last minus first, counter-reset aware), never average or sum readings. Not `power_kw`. Plausible range: >= 0. |
+| `chilled_water_flow` | `m3/h` | Instantaneous volumetric flow **rate** (migration 031), not an accumulated volume. Plausible range -1 to 100000. |
+| `differential_pressure` | `kPa` | Pressure **difference** between two points (migration 031), not absolute or gauge pressure. Plausible range -1000 to 5000. |
+| `valve_position` | `%` | 0 % closed to 100 % open (migration 031). Plausible range -5 to 105. |
+| `co2_concentration` | `ppm` | Volume fraction of CO2 in air (migration 031). Plausible range 0 to 10000. |
+
+**Catalogue v2 (migration 031).** `metric_types` now also carries `description`, `dimension`, `measurement_kind` (`INSTANTANEOUS` or `CUMULATIVE`) and `default_aggregation` (`MEAN` for instantaneous, `DELTA` for cumulative; a CHECK ties the two, and a cumulative metric must have `min_plausible >= 0`). The new metrics are compatible with `HVAC` only. The original eight keep their ids, units, NULL bounds and compatibility rows. Core still accepts **only** the canonical unit; source units (Wh, MWh, L/s, L/min, L/h, gpm_us, Pa, bar, psi) are converted by connectors through the closed table in `connectors/engine/units.py`, which also states each unit's physical dimension so a Site Mapping cannot convert across dimensions (for example kWh to kW, or kPa to m3/h). `units.py` is the connector-side copy of the catalogue; `tests/unit/test_metric_catalogue.py` and `tests/integration/test_metric_catalogue_migration.py` fail if it and the database differ. **Adding a metric** = one `MetricDef` in `units.py` + one row (and compatibility) in a new migration + the parity tests. The `default_aggregation` is catalogue metadata: current analytics and dashboards whitelist metric names and are unchanged; any future energy KPI must read it and use deltas.
 
 Migration 008 implements nullable `metric_types.min_plausible` and `max_plausible`; values outside configured bounds are retained with `quality=BAD` and excluded from operational readers. `value_kind` (`NUMERIC|BOOLEAN|COUNTER`) and `unit_conversions(from_unit, to_unit, factor, offset)` remain proposals; connectors remain the primary unit converters.
 

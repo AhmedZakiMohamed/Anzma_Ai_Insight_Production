@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from .config import ConfigurationError, EnvSecretStore, SecretStore
+from .connection_test import ConnectionTester, DestinationPolicy
 from .core_sink import CoreSink, HttpCoreSink
 from .discovery import Discoverer
 from .engine import RuntimeEngine
@@ -114,7 +115,8 @@ class RuntimeService:
                  sink_factory: Callable[[str], CoreSink] | None = None, operator_token: str, bind: str = "127.0.0.1", port: int = 18113, max_workers: int = 4, shutdown_seconds: float = 30.0,
                  poll_seconds: float = 1.0, save_seconds: float = 1.0, clock: Callable[[], datetime] | None = None,
                  tls_cert_file: str = "", tls_key_file: str = "", tls_client_ca_file: str = "", insecure_http: bool = False,
-                 discovery_token: str = "", discovery_walk_seconds: float = 600.0):
+                 discovery_token: str = "", discovery_walk_seconds: float = 600.0,
+                 connection_policy: DestinationPolicy | None = None, ca_dir: str = "/etc/anzma-runtime/ca"):
         if not isinstance(operator_token, str) or not operator_token.isascii() or len(operator_token) < MIN_TOKEN_LENGTH:
             raise ServiceConfigError(f"the operator token must be ASCII and at least {MIN_TOKEN_LENGTH} characters")
         if discovery_token and (not isinstance(discovery_token, str) or not discovery_token.isascii() or len(discovery_token) < MIN_TOKEN_LENGTH):
@@ -141,6 +143,8 @@ class RuntimeService:
         self._stop_saver = threading.Event()
         self._saver: threading.Thread | None = None
         self._operator: OperatorServer | None = None
+        # The guided connection check (candidate settings, never a configured instance): same registry, its own destination policy.
+        self.connection_tester = ConnectionTester(registry, connection_policy or DestinationPolicy(), ca_dir=ca_dir)
 
     # ------------------------------------------------------------------------------------------------ startup
     def start(self) -> None:
@@ -306,7 +310,8 @@ class RuntimeService:
         return clean
 
 
-def create_service(cfg: ServiceConfig, registry: ConnectorRegistry, secrets: SecretStore | None = None) -> RuntimeService:
+def create_service(cfg: ServiceConfig, registry: ConnectorRegistry, secrets: SecretStore | None = None,
+                   environ: Mapping[str, str] | None = None) -> RuntimeService:
     """Wire a service from its environment configuration. The default Core key (optional), each instance's own Core key and the operator
     token all resolve through the same secret store as every instance credential."""
     secrets = secrets or cfg.secret_store()
@@ -335,7 +340,9 @@ def create_service(cfg: ServiceConfig, registry: ConnectorRegistry, secrets: Sec
                           bind=cfg.bind, port=cfg.port, max_workers=cfg.max_workers, shutdown_seconds=cfg.shutdown_seconds,
                           tls_cert_file=cfg.operator_tls_cert_file, tls_key_file=cfg.operator_tls_key_file,
                           tls_client_ca_file=cfg.operator_tls_client_ca_file, insecure_http=cfg.operator_insecure_http,
-                          discovery_token=discovery_token, discovery_walk_seconds=cfg.discovery_walk_seconds)
+                          discovery_token=discovery_token, discovery_walk_seconds=cfg.discovery_walk_seconds,
+                          connection_policy=DestinationPolicy.from_env(os.environ if environ is None else environ),
+                          ca_dir=(os.environ if environ is None else environ).get("ANZMA_RUNTIME_CA_DIR", "/etc/anzma-runtime/ca"))
 
 
 def main(environ: Mapping[str, str] | None = None) -> int:
@@ -346,7 +353,7 @@ def main(environ: Mapping[str, str] | None = None) -> int:
         signal.signal(signum, lambda *_: stop.set())
     try:
         from .builtin import default_registry     # imported here: the service module itself names no adapter
-        service = create_service(ServiceConfig.from_env(environ), default_registry())
+        service = create_service(ServiceConfig.from_env(environ), default_registry(), environ=environ)
         service.start()
     except (ServiceConfigError, ConfigurationError, StateDirectoryBusy, ValueError, OSError) as exc:
         log.error("the runtime cannot start: %s", exc)

@@ -35,11 +35,13 @@ from .discovery import REPLY_CAP_BYTES, DiscoveryError
 log = logging.getLogger("anzma.connectors.runtime")
 audit_log = logging.getLogger("anzma.connectors.audit")
 MAX_BODY_BYTES = 1024
+MAX_TEST_BODY_BYTES = 16384      # the one request that carries a body: a candidate connection to test (settings and in-memory secrets)
 HANDSHAKE_SECONDS = 10
 MAX_FAILURES = 5          # wrong tokens allowed per client address per window; then 429 until the window passes
 FAILURE_WINDOW_SECONDS = 60
 MAX_TRACKED_CLIENTS = 1024
 ACTIONS = ("start", "stop", "reset", "test-connection")
+CONNECTION_TEST_PATH = "/v1/connection-tests"
 ACTOR = "operator"
 DISCOVERY_ACTOR = "discovery"
 _INSTANCE_PATH = re.compile(r"/v1/instances/([^/]+)(?:/([a-z-]+))?")
@@ -195,7 +197,8 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None, dis
             caller = _SAFE_CALLER.sub("?", str(self.client_address[0]))
             actor = self._role if event in ("operator.action", "operator.discover") else "-"
             audit_log.info("audit event=%s actor=%s action=%s instance=%s outcome=%s status=%d caller=%s", event, actor, action, instance,
-                           _OUTCOME.get(self._status, "error"), self._status, caller)
+                           "busy" if self._status == 503 and self._route == "action:connection-test-candidate" else _OUTCOME.get(self._status, "error"),
+                           self._status, caller)
 
         def _authorised(self) -> bool:
             address = str(self.client_address[0])
@@ -270,7 +273,54 @@ def make_handler(service, token: str, limiter: FailureLimiter | None = None, dis
                 log.error("operator discovery failed unexpectedly (%s)", type(exc).__name__)
                 self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the action.")
 
+        def _read_json(self) -> dict | None:
+            length = self.headers.get("Content-Length", "") or ""
+            if not re.fullmatch(r"[0-9]{1,9}", length):
+                self._error(411, "LENGTH_REQUIRED", "A valid Content-Length header is required.")
+                return None
+            if int(length) > MAX_TEST_BODY_BYTES:
+                self._error(413, "REQUEST_TOO_LARGE", "The request body exceeds the size limit.")
+                return None
+            raw = self.rfile.read(int(length))
+            try:
+                value = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                value = None
+            if not isinstance(value, dict) or set(value) != {"adapter_id", "settings", "secrets"}:
+                self._error(422, "REQUEST_INVALID", "The body must be an object with adapter_id, settings and secrets.")
+                return None
+            return value
+
+        def _connection_test(self) -> None:
+            self._route = "action:connection-test-candidate"
+            if not self._authorised():
+                self._drain()
+                return self._deny()
+            if self._role == DISCOVERY_ACTOR:      # dispatched before do_POST's role check, so it is repeated here
+                self._drain(False)
+                return self._forbid()
+            try:
+                body = self._read_json()
+                if body is None:
+                    return
+                tester = getattr(service, "connection_tester", None)
+                if tester is None:
+                    return self._error(503, "TESTER_UNAVAILABLE", "This runtime cannot run connection tests.")
+                from .connection_test import BusyError
+                try:
+                    self._json(200, tester.run(body["adapter_id"], body["settings"], body["secrets"]))
+                except BusyError:
+                    self._error(503, "RUNTIME_BUSY", "The runtime is busy with other connection tests; try again shortly.")
+                except Exception as exc:    # noqa: BLE001 - the type only
+                    log.error("connection test failed unexpectedly (%s)", type(exc).__name__)
+                    self._error(500, "RUNTIME_ERROR", "The runtime failed to perform the test.")
+            finally:
+                if self._status not in (401, 429):
+                    self._audit("operator.action", "connection-test-candidate")
+
         def do_POST(self):
+            if self.path == CONNECTION_TEST_PATH:
+                return self._connection_test()
             match = _INSTANCE_PATH.fullmatch(self.path)
             known = bool(match and INSTANCE_ID.fullmatch(match.group(1)))
             discover = known and match.group(2) == "discover"       # matched before the action check; "discover" is deliberately not in ACTIONS

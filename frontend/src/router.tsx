@@ -16,6 +16,9 @@ import { FreshnessPage } from '@/features/freshness/FreshnessPage'
 import { EquipmentPage } from '@/features/equipment/EquipmentPage'
 import { IncidentsPage } from '@/features/incidents/IncidentsPage'
 import { DashboardsPage } from '@/features/dashboards/DashboardsPage'
+import { ConnectionDetailPage } from '@/features/connections/ConnectionDetailPage'
+import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
+import { ConnectionWizardPage } from '@/features/connections/ConnectionWizardPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
 import { ModuleGuard } from '@/features/shared/ModuleGuard'
 import { PlaceholderPage } from '@/features/shared/PlaceholderPage'
@@ -44,6 +47,10 @@ export const router = createBrowserRouter([
           { path: 'freshness', element: <ModuleGuard module="freshness"><FreshnessPage /></ModuleGuard> },
           { path: 'analytics', element: <ModuleGuard module="analytics"><AnalyticsPage /></ModuleGuard> },
           { path: 'chat', element: <ModuleGuard module="chat"><ChatPage /></ModuleGuard> },
+          { path: 'connections', element: <ConnectionsPage /> },
+          { path: 'connections/new', element: <ConnectionWizardPage /> },
+          { path: 'connections/:id', element: <ConnectionDetailPage /> },
+          { path: 'connections/:id/edit', element: <ConnectionWizardPage /> },
           { path: 'account', element: <AccountPage /> },
           { path: 'admin/users', element: <UsersPage /> },
           { path: 'admin/roles', element: <RolesPage /> },

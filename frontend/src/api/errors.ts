@@ -3,9 +3,12 @@ export class ApiError extends Error {
   readonly code: string
   /** Seconds from the Retry-After header (429), when the server sent one. */
   readonly retryAfter?: number
-  constructor(status: number, code: string, message: string, retryAfter?: number) {
+  /** Per-field messages of a 422 (`detail.fields`: field name to a fixed, value-free sentence). */
+  readonly fields?: Record<string, string>
+  constructor(status: number, code: string, message: string, retryAfter?: number, fields?: Record<string, string>) {
     super(message)
     this.retryAfter = retryAfter
+    this.fields = fields
     this.name = 'ApiError'
     this.status = status
     this.code = code
@@ -35,6 +38,7 @@ function arrayDetailMessage(items: unknown[]): string {
 export async function parseApiError(res: Response): Promise<ApiError> {
   let code = 'HTTP_' + res.status
   let message = res.statusText
+  let fields: Record<string, string> | undefined
   try {
     const body = (await res.json()) as { detail?: { code?: string; message?: string } | string | unknown[] }
     if (Array.isArray(body.detail)) {
@@ -42,6 +46,8 @@ export async function parseApiError(res: Response): Promise<ApiError> {
     } else if (body.detail && typeof body.detail === 'object') {
       code = body.detail.code ?? code
       message = body.detail.message ?? message
+      const f = (body.detail as { fields?: unknown }).fields
+      if (f && typeof f === 'object') fields = Object.fromEntries(Object.entries(f).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 300)]))
     } else if (typeof body.detail === 'string') {
       message = body.detail
     }
@@ -49,5 +55,5 @@ export async function parseApiError(res: Response): Promise<ApiError> {
     /* non-JSON body: keep status text */
   }
   const wait = Number(res.headers.get('Retry-After'))
-  return new ApiError(res.status, code, message, Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : undefined)
+  return new ApiError(res.status, code, message, Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : undefined, fields)
 }

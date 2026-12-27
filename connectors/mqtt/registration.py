@@ -18,7 +18,7 @@ from connectors.engine.batch import build_batches
 from connectors.engine.errors import ConnectorError
 from connectors.engine.telemetry import normalize_readings
 from connectors.runtime.lifecycle import RunContext, SyncOutcome
-from connectors.runtime.registry import AdapterRegistration
+from connectors.runtime.registry import AdapterRegistration, ConnectionProbeSpec, NetworkTarget
 from connectors.sdk import ConnectorFailure, ErrorCategory, load_descriptor, load_manifest
 
 from .config import MqttConfig
@@ -33,6 +33,21 @@ OPTIONAL = ("tls", "allow_cleartext", "ca_file", "listen_seconds", "timeout_seco
 
 def _validate(settings: Mapping[str, Any]) -> None:
     MqttConfig.from_settings(settings)       # shape and bounds only; nothing is contacted
+
+
+def _probe_targets(settings: Mapping[str, Any]) -> tuple[NetworkTarget, ...]:
+    config = MqttConfig.from_settings(settings, instance_id="connection-test")
+    return (NetworkTarget(config.host, config.port, "tcp", config.tls, config.ca_file),)
+
+
+def _probe_bounded(settings: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in settings.items() if k in ("broker", "username", "tls", "allow_cleartext", "ca_file", "timeout_seconds",
+                                                      "keepalive_seconds", "client_id")}   # never mapping_path or a listen window
+    out["timeout_seconds"] = min(float(out.get("timeout_seconds", 5.0)), 10.0)
+    return out
+
+
+PROBE = ConnectionProbeSpec(_probe_targets, _probe_bounded, True, "MQTT CONNECT and PINGREQ")
 
 
 def registration(transport_factory: Callable[[], Transport] | None = None) -> AdapterRegistration:
@@ -70,4 +85,4 @@ def registration(transport_factory: Callable[[], Transport] | None = None) -> Ad
 
     manifest = load_manifest(_DIR / "manifest.json")
     return AdapterRegistration(manifest, load_descriptor(_DIR / "descriptor.json", manifest), build, build_sync,
-                               optional_settings=OPTIONAL, validate_settings=_validate, instance_aware=True)
+                               optional_settings=OPTIONAL, validate_settings=_validate, instance_aware=True, probe=PROBE)

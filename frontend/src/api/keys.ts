@@ -55,6 +55,12 @@ export const keys = {
     grants: (id: number) => ['dashboard-builder', 'dashboards', id, 'grants'] as const,
     shareTargets: (q: string) => ['dashboard-builder', 'share-targets', q] as const,
   },
+  bmsConnections: {
+    all: ['bms-connections'] as const,
+    profiles: ['bms-connections', 'profiles'] as const,
+    list: ['bms-connections', 'list'] as const,
+    detail: (id: string) => ['bms-connections', 'detail', id] as const,
+  },
   admin: {
     all: ['admin'] as const,
     users: (f: UserFilters) => ['admin', 'users', f] as const,

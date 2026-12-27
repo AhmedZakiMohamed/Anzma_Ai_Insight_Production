@@ -39,7 +39,7 @@ Service environment (the compose service `connector-runtime` sets sensible defau
 | `ANZMA_RUNTIME_CONFIG_DIR` / `_STATE_DIR` | mounted volumes | instance files (read-only) / durable state (writable, **must persist**) |
 | `ANZMA_SECRETS_MODE`, `ANZMA_SECRETS_DIR` | `files`, `/run/anzma-secrets` | one file per secret reference; `env` mode is for development only |
 | `ANZMA_OPERATOR_TOKEN_REF` | `operator_token` | secret reference of the operator-surface bearer token (ASCII, at least 32 characters) |
-| `ANZMA_RUNTIME_PORT` / `_BIND` | `18113` / `127.0.0.1` | operator surface. In compose it binds the container's own loopback: **do not publish it**. |
+| `ANZMA_RUNTIME_PORT` / `_BIND` | `18113` / `127.0.0.1` | operator surface. In compose it binds the container's own loopback by default; **never publish it**. For Core use see the last section. |
 
 Secret files (names are the references; contents are the bare value, mode `0400`, owned by the runtime user, uid `10001` in the image):
 
@@ -263,6 +263,8 @@ One line per `POST` on `anzma.connectors.audit`, from fixed vocabulary and valid
 Authentication failures and `403` use the existing `operator.auth_failure` event (action `discover`, or the refused route label). `_OUTCOME` (`operator_api.py:43`) gains 403, 422, 502, 503 and 504. [proposal]
 
 ### 8.6 Network: Core and the runtime share one network namespace
+**SUPERSEDED 2026-12-27 (owner decision).** The deployment does NOT share a network namespace. The runtime stays on the private `operator` network and Core's Discovery calls `https://connector-runtime:18113` (`ANZMA_DISCOVERY_RUNTIME_URL`), trusting `ANZMA_RUNTIME_OPERATOR_CA_FILE`, with certificate and host name verification; set up TLS as in "Operator surface for Core" below. Plain HTTP beyond loopback stays refused. The text below is the earlier design, kept for the record.
+
 [decision] Core and the runtime share one network namespace, so the runtime keeps its loopback-only bind and Core calls `http://127.0.0.1:<runtime port>`. Compose: the `connector-runtime` service sets `network_mode: "service:api"` (it then cannot have its own `networks:` or `ports:`; its port 18113 must not collide with the API's 8000). Nothing changes in `prepare_transport`: plain HTTP beyond loopback is still refused, and no new bind, listener, certificate or TLS setting is needed. The existing health check (`connectors/runtime/Dockerfile:38-40`, `127.0.0.1`) keeps working [verified by reading; the instruction was never built or run, reported in the black-box work order Log 2026-12-17, item 9].
 * **Token mount:** Core's `api` service gets ONE read-only file mount, the discovery token only, e.g. `<host file>:/run/anzma-discovery/discovery_token:ro`. The whole runtime secrets volume is never mounted into Core, and the token is never an environment value. The runtime keeps its own secrets mount with both token files.
 * **Consequences, stated plainly:** (1) this fits same-site installs (the owner's case); a remote or multi-site runtime needs the TLS-on-internal-network design later. (2) Every process in the Core container can reach the runtime's operator surface on loopback; only the tokens protect it. (3) The limiter sees one client address, `127.0.0.1`, so a wrong token from Core or from an operator exec locks out both for 60 s. (4) Recreating the `api` container recreates the shared namespace; the runtime container must then be recreated too [assumed: standard Compose behaviour, not tested here]. (5) The operator example in section 5 is unchanged (same loopback).
@@ -308,3 +310,27 @@ This section is about the **Core API** service (`api` in Compose), not the conne
 
 See `docs/plans/specs/universal-connector/phase8-core-integration-status.md` for what was run, with results, and what remains unproven
 (BACnet devices, MQTT brokers, live EBO).
+
+## Operator surface for Core (guided BMS connection tests)
+
+Core calls `POST /v1/connection-tests` on the runtime's EXISTING operator surface (same bearer token, audit log and wrong-token limiter; there is no second API). By default the surface is loopback-only inside its container, so Core (another container) cannot reach it. To enable it, with TLS and certificate verification always on:
+
+**Architecture.** Core and the runtime share a private compose network `operator` (`internal: true`: no route outside, nothing published to the host). The runtime listens on `0.0.0.0:18113` inside the container with TLS; Core connects to `https://connector-runtime:18113` (Docker DNS), verifies the certificate chain and the host name against a CA file, and sends the bearer token. The runtime refuses to start on a non-loopback bind without TLS, or when the certificate/key cannot be loaded (fail closed). The development-only `ANZMA_OPERATOR_INSECURE_HTTP` is not wired in compose. Residual exposure: the runtime also stays on the default network (it needs it for Core ingestion and the building systems), so other containers there can reach port 18113, but only with a trusted TLS session AND the token (5 wrong tokens in 60 s lock the caller out for 60 s).
+
+**Certificates** (`scripts/make_operator_tls.sh OUT_DIR`, local `openssl` only): a private CA (10 years, ECDSA P-256) and a server certificate (1 year) naming `DNS:connector-runtime` (extra names via `OPERATOR_TLS_EXTRA_SAN`). Mount only what each side needs, read-only: `OUT/runtime/` (certificate + key) into the runtime, `OUT/core/ca.pem` (public certificate) into Core. `OUT/ca/ca.key` stays offline and is never mounted. The key must be readable by uid 10001 (`sudo chown 10001 OUT/runtime/server.key; chmod 0400 ...`).
+
+**Variables.**
+| Side | Variable | Value |
+|---|---|---|
+| runtime | `ANZMA_RUNTIME_BIND` | `0.0.0.0` |
+| runtime | `ANZMA_OPERATOR_TLS_CERT_FILE` / `_KEY_FILE` | `/etc/anzma-runtime/operator-tls/server.pem` / `server.key` |
+| runtime | `ANZMA_RUNTIME_OPERATOR_TLS_HOST_DIR` | absolute host path of `OUT/runtime` |
+| runtime | secret file `operator_token` | >= 32 ASCII characters (existing) |
+| Core | `ANZMA_RUNTIME_OPERATOR_URL` | `https://connector-runtime:18113` |
+| Core | `ANZMA_RUNTIME_OPERATOR_TOKEN` | the SAME value as the runtime's `operator_token` file |
+| Core | `ANZMA_RUNTIME_OPERATOR_CA_FILE` | `/etc/anzma/operator-ca/ca.pem` |
+| Core | `ANZMA_CORE_OPERATOR_CA_HOST_DIR` | absolute host path of `OUT/core` |
+
+**Renewal.** The server certificate lasts one year and is loaded at start: run `scripts/make_operator_tls.sh OUT --server-only` (move the old `runtime/server.*` away first), then `docker compose restart connector-runtime`. Core keeps trusting it because the CA is unchanged. Replacing the CA means a new `core/ca.pem` and restarting Core. Rotate the token by writing a new `operator_token` file and the same value in Core's environment, then restart both.
+
+**Failure behaviour (Core side).** Unreachable runtime, bad/untrusted/expired certificate, wrong host name, timeout, redirect or oversize/odd answer: `503 RUNTIME_UNAVAILABLE` with a fixed message; wrong token or limiter: `503 RUNTIME_AUTH_FAILED`; busy: `RUNTIME_BUSY`. Only the exception type is logged, never a URL, token or credential.

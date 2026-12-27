@@ -27,6 +27,31 @@ class RegistryError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class NetworkTarget:
+    """One network destination an adapter would contact for ``settings``. Declared by the adapter, used by the runtime's connection test
+    to check the destination policy and to probe DNS, TCP and TLS before the adapter's own connector is asked anything."""
+    host: str
+    port: int
+    transport: str = "tcp"          # "tcp" or "udp"
+    tls: bool = False
+    ca_file: str | None = None      # path the runtime resolved from a CA file NAME (see connection_test); None = the system trust store
+    verify: bool = True             # False only when the settings explicitly turn certificate verification off (reported as a warning)
+
+
+@dataclass(frozen=True)
+class ConnectionProbeSpec:
+    """Opt-in description of how an adapter's connection is tested without a configured instance (the guided connection check).
+
+    ``targets(settings)`` names every destination; ``bounded(settings)`` returns the settings with timeouts and retries capped for a
+    single bounded probe; ``uses_credentials`` says whether an authentication stage applies; ``service_label`` is the human name of the
+    read-only call ``connector.test_connection()`` makes. Nothing here connects: it is pure."""
+    targets: Callable[[Mapping[str, Any]], tuple[NetworkTarget, ...]]
+    bounded: Callable[[Mapping[str, Any]], dict[str, Any]]
+    uses_credentials: bool
+    service_label: str
+
+
 class UnknownAdapter(RegistryError):
     pass
 
@@ -46,6 +71,8 @@ class AdapterRegistration:
     durable_outbox: bool = True
     # True for an adapter whose source is made-up data: its discovery is always marked as test data, whatever the instance says.
     synthetic: bool = False
+    # Opt-in: how a connection test reaches this adapter. None = the adapter cannot be tested without a configured instance.
+    probe: ConnectionProbeSpec | None = None
 
     def __post_init__(self) -> None:
         try:

@@ -1,4 +1,4 @@
-import { Activity, Bell, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, ScrollText, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, Plug, ScrollText, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import type { MessageKey } from '@/lib/i18n'
 import type { ModuleId } from '@/lib/modules'
 
@@ -28,6 +28,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'nav.admin',
     items: [
+      { to: '/connections', label: 'nav.connections', icon: Plug, requiredPermission: 'sources.view' },
       { to: '/admin/users', label: 'nav.users', icon: Users, requiredPermission: 'users.manage' },
       { to: '/admin/roles', label: 'nav.roles', icon: ShieldCheck, requiredPermission: 'roles.manage' },
       { to: '/admin/audit', label: 'nav.audit', icon: ScrollText, requiredPermission: 'audit.view' },
