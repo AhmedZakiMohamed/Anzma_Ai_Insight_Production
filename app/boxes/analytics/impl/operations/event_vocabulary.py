@@ -25,7 +25,7 @@ VOCABULARY_TRANSLATION: dict[str, tuple[str, str | None, str | None]] = {
     "hvac_recovered":       ("FAULT_CLOSE", None, None),
     "heartbeat":            ("HEARTBEAT",   None, None),
     "door_opened":          ("ACTIVITY",    None, None),
-    "access_granted":       ("ACTIVITY",    None, None),
+    "access_granted":       ("ACTIVITY",   "ACCESS_GRANTED", "ACTIVITY"),
 }
 
 # 014 class -> engine class, for every type the engine reads, except DIVERGENT_CLASSES.

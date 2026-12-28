@@ -4,7 +4,8 @@ Analytics evidence check reads it through ``app.boxes.db.api``; ``app.boxes.db.a
 
 EVENT_MAP = {
     "door_forced": ("DOOR_FORCED", None), "door_held_open": ("DOOR_HELD_OPEN", "seconds"),
-    "access_denied": ("ACCESS_DENIED", None), "link_down": ("LINK_DOWN", None), "link_up": ("LINK_UP", None),
+    "access_denied": ("ACCESS_DENIED", None), "access_granted": ("ACCESS_GRANTED", None),
+    "link_down": ("LINK_DOWN", None), "link_up": ("LINK_UP", None),
     "camera_offline": ("CAMERA_OFFLINE", None), "camera_online": ("CAMERA_ONLINE", None),
     "fire_alarm_triggered": ("SMOKE_DETECTED", None), "alarm_cleared": ("ALARM_RESET", None),
 }
