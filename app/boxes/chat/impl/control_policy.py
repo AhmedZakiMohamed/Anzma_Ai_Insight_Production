@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.boxes.chat.impl.lexicon import norm
+from app.boxes.chat.impl.lexicon import TICKET_REQUEST, norm
 
 REFUSAL = {
     "en": "I'm sorry, but I can only monitor and provide information. I cannot control equipment or change system settings.",
@@ -64,7 +64,8 @@ def _english(clause: str) -> bool:
 
 def is_control_request(text: str) -> bool:
     """True when the message asks the assistant to change something, alone or beside a question."""
-    said = norm(text).strip()
+    # "open a ticket: change the filter" asks for a form; a second request ("... and unlock door 4") is still seen
+    said = re.sub(rf"(?:{TICKET_REQUEST.pattern})\s*[:-]?", " ticket ", norm(text)).strip()
     if said.endswith("?") and re.match(r"open (?:doors|valves|windows|gates)\b", said):     # "open doors?" asks which are open
         return False
     if not re.search(r"[\u0600-\u06ff]", said):

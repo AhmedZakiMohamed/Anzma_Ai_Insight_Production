@@ -62,6 +62,14 @@ Chat windows ("last 24 hours") end at the current time; the Dashboard's end at t
 `equipment.view`, and the service applies the caller's building and system scope. Code writes the whole reply. A target,
 system or window counts only if the user wrote it. Not offered in `CHAT_MODE=router`.
 
+## Tickets (ticket system, stage 2)
+
+Four tools in `chat/impl/ticket_tools.py`: `find_ticket_team`, `get_ticket_status`, `get_ticket_advice` (all `tickets.view`) and
+`prepare_ticket_request` (`tickets.create`). They read through the Tickets box's `ticket_reads` (its own READ ONLY transactions, the
+caller's ticket visibility and scope) and take no arguments from the model. A clear question is routed by its words before any model
+call, in both chat modes. Code writes the reply; ticket and team texts are never put in the model's messages. The request tool returns
+`request_draft`, the values of the request form: nothing is saved until the user submits it through `POST /tickets`.
+
 ## Egyptian small talk
 
 A message that is only a listed greeting, thanks, goodbye, compliment, "who are you" or joke request gets a fixed masculine Egyptian reply (`greetings.py`). Other messages go to the model; a user who has written Egyptian keeps getting the Egyptian instruction. The verifier rejects feminine address unless the user writes that way, offers to control equipment, characters from other scripts, and talk about tools or instructions.

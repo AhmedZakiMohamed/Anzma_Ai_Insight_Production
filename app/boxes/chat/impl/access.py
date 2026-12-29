@@ -29,6 +29,10 @@ TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "get_latest_reading": ("equipment.view",),
     "get_equipment_status": ("equipment.view",),
     "suggest_alert_actions": ("alerts.view", "alerts.explain"),
+    "find_ticket_team": ("tickets.view",),
+    "get_ticket_status": ("tickets.view",),
+    "get_ticket_advice": ("tickets.view",),
+    "prepare_ticket_request": ("tickets.create",),
 }
 
 

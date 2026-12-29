@@ -747,7 +747,7 @@ export const livenessFiltersToQuery = (f: LivenessFilters) => ({
 })
 
 // ---- Chat: GET /chat/questions, POST /chat ----
-import type { RawChatQuestions, RawChatReply, RawChatRequest } from './models/chat'
+import type { RawChatQuestions, RawChatReply, RawChatRequest, RawRequestDraft } from './models/chat'
 
 export interface ChatQuestions { questions: string[]; extra: string[] }
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [])
@@ -777,6 +777,8 @@ export interface ChatReply {
   toolRouting: string | null
   /** Analytics result summary (status/completeness/total_rows) when the reply carries the analytics envelope. */
   result: { status: string | null; completeness: string | null; totalRows: number | null; truncated: boolean } | null
+  /** Values for the request form (nothing is saved yet); null when the reply prepares none. */
+  requestDraft: RawRequestDraft | null
 }
 
 /** Null-tolerant: a missing field never reaches the UI as undefined, and an unknown shape is never invented into a value. */
@@ -806,6 +808,7 @@ export function normalizeChatReply(r: RawChatReply): ChatReply {
           totalRows: typeof res.total_rows === 'number' ? res.total_rows : null, truncated: res.truncated === true,
         }
       : null,
+    requestDraft: r.request_draft && typeof r.request_draft === 'object' ? r.request_draft : null,
   }
 }
 

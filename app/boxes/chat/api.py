@@ -25,7 +25,7 @@ from app.boxes.chat.errors import ChatError, ChatInvalid, ChatScopeRequired, Cha
 from app.boxes.identity.api import IdentityAPI
 from app.boxes.model.api import ModelAPI
 
-CONTRACT_VERSION = "2.1.0"   # 2.1.0: chat_box(mode=) CHAT_MODE router|conversation; history bounded; grounding.mode (MINOR). 2.0.0: the discovery answer comes from the merged building tree; view tree_top and the classification fields removed, summary columns changed (MAJOR). 1.1.0 (slice 4): answer source DISCOVERY (discovery_assets_and_gaps) and the optional chat_box discovery= / source_status= (MINOR, additive)
+CONTRACT_VERSION = "2.2.0"   # 2.2.0: ticket tools, chat_box(tickets=, incident=), optional request_draft in the answer (MINOR, additive). 2.1.0: chat_box(mode=) CHAT_MODE router|conversation; history bounded; grounding.mode (MINOR). 2.0.0: the discovery answer comes from the merged building tree; view tree_top and the classification fields removed, summary columns changed (MAJOR). 1.1.0 (slice 4): answer source DISCOVERY (discovery_assets_and_gaps) and the optional chat_box discovery= / source_status= (MINOR, additive)
 
 
 class ChatIn(BaseModel):
@@ -59,12 +59,14 @@ class ChatAnalytics(AnalyticsAPI, ChatReads, Protocol):
 
 def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, identity: IdentityAPI, use_llm_default: bool,
              db_errors: tuple[type[BaseException], ...] = (), mode: str = "router", discovery: Any = None,
-             source_status: Callable[..., list[dict]] | None = None) -> ChatAPI:
+             source_status: Callable[..., list[dict]] | None = None, tickets: Any = None,
+             incident: Callable[[int], dict] | None = None) -> ChatAPI:
     """The real implementation. ``model`` None = deterministic only. ``db_errors``: the DB box's error classes (the Container
     passes ``OPERATIONAL_ERRORS`` + ``DbUnavailable``); Chat may not import the DB box, so it is told what a database
     failure looks like and turns it into ChatUnavailable. ``discovery`` (the Discovery API; only its read methods are called) and
     ``source_status`` (Ingestion's ``source_status``) are handed in by the Container because Chat may not import those boxes;
-    either None = the discovery tool is off.
+    either None = the discovery tool is off. ``tickets`` (the Tickets box's ``ticket_reads``, read-only) and ``incident`` (the Alerts
+    box's ``get_incident``) are handed in the same way; ``tickets`` None = the ticket tools are off.
     ``mode`` (Config ``CHAT_MODE``): ``router`` = the original keyword/tool-router
     chat (default; also the instant rollback); ``conversation`` = the model writes the reply from validated tool results and a
     code-enforced grounding verifier (docs/CHAT_CONVERSATION.md)."""
@@ -72,4 +74,5 @@ def chat_box(model: ModelAPI | None, analytics: ChatAnalytics, *, identity: Iden
     if mode not in ("router", "conversation"):
         raise ValueError("chat mode must be router or conversation")
     return ChatImpl(model, analytics, identity, use_llm_default=use_llm_default, db_errors=tuple(db_errors),
-                    contract_version=CONTRACT_VERSION, mode=mode, discovery=discovery, source_status=source_status)
+                    contract_version=CONTRACT_VERSION, mode=mode, discovery=discovery, source_status=source_status,
+                    tickets=tickets, incident=incident)

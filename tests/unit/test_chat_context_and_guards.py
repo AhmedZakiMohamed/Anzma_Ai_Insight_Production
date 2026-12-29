@@ -115,7 +115,7 @@ UNRESTRICTED = Authorization(2, "a@x", frozenset({"*"}), (Scope(None, None),))
 def test_restricted_callers_are_offered_only_the_scoped_tools():
     assert [t["name"] for t in tool_outcomes.tools_for(RESTRICTED)] == ["analyze_after_hours_doors", "rank_offline_devices"]
     assert [t["name"] for t in tool_outcomes.tools_for(UNRESTRICTED)] == list(tool_outcomes.CONVERSATION_SPECS)
-    assert len(tool_outcomes.tools_for(None)) == 8
+    assert len(tool_outcomes.tools_for(None)) == 12
 
 
 def test_systems_follow_the_account_never_the_message():

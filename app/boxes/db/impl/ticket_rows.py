@@ -224,6 +224,22 @@ def outgrown_ticket_rows(cur) -> list[dict]:
     return cur.fetchall()
 
 
+def begin_read_only(cur) -> None:
+    """First statement of a transaction that may only read: the database then refuses any write in it."""
+    cur.execute("SET TRANSACTION READ ONLY")
+
+
+def incident_alert_scopes(cur, *, incident_id: int | None = None, alert_id: int | None = None) -> list[dict]:
+    """The building and system of every alert of one incident, given by its id or by one of its alerts."""
+    cur.execute("""SELECT DISTINCT al.incident_id, l.building_id, st.code AS system_type_code
+                     FROM alerts al JOIN assets a USING (asset_id)
+                     JOIN system_types st USING (system_type_id)
+                     JOIN locations l ON l.location_id = a.location_id
+                    WHERE al.incident_id = COALESCE(%s::bigint, (SELECT incident_id FROM alerts WHERE alert_id=%s::bigint))""",
+                (incident_id, alert_id))
+    return cur.fetchall()
+
+
 def team_has_tickets(cur, team_id: int) -> bool:
     cur.execute("SELECT EXISTS (SELECT 1 FROM tickets WHERE team_id=%s) AS found", (team_id,))
     return cur.fetchone()["found"]

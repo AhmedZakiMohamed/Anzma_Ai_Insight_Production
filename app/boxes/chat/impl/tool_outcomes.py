@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
-from app.boxes.chat.impl import access, answers, equipment_status, lexicon, tool_router
+from app.boxes.chat.impl import access, answers, equipment_status, lexicon, ticket_tools, tool_router
 from app.boxes.chat.impl.tool_router import REGISTRY, InvalidSelection, ToolNotPermitted, ToolSpec
 
 log = logging.getLogger("anzma.chat")
@@ -27,7 +27,8 @@ _SUGGEST_SPEC = ToolSpec(SUGGEST_ACTIONS,
                          "Playbook-based suggested actions for the alert the user was just shown or asked about. Takes no arguments "
                          "(the alert is taken from the conversation context). Use when the user asks how to fix or handle it.",
                          {}, scoped_ok=False)
-CONVERSATION_SPECS: dict[str, ToolSpec] = {**REGISTRY, SUGGEST_ACTIONS: _SUGGEST_SPEC, equipment_status.TOOL: equipment_status.SPEC}
+CONVERSATION_SPECS: dict[str, ToolSpec] = {**REGISTRY, SUGGEST_ACTIONS: _SUGGEST_SPEC, equipment_status.TOOL: equipment_status.SPEC,
+                                          **ticket_tools.SPECS}
 # conversation-only wording (the router mode's declarations are pinned and unchanged)
 for _name, _description in {
     "count_alerts": "Alerts (تنبيهات / إنذارات): count or list stored alert records, optionally only open ones or one severity, "
@@ -92,6 +93,8 @@ class TurnContext:
     identity: Any
     user_prior: list = field(default_factory=list)      # earlier USER messages of the history, newest first
     session_state: dict = field(default_factory=dict)
+    tickets: Any = None                                 # the Tickets box's read-only reads; None = ticket tools off
+    incident: Any = None                                # incident id -> the stored incident
     names: list = field(default_factory=list)           # stored asset and zone names (for recognising, never for showing)
 
     @property
@@ -437,6 +440,14 @@ def _run_tool(name: str, raw_args: Any, ctx: TurnContext) -> ToolOutcome:
             equipment_status.validate(raw_args or {}) if name == equipment_status.TOOL else {})
     except InvalidSelection:
         return _error(name, "The tool arguments were not valid. Ask the user for what is missing, or answer without a tool.")
+
+    if name in ticket_tools.SPECS:
+        reply = ticket_tools.run(name, text=ctx.text, lang=ctx.lang, building=ctx.body.building_code, state=ctx.session_state,
+                                 tickets=ctx.tickets, incident=ctx.incident, analytics=ctx.analytics, authorization=ctx.authorization)
+        if reply is None:                            # an alert without a ticket: its playbook suggestions
+            return _run_tool(SUGGEST_ACTIONS, {}, ctx)
+        # people write the ticket and team texts: they go to the user as written by code, and never into the model's messages
+        return ToolOutcome(name, "ok", summary=ticket_tools.WITHHELD, sources=reply["sources"], reply=reply)
 
     building, needs_building = resolve_building(ctx)
     if needs_building is not None:

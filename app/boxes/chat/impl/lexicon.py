@@ -95,6 +95,13 @@ SYSTEM_WORDS = {
 }
 
 
+# "open a ticket for ...": asks for a request form (norm() text). It is not a control request, although "open" is a control verb.
+TICKET_REQUEST = _rx(r"\b(?:(?:create|raise|file|log|submit|prepare)\s+(?:me\s+|us\s+)?(?:(?:an?|new|request|maintenance|service)\s+){0,4}"
+                     r"|(?:open|make|start|add|need|want)\s+(?:me\s+|us\s+)?(?:(?:an?|new|request|maintenance|service)\s+){1,4})(?:ticket|request)\b"
+                     r"|(?<![ء-ي])و?(?:افتح|نفتح|تفتح|فتح|اعمل|نعمل|تعمل|عمل|انشي|تنشي|انشاء|سجل|تسجل|جهز|تجهز|قدم|ارفع|ترفع|محتاج|عايز|عاوز|اريد)(?:لي|لنا)?\s+"
+                     r"(?:لي\s+|لنا\s+)?(?:تذكره|تيكت|تكت|طلب|بلاغ)(?![ء-ي])")
+
+
 def metric_in(text: str, metric: str) -> bool:
     rx = METRIC_WORDS.get(metric)
     return bool(rx and rx.search(norm(text)))

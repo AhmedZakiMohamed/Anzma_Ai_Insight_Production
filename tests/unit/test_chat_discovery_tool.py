@@ -231,9 +231,9 @@ def test_discover_questions_route(message):
     assert reply["source"] == "DISCOVERY"
 
 
-def test_contract_version_is_2_1_0():
+def test_contract_version_is_2_2_0():
     from app.boxes.chat import api
-    assert api.CONTRACT_VERSION == "2.1.0"
+    assert api.CONTRACT_VERSION == "2.2.0"
 
 
 # (status, tree, complete) -> (result status, verified)

@@ -113,9 +113,15 @@ function Form({ draft: d, set, onCancel, onCreated }: {
   )
 }
 
-/** A tech request. The draft is kept here, so an accidental close does not lose it; Cancel clears it. */
-export function RequestDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: number) => void }) {
-  const [draft, setDraft] = useState(emptyRequest)
+/** A tech request. The draft is kept here, so an accidental close does not lose it; Cancel goes back to `initial` (default: empty). */
+export function RequestDialog({ open, initial, onClose, onCreated }: {
+  open: boolean
+  initial?: RequestDraft
+  onClose: () => void
+  onCreated: (id: number) => void
+}) {
+  const start = initial ?? emptyRequest()
+  const [draft, setDraft] = useState(start)
   const set = (patch: Partial<RequestDraft>) => setDraft((prev) => ({ ...prev, ...patch }))
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -127,8 +133,8 @@ export function RequestDialog({ open, onClose, onCreated }: { open: boolean; onC
         <Form
           draft={draft}
           set={set}
-          onCancel={() => { setDraft(emptyRequest()); onClose() }}
-          onCreated={(id) => { setDraft(emptyRequest()); onCreated(id) }}
+          onCancel={() => { setDraft(start); onClose() }}
+          onCreated={(id) => { setDraft(start); onCreated(id) }}
         />
       </DialogContent>
     </Dialog>

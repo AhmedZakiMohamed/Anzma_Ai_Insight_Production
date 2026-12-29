@@ -1,4 +1,17 @@
 // Raw shapes of GET /chat/questions and POST /chat (contract/samples/chat_questions.json, chat_reply.json).
+import type { TicketPriority } from './tickets.ts'
+
+/** Values for the request form; null = the user chooses. Written by hand: NOT sample-verified and not in openapi.json yet. */
+export interface RawRequestDraft {
+  title: string
+  building_id: number | null
+  system_type_code: string | null
+  equipment: string | null
+  priority: TicketPriority
+  team_id: number | null
+  notes: string
+}
+
 export interface RawChatQuestions {
   questions: string[]
   extra: string[]
@@ -38,4 +51,6 @@ export interface RawChatReply {
   tool_routing?: string
   /** OPTIONAL, analytics path only: the POST /api/v1/analytics/execute envelope. Only status/completeness/total_rows are read. */
   result?: Record<string, unknown>
+  /** OPTIONAL: the user asked for a new request ticket. Nothing is saved; the user submits the form. */
+  request_draft?: RawRequestDraft
 }

@@ -1,4 +1,5 @@
 // Pure helpers of the ticket screens. The server stays the authority on every rule.
+import type { RawRequestDraft } from '../../api/models/chat.ts'
 import type { Ticket, TicketPriority, TicketRequestBody } from '../../api/models/tickets.ts'
 
 export const TICKET_STATUSES = ['new', 'in_progress', 'resolved'] as const
@@ -33,6 +34,13 @@ export interface RequestDraft {
   notes: string
 }
 export const emptyRequest = (): RequestDraft => ({ title: '', buildingId: '', system: '', equipment: '', priority: 'normal', teamId: '', notes: '' })
+
+/** The form the assistant prepared; what it left out stays empty for the user to choose. */
+export const draftFromChat = (d: RawRequestDraft): RequestDraft => ({
+  title: d.title ?? '', buildingId: d.building_id ? String(d.building_id) : '', system: d.system_type_code ?? '',
+  equipment: d.equipment ?? '', priority: PRIORITIES.includes(d.priority) ? d.priority : 'normal',
+  teamId: d.team_id ? String(d.team_id) : '', notes: d.notes ?? '',
+})
 
 export function requestErrors(d: RequestDraft) {
   const e: Partial<Record<'title' | 'building' | 'team', true>> = {}

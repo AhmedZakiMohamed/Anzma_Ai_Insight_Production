@@ -20,6 +20,7 @@ from app.boxes.discovery.api import discovery_box, http_connector_gateway
 from app.boxes.identity.api import InMemoryTokenBucket, identity_box
 from app.boxes.ingestion.api import asset_sync, ingestion_box, trusted_inventory_store
 from app.boxes.model.api import model_box
+from app.boxes.tickets.api import ticket_reads
 from app.shell.health import BoxHealth
 
 logger = logging.getLogger("anzma.shell")
@@ -71,12 +72,15 @@ class Container:
                                                                                     if settings.discovery.create_assets else None)
         # Chat box: Model + Analytics + Identity only (no DB box); it is told the DB box's error classes (what main.DB_ERRORS was for the
         # chat route) so a database failure becomes its typed ChatUnavailable. Its discovery tool gets the Discovery API and Ingestion's
-        # source_status (Chat may not import either box); Discovery is built first for this
+        # source_status (Chat may not import either box); Discovery is built first for this.
+        # Its ticket tools get the Tickets box's read-only reads and the incident read that holds the stored recommended actions
         self.chat = chat if chat is not None else chat_box(self.model, self.analytics, identity=self.identity,
                                                            use_llm_default=settings.chat.use_llm_default,
                                                            db_errors=(*OPERATIONAL_ERRORS, DbUnavailable),
                                                            mode=settings.chat.mode,
-                                                           discovery=self.discovery, source_status=self.ingest.source_status)
+                                                           discovery=self.discovery, source_status=self.ingest.source_status,
+                                                           tickets=ticket_reads(self.operational_db),
+                                                           incident=self.alerts.get_incident)
         # Dashboards box: operational connections (health), the Analytics box (equipment health) and the Discovery box (estate view, built above); KPI reads stay on database_api
         self.dashboards = dashboards if dashboards is not None else dashboards_box(self.operational_db, self.analytics, self.identity, self.discovery)
 

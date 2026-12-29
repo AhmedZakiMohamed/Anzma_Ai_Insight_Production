@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Ticket } from '../src/api/models/tickets.ts'
-import { canSend, dueState, openTicket, requestBody, requestErrors, emptyRequest, resolveBlocked, soonestFirst } from '../src/features/tickets/ticketLogic.ts'
+import { canSend, draftFromChat, dueState, openTicket, requestBody, requestErrors, emptyRequest, resolveBlocked, soonestFirst } from '../src/features/tickets/ticketLogic.ts'
 
 const due = '2027-01-01T12:00:00Z'
 const at = (iso: string) => Date.parse(iso)
@@ -41,6 +41,12 @@ test('open tickets are ordered by due time', () => {
 })
 test('a request needs a title, a building and a team', () => {
   assert.deepEqual(Object.keys(requestErrors(emptyRequest())).sort(), ['building', 'team', 'title'])
+})
+test('a form prepared in the chat keeps its values and leaves the missing ones for the user', () => {
+  const raw = { title: 'AC leaks', building_id: 3, system_type_code: 'HVAC', equipment: null, priority: 'urgent', team_id: null, notes: '' } as const
+  const d = draftFromChat(raw)
+  assert.deepEqual(d, { title: 'AC leaks', buildingId: '3', system: 'HVAC', equipment: '', priority: 'urgent', teamId: '', notes: '' })
+  assert.deepEqual(Object.keys(requestErrors(d)), ['team'])
 })
 test('request body: ids as numbers, blank equipment and system as null', () => {
   assert.deepEqual(requestBody({ ...emptyRequest(), title: ' Door ', buildingId: '3', teamId: '4', equipment: '  ' }), {

@@ -71,7 +71,7 @@ def test_the_two_requests_to_ollama_are_byte_exact(sent):
     assert tool_message["role"] == "tool" and tool_message["tool_name"] == "count_alerts" and "name" not in tool_message
     payload = json.loads(tool_message["content"])
     assert payload["status"] == "ok" and payload["facts"]["count"] == 3 and payload["sources"][0]["ref"] == "Q1"
-    assert len(body["tools"]) == 8 and first.full_url == "http://ollama:11434/api/chat" and first.get_method() == "POST"
+    assert len(body["tools"]) == 12 and first.full_url == "http://ollama:11434/api/chat" and first.get_method() == "POST"
 
 
 def test_router_mode_sends_the_original_single_request(sent):

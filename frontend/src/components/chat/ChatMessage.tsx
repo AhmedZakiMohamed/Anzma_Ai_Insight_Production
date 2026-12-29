@@ -4,6 +4,7 @@ import { SafeValue } from '@/components/ui/SafeValue'
 import { formatAsOf, formatNumber } from '@/lib/format'
 import { t, tDynamic, tf } from '@/lib/i18n'
 import { GroundingNote } from './GroundingNote'
+import { RequestDraftAction } from './RequestDraftAction'
 import { SourceList } from './SourceList'
 
 export type ChatTurn =
@@ -41,6 +42,7 @@ function AssistantMessage({ reply, isMock }: { reply: ChatReply; isMock: boolean
           ? <p className="text-sm text-warning">{t('chat.empty.answer')}</p>
           : <p dir="auto" className="max-w-prose whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{reply.answer}</p>}
       </div>
+      {reply.requestDraft && <RequestDraftAction draft={reply.requestDraft} />}
       {!reply.dataSufficient && reply.groundingMode !== 'general' && reply.groundingMode !== 'clarification' && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

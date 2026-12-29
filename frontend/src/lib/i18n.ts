@@ -629,6 +629,8 @@ const en = {
   'chat.error.busy': 'Too many requests. Wait a moment and try again.',
   'chat.error.unavailable': 'The data needed for this answer is unavailable right now. No answer was produced. Try again later.',
   'chat.error.server': 'The assistant service had an internal problem. No answer was produced. Try again later.',
+  'chat.request.open': 'Open request form',
+  'chat.request.created': 'Request created: open the ticket',
   'chat.limitations': 'Limitations',
   'chat.asOf': 'Data as of {when}',
   'chat.asOf.unknown': 'No reliable data time was reported for this answer.',

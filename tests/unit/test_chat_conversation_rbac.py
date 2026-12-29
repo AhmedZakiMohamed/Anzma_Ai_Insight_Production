@@ -142,7 +142,7 @@ def test_a_restricted_question_no_scoped_tool_answers_gets_a_friendly_message_no
 def test_unrestricted_accounts_keep_every_tool():
     model = ScriptedModel("hi")
     chat(model).answer(ask("hello"), authorization=ALL)
-    assert len(model.calls[0]["tools"]) == 8
+    assert len(model.calls[0]["tools"]) == 12
 
 
 def test_unknown_and_forbidden_building_codes_get_the_same_refusal():

@@ -18,7 +18,7 @@ import time
 from typing import Any
 
 from app.boxes.chat.errors import ChatScopeRequired, ChatUnavailable
-from app.boxes.chat.impl import answers, context, equipment_status, greetings, lexicon, tool_outcomes, verifier
+from app.boxes.chat.impl import answers, context, equipment_status, greetings, lexicon, ticket_tools, tool_outcomes, verifier
 from app.boxes.chat.impl.tool_outcomes import ToolOutcome, TurnContext
 from app.boxes.model.api import ModelReply, ToolCall, model_options
 
@@ -258,7 +258,7 @@ def _carries_records(outcome: ToolOutcome, names: list[str]) -> bool:
     reply = outcome.reply
     if outcome.status != "ok" or reply is None:
         return False
-    if outcome.tool == equipment_status.TOOL:
+    if outcome.tool == equipment_status.TOOL or outcome.tool in ticket_tools.SPECS:
         return True
     answer = str(reply.get("answer", ""))
     if reply.get("notes"):
@@ -331,7 +331,7 @@ def _complete(model: Any, messages: list, tools: list | None, options: dict, sta
 
 
 # ------------------------------------------------------------------------------------------------------- the turn
-def respond(body, *, model, analytics, identity, db_errors, authorization) -> dict:
+def respond(body, *, model, analytics, identity, db_errors, authorization, tickets=None, incident=None) -> dict:
     """One conversational answer dict (the ``POST /chat`` shape plus ``grounding.mode``). Raises ChatUnavailable on a database error."""
     started = time.monotonic()
     text = body.message.strip()
@@ -339,7 +339,7 @@ def respond(body, *, model, analytics, identity, db_errors, authorization) -> di
     history = context.sanitize_history(body.history)
     state = body.session_state if isinstance(body.session_state, dict) else {}
     ctx = TurnContext(text=text, lang=lang, body=body, analytics=analytics, authorization=authorization, identity=identity,
-                      user_prior=context.user_texts(history), session_state=state)
+                      user_prior=context.user_texts(history), session_state=state, tickets=tickets, incident=incident)
     if greeting := greetings.egyptian(text):
         return _words_reply(greeting, ctx, mode="general")
     deterministic = lambda: _deterministic(body, ctx, analytics=analytics, identity=identity, db_errors=db_errors,

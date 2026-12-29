@@ -168,8 +168,11 @@ type Incident = {
   grounding: { passed: boolean },
   sources: { ref: string, text: string }[],
   data_sufficient: boolean, window: unknown | null,
-  count: number | null, session_state: Record<string, unknown> }
+  count: number | null, session_state: Record<string, unknown>,
+  request_draft?: { title: string, building_id: number | null, system_type_code: string | null, equipment: string | null,
+    priority: "urgent" | "normal" | "low", team_id: number | null, notes: string } }  // not in openapi.json yet, no sample
 ```
+`request_draft` pre-fills the request form; nothing is saved until the user submits it through `POST /tickets`.
 `/ask` was removed from the backend (contract refresh); the frontend never used it.
 
 ### Freshness / Source Liveness / Data Gaps

@@ -615,8 +615,11 @@ class ChatAnswerResponse(_Out):
         value={"type": "number"}, ts={"type": "string"}, asset_name={"type": "string"}, threshold={"type": "number"},
         alert_id={"type": "integer"},
         session_state={"type": "object", "additionalProperties": True,
-                       "description": "last_assets (list of names), last_alert_id (int or null) or last_incident_id (int)."},
+                       "description": "last_assets (list of names), last_alert_id (int or null), last_incident_id (int) or last_ticket_id (int)."},
         result={"type": "object", "additionalProperties": True, "description": "Same shape as the POST /api/v1/analytics/execute body."},
+        request_draft={"type": "object", "additionalProperties": True,
+                       "description": "Values to pre-fill the request ticket form (title, building_id, system_type_code, equipment, "
+                                      "priority, team_id, notes). Nothing is saved: the user submits the form through POST /tickets."},
         limitations={"type": "array", "items": {"type": "string"}},
         data_as_of=_nullable(type="string", format="date-time"), tool_routing={"type": "string"})
     answer: str
