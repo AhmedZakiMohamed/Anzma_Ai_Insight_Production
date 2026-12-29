@@ -195,7 +195,9 @@ def _advise(advice: dict, lang: str, incident: Any) -> dict:
     if advice["similar"]:
         lines.append("What people wrote when they resolved tickets of the same equipment:" if en else "ما كُتب عند حل تذاكر سابقة لنفس الجهاز:")
         for i, old in enumerate(advice["similar"], 2):
-            lines.append(f"- [T{i}] {old['number']} ({equipment_status._time(old['resolved_at'])}): \"{_plain(old['reason'])}\"")
+            label = (("approved solution" if en else "حل معتمد") if old["approved"]
+                     else "not reviewed" if en else "لم تتم مراجعته")
+            lines.append(f"- [T{i}] {old['number']} ({equipment_status._time(old['resolved_at'])}, {label}): \"{_plain(old['reason'])}\"")
             sources.append(_source(f"T{i}", old))
     else:
         lines.append("No similar resolved tickets that you can see." if en else "لا توجد تذاكر مشابهة محلولة متاحة لك.")

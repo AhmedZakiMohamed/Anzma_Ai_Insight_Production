@@ -61,7 +61,7 @@ STILL_UNTYPED = {("post", "/alerts"), ("post", "/events"), ("post", "/api/v1/ing
                  ("get", "/tickets"), ("post", "/tickets"), ("get", "/tickets/options"), ("get", "/tickets/{ticket_id}"),
                  ("post", "/tickets/{ticket_id}/start"), ("post", "/tickets/{ticket_id}/assign"),
                  ("post", "/tickets/{ticket_id}/resolve"), ("post", "/tickets/{ticket_id}/reopen"),
-                 ("post", "/tickets/{ticket_id}/messages")}
+                 ("post", "/tickets/{ticket_id}/messages"), ("post", "/tickets/{ticket_id}/solution")}
 REQUEST_BODIES = {("post", "/incidents/{incident_id}/status"): "IncidentStatusIn", ("post", "/api/v1/analytics/execute"): "AnalyticsRequest",
                   ("post", "/chat"): "ChatIn", ("post", "/auth/login"): "LoginRequest"}
 

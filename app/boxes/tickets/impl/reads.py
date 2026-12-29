@@ -7,10 +7,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from app.boxes.db import api as da
-from app.boxes.tickets.impl.tickets import _load, _people, _summary, _visible, request_options, scheduled_user
+from app.boxes.tickets.impl.tickets import (SIMILAR, _load, _people, _summary, _visible, request_options, scheduled_user,
+                                             similar_tickets)
 from app.boxes.tickets.types import TeamError
-
-SIMILAR = 3
 
 
 def _meet(*values) -> bool:
@@ -113,8 +112,8 @@ class TicketReads:
 
     def advice(self, ticket_id: int, authz, incidents) -> dict | None:
         """{ticket, incident_id, similar}. ``incidents``: the Authorization for incidents.view, or None. ``incident_id`` is given
-        only when that would open the incident's own page. ``similar``: the newest resolved tickets of the same equipment
-        (building, system and name) that the caller may see."""
+        only when that would open the incident's own page. ``similar``: resolved tickets of the same equipment that the caller
+        may see (``similar_tickets``: approved solutions first, then the newest), each with ``approved``."""
         with self._cursor() as cur:
             try:
                 row = _load(cur, ticket_id, authz)
@@ -127,15 +126,9 @@ class TicketReads:
                         incidents.allows_scope(a["building_id"], a["system_type_code"]) for a in alerts):
                     incident_id = None
 
-            def same(other: dict) -> bool:
-                return (all(other[k] == row[k] for k in ("building_id", "system_type_code"))
-                        and (other["equipment"] or "").casefold() == row["equipment"].casefold())
-
-            similar = [r for r in da.ticket_rows(cur, authz.user_id) if row["equipment"] and r["ticket_id"] != ticket_id
-                       and r["status"] == "resolved" and r["reason"] and same(r) and _visible(r, authz)]
-        similar = sorted(similar, key=lambda r: r["resolved_at"], reverse=True)[:SIMILAR]
+            similar = similar_tickets(cur, row, authz)[:SIMILAR]
         return {"ticket": _shown(row), "incident_id": incident_id,
-                "similar": [{**_shown(r), "reason": r["reason"]} for r in similar]}
+                "similar": [{**_shown(r), "reason": r["reason"], "approved": r["solution_approved_at"] is not None} for r in similar]}
 
     def request_choices(self, authz, *, building_code: str | None = None, system: str | None = None) -> dict:
         """The form values a request can start with: only what the request form itself would offer this caller."""

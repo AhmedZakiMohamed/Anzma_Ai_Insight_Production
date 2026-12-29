@@ -10,8 +10,8 @@ from __future__ import annotations
 from app.boxes.tickets.impl.mail import tick  # noqa: F401
 from app.boxes.tickets.impl.reads import TicketReads, ticket_reads  # noqa: F401
 from app.boxes.tickets.impl.teams import delete_team, list_options, list_roles, list_teams, save_team, search_people, update_team  # noqa: F401
-from app.boxes.tickets.impl.tickets import (add_message, assign, create_request, get_ticket, list_tickets, number,  # noqa: F401
+from app.boxes.tickets.impl.tickets import (add_message, approve_solution, assign, create_request, get_ticket, list_tickets, number,  # noqa: F401
                                            open_incident_ticket, open_incident_tickets, reopen, request_options, resolve, start)
 from app.boxes.tickets.types import TeamError, TeamInput  # noqa: F401
 
-CONTRACT_VERSION = "1.4.0"   # 1.4.0: team escalation delay, on-duty schedule, rule "when"; ticket "escalated" (MINOR, additive). 1.3.0: ticket_reads (MINOR, additive)
+CONTRACT_VERSION = "1.5.0"   # 1.5.0: approve_solution; ticket detail "solution_approved", "past_solutions", actions "can_approve" (MINOR, additive). 1.4.0: team escalation delay, on-duty schedule, rule "when"; ticket "escalated" (MINOR, additive). 1.3.0: ticket_reads (MINOR, additive)

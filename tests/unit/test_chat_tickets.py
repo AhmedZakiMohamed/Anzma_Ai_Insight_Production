@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.boxes.chat import api
-from app.boxes.chat.impl import control_policy, conversation, ticket_tools, tool_outcomes
+from app.boxes.chat.impl import context, control_policy, conversation, ticket_tools, tool_outcomes
 from app.boxes.db import api as da
 from app.boxes.db.api import DbUnavailable
 from app.boxes.identity import api as identity
@@ -39,7 +39,7 @@ def ticket(ticket_id, **values):
            "team_name": "Mechanical", "leader_user_id": None, "manager_user_id": None, "created_by": None, "created_at": NOW,
            "due_at": datetime.now(timezone.utc) + timedelta(hours=3, minutes=20, seconds=20), "notes": "SECRET-NOTE", "reason": None, "resolved_by": None,
            "resolved_at": None, "owner_user_id": TECH, "owner_name": "Mona", "owner_email": "mona@x.test", "is_member": True,
-           "is_helper": False, "email_not_sent": False, "escalated_at": None}
+           "is_helper": False, "email_not_sent": False, "escalated_at": None, "solution_approved_at": None}
     return {**row, **values}
 
 
@@ -177,6 +177,18 @@ def test_advice_is_the_stored_actions_and_the_newest_three_similar_reasons(insta
     out = ask(install, "What should I do about T-0004?", who())
     assert "Check the condenser fan" in out["answer"] and install["incidents_read"] == [50]
     assert [i for i in range(10, 17) if f"T-00{i}" in out["answer"]] == [11, 12, 13]
+
+
+@pytest.mark.parametrize("message,approved,unreviewed", [("What should I do about T-0004?", "approved solution", "not reviewed"),
+                                                         ("اعمل ايه في التذكرة 4؟", "حل معتمد", "لم تتم مراجعته")])
+def test_advice_lists_approved_solutions_first_and_labels_every_one(install, message, approved, unreviewed):
+    install["tickets"] += [solved(10, "old approved", solution_approved_at=NOW)] + [solved(i, f"reason {i}") for i in (11, 12, 13)]
+    out = ask(install, message, who())
+    lines = [line for line in out["answer"].splitlines() if line.startswith("- [T") and "T-00" in line]
+    assert [line.split()[2] for line in lines] == ["T-0010", "T-0013", "T-0012"]
+    assert approved in lines[0] and all(unreviewed in line for line in lines[1:])
+    history = [{"role": "user", "content": message}, {"role": "assistant", "content": out["answer"]}]
+    assert "old approved" not in str(context.build_messages(history, "and now?"))      # past text never reaches the model
 
 
 @pytest.mark.parametrize("message", ["What should I do?", "اعمل ايه؟"])

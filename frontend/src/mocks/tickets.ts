@@ -22,7 +22,7 @@ async function gate() {
 const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
 const actions = (status: TicketStatus): TicketActions => ({
   can_start: status === 'new', can_assign: status !== 'resolved', can_resolve: status !== 'resolved',
-  can_reopen: status === 'resolved', can_ask: status !== 'resolved', can_answer: status !== 'resolved',
+  can_reopen: status === 'resolved', can_ask: status !== 'resolved', can_answer: status !== 'resolved', can_approve: status === 'resolved',
 })
 function make(id: number, p: Partial<TicketDetail>): TicketDetail {
   const status = p.status ?? 'new'
@@ -30,7 +30,7 @@ function make(id: number, p: Partial<TicketDetail>): TicketDetail {
     id, number: `T-${String(id).padStart(4, '0')}`, title: '', kind: 'request', status, priority: 'normal', incident_id: null,
     building_id: 1, building_code: 'B1', system_type_code: null, equipment: null, team_id: 1, team_name: TEAMS[0].name,
     owner: PEOPLE[0], created_at: hours(-2), due_at: hours(22), resolved_at: null, email_not_sent: false, escalated: false,
-    helpers: [], notes: '', reason: null, resolved_by: null, messages: [], history: [], assignable: PEOPLE, actions: actions(status), ...p,
+    helpers: [], notes: '', reason: null, solution_approved: false, past_solutions: [], resolved_by: null, messages: [], history: [], assignable: PEOPLE, actions: actions(status), ...p,
   }
 }
 let tickets: TicketDetail[] = [
@@ -76,7 +76,8 @@ export async function mockTicketAction(id: number, action: string, body: Record<
     t.helpers = PEOPLE.filter((p) => (body.helper_user_ids as number[]).includes(p.user_id))
   }
   if (action === 'resolve') Object.assign(t, { status: 'resolved', reason: String(body.reason), resolved_at: hours(0), resolved_by: PEOPLE[0] })
-  if (action === 'reopen') Object.assign(t, { status: 'in_progress', reason: null, resolved_at: null, resolved_by: null })
+  if (action === 'reopen') Object.assign(t, { status: 'in_progress', reason: null, resolved_at: null, resolved_by: null, solution_approved: false })
+  if (action === 'solution') t.solution_approved = Boolean(body.approved)
   if (action === 'messages') {
     t.messages = [...t.messages, { id: t.messages.length + 1, kind: body.kind as 'question' | 'answer', text, author: PEOPLE[0], created_at: hours(0) }]
   }

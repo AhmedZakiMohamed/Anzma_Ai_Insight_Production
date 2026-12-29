@@ -50,3 +50,11 @@ scope. A ticket with no system needs a scope that covers all systems.
   working_user_id|null, outside_user_id|null}]`, members only, replaces the whole schedule; each rule has
   `when`: `always` (default) | `working` | `outside`.
 - Ticket (every ticket response): `escalated` (boolean).
+
+## Stage 4 additions (migration 038, additive)
+
+- `POST /tickets/{id}/solution` `{"approved": true|false, "reason": "<the text shown>"}` (409 `TICKET_CHANGED` if it differs when approving): the team leader or Administrator; resolved tickets only
+  (409 otherwise, 403 for other accounts, 404 out of sight). Returns the ticket. Written in the history.
+- Ticket detail: `solution_approved` (boolean), `past_solutions` = `[{id, number, reason}]` (approved solutions of similar
+  tickets the caller can see, newest first, at most 3; empty on a resolved ticket), `actions.can_approve`.
+- Reopening a ticket removes its approval.

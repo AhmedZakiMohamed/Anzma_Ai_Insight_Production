@@ -48,11 +48,16 @@ export interface TicketActions {
   can_reopen: boolean
   can_ask: boolean
   can_answer: boolean
+  /** Approve the reason as a solution, or remove the approval. */
+  can_approve: boolean
 }
 export interface TicketDetail extends Ticket {
   helpers: TeamPerson[]
   notes: string | null
   reason: string | null
+  solution_approved: boolean
+  /** Approved solutions of similar tickets; empty once this ticket is resolved. */
+  past_solutions: { id: number; number: string; reason: string }[]
   resolved_by: TeamPerson | null
   messages: TicketMessage[]
   history: TicketHistory[]

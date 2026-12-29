@@ -1,0 +1,148 @@
+{
+  "admin": {
+    "body": {
+      "actions": {
+        "can_answer": false,
+        "can_approve": true,
+        "can_ask": false,
+        "can_assign": false,
+        "can_reopen": true,
+        "can_resolve": false,
+        "can_start": false
+      },
+      "assignable": [],
+      "building_code": "DATA-CENTER-ANNEX",
+      "building_id": 2,
+      "created_at": "<now>",
+      "due_at": "<now>",
+      "email_not_sent": false,
+      "equipment": "CRAC 1",
+      "escalated": false,
+      "helpers": [],
+      "history": [
+        {
+          "action": "created",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "request",
+          "id": 1
+        },
+        {
+          "action": "started",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "",
+          "id": 2
+        },
+        {
+          "action": "assigned",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "owner: Char Admin",
+          "id": 3
+        },
+        {
+          "action": "resolved",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "replaced the belt",
+          "id": 4
+        },
+        {
+          "action": "solution_approved",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "",
+          "id": 5
+        }
+      ],
+      "id": 1,
+      "incident_id": null,
+      "kind": "request",
+      "messages": [
+        {
+          "author": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "id": 1,
+          "kind": "question",
+          "text": "which unit?"
+        }
+      ],
+      "notes": "characterisation",
+      "number": "T-0001",
+      "owner": {
+        "email": "char-admin@example.test",
+        "name": "Char Admin",
+        "user_id": "<admin>"
+      },
+      "past_solutions": [],
+      "priority": "normal",
+      "reason": "replaced the belt",
+      "resolved_at": "<now>",
+      "resolved_by": {
+        "email": "char-admin@example.test",
+        "name": "Char Admin",
+        "user_id": "<admin>"
+      },
+      "solution_approved": true,
+      "status": "resolved",
+      "system_type_code": "HVAC",
+      "team_id": 2,
+      "team_name": "Char Tickets",
+      "title": "Char upgrade"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

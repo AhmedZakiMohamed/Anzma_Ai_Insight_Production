@@ -3,6 +3,7 @@
     "body": {
       "actions": {
         "can_answer": false,
+        "can_approve": true,
         "can_ask": false,
         "can_assign": false,
         "can_reopen": true,
@@ -87,6 +88,7 @@
         "name": "Char Admin",
         "user_id": "<admin>"
       },
+      "past_solutions": [],
       "priority": "normal",
       "reason": "replaced the belt",
       "resolved_at": "<now>",
@@ -95,6 +97,7 @@
         "name": "Char Admin",
         "user_id": "<admin>"
       },
+      "solution_approved": false,
       "status": "resolved",
       "system_type_code": "HVAC",
       "team_id": 2,

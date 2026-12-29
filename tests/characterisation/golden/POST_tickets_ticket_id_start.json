@@ -3,6 +3,7 @@
     "body": {
       "actions": {
         "can_answer": true,
+        "can_approve": false,
         "can_ask": true,
         "can_assign": true,
         "can_reopen": false,
@@ -59,10 +60,12 @@
         "name": "Char Admin",
         "user_id": "<admin>"
       },
+      "past_solutions": [],
       "priority": "normal",
       "reason": null,
       "resolved_at": null,
       "resolved_by": null,
+      "solution_approved": false,
       "status": "in_progress",
       "system_type_code": "HVAC",
       "team_id": 2,

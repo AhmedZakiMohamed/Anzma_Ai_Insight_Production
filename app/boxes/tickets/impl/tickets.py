@@ -12,6 +12,7 @@ from app.boxes.tickets.impl.assignment import PRIORITY, on_schedule, pick_team
 from app.boxes.tickets.impl.teams import _no_nul
 from app.boxes.tickets.types import TeamError
 
+SIMILAR = 3   # past solutions shown, on the ticket and in the chat
 _NOT_FOUND = (404, "TICKET_NOT_FOUND", "The ticket does not exist.")
 
 
@@ -184,7 +185,8 @@ def _actions(row: dict, authz) -> dict:
             "can_resolve": can_resolve,
             "can_reopen": leader and not is_open,
             "can_ask": working and is_open,
-            "can_answer": leader and is_open}
+            "can_answer": leader and is_open,
+            "can_approve": not is_open and bool(row["reason"]) and (leader or "Administrator" in authz.role_names)}
 
 
 def _allow(row: dict, authz, action: str, *, status_ok: bool) -> None:
@@ -222,12 +224,34 @@ def _assignable(cur, row: dict) -> list[dict]:
     return [_person(people[u]) for u in ids if u in people and people[u]["active"]]
 
 
+def similar_tickets(cur, row: dict, authz) -> list[dict]:
+    """The resolved tickets with a reason, of the same equipment (building, system and name), that the caller may see:
+    approved solutions first, then the newest."""
+    if not row["equipment"]:
+        return []
+    found = [r for r in da.ticket_rows(cur, authz.user_id)
+             if r["ticket_id"] != row["ticket_id"] and r["status"] == "resolved" and r["reason"]
+             and all(r[k] == row[k] for k in ("building_id", "system_type_code"))
+             and (r["equipment"] or "").casefold() == row["equipment"].casefold() and _visible(r, authz)]
+    return sorted(found, key=lambda r: (r["solution_approved_at"] is not None, r["resolved_at"]), reverse=True)
+
+
+def _past_solutions(cur, row: dict, authz) -> list[dict]:
+    """Approved solutions of similar tickets, for a ticket still being worked on."""
+    if row["status"] == "resolved":
+        return []
+    approved = [r for r in similar_tickets(cur, row, authz) if r["solution_approved_at"] is not None]
+    return [{"id": r["ticket_id"], "number": number(r["ticket_id"]), "reason": r["reason"]} for r in approved[:SIMILAR]]
+
+
 def get_ticket(cur, ticket_id: int, authz) -> dict:
     row = _load(cur, ticket_id, authz)
     actions = _actions(row, authz)
     resolver = _people(cur, [row["resolved_by"]] if row["resolved_by"] is not None else [])
     return {**_summary(row), "helpers": [_person(p) for p in da.ticket_helper_rows(cur, ticket_id)],
-            "notes": row["notes"], "reason": row["reason"], "resolved_by": next(map(_person, resolver.values()), None),
+            "notes": row["notes"], "reason": row["reason"],
+            "solution_approved": row["solution_approved_at"] is not None, "past_solutions": _past_solutions(cur, row, authz),
+            "resolved_by": next(map(_person, resolver.values()), None),
             "messages": [{"id": m["id"], "kind": m["kind"], "text": m["text"], "author": _person(m),
                           "created_at": _iso(m["created_at"])} for m in da.ticket_message_rows(cur, ticket_id)],
             "history": [{"id": h["id"], "action": h["action"], "detail": h["detail"], "actor": _person(h),
@@ -284,10 +308,25 @@ def reopen(cur, ticket_id: int, note: str, authz) -> None:
     row = _load(cur, ticket_id, authz, lock=True)
     note = _text(note, "The note")
     _allow(row, authz, "can_reopen", status_ok=row["status"] == "resolved")
-    da.update_ticket(cur, ticket_id, {"status": "in_progress", "reason": None, "resolved_by": None, "resolved_at": None})
+    da.update_ticket(cur, ticket_id, {"status": "in_progress", "reason": None, "resolved_by": None, "resolved_at": None,
+                                      "solution_approved_by": None, "solution_approved_at": None})
     da.insert_ticket_history(cur, ticket_id, "reopened", note, authz.user_id)
     helpers = [p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id)]
     mail.queue(cur, ticket_id, "reopened", [row["owner_user_id"], *helpers], authz.user_id, note)
+
+
+def approve_solution(cur, ticket_id: int, approved: bool, reason: str, authz) -> None:
+    """Mark a resolved ticket's reason as an approved solution, or remove the mark. Repeating either changes nothing.
+    ``reason`` is the text the approver read: approving text that has changed since is refused."""
+    row = _load(cur, ticket_id, authz, lock=True)
+    _allow(row, authz, "can_approve", status_ok=row["status"] == "resolved")
+    if approved and reason != row["reason"]:
+        raise TeamError(409, "TICKET_CHANGED", "The solution text changed. Read it again before approving.")
+    if approved == (row["solution_approved_at"] is not None):
+        return
+    da.update_ticket(cur, ticket_id, {"solution_approved_by": authz.user_id if approved else None,
+                                      "solution_approved_at": datetime.now(timezone.utc) if approved else None})
+    da.insert_ticket_history(cur, ticket_id, "solution_approved" if approved else "solution_removed", "", authz.user_id)
 
 
 def add_message(cur, ticket_id: int, kind: str, text: str, authz) -> None:

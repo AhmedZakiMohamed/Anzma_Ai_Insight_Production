@@ -48,6 +48,7 @@ expected_indexes(name) AS (VALUES
   ('idx_dashboard_grants_role'),('dashboard_user_prefs_pkey')),
 expected_columns(tbl, col) AS (VALUES
   ('teams','escalate_after_hours'),('team_rules','applies_when'),('tickets','escalated_at'),
+  ('tickets','solution_approved_at'),('tickets','solution_approved_by'),
   ('inventory_snapshot_assets','holds_points'),('inventory_snapshot_assets','role'),('inventory_snapshot_assets','system'),
   ('inventory_snapshot_assets','category'),('inventory_snapshot_assets','safety'),('inventory_snapshot_assets','number'),
   ('inventory_snapshot_assets','vendor'),

@@ -62,7 +62,7 @@ class Store:
         ticket_id = len(self.tickets) + 1
         self.tickets[ticket_id] = {"status": "new", "reason": None, "resolved_by": None, "resolved_at": None,
                                    "created_at": NOW, "incident_id": None, "notes": "", "equipment": None,
-                                   "escalated_at": None, **values}
+                                   "escalated_at": None, "solution_approved_at": None, **values}
         return ticket_id
 
     def queue(self, cur, ticket_id, kind, recipient, event, note, actor, now):

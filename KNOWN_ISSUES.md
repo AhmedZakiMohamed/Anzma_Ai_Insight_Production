@@ -121,5 +121,14 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
 - **Escalation (stage 3), accepted limits:** a manager who is also owner or leader gets both the "due" and "escalated" email;
   a queued escalation goes to the manager at the time it was queued; the chat's on-duty answer can name one building's person
   without saying another has nobody, and ignores a rule's "when".
+- **Ticket chat for restricted users:** in the default `CHAT_MODE=router`, building- or system-scoped users get 403 before the
+  ticket answers. Those need `CHAT_MODE=conversation`.
+- **Past solutions match the whole equipment text** (ignoring case): a solution on an incident ticket naming several devices
+  ("A, B") does not show on a ticket for "A".
+- **A reopened ticket keeps its due time and escalated mark:** an overdue one gets no second due or escalation email.
+- **Not proven:** email never sent through a real server; ticket chat never tried with a real model; ticket and team screens are English only.
+- **Windows-only test failures (they pass on Linux):** `test_chat_model_independence::test_no_chat_or_shell_code_names_a_model`,
+  `test_core_runtime_operator_wiring::test_certificate_script_...`, three `test_ebo_digest` concurrency tests, two
+  `test_discovery_private_tls` tests.
 - **Dashboard sharing tests are not run by the integration runner** (`scripts/test/in_container.sh`). Run by hand on 2026-12-29: 39 passed;
   `test_the_administrator_role_is_not_a_share_target_but_administrator_users_are` fails in its own cleanup (last-administrator guard).

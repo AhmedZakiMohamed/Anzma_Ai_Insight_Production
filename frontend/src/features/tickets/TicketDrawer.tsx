@@ -57,6 +57,32 @@ function Body({ ticket }: { ticket: TicketDetail }) {
         {ticket.resolved_at && <Field label={t('ticket.field.resolvedAt')}>{when(ticket.resolved_at)}</Field>}
       </dl>
 
+      {(ticket.solution_approved || a.can_approve) && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {ticket.solution_approved && <span className="font-medium">{t('ticket.solution.approved')}</span>}
+          {a.can_approve && (
+            <Button size="sm" variant="outline" disabled={m.isPending} aria-busy={busy('solution')}
+              onClick={() => m.mutate({ action: 'solution', body: { approved: !ticket.solution_approved, reason: ticket.reason ?? '' } })}>
+              {t(ticket.solution_approved ? 'ticket.solution.remove' : 'ticket.solution.approve')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {ticket.past_solutions.length > 0 && (
+        <Section>
+          <h2 className="text-base font-semibold">{t('ticket.solutions.title')}</h2>
+          <ul className="space-y-2 text-sm">
+            {ticket.past_solutions.map((s) => (
+              <li key={s.id} className="rounded-md border border-border p-2">
+                <p className="text-xs text-muted" dir="ltr">{s.number}</p>
+                <p className="whitespace-pre-wrap break-words">{s.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       {a.can_resolve && (
         <Section>
           <TextAction

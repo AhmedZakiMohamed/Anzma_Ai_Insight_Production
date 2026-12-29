@@ -508,6 +508,8 @@ CASES = [
     Case("POST /tickets/{ticket_id}/resolve", "forbidden-no-permission", "restricted", "POST", _ticket_url("/resolve"), 403, {"json": {"reason": "replaced the belt"}}),
     Case("POST /tickets/{ticket_id}/resolve", "validation-empty", "admin", "POST", _ticket_url("/resolve"), 422, {"json": {"reason": " "}}),
     Case("POST /tickets/{ticket_id}/resolve", "admin", "admin", "POST", _ticket_url("/resolve"), 200, {"json": {"reason": "replaced the belt"}}),
+    Case("POST /tickets/{ticket_id}/solution", "forbidden-no-permission", "restricted", "POST", _ticket_url("/solution"), 403, {"json": {"approved": True, "reason": "replaced the belt"}}),
+    Case("POST /tickets/{ticket_id}/solution", "admin", "admin", "POST", _ticket_url("/solution"), 200, {"json": {"approved": True, "reason": "replaced the belt"}}),
     Case("POST /tickets/{ticket_id}/reopen", "forbidden-no-permission", "restricted", "POST", _ticket_url("/reopen"), 403, {"json": {"note": "noise is back"}}),
     Case("POST /tickets/{ticket_id}/reopen", "validation-empty", "admin", "POST", _ticket_url("/reopen"), 422, {"json": {"note": " "}}),
     Case("POST /tickets/{ticket_id}/reopen", "admin", "admin", "POST", _ticket_url("/reopen"), 200, {"json": {"note": "noise is back"}}),

@@ -201,6 +201,12 @@ class Reopening(BaseModel):
     note: str
 
 
+class Approval(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    approved: bool
+    reason: str   # the solution text the approver saw
+
+
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["question", "answer"]
@@ -271,6 +277,10 @@ def create_ticket_router(db, alerts) -> APIRouter:
     @router.post("/{ticket_id}/reopen", summary="Reopen a resolved ticket")
     def reopen(request: Request, body: Reopening, ticket_id: int = TICKET_ID):
         return change(request, ticket_id, tickets.reopen, body.note)
+
+    @router.post("/{ticket_id}/solution", summary="Approve the solution of a resolved ticket, or remove the approval")
+    def solution(request: Request, body: Approval, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.approve_solution, body.approved, body.reason)
 
     @router.post("/{ticket_id}/messages", summary="Ask or answer a question")
     def message(request: Request, body: Message, ticket_id: int = TICKET_ID):

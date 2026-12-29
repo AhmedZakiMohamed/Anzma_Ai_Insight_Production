@@ -1,4 +1,4 @@
-"""SQL of the ticket system (Tickets box; migrations 036, 037). Cursor functions: the caller's cursor, no commit, plain data.
+"""SQL of the ticket system (Tickets box; migrations 036, 037, 038). Cursor functions: the caller's cursor, no commit, plain data.
 ``user_roles`` is not touched here: roles are granted by the Identity box."""
 from __future__ import annotations
 
@@ -128,7 +128,8 @@ def search_active_people(cur, pattern: str, limit: int) -> list[dict]:
 # ---- tickets -----------------------------------------------------------------------------------------------------------------
 _ACTIVE_USER = "SELECT user_id FROM users WHERE user_id={} AND status='active' AND (expires_at IS NULL OR expires_at > now())"
 _TICKET_COLUMNS = ("title", "kind", "status", "priority", "incident_id", "building_id", "system_type_code", "equipment",
-                   "team_id", "owner_user_id", "created_by", "due_at", "notes", "reason", "resolved_by", "resolved_at")
+                   "team_id", "owner_user_id", "created_by", "due_at", "notes", "reason", "resolved_by", "resolved_at",
+                   "solution_approved_by", "solution_approved_at")
 
 
 def ticket_rows(cur, user_id: int | None, ticket_id: int | None = None, incident_id: int | None = None) -> list[dict]:
@@ -137,7 +138,7 @@ def ticket_rows(cur, user_id: int | None, ticket_id: int | None = None, incident
     cur.execute(f"""SELECT t.ticket_id, t.title, t.kind, t.status, t.priority, t.incident_id, t.building_id, b.building_code,
                            t.system_type_code, t.equipment, t.team_id, tm.name AS team_name, tm.leader_user_id,
                            tm.manager_user_id, tm.escalate_after_hours, t.escalated_at, t.created_by, t.created_at, t.due_at, t.notes, t.reason, t.resolved_by,
-                           t.resolved_at, o.user_id AS owner_user_id, o.display_name AS owner_name, o.email AS owner_email,
+                           t.resolved_at, t.solution_approved_at, o.user_id AS owner_user_id, o.display_name AS owner_name, o.email AS owner_email,
                            EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.team_id AND m.user_id=%(u)s) AS is_member,
                            EXISTS (SELECT 1 FROM ticket_helpers h WHERE h.ticket_id=t.ticket_id AND h.user_id=%(u)s) AS is_helper,
                            b.timezone AS building_timezone, i.created_at AS incident_at,

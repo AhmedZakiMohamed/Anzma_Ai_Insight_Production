@@ -72,6 +72,7 @@ export type TicketAction =
   | { action: 'assign'; body: { owner_user_id: number; helper_user_ids: number[] } }
   | { action: 'resolve'; body: { reason: string } }
   | { action: 'reopen'; body: { note: string } }
+  | { action: 'solution'; body: { approved: boolean; reason: string } }
   | { action: 'messages'; body: { kind: 'question' | 'answer'; text: string } }
 
 const DONE = { start: 'ticket.done.start', assign: 'ticket.done.assign', resolve: 'ticket.done.resolve', reopen: 'ticket.done.reopen' } as const
@@ -93,7 +94,8 @@ export function useTicketAction(id: number) {
   return useTicketMutation(
     ({ action, body }: TicketAction) =>
       isMock('tickets') ? mockTicketAction(id, action, { ...body }) : request<TicketDetail>(`/tickets/${id}/${action}`, { method: 'POST', body }),
-    (v) => t(v.action === 'messages' ? (v.body.kind === 'question' ? 'ticket.done.ask' : 'ticket.done.answer') : DONE[v.action]),
+    (v) => t(v.action === 'messages' ? (v.body.kind === 'question' ? 'ticket.done.ask' : 'ticket.done.answer')
+      : v.action === 'solution' ? (v.body.approved ? 'ticket.done.approve' : 'ticket.done.unapprove') : DONE[v.action]),
   )
 }
 
