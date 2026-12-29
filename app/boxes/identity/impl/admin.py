@@ -390,6 +390,11 @@ def update_role(connect, principal, authz, role_id: int, changes: dict, scopes: 
             if role["is_system"] and any(key != "permission_codes" for key in changes):
                 raise _refuse(409, "SYSTEM_ROLE_PROTECTED", "Only permissions can be changed on a system role.")
             audit_detail: dict[str, Any] = {"changed_fields": sorted(changes)}
+            if "permission_codes" in changes or "scopes" in changes:
+                # The role as it is now must be within reach too, or a limited manager could empty or narrow it.
+                cur.execute("SELECT building_id,system_type_code FROM role_scopes WHERE role_id=%s", (role_id,))
+                held = [(row["building_id"], row["system_type_code"]) for row in cur.fetchall()]
+                _require_pairs(authz, _permission_rows(cur, role_id), held)
             if "name" in changes:
                 name = (changes["name"] or "").strip()
                 if not name:
@@ -540,6 +545,9 @@ def put_user_access(connect, principal, authz, user_id: int, role_ids: list[int]
             target = cur.fetchone()
             if target is None:
                 raise _refuse(404, "USER_NOT_FOUND", "The user does not exist.")
+            if not rbac.target_within_actor(cur, user_id, authz):
+                raise _refuse(403, "USER_TARGET_PRIVILEGED",
+                              "You cannot manage an account with permissions or scopes you do not hold.")
             cur.execute("SELECT role_id,name,is_system,personal_user_id FROM roles "
                         "WHERE role_id=ANY(%s) ORDER BY role_id", (role_ids,))
             roles = cur.fetchall()
@@ -781,7 +789,7 @@ def update_user(connect, principal, authz, user_id: int, changes: dict, source_i
             conn.close()
 
 
-def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip: str | None) -> dict:
+def delete_user(connect, principal, authz, user_id: int, confirm_email: Any, source_ip: str | None) -> dict:
     conn = None
     try:
         conn = connect()
@@ -791,6 +799,9 @@ def delete_user(connect, principal, user_id: int, confirm_email: Any, source_ip:
             user = cur.fetchone()
             if user is None:
                 raise _refuse(404, "USER_NOT_FOUND", "The user does not exist.")
+            if not rbac.target_within_actor(cur, user_id, authz):
+                raise _refuse(403, "USER_TARGET_PRIVILEGED",
+                              "You cannot manage an account with permissions or scopes you do not hold.")
             if principal.user_id == user_id:
                 raise _refuse(409, "CANNOT_MODIFY_SELF", "You cannot permanently delete your own account.")
             provided_email = confirm_email

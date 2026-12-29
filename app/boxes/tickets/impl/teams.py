@@ -256,7 +256,7 @@ def list_options(cur, authz) -> dict:
 
 def search_people(cur, text: str, authz) -> list[dict]:
     """Name or email of active accounts, for the people fields: nothing but id, name and email leaves."""
-    _require(authz, "teams.manage", "tickets.create")
+    _require(authz, "teams.manage")
     _no_nul(text)
     text = text.strip()
     if not 2 <= len(text) <= 254:

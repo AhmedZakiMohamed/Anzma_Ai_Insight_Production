@@ -252,11 +252,14 @@ def create_invitation(connect, mailer, principal, authz, *, email: str, display_
             conn.close()
 
 
-def revoke_invitation(connect, principal, user_id: int, source_ip: str | None) -> dict:
+def revoke_invitation(connect, principal, authz, user_id: int, source_ip: str | None) -> dict:
     conn = None
     try:
         conn = connect()
         with conn.cursor() as cur:
+            if not rbac.target_within_actor(cur, user_id, authz):
+                raise _refuse(403, "USER_TARGET_PRIVILEGED",
+                              "You cannot manage an account with permissions or scopes you do not hold.")
             cur.execute("""UPDATE account_tokens SET revoked_at=now()
                              WHERE user_id=%s AND purpose='invite' AND used_at IS NULL AND revoked_at IS NULL
                              RETURNING account_token_id""", (user_id,))

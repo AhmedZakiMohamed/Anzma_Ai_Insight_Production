@@ -1,0 +1,124 @@
+{
+  "admin": {
+    "body": {
+      "actions": {
+        "can_answer": true,
+        "can_ask": true,
+        "can_assign": true,
+        "can_reopen": false,
+        "can_resolve": true,
+        "can_start": false
+      },
+      "assignable": [
+        {
+          "email": "char-admin@example.test",
+          "name": "Char Admin",
+          "user_id": "<admin>"
+        }
+      ],
+      "building_code": "DATA-CENTER-ANNEX",
+      "building_id": 2,
+      "created_at": "<now>",
+      "due_at": "<now>",
+      "email_not_sent": false,
+      "equipment": "CRAC 1",
+      "helpers": [],
+      "history": [
+        {
+          "action": "created",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "request",
+          "id": 1
+        },
+        {
+          "action": "started",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "",
+          "id": 2
+        },
+        {
+          "action": "assigned",
+          "actor": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "created_at": "<now>",
+          "detail": "owner: Char Admin",
+          "id": 3
+        }
+      ],
+      "id": 1,
+      "incident_id": null,
+      "kind": "request",
+      "messages": [],
+      "notes": "characterisation",
+      "number": "T-0001",
+      "owner": {
+        "email": "char-admin@example.test",
+        "name": "Char Admin",
+        "user_id": "<admin>"
+      },
+      "priority": "normal",
+      "reason": null,
+      "resolved_at": null,
+      "resolved_by": null,
+      "status": "in_progress",
+      "system_type_code": "HVAC",
+      "team_id": 2,
+      "team_name": "Char Tickets",
+      "title": "Char upgrade"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "not-a-member": {
+    "body": {
+      "detail": {
+        "code": "TICKET_INVALID",
+        "message": "The owner and helpers are active members of the ticket's team."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

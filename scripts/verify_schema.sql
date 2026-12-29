@@ -16,7 +16,10 @@ WITH expected_tables(name) AS (VALUES
   ('connector_manifests'),
   ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit'),
   ('dashboards'),('dashboard_grants'),('dashboard_user_prefs'),
-  ('discovery_class_runs'),('discovery_proposals'),('discovery_item_settings')),
+  ('discovery_class_runs'),('discovery_proposals'),('discovery_item_settings'),
+  ('teams'),('team_members'),('team_rules'),('tickets'),('ticket_helpers'),('ticket_messages'),('ticket_history'),
+  ('ticket_emails'),
+  ('bms_connections'),('bms_connection_tests')),
 expected_views(name) AS (VALUES
   ('v_data_clock'),('v_asset_overview'),('v_incident_overview'),('v_alert_overview'),('v_camera_status'),
   ('v_telemetry_valid'),('v_asset_current_state'),('v_unmapped_external_assets')),

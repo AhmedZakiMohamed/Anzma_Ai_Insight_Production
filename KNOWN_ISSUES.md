@@ -109,3 +109,14 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
   unit tests and the live gate cover it.
 - Critical counts differ by mode: conversation chat counts critical alerts that are not resolved and shows the 24-hour
   critical-events figure separately; router chat and the dashboard tile show only the events figure.
+
+## Ticket system and access checks (2026-12-29)
+- Upgrade note: migration 036 gives `tickets.create` to Operation, Maintenance and Technical. A custom manager role that lacks it can
+  no longer manage users in those roles until an Administrator adds `tickets.create` to it.
+- A queued ticket email can reach someone no longer involved in the ticket: sending re-checks only `tickets.view` scope
+  (`app/boxes/tickets/impl/mail.py`, `_render`).
+- Resolving an incident that has an open ticket answers 409, with the ticket id, also to users who are not its owner or helper
+  (`app/api/alerts_api.py`, `set_incident_status`).
+
+- **Dashboard sharing tests are not run by the integration runner** (`scripts/test/in_container.sh`). Run by hand on 2026-12-29: 39 passed;
+  `test_the_administrator_role_is_not_a_share_target_but_administrator_users_are` fails in its own cleanup (last-administrator guard).

@@ -120,6 +120,9 @@ def store(monkeypatch):
     monkeypatch.setattr(identity, "scope_choices", lambda cur, authz: {"buildings": [{"building_id": 1}, {"building_id": 2}]})
     for name, fake in fakes.items():
         monkeypatch.setattr(da, name, fake, raising=False)
+    s.scopes = {}   # user_id -> scopes; everyone sees everything unless a test narrows it
+    monkeypatch.setattr(identity.rbac, "load_authorization",
+                        lambda cur, user_id: who(user_id, scopes=s.scopes.get(user_id, (Scope(None, None),))))
     return s
 
 
@@ -184,6 +187,15 @@ def test_unknown_building_is_refused(store):
     data = {"title": "Upgrade", "building_id": 9, "system_type_code": None, "equipment": None, "priority": "low",
             "team_id": 7, "notes": ""}
     refused(422, lambda: tickets.create_request(None, data, who(OUTSIDER)))
+
+
+def test_request_the_owner_could_not_open_is_refused(store):
+    store.scopes[DUTY] = (Scope(None, "HVAC"),)
+    data = {"title": "Upgrade", "building_id": 1, "system_type_code": None, "equipment": None, "priority": "low",
+            "team_id": 7, "notes": ""}
+    refused(422, lambda: tickets.create_request(None, data, who(OUTSIDER)))
+    assert not store.tickets and not store.emails
+    assert tickets.create_request(None, {**data, "system_type_code": "HVAC"}, who(OUTSIDER))
 
 
 def test_requester_sees_their_own_request(store):

@@ -46,6 +46,53 @@
     },
     "status": 201
   },
+  "admin-for-tickets": {
+    "body": {
+      "helps_with": "",
+      "is_default": true,
+      "leader": {
+        "email": "char-admin@example.test",
+        "name": "Char Admin",
+        "user_id": "<admin>"
+      },
+      "leader_user_id": 1,
+      "low_hours": 72,
+      "manager": null,
+      "manager_user_id": null,
+      "members": [
+        {
+          "email": "char-admin@example.test",
+          "name": "Char Admin",
+          "user_id": "<admin>"
+        }
+      ],
+      "name": "Char Tickets",
+      "normal_hours": 24,
+      "notes": "",
+      "on_duty_user_id": 1,
+      "role_id": 4,
+      "role_name": "Maintenance",
+      "rules": [
+        {
+          "building_code": "DATA-CENTER-ANNEX",
+          "min_severity": "warning",
+          "system_type_code": "HVAC"
+        }
+      ],
+      "team_id": 2,
+      "urgent_hours": 4,
+      "warnings": [
+        {
+          "code": "ROLE_CANNOT_SEE_INCIDENTS",
+          "message": "The team's role cannot see all the incidents this team receives."
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 201
+  },
   "forbidden-no-permission": {
     "body": {
       "detail": {

@@ -175,3 +175,22 @@ def test_role_edit_inside_the_pairs_or_without_access_change_is_saved(actor, bui
     cur = RoleEdit(role_building=building)
     edit_role(cur, actor, changes)
     assert cur.committed
+
+
+def test_user_access_of_a_target_that_outranks_the_actor_is_refused():
+    cur = Cursor(target=[("incidents.view", B2)])
+    error = refused(lambda: admin.put_user_access(connect(cur), PRINCIPAL, manager(), 2, [], [], [], None))
+    assert error.code == "USER_TARGET_PRIVILEGED" and not cur.writes
+
+
+def test_delete_and_revoke_refuse_a_target_that_outranks_the_actor():
+    for call in (lambda c: admin.delete_user(c, PRINCIPAL, manager(), 2, "t@x.test", None),
+                 lambda c: account_flows.revoke_invitation(c, PRINCIPAL, manager(), 2, None)):
+        cur = Cursor(target=[("incidents.view", B2)])
+        assert refused(lambda: call(connect(cur))).code == "USER_TARGET_PRIVILEGED" and not cur.writes
+
+
+def test_a_role_beyond_the_actors_reach_cannot_be_emptied():
+    cur = RoleEdit(role_building=B2)
+    assert refused(lambda: edit_role(cur, manager(), {"permission_codes": []})).code == "ROLE_SCOPE_ESCALATION"
+    assert not cur.writes and not cur.committed

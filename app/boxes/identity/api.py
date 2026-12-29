@@ -214,7 +214,7 @@ class IdentityAPI(Protocol):
                                  source_ip: str | None) -> dict:
         """Re-issue an invitation (``invite``) or issue a password-reset link (``password_reset``) for a user, and mail it."""
 
-    def admin_revoke_invitation(self, principal: Principal, user_id: int, source_ip: str | None) -> dict:
+    def admin_revoke_invitation(self, principal: Principal, authorization: Any, user_id: int, source_ip: str | None) -> dict:
         """Revoke the open invitation of a user (404 ACCOUNT_INVITE_NOT_FOUND when there is none). The audit row is written either way."""
 
     # ---- administration (step 22d; was SQL in the admin_api handlers). The edge checks the caller's permission and passes the
@@ -254,7 +254,7 @@ class IdentityAPI(Protocol):
     def admin_update_user(self, principal: Principal, authorization: Any, user_id: int, changes: dict, source_ip: str | None) -> dict:
         """Change a user's email, name, status, expiry or roles; disabling also revokes sessions and open links."""
 
-    def admin_delete_user(self, principal: Principal, user_id: int, confirm_email: Any, source_ip: str | None) -> dict:
+    def admin_delete_user(self, principal: Principal, authorization: Any, user_id: int, confirm_email: Any, source_ip: str | None) -> dict:
         """Permanently delete a disabled or pending user after the exact email is confirmed."""
 
     def admin_list_audit(self, action: str | None, actor_user_id: int | None, target_type: str | None, target_id: str | None,

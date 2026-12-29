@@ -128,7 +128,7 @@ class FakeIdentity:
     def admin_issue_account_link(self, principal, authorization, user_id, *, purpose, source_ip):
         return self._call("admin_issue_account_link", {"user_id": user_id, "status": "active", "url": "http://fake/link", "expires_at": "2030-01-01T00:00:00+00:00", "email_status": "sent"}, user_id=user_id, purpose=purpose)
 
-    def admin_revoke_invitation(self, principal, user_id, source_ip):
+    def admin_revoke_invitation(self, principal, authorization, user_id, source_ip):
         return self._call("admin_revoke_invitation", {"status": "revoked"}, user_id=user_id)
 
     def admin_list_permissions(self):
@@ -165,7 +165,7 @@ class FakeIdentity:
     def admin_update_user(self, principal, authorization, user_id, changes, source_ip):
         return self._call("admin_update_user", {**_USER, "user_id": user_id}, user_id=user_id, changes=changes)
 
-    def admin_delete_user(self, principal, user_id, confirm_email, source_ip):
+    def admin_delete_user(self, principal, authorization, user_id, confirm_email, source_ip):
         return self._call("admin_delete_user", {"status": "deleted", "user_id": user_id, "removed": _REMOVED}, user_id=user_id, confirm_email=confirm_email)
 
     def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset,

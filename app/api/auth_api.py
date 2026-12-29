@@ -158,8 +158,8 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         actor = _actor(request)
         if actor is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot manage users.")
-        principal, _ = actor
-        return identity.admin_revoke_invitation(principal, user_id, _client_ip(request))
+        principal, authz = actor
+        return identity.admin_revoke_invitation(principal, authz, user_id, _client_ip(request))
 
     @router.post("/admin/users/{user_id}/password-reset", response_model=AdminAccountLinkResponse)
     def create_password_reset(user_id: int, request: Request):

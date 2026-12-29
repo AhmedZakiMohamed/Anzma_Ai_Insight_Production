@@ -1,0 +1,62 @@
+{
+  "admin": {
+    "body": {
+      "items": [
+        {
+          "building_code": "DATA-CENTER-ANNEX",
+          "building_id": 2,
+          "created_at": "<now>",
+          "due_at": "<now>",
+          "email_not_sent": false,
+          "equipment": "CRAC 1",
+          "id": 1,
+          "incident_id": null,
+          "kind": "request",
+          "number": "T-0001",
+          "owner": {
+            "email": "char-admin@example.test",
+            "name": "Char Admin",
+            "user_id": "<admin>"
+          },
+          "priority": "normal",
+          "resolved_at": null,
+          "status": "new",
+          "system_type_code": "HVAC",
+          "team_id": 2,
+          "team_name": "Char Tickets",
+          "title": "Char upgrade"
+        }
+      ],
+      "total": 1
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

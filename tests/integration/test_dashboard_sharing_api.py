@@ -610,7 +610,9 @@ class DashboardSharingPostgresTests(base.MultipleDashboardsPostgresTests):
             cur.execute(admin._USER_SELECT + " WHERE u.user_id=%s", (self.user_ids[0],))
             shown = summary(cur, cur.fetchone(), actor_id=self.user_ids[2], active_admin_count=2)
         self.assertEqual((shown["dashboards_owned"], shown["dashboards_shared"]), (1, 1))
-        result = admin.delete_user(self.connect, principal, self.user_ids[0], email, "127.0.0.1")
+        authz = SimpleNamespace(permissions={"*"}, allows_scope=lambda *_: True)
+        authz.for_permissions = lambda _codes: authz
+        result = admin.delete_user(self.connect, principal, authz, self.user_ids[0], email, "127.0.0.1")
         self.assertEqual((result["removed"]["dashboards"], result["removed"]["dashboards_shared"], result["removed"]["dashboard_shares"]),
                          (1, 1, 1))
         self.assertEqual(self.api("get", f"/dashboards/{d}").status_code, 404)    # cascade

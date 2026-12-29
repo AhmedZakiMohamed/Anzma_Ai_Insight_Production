@@ -341,8 +341,8 @@ class IdentityImpl:
         return account_flows.issue_account_link(self._connect, self._mailer, principal, authorization, user_id,
                                                 purpose=purpose, source_ip=source_ip)
 
-    def admin_revoke_invitation(self, principal, user_id, source_ip) -> dict:
-        return account_flows.revoke_invitation(self._connect, principal, user_id, source_ip)
+    def admin_revoke_invitation(self, principal, authorization, user_id, source_ip) -> dict:
+        return account_flows.revoke_invitation(self._connect, principal, authorization, user_id, source_ip)
 
     # ---- administration (impl/admin.py, moved from the admin_api handlers in step 22d) ----
     def admin_list_permissions(self) -> dict:
@@ -378,8 +378,8 @@ class IdentityImpl:
     def admin_update_user(self, principal, authorization, user_id, changes, source_ip) -> dict:
         return admin.update_user(self._connect, principal, authorization, user_id, changes, source_ip)
 
-    def admin_delete_user(self, principal, user_id, confirm_email, source_ip) -> dict:
-        return admin.delete_user(self._connect, principal, user_id, confirm_email, source_ip)
+    def admin_delete_user(self, principal, authorization, user_id, confirm_email, source_ip) -> dict:
+        return admin.delete_user(self._connect, principal, authorization, user_id, confirm_email, source_ip)
 
     def admin_list_audit(self, action, actor_user_id, target_type, target_id, occurred_after, occurred_before, limit, offset,
                          exclude_actions=None) -> dict:

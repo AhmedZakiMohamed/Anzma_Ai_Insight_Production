@@ -412,8 +412,14 @@ def test_team_functions_deny_without_the_permission(store):
         assert refused.value.status == 403
 
 
+def test_people_search_needs_team_management(store):
+    with pytest.raises(tickets.TeamError) as refused:
+        tickets.search_people(store.cursor(), "mo", actor("tickets.create"))
+    assert refused.value.status == 403 and not store.searched
+
+
 def test_people_search_returns_only_name_and_email(store):
-    found = tickets.search_people(store.cursor(), "  a%_\\ ", actor("tickets.create"))
+    found = tickets.search_people(store.cursor(), "  a%_\\ ", actor("teams.manage"))
     assert found == [{"user_id": 2, "name": "Mona", "email": "mona@x.test"}]
     assert store.searched == [("%a\\%\\_\\\\%", 10)]
     for short in ("", "a", "  a  ", "x" * 255):
@@ -445,7 +451,7 @@ def test_route_permissions():
     assert rbac.route_permission("POST", "/teams") == "teams.manage"
     assert rbac.route_permission("PATCH", "/teams/3") == "teams.manage"
     assert rbac.route_permission("DELETE", "/teams/3") == "teams.manage"
-    assert rbac.route_permission("GET", "/teams/people") == ("teams.manage", "tickets.create")
+    assert rbac.route_permission("GET", "/teams/people") == "teams.manage"
     assert rbac.route_permission("PUT", "/teams/3") is rbac.UNMAPPED
 
 

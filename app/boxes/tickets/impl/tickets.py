@@ -122,7 +122,13 @@ def create_request(cur, data: dict, authz) -> int:
         raise _invalid("The selected team does not exist.")
     if data["building_id"] not in {b["building_id"] for b in identity.scope_choices(cur, authz)["buildings"]}:
         raise _invalid("The selected building does not exist.")
-    values = {"title": title, "kind": "request", "priority": data["priority"], "building_id": data["building_id"],
+    owner = _default_owner(cur, team)
+    if owner is not None:   # an owner who cannot open the ticket would never hear of it
+        access = identity.rbac.load_authorization(cur, owner).for_permissions(["tickets.view"])
+        if not access.allows_scope(data["building_id"], system):
+            raise _invalid("This team cannot open a ticket for that building and system. "
+                           "Choose a system or another team.")
+    values ={"title": title, "kind": "request", "priority": data["priority"], "building_id": data["building_id"],
               "system_type_code": system, "equipment": equipment or None, "notes": notes}
     return _insert(cur, team, values, authz.user_id)
 

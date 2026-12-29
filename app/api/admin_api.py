@@ -175,8 +175,8 @@ def create_router(identity: IdentityAPI) -> APIRouter:
         actor = _actor(request, "users.manage")
         if actor is None:
             return _error(403, "AUTH_FORBIDDEN", "This account cannot manage users.")
-        principal, _ = actor
-        return identity.admin_delete_user(principal, user_id, body.confirm_email if body is not None else None, _ip(request))
+        principal, authz = actor
+        return identity.admin_delete_user(principal, authz, user_id, body.confirm_email if body is not None else None, _ip(request))
 
     @router.get("/admin/audit", response_model=AdminAuditListResponse)
     def list_audit(request: Request, action: str | None = None, actor_user_id: int | None = None,
