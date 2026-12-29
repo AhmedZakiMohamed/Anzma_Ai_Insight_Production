@@ -213,6 +213,11 @@ def test_request_the_owner_could_not_open_is_refused(store):
     assert tickets.create_request(None, {**data, "system_type_code": "HVAC"}, who(OUTSIDER))
 
 
+def test_request_options_say_which_buildings_allow_no_system(store):
+    options = tickets.request_options(None, who(OUTSIDER, scopes=[Scope(1, "HVAC"), Scope(2, None)]))
+    assert [b["any_system"] for b in options["buildings"]] == [False, True]
+
+
 def test_requester_sees_their_own_request(store):
     data = {"title": "Upgrade", "building_id": 1, "system_type_code": None, "equipment": None, "priority": "low",
             "team_id": 7, "notes": ""}

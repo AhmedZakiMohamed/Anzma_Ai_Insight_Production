@@ -11,7 +11,7 @@ Rules: `DESIGN.md` §6-§8 and the decisions in `docs/plans/work-orders/2026-12-
 | Route | Body / query | Returns |
 |---|---|---|
 | `GET /tickets` | `mine`, `status`, `incident_id`, `limit`, `offset` | `{items: [Ticket], total}` |
-| `GET /tickets/options` (needs `tickets.create`) | | `{teams: [{id,name}], buildings, system_types}` (buildings/system_types as in `/teams/options`) |
+| `GET /tickets/options` (needs `tickets.create`) | | `{teams: [{id,name}], buildings, system_types}` (buildings/system_types as in `/teams/options`; each building also has `any_system`: whether a request may name no system) |
 | `GET /tickets/{id}` | | `TicketDetail` |
 | `POST /tickets` | `{title, building_id, system_type_code, equipment, priority, team_id, notes}` (`equipment` free text or null) | `TicketDetail` |
 | `POST /tickets/{id}/start` | | `TicketDetail` (owner or helper; `new` to `in_progress`) |

@@ -343,8 +343,10 @@ def add_message(cur, ticket_id: int, kind: str, text: str, authz) -> None:
 
 
 def request_options(cur, authz) -> dict:
-    """The request form's choices: every team's id and name, buildings and systems inside the caller's scope."""
+    """The request form's choices: every team's id and name, buildings and systems inside the caller's scope. ``any_system``:
+    whether a request for that building may name no system."""
     if not authz.allows("tickets.create"):
         raise _forbidden()
-    return {"teams": [{"id": t["team_id"], "name": t["name"]} for t in da.team_rows(cur)],
-            **identity.scope_choices(cur, authz)}
+    choices = identity.scope_choices(cur, authz)
+    return {"teams": [{"id": t["team_id"], "name": t["name"]} for t in da.team_rows(cur)], **choices,
+            "buildings": [{**b, "any_system": authz.allows_scope(b["building_id"], None)} for b in choices["buildings"]]}

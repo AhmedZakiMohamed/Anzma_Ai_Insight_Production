@@ -3,11 +3,13 @@
     "body": {
       "buildings": [
         {
+          "any_system": true,
           "building_code": "DATA-CENTER-ANNEX",
           "building_id": 2,
           "name": "Data Center Annex"
         },
         {
+          "any_system": true,
           "building_code": "MAIN-TOWER",
           "building_id": 1,
           "name": "Main Tower"

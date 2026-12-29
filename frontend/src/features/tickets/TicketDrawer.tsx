@@ -151,7 +151,7 @@ function Body({ ticket }: { ticket: TicketDetail }) {
           <ul className="space-y-1.5 text-sm">
             {ticket.history.map((h) => (
               <li key={h.id}>
-                <span className="font-medium">{h.action}</span>
+                <span className="font-medium">{t(`ticket.history.${h.action}` as Parameters<typeof t>[0])}</span>
                 <span className="text-muted"> · {h.actor ? personName(h.actor) : t('common.na')} · <RelativeTime iso={h.created_at} /></span>
                 {h.detail !== null && h.detail !== '' && <div className="break-words"><SafeValue value={h.detail} /></div>}
               </li>

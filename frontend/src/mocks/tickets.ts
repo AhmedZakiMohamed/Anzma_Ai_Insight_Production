@@ -57,7 +57,7 @@ export async function mockTicket(id: number): Promise<TicketDetail> {
 export async function mockTicketOptions(): Promise<TicketOptions> {
   await gate()
   const o = await mockScopeOptions()
-  return { teams: TEAMS, buildings: o.buildings, system_types: o.system_types }
+  return { teams: TEAMS, buildings: o.buildings.map((b) => ({ ...b, any_system: true })), system_types: o.system_types }
 }
 export async function mockCreateTicket(body: TicketRequestBody): Promise<TicketDetail> {
   await gate()

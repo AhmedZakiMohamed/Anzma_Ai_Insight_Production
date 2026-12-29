@@ -71,7 +71,7 @@ export interface TicketList {
 /** GET /tickets/options (buildings and system_types as in /teams/options). */
 export interface TicketOptions {
   teams: { id: number; name: string }[]
-  buildings: { building_id: number; building_code: string | null; name: string | null }[]
+  buildings: { building_id: number; building_code: string | null; name: string | null; any_system: boolean }[]
   system_types: { code: string }[]
 }
 export interface TicketRequestBody {

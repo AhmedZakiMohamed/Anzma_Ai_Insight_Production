@@ -54,6 +54,10 @@ function Form({ draft: d, set, onCancel, onCreated }: {
   const create = useCreateRequest()
   const errors = touched ? requestErrors(d) : {}
   const o = options.data
+  // A system-limited user may not name "no system", so it is not offered and the first system stands in.
+  const chosen = o?.buildings.filter((b) => !d.buildingId || String(b.building_id) === d.buildingId) ?? []
+  const anySystem = chosen.every((b) => b.any_system)
+  const system = d.system || (anySystem ? '' : o?.system_types[0]?.code ?? '')
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
@@ -61,7 +65,7 @@ function Form({ draft: d, set, onCancel, onCreated }: {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
-    create.mutate(requestBody(d), { onSuccess: (r) => onCreated(r.id) })
+    create.mutate(requestBody({ ...d, system }), { onSuccess: (r) => onCreated(r.id) })
   }
   return (
     <form ref={form} onSubmit={submit} noValidate className="grid gap-4">
@@ -85,8 +89,8 @@ function Form({ draft: d, set, onCancel, onCreated }: {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-system`} label={t('ticket.field.system')}>
           <Choice
-            id={`${id}-system`} value={d.system || NONE} onChange={(v) => set({ system: v === NONE ? '' : v })}
-            options={[{ value: NONE, label: t('ticket.request.anySystem') }, ...(o?.system_types.map((s) => ({ value: s.code, label: systemLabel(s.code) })) ?? [])]}
+            id={`${id}-system`} value={system || NONE} onChange={(v) => set({ system: v === NONE ? '' : v })}
+            options={[...(anySystem ? [{ value: NONE, label: t('ticket.request.anySystem') }] : []), ...(o?.system_types.map((s) => ({ value: s.code, label: systemLabel(s.code) })) ?? [])]}
           />
         </Field>
         <Field id={`${id}-priority`} label={t('ticket.field.priority')}>

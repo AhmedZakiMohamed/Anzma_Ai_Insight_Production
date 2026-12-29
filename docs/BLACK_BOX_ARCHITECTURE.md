@@ -22,7 +22,7 @@ This is the one place that says what the code is **now**; the sections below kee
 | identity | 3.3.0 | dashboards | 3.0.0 |
 | model | 1.3.0 | ingestion | 1.9.0 |
 | analytics | 1.0.0 | discovery | 2.2.0 |
-| tickets | 1.5.0 | | |
+| tickets | 1.6.0 | | |
 
 **Tickets box (2026-12-28; the newest box; design `docs/plans/specs/tickets/DESIGN.md`; DB 4.5.0; migration `036_tickets.sql`).** `app/boxes/tickets/{api.py, types.py, impl/}`, HTTP edge `app/api/tickets_api.py` (`/teams`, `/teams/people|roles|options`, `/tickets...`), SQL in `app/boxes/db/impl/ticket_rows.py`; may import config, db, identity. It holds ticket teams and tickets (`open_incident_tickets` runs on the app's timer, `app/shell/app.py`). The shell hands `alerts_api` a lookup so an incident with an open ticket cannot be resolved (409), and the routes resolve the incident through the Alerts API, so neither box imports the other. A team's authority is one existing role; roles are granted and revoked through the Identity box on the caller's cursor, only by an actor who may assign that role, and a team takes back only a role it gave (`team_members.role_granted`). Team changes are audited.
 
