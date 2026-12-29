@@ -9,6 +9,8 @@ from app.boxes.identity import api as identity
 from app.boxes.tickets.types import TeamError, TeamInput
 
 SEVERITIES = ("info", "warning", "critical")
+WHEN = ("always", "working", "outside")
+SLOTS = ("working_user_id", "outside_user_id")
 MAX_HOURS = 8760
 MAX_MEMBERS, MAX_RULES, MAX_PEOPLE = 200, 100, 10
 _NOT_FOUND = (404, "TEAM_NOT_FOUND", "The team does not exist.")
@@ -47,7 +49,7 @@ def _members_of(cur, team_ids: list[int]) -> dict[int, dict[int, bool]]:
 
 
 def _keys(rules: list[dict]) -> list[tuple]:
-    return [(r["building_id"], r["system_type_code"], r["min_severity"]) for r in rules]
+    return [(r["building_id"], r["system_type_code"], r["min_severity"], r.get("when", "always")) for r in rules]
 
 
 def _load(cur, team_id: int, authz) -> tuple[dict, dict[int, bool], list[dict]]:
@@ -62,20 +64,23 @@ def _load(cur, team_id: int, authz) -> tuple[dict, dict[int, bool], list[dict]]:
 def _resolve_rules(cur, rules) -> list[tuple]:
     if len(rules) > MAX_RULES:
         raise _invalid(f"A team takes at most {MAX_RULES} rules.")
-    wanted = [(r.get("building_code"), r.get("system_type_code"), r.get("min_severity")) for r in rules]
+    wanted = [(r.get("building_code"), r.get("system_type_code"), r.get("min_severity"), r.get("when", "always"))
+              for r in rules]
     _no_nul(*(text for row in wanted for text in row))
-    buildings = da.building_ids_by_code(cur, [b for b, _, _ in wanted if b is not None])
-    systems = da.known_system_codes(cur, [s for _, s, _ in wanted if s is not None])
+    buildings = da.building_ids_by_code(cur, [b for b, *_ in wanted if b is not None])
+    systems = da.known_system_codes(cur, [s for _, s, *_ in wanted if s is not None])
     out = []
-    for building, system, severity in wanted:
+    for building, system, severity, when in wanted:
         if building is not None and building not in buildings:
             raise _invalid("The selected building does not exist.")
         if system is not None and system not in systems:
             raise _invalid("The selected system type does not exist.")
         if severity not in SEVERITIES:
             raise _invalid("The lowest severity is info, warning or critical.")
-        out.append((buildings.get(building), system, severity))
-    if len({(b, s) for b, s, _ in out}) != len(out):
+        if when not in WHEN:
+            raise _invalid("A rule applies always, in working hours or outside working hours.")
+        out.append((buildings.get(building), system, severity, when))
+    if len({(b, s) for b, s, *_ in out}) != len(out):
         raise _invalid("Each building and system pair can appear once.")
     return out
 
@@ -98,6 +103,26 @@ def _check_fields(team: TeamInput) -> None:
         raise _invalid(f"List each member once, at most {MAX_MEMBERS}.")
     if team.on_duty_user_id is not None and team.on_duty_user_id not in team.members:
         raise _invalid("The person on duty must be a member of the team.")
+    if not 0 <= team.escalate_after_hours <= MAX_HOURS:
+        raise _invalid(f"The escalation delay is 0 to {MAX_HOURS} hours.")
+    days = [s.get("weekday") for s in team.schedule]
+    if len(set(days)) != len(days) or not set(days) <= set(range(1, 8)):
+        raise _invalid("The schedule lists each weekday (1 to 7) at most once.")
+    if any(s.get(k) is not None and s[k] not in team.members for s in team.schedule for k in SLOTS):
+        raise _invalid("Only members of the team can be on the schedule.")
+
+
+def _slots(schedule) -> list[tuple]:
+    """(weekday, working, outside) of the days that name someone."""
+    rows = ((s["weekday"], *(s.get(k) for k in SLOTS)) for s in schedule)
+    return sorted((r for r in rows if r[1:] != (None, None)), key=lambda r: r[0])
+
+
+def _schedule_of(cur, team_ids: list[int]) -> dict[int, list[dict]]:
+    found: dict[int, list[dict]] = {i: [] for i in team_ids}
+    for row in da.team_schedule_rows(cur, team_ids):
+        found[row["team_id"]].append({k: row[k] for k in ("weekday", *SLOTS)})
+    return found
 
 
 def save_team(cur, team: TeamInput, authz, *, remove_role: bool = False, source_ip: str | None = None) -> int:
@@ -108,9 +133,10 @@ def save_team(cur, team: TeamInput, authz, *, remove_role: bool = False, source_
     da.lock_teams(cur)
     if remove_role:
         identity.lock_administrators(cur)
-    old, old_members, old_rules = None, {}, []
+    old, old_members, old_rules, old_schedule = None, {}, [], []
     if team.team_id is not None:
         old, old_members, old_rules = _load(cur, team.team_id, authz)
+        old_schedule = _schedule_of(cur, [team.team_id])[team.team_id]
     if identity.role_access(cur, team.role_id) is None:
         raise _invalid("Choose an existing role as the team's authority.", "TEAM_ROLE_INVALID")
     same_role = old is not None and old["role_id"] == team.role_id
@@ -152,17 +178,21 @@ def save_team(cur, team: TeamInput, authz, *, remove_role: bool = False, source_
             granted[user_id] = identity.grant_role(cur, authz, user_id, team.role_id, team_id=team_id, source_ip=source_ip)
     da.set_team_members(cur, team_id, granted)
     da.set_team_rules(cur, team_id, rules)
+    slots = _slots(team.schedule)
+    da.set_team_schedule(cur, team_id, slots)
 
     if old is not None:
         leaving = [u for u, given in old_members.items() if given and not (same_role and u in granted)]
         _release_role(cur, authz, leaving, old["role_id"], team_id, remove_role, source_ip)
 
-    changed = sorted(c for c in values if c != "team_id" and c not in ("members", "rules")
+    changed = sorted(c for c in values if c != "team_id" and c not in ("members", "rules", "schedule")
                      and (old is None or old[c] != values[c]))
     if old is None or set(old_members) != set(members):
         changed = sorted(changed + ["members"])
     if old is None or set(_keys(old_rules)) != set(rules):
         changed = sorted(changed + ["rules"])
+    if _slots(old_schedule) != slots:
+        changed = sorted(changed + ["schedule"])
     identity.record_audit(cur, authz, action="team.created" if old is None else "team.updated", target_type="team",
                           target_id=team_id, detail={"team_id": team_id, "name": values["name"], "changed_fields": changed},
                           source_ip=source_ip)
@@ -185,7 +215,11 @@ def update_team(cur, team_id: int, changes: dict, authz, *, remove_role: bool = 
     row, members, rules = _load(cur, team_id, authz)
     current = {k: row[k] for k in TeamInput.__dataclass_fields__ if k in row}
     current.update(team_id=team_id, members=list(members),
-                   rules=[{k: r[k] for k in ("building_code", "system_type_code", "min_severity")} for r in rules])
+                   rules=[{k: r[k] for k in ("building_code", "system_type_code", "min_severity", "when")} for r in rules])
+    # a member who is leaving drops off the stored schedule (that slot falls back to "on duty now")
+    kept = set(changes.get("members", members))
+    current["schedule"] = [{k: v if k == "weekday" or v in kept else None for k, v in day.items()}
+                           for day in _schedule_of(cur, [team_id])[team_id]]
     return save_team(cur, TeamInput(**{**current, **changes, "team_id": team_id}), authz, remove_role=remove_role,
                      source_ip=source_ip)
 
@@ -225,7 +259,7 @@ def list_teams(cur, authz) -> list[dict]:
     _require(authz, "teams.manage")
     rows = da.team_rows(cur)
     ids = [r["team_id"] for r in rows]
-    rules, members = _rules_of(cur, ids), _members_of(cur, ids)
+    rules, members, schedules = _rules_of(cur, ids), _members_of(cur, ids), _schedule_of(cur, ids)
     rows = [r for r in rows if _in_scope(authz, r["is_default"], _keys(rules[r["team_id"]]))]
     wanted = {u for r in rows for u in members[r["team_id"]]}
     wanted |= {r[c] for r in rows for c in ("leader_user_id", "manager_user_id") if r[c] is not None}
@@ -237,7 +271,9 @@ def list_teams(cur, authz) -> list[dict]:
         out.append({**row,
                     "members": [people[u] for u in members[team_id] if u in people],
                     "leader": people.get(row["leader_user_id"]), "manager": people.get(row["manager_user_id"]),
-                    "rules": [{k: r[k] for k in ("building_code", "system_type_code", "min_severity")} for r in rules[team_id]],
+                    "rules": [{k: r[k] for k in ("building_code", "system_type_code", "min_severity", "when")}
+                              for r in rules[team_id]],
+                    "schedule": schedules[team_id],
                     "warnings": _warnings(identity.role_access(cur, row["role_id"]), rules[team_id], row["is_default"])})
     return out
 

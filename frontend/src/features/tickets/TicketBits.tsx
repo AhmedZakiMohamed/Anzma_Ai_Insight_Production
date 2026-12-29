@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleDashed, CircleDot, MailWarning, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, CircleCheck, CircleDashed, CircleDot, MailWarning, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { TicketPriority, TicketStatus } from '@/api/models/tickets'
 import { formatDateTime, formatDuration } from '@/lib/format'
@@ -20,6 +20,10 @@ export function PriorityLabel({ priority }: { priority: TicketPriority }) {
       {t(`ticket.priority.${priority}`)}
     </span>
   )
+}
+
+export function Escalated() {
+  return <span className="inline-flex items-center gap-1 font-medium text-critical"><ArrowUpCircle className="size-3.5" aria-hidden />{t('ticket.escalated')}</span>
 }
 
 export function EmailNotSent() {

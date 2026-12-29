@@ -43,3 +43,10 @@ scope. A ticket with no system needs a scope that covers all systems.
 ## Notes
 - Resolve is allowed from `new` as well as `in_progress`.
 - `building_id` in `POST /tickets` is the number from `/tickets/options` `buildings[].building_id`.
+
+## Stage 3 additions (migration 037, additive)
+
+- Team (`GET/POST/PATCH /teams`): `escalate_after_hours` (0 to 8760, default 0); `schedule` = `[{weekday 1..7 (1 = Monday),
+  working_user_id|null, outside_user_id|null}]`, members only, replaces the whole schedule; each rule has
+  `when`: `always` (default) | `working` | `outside`.
+- Ticket (every ticket response): `escalated` (boolean).

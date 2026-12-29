@@ -34,6 +34,7 @@ class Store:
         self.teams: dict[int, dict] = {}
         self.members: dict[int, set[int]] = {}
         self.rules: dict[int, list[tuple]] = {}
+        self.schedules: dict[int, list[tuple]] = {}
         self.audit: list = []
         self.searched: list = []
         self.granted: dict[tuple[int, int], bool] = {}   # team_members.role_granted by (team, user)
@@ -158,8 +159,11 @@ def store(monkeypatch):
                                               for i in ids for u in sorted(s.members[i])],
         "set_team_members": set_members,
         "team_rule_rows": lambda cur, ids: [{"team_id": i, "building_id": b, "building_code": code.get(b),
-                                             "system_type_code": t, "min_severity": m}
-                                            for i in ids for b, t, m in s.rules[i]],
+                                             "system_type_code": t, "min_severity": m, "when": w}
+                                            for i in ids for b, t, m, w in s.rules[i]],
+        "team_schedule_rows": lambda cur, ids: [{"team_id": i, "weekday": d, "working_user_id": w, "outside_user_id": o}
+                                                for i in ids for d, w, o in s.schedules.get(i, [])],
+        "set_team_schedule": lambda cur, i, slots: s.schedules.__setitem__(i, list(slots)),
         "set_team_rules": lambda cur, i, rules: s.rules.__setitem__(i, list(rules)),
         "team_people": lambda cur, ids: [{"user_id": u, "display_name": s.users[u][0], "email": s.users[u][1],
                                           "active": s.users[u][2] == "active"} for u in ids if u in s.users],

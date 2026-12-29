@@ -16,7 +16,7 @@ import { t, tf } from '@/lib/i18n'
 import { personName } from '../teams/teamLogic'
 import { AssignForm } from './AssignForm'
 import { TextAction } from './TextAction'
-import { DueCountdown, EmailNotSent, PriorityLabel, TicketStatusLabel } from './TicketBits'
+import { DueCountdown, EmailNotSent, Escalated, PriorityLabel, TicketStatusLabel } from './TicketBits'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -157,6 +157,7 @@ export function TicketDrawer({ id, onClose, onCloseFocus }: {
                 <>
                   <TicketStatusLabel status={ticket.status} />
                   <PriorityLabel priority={ticket.priority} />
+                  {ticket.escalated && <Escalated />}
                   {ticket.email_not_sent && <EmailNotSent />}
                 </>
               ) : t('ticket.detail.description')}

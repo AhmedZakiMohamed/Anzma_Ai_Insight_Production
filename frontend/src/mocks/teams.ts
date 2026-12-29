@@ -47,7 +47,7 @@ export async function mockSaveTeam(id: number | null, patch: TeamPatch | TeamBod
   await gate()
   const old = teams.find((t) => t.team_id === id)
   const { members, remove_role: _, ...rest } = patch as TeamPatch
-  const merged = { members: [], rules: [], ...old, ...rest } as Team
+  const merged = { members: [], rules: [], schedule: [], escalate_after_hours: 0, ...old, ...rest } as Team
   if (members) merged.members = members.flatMap((m) => person(m) ?? [])
   const role = (await mockRoles()).items.find((r) => r.role_id === merged.role_id)
   const can = (code: string) => !!role?.permission_codes.includes(code)

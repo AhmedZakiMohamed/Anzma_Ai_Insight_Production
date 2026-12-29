@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class TeamInput:
     """The team form (DESIGN.md section 5). ``team_id`` None = a new team. ``rules`` = what the team gets:
-    {"building_code": str | None, "system_type_code": str | None, "min_severity": "info" | "warning" | "critical"}."""
+    {"building_code": str | None, "system_type_code": str | None, "min_severity": "info" | "warning" | "critical", "when": "always" | "working" | "outside" (default always)}.
+    ``schedule``: {"weekday": 1 (Monday) to 7, "working_user_id": int | None, "outside_user_id": int | None}."""
     name: str
     role_id: int
     urgent_hours: int
@@ -23,6 +24,8 @@ class TeamInput:
     is_default: bool = False
     notes: str = ""
     team_id: int | None = None
+    escalate_after_hours: int = 0
+    schedule: Sequence[dict] = field(default_factory=tuple)
 
 
 class TeamError(Exception):

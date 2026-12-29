@@ -4,9 +4,10 @@ the read needs; a ticket or team outside it is absent, never "refused". People l
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 from app.boxes.db import api as da
-from app.boxes.tickets.impl.tickets import _load, _people, _summary, _visible, request_options
+from app.boxes.tickets.impl.tickets import _load, _people, _summary, _visible, request_options, scheduled_user
 from app.boxes.tickets.types import TeamError
 
 SIMILAR = 3
@@ -19,6 +20,26 @@ def _meet(*values) -> bool:
 
 def _shown(row: dict) -> dict:
     return {**_summary(row), "owner": row["owner_name"]}
+
+
+def _on_duty(cur, authz, team: dict, schedule: list[dict], rules: list[dict], buildings: list[dict],
+             building_id: int | None) -> str | None:
+    """Who is on duty now. A schedule goes by building time, so where the answers differ each building is named."""
+    ruled = {r["building_id"] for r in rules if r["team_id"] == team["team_id"]}
+    places = [b for b in buildings if schedule and authz.allows_building(b["building_id"])
+              and (b["building_id"] == building_id if building_id is not None
+                   else not ruled or None in ruled or b["building_id"] in ruled)]
+    now, found = datetime.now(timezone.utc), {}
+    for place in places or [None]:
+        scheduled = scheduled_user(cur, team["team_id"], schedule, place, now) if place else None
+        wanted = [u for u in (scheduled, team["on_duty_user_id"]) if u is not None]
+        people = _people(cur, wanted)
+        name = next((people[u]["display_name"] for u in wanted if u in people and people[u]["active"]), None)
+        if name is not None:
+            found.setdefault(name, []).append(place and place["building_code"])
+    if len(found) < 2:
+        return next(iter(found), None)
+    return ", ".join(f"{name} ({', '.join(codes)})" for name, codes in found.items())
 
 
 def _handlers(cur, authz, building_id: int | None, system: str | None) -> list[dict]:
@@ -34,12 +55,13 @@ def _handlers(cur, authz, building_id: int | None, system: str | None) -> list[d
     if authz.is_unrestricted and building_id is None and system is None:
         handling |= {t["team_id"] for t in teams} - ruled
     chosen = [t for t in teams if t["team_id"] in handling] or [t for t in teams if t["is_default"]]   # default only when no rule team
-    people = _people(cur, [t["on_duty_user_id"] for t in chosen if t["on_duty_user_id"] is not None])
+    schedule = da.team_schedule_rows(cur, [t["team_id"] for t in chosen]) if chosen else []
+    buildings = da.building_schedule_rows(cur) if schedule else []
     out = []
     for team in chosen:
-        person = people.get(team["on_duty_user_id"])
+        days = [s for s in schedule if s["team_id"] == team["team_id"]]
         out.append({"team_id": team["team_id"], "name": team["name"], "helps_with": team["helps_with"],
-                    "on_duty": person["display_name"] if person and person["active"] else None,
+                    "on_duty": _on_duty(cur, authz, team, days, rules, buildings, building_id),
                     "by_rule": team["team_id"] in handling})
     return out
 

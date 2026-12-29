@@ -54,7 +54,7 @@ DB.execute("""UPDATE buildings SET building_code = CASE name
 for _m in ("013_building_code_required", "014_event_catalogue_pairing",
            "014_operational_analysis_events", "015_identity_lock", "017_users_roles_rbac",
            "018_user_sessions", "019_account_tokens", "020_dashboard_layouts",
-           "036_tickets"):   # resolving an incident also looks for its ticket
+           "036_tickets", "037_ticket_escalation"):   # resolving an incident also looks for its ticket
     DB.execute(sql_file(f"db/migrations/{_m}.sql"))
 
 TEST_USER_TOKEN = secrets.token_urlsafe(32)

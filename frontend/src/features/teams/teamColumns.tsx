@@ -33,7 +33,7 @@ export const teamColumns = (buildingNames: Map<string, string>): Column<Team>[] 
     hideBelow: 'lg',
     className: 'w-full max-w-0 min-w-48',
     cell: (r) => truncated(
-      r.rules.map((x) => `${tf('scope.pair', { building: buildingLabel(x.building_code, buildingNames), system: systemLabel(x.system_type_code) })} (${t(`teams.severity.${x.min_severity}`)})`).join('; ')
+      r.rules.map((x) => `${tf('scope.pair', { building: buildingLabel(x.building_code, buildingNames), system: systemLabel(x.system_type_code) })} (${t(`teams.severity.${x.min_severity}`)}${x.when === 'always' ? '' : `, ${t(`teams.when.${x.when}`)}`})`).join('; ')
       || t('teams.gets.none'),
     ),
   },

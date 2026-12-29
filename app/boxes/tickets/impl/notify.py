@@ -67,6 +67,12 @@ def due_email(kind: str, title: str, number: str, name: str, due: datetime, link
                    "Due", _time(due), link)
 
 
+def escalated_email(kind: str, title: str, number: str, name: str, due: datetime, link: str = ""):
+    """To the team manager."""
+    return _notice("Escalated", f"This {kind} is not resolved after its due time.", kind, title, number, name,
+                   "Due", _time(due), link)
+
+
 def reopened_email(kind: str, title: str, number: str, name: str, note: str, link: str = ""):
     return _notice("Reopened", f"This {kind} was reopened.", kind, title, number, name, "Note", note, link)
 

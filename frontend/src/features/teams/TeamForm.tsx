@@ -14,11 +14,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { t, tf } from '@/lib/i18n'
 import { PeopleField } from './PeopleField'
 import { RoleQuestionDialog } from './RoleQuestionDialog'
-import { createBody, draftOf, emptyDraft, LIMITS, losingRole, patchBody, personName, validateDraft, type Draft, type DraftError } from './teamLogic'
+import { createBody, draftOf, dropFromSchedule, emptyDraft, LIMITS, losingRole, patchBody, personName, setSlot, validateDraft, WEEKDAYS, type Draft, type DraftError } from './teamLogic'
 
 const ALL = '__all__'
 const NOBODY = '__none__'
 const SEVERITIES = ['info', 'warning', 'critical'] as const
+const WHEN = ['always', 'working', 'outside'] as const
+const SLOTS = [['working_user_id', 'working'], ['outside_user_id', 'outside']] as const
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -116,6 +118,11 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
   const helps = fieldAria(`${id}-helps`, message(errors.helpsWith, LIMITS.helpsWith), t('teams.field.helpsWith.hint'))
   const role = fieldAria(`${id}-role`, message(errors.role), noUsers ?? t('teams.field.role.hint'))
   const notes = fieldAria(`${id}-notes`, message(errors.notes, LIMITS.notes))
+  const escalate = fieldAria(
+    `${id}-escalate`,
+    touched && errors.escalate ? tf('teams.error.delay', { max: LIMITS.hours }) : undefined,
+    t('teams.field.escalate.hint'),
+  )
   const losing = base ? losingRole(d, base) : []
 
   return (
@@ -149,7 +156,7 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
           <PeopleField
             label={t('teams.field.members')} chosen={d.members} disabledReason={noUsers ?? (d.members.length >= LIMITS.members ? tf('teams.members.max', { max: LIMITS.members }) : undefined)}
             onPick={(p) => set({ members: [...d.members, p] })}
-            onRemove={(p) => set({ members: d.members.filter((m) => m.user_id !== p.user_id), onDutyId: d.onDutyId === p.user_id ? null : d.onDutyId })}
+            onRemove={(p) => set({ members: d.members.filter((m) => m.user_id !== p.user_id), onDutyId: d.onDutyId === p.user_id ? null : d.onDutyId, schedule: dropFromSchedule(d.schedule, p.user_id) })}
           />
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-duty`}>{t('teams.field.onDuty')}</Label>
@@ -163,6 +170,33 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
           </div>
           <PeopleField label={t('teams.field.leader')} chosen={d.leader ? [d.leader] : []} onPick={(p) => set({ leader: p })} onRemove={() => set({ leader: null })} />
           <PeopleField label={t('teams.field.manager')} chosen={d.manager ? [d.manager] : []} onPick={(p) => set({ manager: p })} onRemove={() => set({ manager: null })} />
+        </Section>
+
+        <Section title={t('teams.section.schedule')}>
+          <p className="text-xs text-muted">{t('teams.schedule.hint')}</p>
+          <ul className="space-y-2">
+            {WEEKDAYS.map((day) => {
+              const name = t(`teams.weekday.${day}`)
+              const slot = d.schedule.find((s) => s.weekday === day)
+              return (
+                <li key={day} className="flex flex-wrap items-center gap-2">
+                  <span className="w-24 text-sm">{name}</span>
+                  {SLOTS.map(([key, when]) => (
+                    <Select
+                      key={key} value={String(slot?.[key] ?? NOBODY)}
+                      onValueChange={(v) => set({ schedule: setSlot(d.schedule, day, key, v === NOBODY ? null : Number(v)) })}
+                    >
+                      <SelectTrigger size="sm" aria-label={`${name}, ${t(`teams.when.${when}`)}`} className="min-w-44 flex-1"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NOBODY}>{`${t(`teams.when.${when}`)}: ${t('teams.schedule.fallback')}`}</SelectItem>
+                        {d.members.map((m) => <SelectItem key={m.user_id} value={String(m.user_id)}>{`${t(`teams.when.${when}`)}: ${personName(m)}`}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  ))}
+                </li>
+              )
+            })}
+          </ul>
         </Section>
 
         <Section title={t('teams.section.gets')}>
@@ -192,6 +226,10 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
                       <SelectTrigger size="sm" aria-label={`${t('teams.field.minSeverity')}, ${row}`} className="min-w-40"><SelectValue /></SelectTrigger>
                       <SelectContent>{SEVERITIES.map((s) => <SelectItem key={s} value={s}>{t(`teams.severity.${s}`)}</SelectItem>)}</SelectContent>
                     </Select>
+                    <Select value={r.when} onValueChange={(v) => setRule(i, { when: v as TeamRule['when'] })}>
+                      <SelectTrigger size="sm" aria-label={`${t('teams.field.when')}, ${row}`} className="min-w-40"><SelectValue /></SelectTrigger>
+                      <SelectContent>{WHEN.map((w) => <SelectItem key={w} value={w}>{t(`teams.when.${w}`)}</SelectItem>)}</SelectContent>
+                    </Select>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t('teams.rule.remove')}, ${row}`} onClick={() => set({ rules: d.rules.filter((_, k) => k !== i) })}>
                       <Trash2 aria-hidden />
                     </Button>
@@ -204,7 +242,7 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
           {message(errors.rules) && <p role="alert" tabIndex={-1} aria-invalid className="text-xs text-critical">{message(errors.rules)}</p>}
           <Button
             type="button" variant="outline" size="sm" disabled={d.rules.length >= LIMITS.rules}
-            onClick={() => set({ rules: [...d.rules, { building_code: buildings[0] ?? null, system_type_code: null, min_severity: 'warning' }] })}
+            onClick={() => set({ rules: [...d.rules, { building_code: buildings[0] ?? null, system_type_code: null, min_severity: 'warning', when: 'always' }] })}
           >
             <Plus aria-hidden />
             {t('teams.rule.add')}
@@ -223,6 +261,11 @@ export function TeamForm({ team, onDirty, onCreated, onDeleted, onCancel }: {
                 </div>
               )
             })}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-escalate`}>{t('teams.field.escalate')}</Label>
+            <Input {...escalate.aria} name="escalate-after-hours" type="number" inputMode="numeric" min={0} max={LIMITS.hours} autoComplete="off" value={d.escalate} onChange={(e) => set({ escalate: e.target.value })} />
+            {escalate.note}
           </div>
         </Section>
 

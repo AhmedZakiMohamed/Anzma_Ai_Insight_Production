@@ -17,7 +17,7 @@ WITH expected_tables(name) AS (VALUES
   ('discovery_runs'),('discovery_raw_nodes'),('discovery_tree_nodes'),('discovery_audit'),
   ('dashboards'),('dashboard_grants'),('dashboard_user_prefs'),
   ('discovery_class_runs'),('discovery_proposals'),('discovery_item_settings'),
-  ('teams'),('team_members'),('team_rules'),('tickets'),('ticket_helpers'),('ticket_messages'),('ticket_history'),
+  ('teams'),('team_members'),('team_rules'),('team_schedule'),('tickets'),('ticket_helpers'),('ticket_messages'),('ticket_history'),
   ('ticket_emails'),
   ('bms_connections'),('bms_connection_tests')),
 expected_views(name) AS (VALUES
@@ -47,6 +47,7 @@ expected_indexes(name) AS (VALUES
   ('dashboard_grants_pkey'),('uq_dashboard_grants_user'),('uq_dashboard_grants_role'),('idx_dashboard_grants_user'),
   ('idx_dashboard_grants_role'),('dashboard_user_prefs_pkey')),
 expected_columns(tbl, col) AS (VALUES
+  ('teams','escalate_after_hours'),('team_rules','applies_when'),('tickets','escalated_at'),
   ('inventory_snapshot_assets','holds_points'),('inventory_snapshot_assets','role'),('inventory_snapshot_assets','system'),
   ('inventory_snapshot_assets','category'),('inventory_snapshot_assets','safety'),('inventory_snapshot_assets','number'),
   ('inventory_snapshot_assets','vendor'),

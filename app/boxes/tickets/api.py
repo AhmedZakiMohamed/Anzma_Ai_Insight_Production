@@ -14,4 +14,4 @@ from app.boxes.tickets.impl.tickets import (add_message, assign, create_request,
                                            open_incident_ticket, open_incident_tickets, reopen, request_options, resolve, start)
 from app.boxes.tickets.types import TeamError, TeamInput  # noqa: F401
 
-CONTRACT_VERSION = "1.3.0"   # 1.3.0: ticket_reads (MINOR, additive)
+CONTRACT_VERSION = "1.4.0"   # 1.4.0: team escalation delay, on-duty schedule, rule "when"; ticket "escalated" (MINOR, additive). 1.3.0: ticket_reads (MINOR, additive)

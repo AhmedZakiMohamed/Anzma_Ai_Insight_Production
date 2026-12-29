@@ -10,6 +10,14 @@ export interface TeamRule {
   /** DB system code; null = all system types. */
   system_type_code: string | null
   min_severity: 'info' | 'warning' | 'critical'
+  /** By the building's working hours. */
+  when: 'always' | 'working' | 'outside'
+}
+/** One weekday of the on-duty schedule (1 = Monday). null = the team's "on duty now". */
+export interface TeamSlot {
+  weekday: number
+  working_user_id: number | null
+  outside_user_id: number | null
 }
 export interface TeamWarning {
   code: string
@@ -34,6 +42,8 @@ export interface Team {
   is_default: boolean
   notes: string
   rules: TeamRule[]
+  escalate_after_hours: number
+  schedule: TeamSlot[]
   warnings: TeamWarning[]
 }
 export interface TeamList {
@@ -65,5 +75,7 @@ export interface TeamBody {
   low_hours: number
   is_default: boolean
   notes: string
+  escalate_after_hours: number
+  schedule: TeamSlot[]
 }
 export type TeamPatch = Partial<TeamBody> & { remove_role?: boolean }

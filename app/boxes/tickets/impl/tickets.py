@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from app.boxes.config.api import building_time
 from app.boxes.db import api as da
 from app.boxes.identity import api as identity
 from app.boxes.tickets.impl import mail
-from app.boxes.tickets.impl.assignment import PRIORITY, pick_team
+from app.boxes.tickets.impl.assignment import PRIORITY, on_schedule, pick_team
 from app.boxes.tickets.impl.teams import _no_nul
 from app.boxes.tickets.types import TeamError
 
@@ -56,16 +57,33 @@ def _people(cur, user_ids: list[int]) -> dict[int, dict]:
     return {p["user_id"]: p for p in da.team_people(cur, user_ids)} if user_ids else {}
 
 
-def _default_owner(cur, team: dict) -> int | None:
-    """The person on duty, else the team leader; disabled accounts are skipped."""
-    wanted = [u for u in (team["on_duty_user_id"], team["leader_user_id"]) if u is not None]
+def _building(cur, building_id: int) -> dict | None:
+    return next(iter(da.building_schedule_rows(cur, [building_id])), None)
+
+
+def scheduled_user(cur, team_id: int, schedule: list[dict], building: dict | None, now: datetime) -> int | None:
+    """Who the team's schedule names at ``now`` in the building's time; only a current member counts."""
+    local, working = building_time(now, building)
+    user_id = on_schedule(schedule, local.isoweekday(), working)
+    if user_id is None or user_id not in {m["user_id"] for m in da.team_member_rows(cur, [team_id])}:
+        return None
+    return user_id
+
+
+def _default_owner(cur, team: dict, building_id: int, system: str | None, now: datetime) -> int | None:
+    """The scheduled person, else the person on duty, else the team leader; disabled accounts are skipped, and so is a
+    scheduled person who cannot open the ticket."""
+    schedule = da.team_schedule_rows(cur, [team["team_id"]])
+    scheduled = scheduled_user(cur, team["team_id"], schedule, _building(cur, building_id), now) if schedule else None
+    if scheduled is not None and not mail._sees(cur, scheduled, {"building_id": building_id, "system_type_code": system}):
+        scheduled = None
+    wanted = [u for u in (scheduled, team["on_duty_user_id"], team["leader_user_id"]) if u is not None]
     people = _people(cur, wanted)
     return next((u for u in wanted if u in people and people[u]["active"]), None)
 
 
-def _insert(cur, team: dict, values: dict, actor: int | None) -> int | None:
-    now = datetime.now(timezone.utc)
-    owner = _default_owner(cur, team)
+def _insert(cur, team: dict, values: dict, actor: int | None, now: datetime) -> int | None:
+    owner = _default_owner(cur, team, values["building_id"], values["system_type_code"], now)
     ticket_id = da.insert_ticket(cur, {**values, "team_id": team["team_id"], "owner_user_id": owner, "created_by": actor,
                                        "due_at": _due(team, values["priority"], now)})
     if ticket_id is not None:
@@ -82,12 +100,14 @@ def open_incident_tickets(cur) -> int:
     rules = da.team_rule_rows(cur, list(teams)) if teams else []
     opened = 0
     for row in da.incidents_without_ticket(cur) if teams else []:
-        team_id = pick_team(rules, row["building_id"], row["system_type_code"], row["severity"]) or default
+        now = datetime.now(timezone.utc)
+        working = building_time(now, _building(cur, row["building_id"]))[1]
+        team_id = pick_team(rules, row["building_id"], row["system_type_code"], row["severity"], working) or default
         if team_id is None:
             continue
         values = {k: row[k] for k in ("incident_id", "title", "building_id", "system_type_code", "equipment")}
         values.update(kind="incident", priority=PRIORITY[row["severity"]])
-        opened += _insert(cur, teams[team_id], values, None) is not None
+        opened += _insert(cur, teams[team_id], values, None, now) is not None
     for row in da.outgrown_ticket_rows(cur):
         priority = PRIORITY[row["severity"]]
         due = min(row["due_at"], _due(teams[row["team_id"]], priority, row["created_at"]))
@@ -122,15 +142,16 @@ def create_request(cur, data: dict, authz) -> int:
         raise _invalid("The selected team does not exist.")
     if data["building_id"] not in {b["building_id"] for b in identity.scope_choices(cur, authz)["buildings"]}:
         raise _invalid("The selected building does not exist.")
-    owner = _default_owner(cur, team)
+    now = datetime.now(timezone.utc)
+    owner = _default_owner(cur, team, data["building_id"], system, now)
     if owner is not None:   # an owner who cannot open the ticket would never hear of it
         access = identity.rbac.load_authorization(cur, owner).for_permissions(["tickets.view"])
         if not access.allows_scope(data["building_id"], system):
             raise _invalid("This team cannot open a ticket for that building and system. "
                            "Choose a system or another team.")
-    values ={"title": title, "kind": "request", "priority": data["priority"], "building_id": data["building_id"],
+    values = {"title": title, "kind": "request", "priority": data["priority"], "building_id": data["building_id"],
               "system_type_code": system, "equipment": equipment or None, "notes": notes}
-    return _insert(cur, team, values, authz.user_id)
+    return _insert(cur, team, values, authz.user_id, now)
 
 
 def _visible(row: dict, authz) -> bool:
@@ -179,7 +200,8 @@ def _summary(row: dict) -> dict:
             **{k: row[k] for k in ("title", "kind", "status", "priority", "incident_id", "building_id", "building_code",
                                    "system_type_code", "equipment", "team_id", "team_name")},
             "owner": _person(owner), "created_at": _iso(row["created_at"]), "due_at": _iso(row["due_at"]),
-            "resolved_at": _iso(row["resolved_at"]), "email_not_sent": bool(row["email_not_sent"])}
+            "resolved_at": _iso(row["resolved_at"]), "email_not_sent": bool(row["email_not_sent"]),
+            "escalated": row["escalated_at"] is not None}
 
 
 def list_tickets(cur, authz, *, mine: bool = False, status: str | None = None, incident_id: int | None = None,

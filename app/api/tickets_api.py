@@ -29,6 +29,14 @@ class Rule(BaseModel):
     building_code: str | None = None
     system_type_code: str | None = None
     min_severity: str
+    when: str = "always"
+
+
+class Slot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weekday: int = Field(ge=1, le=7)
+    working_user_id: Id | None = None
+    outside_user_id: Id | None = None
 
 
 class TeamCreate(BaseModel):
@@ -46,6 +54,8 @@ class TeamCreate(BaseModel):
     rules: list[Rule] = Field(default_factory=list)
     is_default: bool = False
     notes: str = ""
+    escalate_after_hours: int = 0
+    schedule: list[Slot] = Field(default_factory=list, max_length=7)
 
 
 class TeamPatch(BaseModel):
@@ -64,6 +74,8 @@ class TeamPatch(BaseModel):
     rules: list[Rule] = Field(default_factory=list)
     is_default: bool = False
     notes: str = ""
+    escalate_after_hours: int = 0
+    schedule: list[Slot] = Field(default_factory=list, max_length=7)
     remove_role: bool = False
 
 

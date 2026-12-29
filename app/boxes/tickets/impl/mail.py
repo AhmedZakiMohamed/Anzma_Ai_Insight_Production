@@ -27,6 +27,23 @@ def queue(cur, ticket_id: int, kind: str, user_ids, actor: int | None, note: str
         da.insert_ticket_email(cur, ticket_id, kind, user_id, event or uuid4().hex, note, actor, now)
 
 
+def _sees(cur, user_id: int, row: dict) -> bool:
+    access = identity.rbac.load_authorization(cur, user_id).for_permissions(["tickets.view"])
+    return access.allows_scope(row["building_id"], row["system_type_code"])
+
+
+def _escalate(cur, row: dict, now: datetime) -> None:
+    """Once per ticket (``escalated_at``). No active manager who sees the ticket = not escalated, tried again next tick."""
+    manager = row["manager_user_id"]
+    if manager is None or row["escalated_at"] or now < row["due_at"] + timedelta(hours=row["escalate_after_hours"]):
+        return
+    if not any(p["active"] for p in da.team_people(cur, [manager])) or not _sees(cur, manager, row):
+        return
+    if da.mark_ticket_escalated(cur, row["ticket_id"], now):
+        da.insert_ticket_history(cur, row["ticket_id"], "escalated", "", None)
+        queue(cur, row["ticket_id"], "escalated", [manager], None, event="escalation", now=now)
+
+
 def _queue_due(cur, now: datetime) -> None:
     # shortcut: reads every ticket each tick; filter in SQL past a few thousand
     for row in da.ticket_rows(cur, None):
@@ -36,6 +53,8 @@ def _queue_due(cur, now: datetime) -> None:
         if now >= row["due_at"]:
             kind, told = "due", [row["owner_user_id"], row["leader_user_id"]]
         queue(cur, row["ticket_id"], kind, told, None, event=row["due_at"].isoformat(), now=now)
+        if kind == "due":
+            _escalate(cur, row, now)
 
 
 def _zone(name: str | None) -> ZoneInfo:
@@ -51,13 +70,12 @@ def _render(cur, email: dict, now: datetime, frontend_url: str) -> tuple[str, st
     if row is None:
         return None
     kind, resolved = email["kind"], row["status"] == "resolved"
-    if (kind in ("due_soon", "due") and resolved) or (kind == "due_soon" and now >= row["due_at"]):
+    if (kind in ("due_soon", "due", "escalated") and resolved) or (kind == "due_soon" and now >= row["due_at"]):
         return None
     wanted = [email["recipient_user_id"], email["actor_user_id"], row["leader_user_id"], row["manager_user_id"]]
     people = {p["user_id"]: p for p in da.team_people(cur, [u for u in wanted if u is not None])}
     reader = people.get(email["recipient_user_id"])
-    access = identity.rbac.load_authorization(cur, email["recipient_user_id"]).for_permissions(["tickets.view"])
-    if reader is None or not access.allows_scope(row["building_id"], row["system_type_code"]):
+    if reader is None or not _sees(cur, email["recipient_user_id"], row):
         return None
 
     zone = _zone(row["building_timezone"])
@@ -78,7 +96,8 @@ def _render(cur, email: dict, now: datetime, frontend_url: str) -> tuple[str, st
     elif kind == "reopened":
         subject, body = notify.reopened_email(*head, name, note, link)
     else:
-        build = {"assigned": notify.assigned_email, "due_soon": notify.due_soon_email, "due": notify.due_email}[kind]
+        build = {"assigned": notify.assigned_email, "due_soon": notify.due_soon_email, "due": notify.due_email,
+                 "escalated": notify.escalated_email}[kind]
         subject, body = build(*head, name, due, link)
     return reader["email"], subject, body
 

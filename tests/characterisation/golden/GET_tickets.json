@@ -9,6 +9,7 @@
           "due_at": "<now>",
           "email_not_sent": false,
           "equipment": "CRAC 1",
+          "escalated": false,
           "id": 1,
           "incident_id": null,
           "kind": "request",

@@ -29,7 +29,7 @@ function make(id: number, p: Partial<TicketDetail>): TicketDetail {
   return {
     id, number: `T-${String(id).padStart(4, '0')}`, title: '', kind: 'request', status, priority: 'normal', incident_id: null,
     building_id: 1, building_code: 'B1', system_type_code: null, equipment: null, team_id: 1, team_name: TEAMS[0].name,
-    owner: PEOPLE[0], created_at: hours(-2), due_at: hours(22), resolved_at: null, email_not_sent: false,
+    owner: PEOPLE[0], created_at: hours(-2), due_at: hours(22), resolved_at: null, email_not_sent: false, escalated: false,
     helpers: [], notes: '', reason: null, resolved_by: null, messages: [], history: [], assignable: PEOPLE, actions: actions(status), ...p,
   }
 }

@@ -1,9 +1,9 @@
-"""SQL of the ticket system (Tickets box; migration 036). Cursor functions: the caller's cursor, no commit, plain data.
+"""SQL of the ticket system (Tickets box; migrations 036, 037). Cursor functions: the caller's cursor, no commit, plain data.
 ``user_roles`` is not touched here: roles are granted by the Identity box."""
 from __future__ import annotations
 
 _TEAM_COLUMNS = ("name", "helps_with", "role_id", "leader_user_id", "manager_user_id", "on_duty_user_id",
-                 "urgent_hours", "normal_hours", "low_hours", "is_default", "notes")
+                 "urgent_hours", "normal_hours", "low_hours", "is_default", "notes", "escalate_after_hours")
 
 
 def lock_teams(cur) -> None:
@@ -54,7 +54,8 @@ def set_team_members(cur, team_id: int, members: dict[int, bool]) -> None:
 
 
 def team_rule_rows(cur, team_ids: list[int]) -> list[dict]:
-    cur.execute("""SELECT r.team_id, r.building_id, b.building_code, r.system_type_code, r.min_severity
+    cur.execute("""SELECT r.team_id, r.building_id, b.building_code, r.system_type_code, r.min_severity,
+                          r.applies_when AS "when"
                      FROM team_rules r LEFT JOIN buildings b ON b.building_id = r.building_id
                     WHERE r.team_id=ANY(%s)
                     ORDER BY r.team_id, b.building_code NULLS FIRST, r.system_type_code NULLS FIRST""", (team_ids,))
@@ -62,11 +63,33 @@ def team_rule_rows(cur, team_ids: list[int]) -> list[dict]:
 
 
 def set_team_rules(cur, team_id: int, rules: list[tuple]) -> None:
-    """``rules``: (building_id | None, system_type_code | None, min_severity)."""
+    """``rules``: (building_id | None, system_type_code | None, min_severity, when)."""
     cur.execute("DELETE FROM team_rules WHERE team_id=%s", (team_id,))
-    for building_id, system_code, severity in rules:
-        cur.execute("INSERT INTO team_rules(team_id, building_id, system_type_code, min_severity) VALUES (%s,%s,%s,%s)",
-                    (team_id, building_id, system_code, severity))
+    for building_id, system_code, severity, when in rules:
+        cur.execute("INSERT INTO team_rules(team_id, building_id, system_type_code, min_severity, applies_when) "
+                    "VALUES (%s,%s,%s,%s,%s)", (team_id, building_id, system_code, severity, when))
+
+
+def team_schedule_rows(cur, team_ids: list[int]) -> list[dict]:
+    cur.execute("""SELECT team_id, weekday, working_user_id, outside_user_id FROM team_schedule
+                    WHERE team_id=ANY(%s) ORDER BY team_id, weekday""", (team_ids,))
+    return cur.fetchall()
+
+
+def set_team_schedule(cur, team_id: int, slots: list[tuple]) -> None:
+    """``slots``: (weekday, working_user_id | None, outside_user_id | None)."""
+    cur.execute("DELETE FROM team_schedule WHERE team_id=%s", (team_id,))
+    for slot in slots:
+        cur.execute("INSERT INTO team_schedule(team_id, weekday, working_user_id, outside_user_id) VALUES (%s,%s,%s,%s)",
+                    (team_id, *slot))
+
+
+def building_schedule_rows(cur, building_ids: list[int] | None = None) -> list[dict]:
+    """The working hours of the given buildings (None = all)."""
+    cur.execute("""SELECT building_id, building_code, timezone, work_start_local, work_end_local, non_working_weekdays
+                     FROM buildings WHERE %(ids)s::bigint[] IS NULL OR building_id = ANY(%(ids)s)
+                    ORDER BY building_code""", {"ids": building_ids})
+    return cur.fetchall()
 
 
 def team_people(cur, user_ids: list[int]) -> list[dict]:
@@ -113,7 +136,7 @@ def ticket_rows(cur, user_id: int | None, ticket_id: int | None = None, incident
     ``is_member`` / ``is_helper`` describe ``user_id``."""
     cur.execute(f"""SELECT t.ticket_id, t.title, t.kind, t.status, t.priority, t.incident_id, t.building_id, b.building_code,
                            t.system_type_code, t.equipment, t.team_id, tm.name AS team_name, tm.leader_user_id,
-                           tm.manager_user_id, t.created_by, t.created_at, t.due_at, t.notes, t.reason, t.resolved_by,
+                           tm.manager_user_id, tm.escalate_after_hours, t.escalated_at, t.created_by, t.created_at, t.due_at, t.notes, t.reason, t.resolved_by,
                            t.resolved_at, o.user_id AS owner_user_id, o.display_name AS owner_name, o.email AS owner_email,
                            EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.team_id AND m.user_id=%(u)s) AS is_member,
                            EXISTS (SELECT 1 FROM ticket_helpers h WHERE h.ticket_id=t.ticket_id AND h.user_id=%(u)s) AS is_helper,
@@ -156,6 +179,13 @@ def update_ticket(cur, ticket_id: int, values: dict) -> None:
     columns = [c for c in _TICKET_COLUMNS if c in values]
     cur.execute(f"UPDATE tickets SET {', '.join(c + '=%s' for c in columns)} WHERE ticket_id=%s",
                 tuple(values[c] for c in columns) + (ticket_id,))
+
+
+def mark_ticket_escalated(cur, ticket_id: int, now) -> bool:
+    """False when it was already escalated or is resolved."""
+    cur.execute("""UPDATE tickets SET escalated_at=%s
+                    WHERE ticket_id=%s AND escalated_at IS NULL AND status<>'resolved' RETURNING ticket_id""", (now, ticket_id))
+    return cur.fetchone() is not None
 
 
 def ticket_helper_rows(cur, ticket_id: int) -> list[dict]:

@@ -118,5 +118,8 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
 - Resolving an incident that has an open ticket answers 409, with the ticket id, also to users who are not its owner or helper
   (`app/api/alerts_api.py`, `set_incident_status`).
 
+- **Escalation (stage 3), accepted limits:** a manager who is also owner or leader gets both the "due" and "escalated" email;
+  a queued escalation goes to the manager at the time it was queued; the chat's on-duty answer can name one building's person
+  without saying another has nobody, and ignores a rule's "when".
 - **Dashboard sharing tests are not run by the integration runner** (`scripts/test/in_container.sh`). Run by hand on 2026-12-29: 39 passed;
   `test_the_administrator_role_is_not_a_share_target_but_administrator_users_are` fails in its own cleanup (last-administrator guard).

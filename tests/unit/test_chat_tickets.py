@@ -39,7 +39,7 @@ def ticket(ticket_id, **values):
            "team_name": "Mechanical", "leader_user_id": None, "manager_user_id": None, "created_by": None, "created_at": NOW,
            "due_at": datetime.now(timezone.utc) + timedelta(hours=3, minutes=20, seconds=20), "notes": "SECRET-NOTE", "reason": None, "resolved_by": None,
            "resolved_at": None, "owner_user_id": TECH, "owner_name": "Mona", "owner_email": "mona@x.test", "is_member": True,
-           "is_helper": False, "email_not_sent": False}
+           "is_helper": False, "email_not_sent": False, "escalated_at": None}
     return {**row, **values}
 
 
@@ -73,6 +73,7 @@ def install(monkeypatch):
     fakes = {
         "team_rows": lambda cur, team_id=None: teams,
         "team_rule_rows": lambda cur, ids: rules,
+        "team_schedule_rows": lambda cur, ids: [],
         "team_people": lambda cur, ids: [{"user_id": i, "display_name": names[i], "email": f"{names[i]}@x.test", "active": i in data["active"]} for i in ids],
         "building_ids_by_code": lambda cur, codes: {c: int(c[1:]) for c in codes if c in ("B1", "B2")},
         "ticket_rows": lambda cur, user_id, ticket_id=None, incident_id=None: [

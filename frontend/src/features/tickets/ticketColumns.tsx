@@ -3,7 +3,7 @@ import type { Ticket } from '@/api/models/tickets'
 import type { Column } from '@/components/data/DataTable'
 import { t } from '@/lib/i18n'
 import { personName } from '../teams/teamLogic'
-import { DueCountdown, PriorityLabel, TicketStatusLabel } from './TicketBits'
+import { DueCountdown, Escalated, PriorityLabel, TicketStatusLabel } from './TicketBits'
 
 /** Columns hidden on narrow screens are all in the drawer. */
 export const ticketColumns: Column<Ticket>[] = [
@@ -24,7 +24,11 @@ export const ticketColumns: Column<Ticket>[] = [
       </span>
     ),
   },
-  { key: 'status', header: t('ticket.status.label'), cell: (r) => <TicketStatusLabel status={r.status} /> },
+  {
+    key: 'status',
+    header: t('ticket.status.label'),
+    cell: (r) => <span className="flex flex-wrap items-center gap-2"><TicketStatusLabel status={r.status} />{r.escalated && <Escalated />}</span>,
+  },
   { key: 'priority', header: t('ticket.field.priority'), hideBelow: 'md', cell: (r) => <PriorityLabel priority={r.priority} /> },
   { key: 'building', header: t('ticket.field.building'), hideBelow: 'lg', cell: (r) => r.building_code ?? t('common.na') },
   { key: 'team', header: t('ticket.field.team'), hideBelow: 'lg', cell: (r) => r.team_name },

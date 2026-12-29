@@ -25,13 +25,15 @@ class Store:
         self.active = {BOSS, LEAD, DUTY, HELPER, OUTSIDER}
         self.teams = {7: {"team_id": 7, "name": "Mechanical", "is_default": True, "leader_user_id": LEAD,
                           "manager_user_id": None, "on_duty_user_id": DUTY, "urgent_hours": 4, "normal_hours": 24,
-                          "low_hours": 72}}
+                          "low_hours": 72, "escalate_after_hours": 0}}
         self.members = {7: [DUTY, HELPER]}
         self.tickets, self.helpers, self.messages, self.history = {}, {}, [], []
         self.incidents = [{"incident_id": 50, "title": "Chiller hot", "severity": "critical", "building_id": 1,
                            "system_type_code": "HVAC", "equipment": "CH-1"}]
         self.fail_save = False
         self.emails = []
+        self.rules, self.schedule = [], []
+        self.buildings = {1: {}, 2: {}}   # working hours; empty = the defaults
 
     def person(self, user_id):
         return {"user_id": user_id, "display_name": f"u{user_id}", "email": f"u{user_id}@x.test",
@@ -46,6 +48,7 @@ class Store:
             owner = next((u for u in (t["owner_user_id"], team["leader_user_id"]) if u in self.active), None)
             out.append({**t, "ticket_id": i, "team_name": team["name"], "building_code": f"B{t['building_id']}",
                         "leader_user_id": team["leader_user_id"], "manager_user_id": team["manager_user_id"],
+                        "escalate_after_hours": team["escalate_after_hours"],
                         "owner_user_id": owner, "owner_name": f"u{owner}", "owner_email": f"u{owner}@x.test",
                         "is_member": user_id in self.members[t["team_id"]], "is_helper": user_id in self.helpers.get(i, []),
                         "building_timezone": "Africa/Cairo", "incident_at": NOW if t["incident_id"] else None,
@@ -58,7 +61,8 @@ class Store:
             return None
         ticket_id = len(self.tickets) + 1
         self.tickets[ticket_id] = {"status": "new", "reason": None, "resolved_by": None, "resolved_at": None,
-                                   "created_at": NOW, "incident_id": None, "notes": "", "equipment": None, **values}
+                                   "created_at": NOW, "incident_id": None, "notes": "", "equipment": None,
+                                   "escalated_at": None, **values}
         return ticket_id
 
     def queue(self, cur, ticket_id, kind, recipient, event, note, actor, now):
@@ -82,6 +86,13 @@ class Store:
             if e["status"] == "pending":
                 e["status"] = "unsent"
 
+    def escalate(self, cur, ticket_id, now):
+        ticket = self.tickets[ticket_id]
+        if ticket["escalated_at"] or ticket["status"] == "resolved":
+            return False
+        ticket["escalated_at"] = now
+        return True
+
     def update(self, cur, ticket_id, values):
         if self.fail_save:
             raise da.DbUnavailable("down")
@@ -94,7 +105,11 @@ def store(monkeypatch):
     fakes = {
         "lock_teams": lambda cur: None,
         "team_rows": lambda cur, team_id=None: [t for i, t in s.teams.items() if team_id in (None, i)],
-        "team_rule_rows": lambda cur, ids: [],
+        "team_rule_rows": lambda cur, ids: s.rules,
+        "team_schedule_rows": lambda cur, ids: [r for r in s.schedule if r["team_id"] in ids],
+        "building_schedule_rows": lambda cur, ids=None: [{"building_id": i, "building_code": f"B{i}", **row}
+                                                         for i, row in s.buildings.items() if ids is None or i in ids],
+        "mark_ticket_escalated": s.escalate,
         "team_member_rows": lambda cur, ids: [{"team_id": i, "user_id": u} for i in ids for u in s.members[i]],
         "team_people": lambda cur, ids: [s.person(u) for u in ids],
         "building_ids_by_code": lambda cur, codes: {c: int(c[1:]) for c in codes if c in ("B1", "B2")},

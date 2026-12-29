@@ -23,6 +23,8 @@ export interface Ticket {
   due_at: string
   resolved_at: string | null
   email_not_sent: boolean
+  /** The team manager was told it is overdue. */
+  escalated: boolean
 }
 export interface TicketMessage {
   id: number

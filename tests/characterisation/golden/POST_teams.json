@@ -1,6 +1,7 @@
 {
   "admin": {
     "body": {
+      "escalate_after_hours": 0,
       "helps_with": "",
       "is_default": true,
       "leader": {
@@ -29,9 +30,11 @@
         {
           "building_code": "DATA-CENTER-ANNEX",
           "min_severity": "warning",
-          "system_type_code": "HVAC"
+          "system_type_code": "HVAC",
+          "when": "always"
         }
       ],
+      "schedule": [],
       "team_id": 1,
       "urgent_hours": 4,
       "warnings": [
@@ -48,6 +51,7 @@
   },
   "admin-for-tickets": {
     "body": {
+      "escalate_after_hours": 0,
       "helps_with": "",
       "is_default": true,
       "leader": {
@@ -76,9 +80,11 @@
         {
           "building_code": "DATA-CENTER-ANNEX",
           "min_severity": "warning",
-          "system_type_code": "HVAC"
+          "system_type_code": "HVAC",
+          "when": "always"
         }
       ],
+      "schedule": [],
       "team_id": 2,
       "urgent_hours": 4,
       "warnings": [

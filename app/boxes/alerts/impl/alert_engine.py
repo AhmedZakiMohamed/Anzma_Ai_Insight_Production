@@ -7,11 +7,10 @@ facts that triggered it, so it can be traced back to the database.
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from statistics import mean, median
-from zoneinfo import ZoneInfo
 
 from app.boxes.alerts.impl import alert_config as cfg
 from app.boxes.db import api as db_api
-from app.boxes.config.api import BUILDING_TIMEZONE, NON_WORKING_WEEKDAYS, WORK_END_LOCAL, WORK_START_LOCAL
+from app.boxes.config.api import building_time
 
 T = cfg.T
 TEMP_TYPES = ("TEMPERATURE_READING", "HIGH_TEMPERATURE")
@@ -32,25 +31,12 @@ def minutes(a, b):
     return (b - a).total_seconds() / 60.0
 
 
-def _schedule(asset):
-    asset = asset or {}
-    return (asset.get("timezone") or BUILDING_TIMEZONE,
-            asset.get("work_start_local") or WORK_START_LOCAL,
-            asset.get("work_end_local") or WORK_END_LOCAL,
-            asset.get("non_working_weekdays") if asset.get("non_working_weekdays") is not None
-            else NON_WORKING_WEEKDAYS)
-
-
 def local_hour(ts, asset=None):
-    timezone_name, _, _, _ = _schedule(asset)
-    return ts.astimezone(ZoneInfo(timezone_name)).hour
+    return building_time(ts, asset)[0].hour
 
 
 def is_occupied(ts, asset=None):
-    timezone_name, work_start, work_end, non_working = _schedule(asset)
-    local = ts.astimezone(ZoneInfo(timezone_name))
-    return (local.isoweekday() not in non_working
-            and work_start <= local.timetz().replace(tzinfo=None) < work_end)
+    return building_time(ts, asset)[1]
 
 
 def load_context(cur, end):
