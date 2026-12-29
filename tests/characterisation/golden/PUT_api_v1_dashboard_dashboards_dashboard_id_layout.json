@@ -2,20 +2,28 @@
   "admin": {
     "body": {
       "dashboard": {
+        "access": "owner",
         "created_at": "<now>",
         "dashboard_id": "<dashboard-id>",
         "description": null,
         "is_default": true,
         "name": "Operations (night)",
-        "updated_at": "<now>"
+        "owner_name": "Char Admin",
+        "owner_user_id": 1,
+        "shared_with_count": 0,
+        "updated_at": "<now>",
+        "version": 2
       },
+      "hidden_widget_count": 0,
       "layout": {
+        "filters": {},
         "theme": "dark",
-        "version": 1,
+        "version": 2,
         "widgets": [
           {
             "config": {},
             "h": 4,
+            "instance_id": "overview",
             "w": 6,
             "widget_id": "overview",
             "x": 0,

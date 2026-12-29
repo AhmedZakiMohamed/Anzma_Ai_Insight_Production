@@ -29,7 +29,8 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 PRE_013 = ["003_incidents", "004_chat_views", "005_alert_uniqueness", "006_ingestion_foundation", "007_event_source_identity",
            "008_ingestion_contract_conformance", "009_freshness_expectations", "010_data_gap_lifecycle", "011_source_liveness",
            "012_asset_state_shadow"]
-KEY, OTHER_KEY = "k" * 40, "z" * 40
+BASE = ["db/init/anzma_schema.sql", "db/init/anzma_demo_seed.sql"]
+KEY, OTHER_KEY ="k" * 40, "z" * 40
 SECRET = json.dumps({"password": "Sup3r-Secret-Pw!"})
 
 
@@ -40,8 +41,8 @@ class BmsConnectionsSqlTests(unittest.TestCase):
         self.admin.execute(f'CREATE DATABASE "{self.database}"')
         self.addCleanup(self.cleanup)
         boot = psycopg.connect(host=HOST, port=PORT, dbname=self.database, user=USER, password=PASSWORD, autocommit=True)
-        for name in ["base", *PRE_013]:
-            boot.execute((ROOT / "db/init/anzma_schema_and_seed.sql" if name == "base" else ROOT / "db/migrations" / f"{name}.sql").read_text(encoding="utf-8"))
+        for path in [*BASE, *(f"db/migrations/{name}.sql" for name in PRE_013)]:
+            boot.execute((ROOT / path).read_text(encoding="utf-8"))
         boot.close()
         self.migrate()
         self.conn = psycopg.connect(host=HOST, port=PORT, dbname=self.database, user=USER, password=PASSWORD, row_factory=dict_row)

@@ -2,16 +2,23 @@
   "admin-blank": {
     "body": {
       "dashboard": {
+        "access": "owner",
         "created_at": "<now>",
         "dashboard_id": "<dashboard-id>",
         "description": "Shift view",
         "is_default": true,
         "name": "Operations",
-        "updated_at": "<now>"
+        "owner_name": "Char Admin",
+        "owner_user_id": 1,
+        "shared_with_count": 0,
+        "updated_at": "<now>",
+        "version": 1
       },
+      "hidden_widget_count": 0,
       "layout": {
+        "filters": {},
         "theme": "system",
-        "version": 1,
+        "version": 2,
         "widgets": []
       }
     },
@@ -23,16 +30,23 @@
   "admin-copy": {
     "body": {
       "dashboard": {
+        "access": "owner",
         "created_at": "<now>",
         "dashboard_id": "<dashboard-id>",
         "description": null,
         "is_default": false,
         "name": "Operations copy",
-        "updated_at": "<now>"
+        "owner_name": "Char Admin",
+        "owner_user_id": 1,
+        "shared_with_count": 0,
+        "updated_at": "<now>",
+        "version": 1
       },
+      "hidden_widget_count": 0,
       "layout": {
+        "filters": {},
         "theme": "system",
-        "version": 1,
+        "version": 2,
         "widgets": []
       }
     },
@@ -75,20 +89,28 @@
   "restricted-first-is-default": {
     "body": {
       "dashboard": {
+        "access": "owner",
         "created_at": "<now>",
         "dashboard_id": "<dashboard-id>",
         "description": null,
         "is_default": true,
         "name": "My view",
-        "updated_at": "<now>"
+        "owner_name": "Char Restricted",
+        "owner_user_id": 2,
+        "shared_with_count": 0,
+        "updated_at": "<now>",
+        "version": 1
       },
+      "hidden_widget_count": 0,
       "layout": {
+        "filters": {},
         "theme": "dark",
-        "version": 1,
+        "version": 2,
         "widgets": [
           {
             "config": {},
             "h": 4,
+            "instance_id": "overview",
             "w": 6,
             "widget_id": "overview",
             "x": 0,

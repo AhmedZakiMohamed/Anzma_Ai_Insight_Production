@@ -496,6 +496,7 @@ class AdminApiPostgresTests(unittest.TestCase):
         self.assertEqual(deleted.status_code, 200, deleted.text)
         removed = deleted.json()["removed"]
         self.assertEqual(removed, {"sessions": 1, "tokens": 2, "layouts": 2, "role_assignments": 2,
+                                   "dashboards": 0, "dashboards_shared": 0, "dashboard_shares": 0,
                                    "personal_access": {"roles": 1, "permissions": 1, "scopes": 1}})
         conn = default_connection()
         try:

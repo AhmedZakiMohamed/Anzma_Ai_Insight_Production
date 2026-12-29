@@ -4,6 +4,8 @@
       "can_delete": false,
       "can_disable": true,
       "created_at": "<now>",
+      "dashboards_owned": 0,
+      "dashboards_shared": 0,
       "disabled_at": null,
       "display_name": "Char Victim",
       "email": "char-victim@example.test",

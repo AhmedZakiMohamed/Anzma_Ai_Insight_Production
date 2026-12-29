@@ -14,6 +14,9 @@
   "admin": {
     "body": {
       "removed": {
+        "dashboard_shares": 0,
+        "dashboards": 0,
+        "dashboards_shared": 0,
         "layouts": 0,
         "personal_access": {
           "permissions": 0,

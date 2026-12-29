@@ -2,12 +2,14 @@
   "admin": {
     "body": {
       "layout": {
+        "filters": {},
         "theme": "dark",
-        "version": 1,
+        "version": 2,
         "widgets": [
           {
             "config": {},
             "h": 4,
+            "instance_id": "overview",
             "w": 6,
             "widget_id": "overview",
             "x": 0,

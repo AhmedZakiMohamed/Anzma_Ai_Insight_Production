@@ -24,7 +24,7 @@
     "headers": {
       "content-type": "application/json",
       "set-cookie": [
-        "anzma_session=<value>; HttpOnly; Max-Age=28799; Path=/; SameSite=strict"
+        "anzma_session=<value>; HttpOnly; Max-Age=28800; Path=/; SameSite=strict"
       ]
     },
     "status": 200

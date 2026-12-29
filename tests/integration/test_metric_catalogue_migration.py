@@ -36,9 +36,8 @@ class MetricCatalogueMigrationTests(unittest.TestCase):
         self.admin = psycopg.connect(host=HOST, port=PORT, dbname="postgres", user=USER, password=PASSWORD, autocommit=True)
         self.admin.execute(f'CREATE DATABASE "{self.database}"')
         self.conn = psycopg.connect(host=HOST, port=PORT, dbname=self.database, user=USER, password=PASSWORD, autocommit=True)
-        for name in ["base", *PRE_013]:
-            path = (ROOT / "db/init/anzma_schema_and_seed.sql" if name == "base" else ROOT / "db/migrations" / f"{name}.sql")
-            self.conn.execute(path.read_text(encoding="utf-8"))
+        for path in ["db/init/anzma_schema.sql", "db/init/anzma_demo_seed.sql", *(f"db/migrations/{name}.sql" for name in PRE_013)]:
+            self.conn.execute((ROOT / path).read_text(encoding="utf-8"))
         self.addCleanup(self.cleanup_database)
 
     def cleanup_database(self):

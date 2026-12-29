@@ -1,0 +1,349 @@
+{
+  "admin": {
+    "body": {
+      "items": [
+        {
+          "adapter_id": "anzma.ebo-ews",
+          "authentication": [
+            "HTTP Digest (SHA-256) with a user name and password"
+          ],
+          "fields": [
+            {
+              "default": null,
+              "group": "connection",
+              "help": "The EBO server's name or IPv4 address, without https:// or a path.",
+              "kind": "text",
+              "label": "Server host or IP address",
+              "max": null,
+              "min": null,
+              "name": "host",
+              "placeholder": "ebo.example.site",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": 443,
+              "group": "connection",
+              "help": "HTTPS port of the EcoStruxure Web Services (usually 443).",
+              "kind": "number",
+              "label": "Port",
+              "max": 65535,
+              "min": 1,
+              "name": "port",
+              "placeholder": "",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": null,
+              "group": "authentication",
+              "help": "An EBO account with permission to use Web Services.",
+              "kind": "text",
+              "label": "User name",
+              "max": null,
+              "min": null,
+              "name": "username",
+              "placeholder": "",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": null,
+              "group": "authentication",
+              "help": "Stored encrypted. It is never shown again; leave blank when editing to keep the saved password.",
+              "kind": "password",
+              "label": "Password",
+              "max": null,
+              "min": null,
+              "name": "password",
+              "placeholder": "",
+              "required": true,
+              "secret": true,
+              "show_when": null
+            },
+            {
+              "default": null,
+              "group": "security",
+              "help": "File name of the PEM certificate of the authority that signed the EBO server certificate, placed by your administrator in the connector runtime's CA folder. Leave blank if the certificate is signed by a public authority.",
+              "kind": "text",
+              "label": "CA certificate reference",
+              "max": null,
+              "min": null,
+              "name": "ca_file",
+              "placeholder": "my-site-root-ca.pem",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": 30,
+              "group": "advanced",
+              "help": "Per request. The connection test itself is capped at 10 seconds.",
+              "kind": "number",
+              "label": "Request timeout (seconds)",
+              "max": 60,
+              "min": 1,
+              "name": "timeout",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            }
+          ],
+          "fixed": {
+            "auth_method": "HTTP Digest SHA-256",
+            "endpoint": "/EcoStruxure/DataExchange"
+          },
+          "limitations": [
+            "Read-only: the connection check calls GetWebServiceInformation and nothing else.",
+            "Certificate verification is always on. A private CA is supplied as a CA certificate reference.",
+            "Verified against a lab EBO 6.0.4.90 with one live call; not verified with other versions or sites."
+          ],
+          "product": "EcoStruxure Building Operation",
+          "profile_id": "ebo-ews",
+          "protocol": "EcoStruxure Web Services (SOAP over HTTPS)",
+          "summary": "Vendor-specific connector for EBO's EcoStruxure Web Services.",
+          "title": "Schneider Electric EcoStruxure Building Operation (EWS)",
+          "vendor": "Schneider Electric",
+          "vendor_support": "vendor-specific"
+        },
+        {
+          "adapter_id": "anzma.bacnet-ip",
+          "authentication": [
+            "None: BACnet/IP has no credentials"
+          ],
+          "fields": [
+            {
+              "default": null,
+              "group": "connection",
+              "help": "Comma-separated device IP addresses or host names, each optionally with a UDP port (default 47808). Up to 64.",
+              "kind": "text",
+              "label": "Device addresses",
+              "max": null,
+              "min": null,
+              "name": "device_addresses",
+              "placeholder": "10.20.1.15, 10.20.1.16:47809",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": 3,
+              "group": "advanced",
+              "help": "How long to wait for each device. The connection test caps this at 5 seconds.",
+              "kind": "number",
+              "label": "Answer timeout (seconds)",
+              "max": 60,
+              "min": 0.05,
+              "name": "timeout_seconds",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": 1,
+              "group": "advanced",
+              "help": "Extra attempts per device. The connection test uses at most 1.",
+              "kind": "number",
+              "label": "Retries",
+              "max": 5,
+              "min": 0,
+              "name": "retries",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            }
+          ],
+          "fixed": {},
+          "limitations": [
+            "Unicast Who-Is to the listed device addresses only; there is no broadcast sweep, no BBMD and no foreign-device registration.",
+            "The local network interface is chosen by the connector runtime host, not configured here.",
+            "Verified against the simulator only, not against a real device."
+          ],
+          "product": null,
+          "profile_id": "bacnet-ip",
+          "protocol": "BACnet/IP (UDP)",
+          "summary": "Vendor-neutral protocol connector. It does not imply support for any particular vendor's product.",
+          "title": "BACnet/IP",
+          "vendor": null,
+          "vendor_support": "protocol-only"
+        },
+        {
+          "adapter_id": "anzma.mqtt",
+          "authentication": [
+            "User name and password"
+          ],
+          "fields": [
+            {
+              "default": null,
+              "group": "connection",
+              "help": "",
+              "kind": "text",
+              "label": "Broker host or IP address",
+              "max": null,
+              "min": null,
+              "name": "host",
+              "placeholder": "broker.example.site",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": 8883,
+              "group": "connection",
+              "help": "Usually 8883 with TLS, 1883 without.",
+              "kind": "number",
+              "label": "Port",
+              "max": 65535,
+              "min": 1,
+              "name": "port",
+              "placeholder": "",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": true,
+              "group": "security",
+              "help": "The broker's certificate and host name are verified.",
+              "kind": "boolean",
+              "label": "Use TLS (recommended)",
+              "max": null,
+              "min": null,
+              "name": "tls",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": false,
+              "group": "security",
+              "help": "Only for a trusted, isolated site network. A broker on a public address is refused.",
+              "kind": "boolean",
+              "label": "I understand the user name and password will be sent unencrypted",
+              "max": null,
+              "min": null,
+              "name": "allow_cleartext",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": {
+                "equals": false,
+                "field": "tls"
+              }
+            },
+            {
+              "default": null,
+              "group": "security",
+              "help": "File name of the PEM certificate of the broker's certificate authority, placed by your administrator in the runtime's CA folder.",
+              "kind": "text",
+              "label": "CA certificate reference",
+              "max": null,
+              "min": null,
+              "name": "ca_file",
+              "placeholder": "my-site-root-ca.pem",
+              "required": false,
+              "secret": false,
+              "show_when": {
+                "equals": true,
+                "field": "tls"
+              }
+            },
+            {
+              "default": null,
+              "group": "authentication",
+              "help": "",
+              "kind": "text",
+              "label": "User name",
+              "max": null,
+              "min": null,
+              "name": "username",
+              "placeholder": "",
+              "required": true,
+              "secret": false,
+              "show_when": null
+            },
+            {
+              "default": null,
+              "group": "authentication",
+              "help": "Stored encrypted. It is never shown again; leave blank when editing to keep the saved password.",
+              "kind": "password",
+              "label": "Password",
+              "max": null,
+              "min": null,
+              "name": "password",
+              "placeholder": "",
+              "required": true,
+              "secret": true,
+              "show_when": null
+            },
+            {
+              "default": 5,
+              "group": "advanced",
+              "help": "The connection test caps this at 10 seconds.",
+              "kind": "number",
+              "label": "Connect timeout (seconds)",
+              "max": 60,
+              "min": 0.1,
+              "name": "timeout_seconds",
+              "placeholder": "",
+              "required": false,
+              "secret": false,
+              "show_when": null
+            }
+          ],
+          "fixed": {},
+          "limitations": [
+            "MQTT 3.1.1 only; anonymous brokers are not supported; no Sparkplug B decoding.",
+            "Topics are not part of a connection. They belong to the Site Mapping, which is a separate step.",
+            "Verified against the simulator only, not against a real broker."
+          ],
+          "product": null,
+          "profile_id": "mqtt",
+          "protocol": "MQTT 3.1.1 (TCP, TLS by default)",
+          "summary": "Vendor-neutral protocol connector for a customer's MQTT broker.",
+          "title": "MQTT broker",
+          "vendor": null,
+          "vendor_support": "protocol-only"
+        }
+      ],
+      "runtime_configured": false,
+      "secret_storage_configured": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-system-restricted-scope": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "Your role does not allow this for the selected building."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

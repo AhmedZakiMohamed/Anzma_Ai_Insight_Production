@@ -2,16 +2,23 @@
   "admin": {
     "body": {
       "dashboard": {
+        "access": "owner",
         "created_at": "<now>",
         "dashboard_id": "<dashboard-id>",
         "description": "Shift view",
         "is_default": true,
         "name": "Operations",
-        "updated_at": "<now>"
+        "owner_name": "Char Admin",
+        "owner_user_id": 1,
+        "shared_with_count": 0,
+        "updated_at": "<now>",
+        "version": 1
       },
+      "hidden_widget_count": 0,
       "layout": {
+        "filters": {},
         "theme": "system",
-        "version": 1,
+        "version": 2,
         "widgets": []
       }
     },

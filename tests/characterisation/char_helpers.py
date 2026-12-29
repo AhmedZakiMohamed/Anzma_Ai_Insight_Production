@@ -84,6 +84,8 @@ def snapshot(response, ids: dict | None = None) -> dict:
     for cookie in response.headers.get_list("set-cookie"):
         name, _, rest = cookie.partition("=")
         attrs = re.sub(r"expires=[^;]*;?\s*", "", rest.partition(";")[2], flags=re.I)  # expiry date moves with the clock
+        # login derives Max-Age from the time left, so it truncates to 28799 or 28800: compare to the nearest minute
+        attrs = re.sub(r"Max-Age=(\d+)", lambda m: f"Max-Age={round(int(m[1]) / 60) * 60}", attrs)
         headers.setdefault("set-cookie", []).append(f"{name}=<value>;{attrs}")
     content_type = headers.get("content-type", "")
     if "json" in content_type:
