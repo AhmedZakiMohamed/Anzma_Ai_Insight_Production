@@ -61,6 +61,12 @@ export const keys = {
     list: ['bms-connections', 'list'] as const,
     detail: (id: string) => ['bms-connections', 'detail', id] as const,
   },
+  tickets: {
+    all: ['tickets'] as const,
+    list: (query: object, mock: boolean) => ['tickets', 'list', query, mock ? 'mock' : 'real'] as const,
+    detail: (id: number, mock: boolean) => ['tickets', 'detail', id, mock ? 'mock' : 'real'] as const,
+    options: (mock: boolean) => ['tickets', 'options', mock ? 'mock' : 'real'] as const,
+  },
   admin: {
     all: ['admin'] as const,
     users: (f: UserFilters) => ['admin', 'users', f] as const,
@@ -69,6 +75,10 @@ export const keys = {
     access: (id: number) => ['admin', 'user', id, 'access'] as const,
     roles: ['admin', 'roles'] as const,
     scopeOptions: ['admin', 'scope-options'] as const,
+    teams: ['admin', 'teams'] as const,
+    teamRoles: ['admin', 'team-roles'] as const,
+    teamOptions: ['admin', 'team-options'] as const,
+    people: (q: string) => ['admin', 'people', q] as const,
     audit: (f: AuditFilters) => ['admin', 'audit', f] as const,
   },
 }

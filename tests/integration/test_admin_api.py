@@ -205,7 +205,7 @@ class AdminApiPostgresTests(unittest.TestCase):
     def test_fixed_permission_catalogue_and_system_role_protection(self):
         catalogue = self.client.get("/admin/permissions")
         self.assertEqual(catalogue.status_code, 200, catalogue.text)
-        self.assertEqual(catalogue.json()["count"], 17)
+        self.assertEqual(catalogue.json()["count"], 21)
         role_id = self._new_role()
         invalid = self.client.patch(f"/admin/roles/{role_id}", json={"permission_codes": ["invented.permission"]})
         self.assertEqual(invalid.status_code, 422, invalid.text)

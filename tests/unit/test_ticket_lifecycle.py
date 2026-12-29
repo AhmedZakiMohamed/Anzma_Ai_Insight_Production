@@ -1,0 +1,329 @@
+"""Tickets (docs/plans/specs/tickets, task 2). No database: the DB box's ticket functions are replaced by an in-memory store."""
+from __future__ import annotations
+
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+
+from app.api import alerts_api, tickets_api
+from app.boxes.alerts.impl.incident_engine import TRANSITIONS
+from app.boxes.db import api as da
+from app.boxes.identity import api as identity
+from app.boxes.identity.api import Authorization, Scope
+from app.boxes.tickets import api as tickets
+
+BOSS, LEAD, DUTY, HELPER, OUTSIDER = 1, 2, 3, 4, 5
+NOW = datetime(2026, 12, 28, 10, 0, tzinfo=timezone.utc)
+PERMS = {"tickets.view", "tickets.create", "incidents.resolve"}
+
+
+class Store:
+    def __init__(self):
+        self.active = {BOSS, LEAD, DUTY, HELPER, OUTSIDER}
+        self.teams = {7: {"team_id": 7, "name": "Mechanical", "is_default": True, "leader_user_id": LEAD,
+                          "manager_user_id": None, "on_duty_user_id": DUTY, "urgent_hours": 4, "normal_hours": 24,
+                          "low_hours": 72}}
+        self.members = {7: [DUTY, HELPER]}
+        self.tickets, self.helpers, self.messages, self.history = {}, {}, [], []
+        self.incidents = [{"incident_id": 50, "title": "Chiller hot", "severity": "critical", "building_id": 1,
+                           "system_type_code": "HVAC", "equipment": "CH-1"}]
+        self.fail_save = False
+        self.emails = []
+
+    def person(self, user_id):
+        return {"user_id": user_id, "display_name": f"u{user_id}", "email": f"u{user_id}@x.test",
+                "active": user_id in self.active}
+
+    def rows(self, cur, user_id, ticket_id=None, incident_id=None):
+        out = []
+        for i, t in sorted(self.tickets.items(), reverse=True):
+            if ticket_id not in (None, i) or (incident_id is not None and t["incident_id"] != incident_id):
+                continue
+            team = self.teams[t["team_id"]]
+            owner = next((u for u in (t["owner_user_id"], team["leader_user_id"]) if u in self.active), None)
+            out.append({**t, "ticket_id": i, "team_name": team["name"], "building_code": f"B{t['building_id']}",
+                        "leader_user_id": team["leader_user_id"], "manager_user_id": team["manager_user_id"],
+                        "owner_user_id": owner, "owner_name": f"u{owner}", "owner_email": f"u{owner}@x.test",
+                        "is_member": user_id in self.members[t["team_id"]], "is_helper": user_id in self.helpers.get(i, []),
+                        "building_timezone": "Africa/Cairo", "incident_at": NOW if t["incident_id"] else None,
+                        "email_not_sent": any(e["ticket_id"] == i and e["status"] in ("unsent", "failed")
+                                              for e in self.emails)})
+        return out
+
+    def insert(self, cur, values):
+        if values.get("incident_id") is not None and any(t["incident_id"] == values["incident_id"] for t in self.tickets.values()):
+            return None
+        ticket_id = len(self.tickets) + 1
+        self.tickets[ticket_id] = {"status": "new", "reason": None, "resolved_by": None, "resolved_at": None,
+                                   "created_at": NOW, "incident_id": None, "notes": "", "equipment": None, **values}
+        return ticket_id
+
+    def queue(self, cur, ticket_id, kind, recipient, event, note, actor, now):
+        key = (ticket_id, kind, recipient, event)
+        if all(e["key"] != key for e in self.emails):
+            self.emails.append({"key": key, "email_id": len(self.emails) + 1, "ticket_id": ticket_id, "kind": kind,
+                                "recipient_user_id": recipient, "event": event, "note": note, "actor_user_id": actor,
+                                "created_at": now, "status": "pending", "attempts": 0})
+
+    def pending(self, cur):
+        return [dict(e) for e in self.emails if e["status"] in ("pending", "unsent")]
+
+    def claim(self, cur, email_id, attempts):
+        return next((e for e in self.pending(cur) if (e["email_id"], e["attempts"]) == (email_id, attempts)), None)
+
+    def finish(self, cur, email_id, status, attempts, sent_at=None):
+        self.emails[email_id - 1].update(status=status, attempts=attempts, sent_at=sent_at)
+
+    def block(self, cur):
+        for e in self.emails:
+            if e["status"] == "pending":
+                e["status"] = "unsent"
+
+    def update(self, cur, ticket_id, values):
+        if self.fail_save:
+            raise da.DbUnavailable("down")
+        self.tickets[ticket_id].update(values)
+
+
+@pytest.fixture
+def store(monkeypatch):
+    s = Store()
+    fakes = {
+        "lock_teams": lambda cur: None,
+        "team_rows": lambda cur, team_id=None: [t for i, t in s.teams.items() if team_id in (None, i)],
+        "team_rule_rows": lambda cur, ids: [],
+        "team_member_rows": lambda cur, ids: [{"team_id": i, "user_id": u} for i in ids for u in s.members[i]],
+        "team_people": lambda cur, ids: [s.person(u) for u in ids],
+        "building_ids_by_code": lambda cur, codes: {c: int(c[1:]) for c in codes if c in ("B1", "B2")},
+        "known_system_codes": lambda cur, codes: {c for c in codes if c in ("HVAC", "CCTV")},
+        "ticket_rows": s.rows, "insert_ticket": s.insert, "update_ticket": s.update,
+        "lock_ticket": lambda cur, i: None,
+        "ticket_helper_rows": lambda cur, i: [s.person(u) for u in s.helpers.get(i, [])],
+        "set_ticket_helpers": lambda cur, i, ids: s.helpers.update({i: list(ids)}),
+        "ticket_message_rows": lambda cur, i: [m for m in s.messages if m["ticket_id"] == i],
+        "insert_ticket_message": lambda cur, i, kind, text, author: s.messages.append(
+            {"ticket_id": i, "id": len(s.messages) + 1, "kind": kind, "text": text, "created_at": NOW,
+             "user_id": author, "display_name": f"u{author}", "email": f"u{author}@x.test"}),
+        "ticket_history_rows": lambda cur, i: [h for h in s.history if h["ticket_id"] == i],
+        "insert_ticket_history": lambda cur, i, action, detail, actor: s.history.append(
+            {"ticket_id": i, "id": len(s.history) + 1, "action": action, "detail": detail, "created_at": NOW,
+             "user_id": actor, "display_name": actor and f"u{actor}", "email": actor and f"u{actor}@x.test"}),
+        "incidents_without_ticket": lambda cur: [i for i in s.incidents
+                                                 if all(t["incident_id"] != i["incident_id"] for t in s.tickets.values())],
+        "outgrown_ticket_rows": lambda cur: [],
+        "insert_ticket_email": s.queue, "pending_ticket_emails": s.pending, "claim_ticket_email": s.claim,
+        "finish_ticket_email": s.finish, "block_ticket_emails": s.block,
+    }
+    monkeypatch.setattr(identity, "scope_choices", lambda cur, authz: {"buildings": [{"building_id": 1}, {"building_id": 2}]})
+    for name, fake in fakes.items():
+        monkeypatch.setattr(da, name, fake, raising=False)
+    return s
+
+
+def who(user_id, *, scopes=(Scope(None, None),), permissions=PERMS, role="Operation"):
+    return Authorization(user_id, "", frozenset(permissions), tuple(scopes), (role,))
+
+
+def refused(status, call):
+    with pytest.raises(tickets.TeamError) as caught:
+        call()
+    assert caught.value.status == status, caught.value.message
+
+
+def incident_ticket(store):
+    assert tickets.open_incident_tickets(None) == 1
+    return 1
+
+
+def test_incident_ticket_goes_to_the_on_duty_person_with_priority_and_due(store):
+    detail = tickets.get_ticket(None, incident_ticket(store), who(DUTY))
+    assert (detail["number"], detail["priority"], detail["owner"]["user_id"]) == ("T-0001", "urgent", DUTY)
+    assert datetime.fromisoformat(detail["due_at"]) > datetime.now(timezone.utc) + timedelta(hours=3)
+    assert detail["email_not_sent"] is False
+
+
+def test_second_run_creates_no_duplicate(store):
+    incident_ticket(store)
+    assert tickets.open_incident_tickets(None) == 0 and len(store.tickets) == 1
+
+
+def test_no_team_or_no_default_team_opens_no_ticket(store):
+    store.teams[7]["is_default"] = False
+    assert tickets.open_incident_tickets(None) == 0
+    store.teams.clear()
+    assert tickets.open_incident_tickets(None) == 0
+
+
+def test_disabled_owner_shows_the_leader_and_stays_visible(store):
+    ticket = incident_ticket(store)
+    store.active.discard(DUTY)
+    detail = tickets.get_ticket(None, ticket, who(LEAD))
+    assert detail["owner"]["user_id"] == LEAD and detail["actions"]["can_resolve"]
+
+
+def test_outside_scope_or_outside_team_is_not_found(store):
+    ticket = incident_ticket(store)
+    for authz in (who(DUTY, scopes=[Scope(2, None)]), who(OUTSIDER)):
+        refused(404, lambda: tickets.get_ticket(None, ticket, authz))
+        refused(404, lambda: tickets.resolve(None, ticket, "x", authz, resolve_incident=lambda i: None))
+        assert tickets.list_tickets(None, authz)["total"] == 0
+    assert tickets.get_ticket(None, ticket, who(OUTSIDER, role="Administrator"))["actions"]["can_assign"]
+
+
+def test_request_for_another_building_is_refused(store):
+    data = {"title": "Upgrade", "building_id": "B2", "system_type_code": "HVAC", "equipment": None,
+            "priority": "low", "team_id": 7, "notes": ""}
+    data["building_id"] = 2
+    refused(403, lambda: tickets.create_request(None, data, who(OUTSIDER, scopes=[Scope(1, None)])))
+
+
+def test_unknown_building_is_refused(store):
+    data = {"title": "Upgrade", "building_id": 9, "system_type_code": None, "equipment": None, "priority": "low",
+            "team_id": 7, "notes": ""}
+    refused(422, lambda: tickets.create_request(None, data, who(OUTSIDER)))
+
+
+def test_requester_sees_their_own_request(store):
+    data = {"title": "Upgrade", "building_id": 1, "system_type_code": None, "equipment": None, "priority": "low",
+            "team_id": 7, "notes": ""}
+    ticket = tickets.create_request(None, data, who(OUTSIDER))
+    detail = tickets.get_ticket(None, ticket, who(OUTSIDER))
+    assert detail["kind"] == "request" and not detail["actions"]["can_resolve"]
+
+
+def test_resolve_needs_reason(store):
+    ticket = incident_ticket(store)
+    refused(422, lambda: tickets.resolve(None, ticket, "   ", who(DUTY), resolve_incident=lambda i: None))
+
+
+def test_resolve_needs_incident_permission(store):
+    ticket = incident_ticket(store)
+    authz = who(DUTY, permissions={"tickets.view"})
+    refused(403, lambda: tickets.resolve(None, ticket, "x", authz, resolve_incident=lambda i: None))
+
+
+def test_resolve_also_resolves_incident_and_reopen_leaves_it(store):
+    ticket, resolved = incident_ticket(store), []
+    tickets.resolve(None, ticket, "replaced belt", who(DUTY), resolve_incident=resolved.append)
+    assert resolved == [50] and store.tickets[ticket]["status"] == "resolved"
+    refused(403, lambda: tickets.reopen(None, ticket, "again", who(DUTY)))
+    tickets.reopen(None, ticket, "again", who(LEAD))
+    assert resolved == [50] and store.tickets[ticket]["status"] == "in_progress" and store.tickets[ticket]["reason"] is None
+
+
+def test_failure_after_the_incident_is_resolved_can_be_retried(store):
+    ticket, calls = incident_ticket(store), []
+
+    def resolve_incident(incident_id):
+        calls.append(incident_id)
+        if len(calls) > 1:
+            raise ValueError("cannot move incident 50 from resolved to resolved")
+
+    store.fail_save = True
+    with pytest.raises(da.DbUnavailable):
+        tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
+    assert store.tickets[ticket]["status"] == "new"
+    store.fail_save = False
+    tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
+    assert store.tickets[ticket]["status"] == "resolved"
+
+
+def test_assign_start_and_messages(store):
+    ticket = incident_ticket(store)
+    refused(403, lambda: tickets.assign(None, ticket, HELPER, [], who(DUTY)))
+    refused(422, lambda: tickets.assign(None, ticket, OUTSIDER, [], who(LEAD)))
+    tickets.assign(None, ticket, DUTY, [HELPER], who(LEAD))
+    tickets.start(None, ticket, who(HELPER))
+    refused(409, lambda: tickets.start(None, ticket, who(HELPER)))
+    refused(403, lambda: tickets.add_message(None, ticket, "answer", "no", who(HELPER)))
+    refused(422, lambda: tickets.add_message(None, ticket, "question", " ", who(HELPER)))
+    tickets.add_message(None, ticket, "question", "which belt?", who(HELPER))
+    tickets.add_message(None, ticket, "answer", "B40", who(LEAD))
+    detail = tickets.get_ticket(None, ticket, who(LEAD))
+    assert [m["kind"] for m in detail["messages"]] == ["question", "answer"]
+    assert [p["user_id"] for p in detail["assignable"]] == [DUTY, HELPER, LEAD]
+
+
+# ---- the incident status route -------------------------------------------------------------------------------------------------
+class Alerts:
+    def __init__(self):
+        self.calls = []
+
+    def set_incident_status(self, incident_id, status):
+        self.calls.append((incident_id, status))
+        raise ValueError("cannot move")
+
+
+def test_incident_with_open_ticket_can_still_be_acknowledged():
+    class Seen(Exception):
+        pass
+
+    class Ack(Alerts):
+        def set_incident_status(self, incident_id, status):
+            self.calls.append((incident_id, status))
+            raise LookupError("reached the alerts box")
+
+    alerts, api = Ack(), FastAPI()
+    api.include_router(alerts_api.create_router(alerts, open_ticket=lambda i: 12))
+    TestClient(api).post("/incidents/50/status", json={"status": "acknowledged"})
+    assert alerts.calls == [(50, "acknowledged")]
+
+
+def test_acknowledged_incident_can_be_resolved_from_its_ticket(store):
+    ticket, status = incident_ticket(store), ["acknowledged"]
+
+    def resolve_incident(incident_id):
+        assert "resolved" in TRANSITIONS[status[0]]
+        status[0] = "resolved"
+
+    tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
+    assert status == ["resolved"] and store.tickets[ticket]["status"] == "resolved"
+
+
+def test_incident_with_open_ticket_refuses_direct_resolve():
+    alerts, api = Alerts(), FastAPI()
+    api.include_router(alerts_api.create_router(alerts, open_ticket=lambda i: 12 if i == 50 else None))
+    client = TestClient(api)
+    res = client.post("/incidents/50/status", json={"status": "resolved"})
+    assert res.status_code == 409 and alerts.calls == []
+    assert res.json()["detail"]["ticket_id"] == 12 and res.json()["detail"]["ticket_number"] == "T-0012"
+    assert client.post("/incidents/51/status", json={"status": "resolved"}).json() == {"detail": "cannot move"}
+
+
+# ---- routes ---------------------------------------------------------------------------------------------------------------------
+class Conn:
+    def cursor(self):
+        return nullcontext()
+
+    def commit(self):
+        pass
+
+    rollback = close = commit
+
+
+class Db:
+    def connection(self):
+        return Conn()
+
+
+def test_ticket_routes_refuse_without_a_user_and_answer_404(store):
+    api = FastAPI()
+    api.include_router(tickets_api.create_ticket_router(Db(), Alerts()))
+
+    @api.middleware("http")
+    async def sign_in(request: Request, call_next):
+        if request.headers.get("x-user"):
+            request.state.principal = type("P", (), {"kind": "user"})()
+            request.state.authorization = who(int(request.headers["x-user"]))
+        return await call_next(request)
+
+    client = TestClient(api)
+    incident_ticket(store)
+    assert client.get("/tickets").status_code == 403
+    assert client.get("/tickets/1", headers={"x-user": str(OUTSIDER)}).status_code == 404
+    assert client.get("/tickets/999", headers={"x-user": str(DUTY)}).status_code == 404
+    assert client.get("/tickets?mine=true", headers={"x-user": str(DUTY)}).json()["total"] == 1
+    assert client.post("/tickets/1/resolve", json={"reason": ""}, headers={"x-user": str(DUTY)}).status_code == 422

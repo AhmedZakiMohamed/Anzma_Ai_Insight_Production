@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from datetime import datetime, timezone
 
 import socketio
 from fastapi import FastAPI
@@ -16,16 +17,19 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
-                     bms_connections_api, connector_status_api, dashboard_builder_api, discovery_api, estate_api, frontend_api, freshness_api, ingestion_api)
+                     bms_connections_api, connector_status_api, dashboard_builder_api, discovery_api, estate_api, frontend_api, freshness_api, ingestion_api,
+                     tickets_api)
 from app.api.auth_middleware import create_middleware
 from app.api.operational_response_models import HealthResponse, ReadyResponse
 from app.boxes.config.api import auth_off_warning, validate_security
 from app.boxes.db import api as da
+from app.boxes.tickets import api as tickets
 from app.security import configure_cors, socketio_cors_origins
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard", "static")
 logger = logging.getLogger("anzma")
 DISCOVERY_TICK_SECONDS = 60   # how often Discovery looks for sources that need an attempt (steps 2b.10 / 2b.11)
+TICKET_TICK_SECONDS = 60      # open tickets for new incidents, send ticket emails
 
 
 def _warn_if_auth_off(settings) -> None:
@@ -42,6 +46,7 @@ class LiveAlerts:
         self.container = container
         self.sockets = {}                   # sid -> principal (None when authentication is off)
         self._discovery_task = None
+        self._ticket_task = None
         self.sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=socketio_cors_origins(cors_origins))
         self.sio.on("connect", self.connect)
         self.sio.on("disconnect", self.disconnect)
@@ -81,6 +86,7 @@ class LiveAlerts:
         c.db.require_password()   # G-42: fail closed at startup too (no connect is made)
         c.identity.require_service_token()
         c.alerts.start_feed(self)
+        self._ticket_task = asyncio.create_task(self._ticket_loop())
         if c.settings.discovery.runtime_url and c.settings.discovery.source_map:
             self._discovery_task = asyncio.create_task(self._discovery_loop())
 
@@ -93,8 +99,20 @@ class LiveAlerts:
                 logger.warning("discovery tick failed: %s", type(exc).__name__)
             await asyncio.sleep(DISCOVERY_TICK_SECONDS)
 
+    async def _ticket_loop(self):
+        """One tick in a worker thread (SMTP blocks). Detection is not run here: the alerts feed already does it."""
+        while True:
+            try:
+                await asyncio.to_thread(tickets.tick, self.container.operational_db.connection, datetime.now(timezone.utc))
+            except Exception as exc:
+                logger.warning("ticket tick failed: %s", type(exc).__name__)
+            await asyncio.sleep(TICKET_TICK_SECONDS)
+
     async def shutdown(self):
         self.container.alerts.stop_feed()
+        if self._ticket_task is not None:
+            self._ticket_task.cancel()
+            self._ticket_task = None
         if self._discovery_task is not None:
             self._discovery_task.cancel()
             self._discovery_task = None
@@ -141,7 +159,8 @@ def create_app(container) -> FastAPI:
             return JSONResponse(status_code=503, content={"status": "not_ready", "database": "down"})
         return {"status": "ready", "database": "up"}
 
-    api.include_router(alerts_api.create_router(container.alerts))
+    api.include_router(alerts_api.create_router(container.alerts,
+                                                open_ticket=tickets_api.open_ticket_lookup(container.operational_db)))
     api.include_router(frontend_api.create_router(container.alerts, container.dashboards))
     api.include_router(connector_setup_api.create_router(container.identity, container.ingest))
     api.include_router(connector_status_api.create_router(container.ingest))
@@ -153,6 +172,8 @@ def create_app(container) -> FastAPI:
     api.include_router(alert_stream_api.create_router(container.alerts))
     api.include_router(analytics_api.create_router(container.analytics, db_errors=db_errors))
     api.include_router(chat_lite.create_router(container.chat))
+    api.include_router(tickets_api.create_router(container.operational_db))
+    api.include_router(tickets_api.create_ticket_router(container.operational_db, container.alerts))
     api.include_router(ingestion_api.create_router(container.ingest))
     api.exception_handler(RequestValidationError)(ingestion_api.request_validation_handler(container.ingest))
     api.state.live = LiveAlerts(container, origins)

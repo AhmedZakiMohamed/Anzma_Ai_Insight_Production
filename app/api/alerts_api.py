@@ -3,7 +3,7 @@ manual-write route ``POST /alerts`` (moved from ``app/main.py``; paths, validato
 ``POST /events`` is in ``ingestion_api.py``; the request validation both share is in ``wire_validation.py`` (G-84)."""
 import logging
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
@@ -57,7 +57,8 @@ class AlertCreate(BaseModel):
         return self
 
 
-def create_router(alerts: AlertsAPI) -> APIRouter:
+def create_router(alerts: AlertsAPI, open_ticket: Callable[[int], int | None] | None = None) -> APIRouter:
+    """``open_ticket``: incident_id -> id of its unresolved ticket; wired by the shell, so Alerts needs no Tickets import."""
     router = APIRouter()
 
     @router.get("/incidents", response_model=IncidentListResponse)
@@ -91,6 +92,12 @@ def create_router(alerts: AlertsAPI) -> APIRouter:
     @router.post("/incidents/{incident_id}/status", tags=["Incidents"], response_model=IncidentDetailResponse)
     def set_incident_status(incident_id: int, body: IncidentStatusIn):
         """Move an incident along open -> acknowledged -> resolved (resolved is final); its alerts follow."""
+        ticket_id = open_ticket(incident_id) if open_ticket and body.status == "resolved" else None
+        if ticket_id is not None:
+            number = f"T-{ticket_id:04d}"
+            raise HTTPException(status_code=409, detail={
+                "code": "INCIDENT_HAS_OPEN_TICKET", "ticket_id": ticket_id, "ticket_number": number,
+                "message": f"This incident has the open ticket {number} (id {ticket_id}). Resolve it there."})
         try:
             return alerts.set_incident_status(incident_id, body.status)
         except LookupError as exc:

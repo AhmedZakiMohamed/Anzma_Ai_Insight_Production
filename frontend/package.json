@@ -10,6 +10,8 @@
     "check:appearance": "node --experimental-strip-types scripts/check-appearance.ts",
     "check:connections": "node --experimental-strip-types --test scripts/check-connections.ts",
     "check:chat": "node --experimental-strip-types --test scripts/check-chat.ts",
+    "check:teams": "node --experimental-strip-types --test scripts/check-teams.ts",
+    "check:tickets": "node --experimental-strip-types --test scripts/check-tickets.ts",
     "preview": "vite preview",
     "gen:api": "openapi-typescript contract/openapi.json -o src/api/types.ts"
   },

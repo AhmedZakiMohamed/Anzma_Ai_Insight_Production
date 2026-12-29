@@ -1,7 +1,7 @@
 {
   "admin": {
     "body": {
-      "count": 17,
+      "count": 21,
       "groups": [
         {
           "category": "administration",
@@ -82,6 +82,12 @@
             },
             {
               "category": "dashboard",
+              "description": "Share own dashboards with users and roles (view or edit)",
+              "is_sensitive": false,
+              "permission_code": "dashboard.share"
+            },
+            {
+              "category": "dashboard",
               "description": "View the dashboard overview, trends and equipment health",
               "is_sensitive": false,
               "permission_code": "dashboard.view"
@@ -144,6 +150,29 @@
               "permission_code": "sources.view"
             }
           ]
+        },
+        {
+          "category": "tickets",
+          "items": [
+            {
+              "category": "tickets",
+              "description": "Create and change ticket teams and who receives their tickets",
+              "is_sensitive": true,
+              "permission_code": "teams.manage"
+            },
+            {
+              "category": "tickets",
+              "description": "Open request tickets",
+              "is_sensitive": false,
+              "permission_code": "tickets.create"
+            },
+            {
+              "category": "tickets",
+              "description": "View tickets",
+              "is_sensitive": false,
+              "permission_code": "tickets.view"
+            }
+          ]
         }
       ],
       "items": [
@@ -203,6 +232,12 @@
         },
         {
           "category": "dashboard",
+          "description": "Share own dashboards with users and roles (view or edit)",
+          "is_sensitive": false,
+          "permission_code": "dashboard.share"
+        },
+        {
+          "category": "dashboard",
           "description": "View the dashboard overview, trends and equipment health",
           "is_sensitive": false,
           "permission_code": "dashboard.view"
@@ -248,6 +283,24 @@
           "description": "View data sources and their freshness and liveness",
           "is_sensitive": false,
           "permission_code": "sources.view"
+        },
+        {
+          "category": "tickets",
+          "description": "Create and change ticket teams and who receives their tickets",
+          "is_sensitive": true,
+          "permission_code": "teams.manage"
+        },
+        {
+          "category": "tickets",
+          "description": "Open request tickets",
+          "is_sensitive": false,
+          "permission_code": "tickets.create"
+        },
+        {
+          "category": "tickets",
+          "description": "View tickets",
+          "is_sensitive": false,
+          "permission_code": "tickets.view"
         }
       ]
     },

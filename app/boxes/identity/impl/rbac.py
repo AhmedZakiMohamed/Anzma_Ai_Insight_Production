@@ -206,7 +206,22 @@ _POLICIES = (
     ("POST", re.compile(r"^/admin/users/\d+/(?:disable|enable)$"), "users.manage"),
     ("DELETE", re.compile(r"^/admin/users/\d+$"), "users.manage"),
     ("GET", re.compile(r"^/admin/audit$"), "audit.view"),
+    ("GET", re.compile(r"^/teams/people$"), ("teams.manage", "tickets.create")),
+    ("GET", re.compile(r"^/teams(?:/(?:roles|options))?$"), "teams.manage"),
+    ("POST", re.compile(r"^/teams$"), "teams.manage"),
+    ("PATCH", re.compile(r"^/teams/\d+$"), "teams.manage"),
+    ("DELETE", re.compile(r"^/teams/\d+$"), "teams.manage"),
+    ("GET", re.compile(r"^/tickets/options$"), "tickets.create"),
+    ("GET", re.compile(r"^/tickets(?:/\d+)?$"), "tickets.view"),
+    ("POST", re.compile(r"^/tickets$"), "tickets.create"),
+    # Who may do what on one ticket is the Tickets box's rule; resolving an incident ticket also checks incidents.resolve there.
+    ("POST", re.compile(r"^/tickets/\d+/(?:start|assign|resolve|reopen|messages)$"), "tickets.view"),
 )
+
+
+def holds_pairs(authz: Authorization, pairs: Iterable[tuple[str, int | None, str | None]]) -> bool:
+    """Whether the actor holds each (permission, building_id, system) in that very scope (the rule at the top of this file)."""
+    return all(authz.for_permissions([code]).allows_scope(building_id, system) for code, building_id, system in pairs)
 
 
 def target_within_actor(cur, target_user_id: int, authz: Authorization) -> bool:
@@ -226,7 +241,13 @@ def target_within_actor(cur, target_user_id: int, authz: Authorization) -> bool:
     cur.execute("""SELECT DISTINCT rs.building_id, rs.system_type_code
                      FROM user_roles ur JOIN role_scopes rs USING (role_id)
                     WHERE ur.user_id=%s""", (target_user_id,))
-    return all(authz.allows_scope(row["building_id"], row["system_type_code"]) for row in cur.fetchall())
+    if not all(authz.allows_scope(row["building_id"], row["system_type_code"]) for row in cur.fetchall()):
+        return False
+    cur.execute("""SELECT DISTINCT rp.permission_code, rs.building_id, rs.system_type_code
+                     FROM user_roles ur JOIN role_permissions rp USING (role_id) JOIN role_scopes rs USING (role_id)
+                    WHERE ur.user_id=%s""", (target_user_id,))
+    return holds_pairs(authz, [(row["permission_code"], row["building_id"], row["system_type_code"])
+                               for row in cur.fetchall()])
 
 
 def route_permission(method: str, path: str) -> str | None | object:

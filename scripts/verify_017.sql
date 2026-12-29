@@ -11,7 +11,8 @@
 --   3) Verify:                psql -d <db> -f scripts/verify_017.sql          (every status must be OK)
 --   4) Snapshot again:        psql -d <db> -v snapshot_only=1 -f scripts/verify_017.sql > after.txt
 --                             diff before.txt after.txt  -> must show NO difference (nothing existing was altered).
--- Part 1 seed checks describe a FRESH apply: they fail if an administrator already edited a system role's permissions.
+-- Part 1 seed checks describe a FRESH apply of all migrations (030 and 036 add permissions to the 017 roles): they fail if an
+-- administrator already edited a system role's permissions.
 -- Part 2's last-administrator tests are SKIPPED (not passed) if an active administrator already exists.
 \set ON_ERROR_STOP on
 
@@ -22,16 +23,20 @@
 WITH expected_perms(role_name, perms) AS (VALUES
   ('Administrator', ARRAY['dashboard.view','dashboard.customize','incidents.view','incidents.ack','incidents.resolve',
                           'alerts.view','alerts.explain','alerts.run_detection','equipment.view','chat.use','analytics.run',
-                          'sources.view','sources.manage','connectors.test','users.manage','roles.manage','audit.view']),
+                          'sources.view','sources.manage','connectors.test','users.manage','roles.manage','audit.view',
+                          'dashboard.share','teams.manage','tickets.create','tickets.view']),
   ('Operation',     ARRAY['dashboard.view','dashboard.customize','incidents.view','incidents.ack','incidents.resolve',
-                          'alerts.view','alerts.explain','alerts.run_detection','equipment.view','chat.use','analytics.run']),
+                          'alerts.view','alerts.explain','alerts.run_detection','equipment.view','chat.use','analytics.run',
+                          'dashboard.share','tickets.create','tickets.view']),
   ('Security',      ARRAY['dashboard.view','dashboard.customize','incidents.view','incidents.ack','alerts.view',
-                          'alerts.explain','equipment.view','chat.use','analytics.run']),
+                          'alerts.explain','equipment.view','chat.use','analytics.run','dashboard.share','tickets.view']),
   ('Maintenance',   ARRAY['dashboard.view','dashboard.customize','incidents.view','incidents.ack','incidents.resolve',
-                          'alerts.view','alerts.explain','equipment.view','chat.use','analytics.run']),
+                          'alerts.view','alerts.explain','equipment.view','chat.use','analytics.run',
+                          'dashboard.share','tickets.create','tickets.view']),
   ('Technical',     ARRAY['dashboard.view','dashboard.customize','incidents.view','alerts.view','alerts.explain',
-                          'equipment.view','chat.use','analytics.run','sources.view','connectors.test']),
-  ('Executive',     ARRAY['dashboard.view','dashboard.customize','analytics.run'])),
+                          'equipment.view','chat.use','analytics.run','sources.view','connectors.test',
+                          'dashboard.share','tickets.create','tickets.view']),
+  ('Executive',     ARRAY['dashboard.view','dashboard.customize','analytics.run','dashboard.share'])),
 expected_scopes(role_name, scope) AS (VALUES
   ('Administrator','*'),('Operation','*'),('Security','ACCESS_CONTROL,CCTV'),
   ('Maintenance','HVAC'),('Technical','*'),('Executive','*')),
@@ -49,13 +54,13 @@ checks(n, check_name, expected, actual) AS (
             SELECT 1,  'new tables present (users, permissions, roles, role_permissions, user_roles, role_scopes, audit_log)', '7',
                    (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN
                      ('users','permissions','roles','role_permissions','user_roles','role_scopes','audit_log'))::text
-  UNION ALL SELECT 2,  'permissions in catalogue', '17', (SELECT count(*) FROM permissions)::text
-  UNION ALL SELECT 3,  'sensitive permissions', 'audit.view,connectors.test,roles.manage,sources.manage,users.manage',
+  UNION ALL SELECT 2,  'permissions in catalogue', '21', (SELECT count(*) FROM permissions)::text
+  UNION ALL SELECT 3,  'sensitive permissions', 'audit.view,connectors.test,roles.manage,sources.manage,teams.manage,users.manage',
                    coalesce((SELECT string_agg(permission_code, ',' ORDER BY permission_code) FROM permissions WHERE is_sensitive), '')
   UNION ALL SELECT 4,  'system roles', '6', (SELECT count(*) FROM roles WHERE is_system)::text
   UNION ALL SELECT 5,  'system role names', 'Administrator,Executive,Maintenance,Operation,Security,Technical',
                    coalesce((SELECT string_agg(name, ',' ORDER BY name) FROM roles WHERE is_system), '')
-  UNION ALL SELECT 6,  'role_permissions rows of system roles (17+11+9+10+10+3)', '60',
+  UNION ALL SELECT 6,  'role_permissions rows of system roles (21+14+11+13+13+4)', '76',
                    (SELECT count(*) FROM role_permissions rp JOIN roles r USING (role_id) WHERE r.is_system)::text
   UNION ALL SELECT 7,  'system roles whose permission set differs from the brief', '0',
                    (SELECT count(*) FROM expected_perms e LEFT JOIN actual_perms a USING (role_name)

@@ -208,6 +208,11 @@ def create_invitation(connect, mailer, principal, authz, *, email: str, display_
                     raise account_tokens.AccountTokenError(
                         "ACCOUNT_ROLE_SCOPE_ESCALATION",
                         "You cannot assign a role with building or system scopes you do not hold.", 403)
+                if not rbac.holds_pairs(authz, [(code, row["building_id"], row["system_type_code"])
+                                                for code in role["permissions"] for row in scopes]):
+                    raise account_tokens.AccountTokenError(
+                        "ACCOUNT_ROLE_SCOPE_ESCALATION",
+                        "You cannot assign a permission in a building or system where you do not hold it.", 403)
             cur.execute("""INSERT INTO users(email,display_name,password_hash,auth_provider,status,created_by)
                            VALUES (%s,%s,NULL,'local','pending',%s) RETURNING user_id""",
                         (email, display_name, principal.user_id))

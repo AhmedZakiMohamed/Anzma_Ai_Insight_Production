@@ -71,7 +71,11 @@ export function useIncidentStatus() {
       ])
     },
     onError: async (e) => {
-      if (isStale(e)) {
+      // An open ticket is not a stale screen: say which ticket, as the server wrote it.
+      if (e.code === 'INCIDENT_HAS_OPEN_TICKET') {
+        toast.error(e.message)
+        await qc.invalidateQueries({ queryKey: keys.tickets.all })
+      } else if (isStale(e)) {
         toast.error(t('incident.error.stale'))
         await qc.invalidateQueries({ queryKey: keys.incidents.all })
       } else {

@@ -89,6 +89,45 @@ def U(c, i):
     return f"/admin/users/{i}"
 
 
+def _team(c):
+    """A new team whose authority the login user does not hold yet, so the grant and its revocation both run."""
+    return {"json": {"name": "Char Mechanical", "role_id": c.q("SELECT role_id FROM roles WHERE name='Maintenance'")["role_id"],
+                     "urgent_hours": 4, "normal_hours": 24, "low_hours": 72, "members": [c.login_id], "leader_user_id": c.login_id,
+                     "on_duty_user_id": c.login_id,
+                     "rules": [{"building_code": ANNEX, "system_type_code": HVAC, "min_severity": "warning"}]}}
+
+
+def _team_url(c):
+    row = c.q("SELECT team_id AS i FROM teams")   # none left by the no-credentials check, which never reaches the handler
+    return f"/teams/{row['i'] if row else 1}"
+
+
+def _admin_id(c):
+    return c.q("SELECT user_id AS i FROM users WHERE email=%s", ADMIN_MAIL)["i"]
+
+
+def _ticket_team(c):
+    """The admin leads and is on duty, so one actor can walk a ticket through every action."""
+    body = _team(c)["json"]
+    me = _admin_id(c)
+    return {"json": {**body, "name": "Char Tickets", "members": [me], "leader_user_id": me, "on_duty_user_id": me}}
+
+
+def _request(c):
+    team = c.q("SELECT team_id AS i FROM teams WHERE name='Char Tickets'")
+    return {"json": {"title": "Char upgrade", "building_id": c.q("SELECT building_id AS i FROM buildings WHERE building_code=%s",
+                                                                 ANNEX)["i"],
+                     "system_type_code": HVAC, "equipment": "CRAC 1", "priority": "normal",
+                     "team_id": team["i"] if team else 1, "notes": "characterisation"}}
+
+
+def _ticket_url(suffix=""):
+    def url(c):
+        row = c.q("SELECT ticket_id AS i FROM tickets")   # none for the no-credentials check, which never reaches the handler
+        return f"/tickets/{row['i'] if row else 1}{suffix}"
+    return url
+
+
 def _access(c):
     return {"json": {"role_ids": [c.q("SELECT role_id FROM roles WHERE name='Operation'")["role_id"]],
                      "personal": {"permission_codes": [], "scopes": []}}}
@@ -426,4 +465,50 @@ CASES = [
     Case("DELETE /admin/users/{user_id}", "active-user-409", "admin", "DELETE", lambda c: U(c, c.victim_id), 409, {"json": {"confirm_email": "char-victim@example.test"}}),
     Case("POST /admin/users/{user_id}/disable", "admin-before-delete", "admin", "POST", lambda c: U(c, c.victim_id) + "/disable", 200, {}),
     Case("DELETE /admin/users/{user_id}", "admin", "admin", "DELETE", lambda c: U(c, c.victim_id), 200, {"json": {"confirm_email": "char-victim@example.test"}}),
+    # --- ticket teams, after the user routes so their role grants change no earlier golden
+    Case("GET /teams", "admin-empty", "admin", "GET", "/teams", 200, {}),
+    Case("GET /teams", "forbidden-no-permission", "restricted", "GET", "/teams", 403, {}),
+    Case("GET /teams/roles", "admin", "admin", "GET", "/teams/roles", 200, {}),
+    Case("GET /teams/roles", "forbidden-no-permission", "restricted", "GET", "/teams/roles", 403, {}),
+    Case("GET /teams/options", "admin", "admin", "GET", "/teams/options", 200, {}),
+    Case("GET /teams/options", "forbidden-no-permission", "restricted", "GET", "/teams/options", 403, {}),
+    Case("GET /teams/people", "admin", "admin", "GET", "/teams/people", 200, {"params": {"q": "char-login"}}),
+    Case("GET /teams/people", "forbidden-no-permission", "restricted", "GET", "/teams/people", 403, {"params": {"q": "char"}}),
+    Case("GET /teams/people", "validation-short-text", "admin", "GET", "/teams/people", 422, {"params": {"q": "a"}}),
+    Case("POST /teams", "admin", "admin", "POST", "/teams", 201, _team),
+    Case("POST /teams", "forbidden-no-permission", "restricted", "POST", "/teams", 403, _team),
+    Case("POST /teams", "validation-missing-fields", "admin", "POST", "/teams", 422, {"json": {}}),
+    Case("PATCH /teams/{team_id}", "admin", "admin", "PATCH", _team_url, 200, {"json": {"notes": "night shift"}}),
+    Case("PATCH /teams/{team_id}", "forbidden-no-permission", "restricted", "PATCH", _team_url, 403, {"json": {"notes": "x"}}),
+    Case("PATCH /teams/{team_id}", "unknown-team", "admin", "PATCH", "/teams/999999", 404, {"json": {"notes": "x"}}),
+    Case("DELETE /teams/{team_id}", "forbidden-no-permission", "restricted", "DELETE", _team_url, 403, {}),
+    Case("DELETE /teams/{team_id}", "admin-remove-role", "admin", "DELETE", _team_url, 200, {"params": {"remove_role": "true"}}),
+    Case("DELETE /teams/{team_id}", "unknown-team", "admin", "DELETE", "/teams/999999", 404, {}),
+    # --- tickets, after the team cases (a team with tickets cannot be deleted)
+    Case("POST /teams", "admin-for-tickets", "admin", "POST", "/teams", 201, _ticket_team),
+    Case("GET /tickets/options", "admin", "admin", "GET", "/tickets/options", 200, {}),
+    Case("GET /tickets/options", "forbidden-no-permission", "restricted", "GET", "/tickets/options", 403, {}),
+    Case("POST /tickets", "admin", "admin", "POST", "/tickets", 201, _request),
+    Case("POST /tickets", "forbidden-no-permission", "restricted", "POST", "/tickets", 403, _request),
+    Case("POST /tickets", "validation-missing-fields", "admin", "POST", "/tickets", 422, {"json": {}}),
+    Case("GET /tickets", "admin", "admin", "GET", "/tickets", 200, {"params": {"mine": "true"}}),
+    Case("GET /tickets", "forbidden-no-permission", "restricted", "GET", "/tickets", 403, {}),
+    Case("GET /tickets/{ticket_id}", "admin", "admin", "GET", _ticket_url(), 200, {}),
+    Case("GET /tickets/{ticket_id}", "forbidden-no-permission", "restricted", "GET", _ticket_url(), 403, {}),
+    Case("GET /tickets/{ticket_id}", "unknown-ticket", "admin", "GET", "/tickets/999999", 404, {}),
+    Case("POST /tickets/{ticket_id}/start", "forbidden-no-permission", "restricted", "POST", _ticket_url("/start"), 403, {}),
+    Case("POST /tickets/{ticket_id}/start", "admin", "admin", "POST", _ticket_url("/start"), 200, {}),
+    Case("POST /tickets/{ticket_id}/start", "wrong-status", "admin", "POST", _ticket_url("/start"), 409, {}),
+    Case("POST /tickets/{ticket_id}/assign", "forbidden-no-permission", "restricted", "POST", _ticket_url("/assign"), 403, {"json": {"owner_user_id": 999999}}),
+    Case("POST /tickets/{ticket_id}/assign", "not-a-member", "admin", "POST", _ticket_url("/assign"), 422, {"json": {"owner_user_id": 999999}}),
+    Case("POST /tickets/{ticket_id}/assign", "admin", "admin", "POST", _ticket_url("/assign"), 200, lambda c: {"json": {"owner_user_id": _admin_id(c)}}),
+    Case("POST /tickets/{ticket_id}/messages", "forbidden-no-permission", "restricted", "POST", _ticket_url("/messages"), 403, {"json": {"kind": "question", "text": "which unit?"}}),
+    Case("POST /tickets/{ticket_id}/messages", "validation-empty", "admin", "POST", _ticket_url("/messages"), 422, {"json": {"kind": "question", "text": " "}}),
+    Case("POST /tickets/{ticket_id}/messages", "admin", "admin", "POST", _ticket_url("/messages"), 200, {"json": {"kind": "question", "text": "which unit?"}}),
+    Case("POST /tickets/{ticket_id}/resolve", "forbidden-no-permission", "restricted", "POST", _ticket_url("/resolve"), 403, {"json": {"reason": "replaced the belt"}}),
+    Case("POST /tickets/{ticket_id}/resolve", "validation-empty", "admin", "POST", _ticket_url("/resolve"), 422, {"json": {"reason": " "}}),
+    Case("POST /tickets/{ticket_id}/resolve", "admin", "admin", "POST", _ticket_url("/resolve"), 200, {"json": {"reason": "replaced the belt"}}),
+    Case("POST /tickets/{ticket_id}/reopen", "forbidden-no-permission", "restricted", "POST", _ticket_url("/reopen"), 403, {"json": {"note": "noise is back"}}),
+    Case("POST /tickets/{ticket_id}/reopen", "validation-empty", "admin", "POST", _ticket_url("/reopen"), 422, {"json": {"note": " "}}),
+    Case("POST /tickets/{ticket_id}/reopen", "admin", "admin", "POST", _ticket_url("/reopen"), 200, {"json": {"note": "noise is back"}}),
 ]

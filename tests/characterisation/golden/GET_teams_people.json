@@ -1,0 +1,54 @@
+{
+  "admin": {
+    "body": {
+      "items": [
+        {
+          "email": "char-login@example.test",
+          "name": "Char Login",
+          "user_id": "<login>"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "validation-short-text": {
+    "body": {
+      "detail": {
+        "code": "SEARCH_TEXT_INVALID",
+        "message": "Type at least 2 characters."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 422
+  }
+}

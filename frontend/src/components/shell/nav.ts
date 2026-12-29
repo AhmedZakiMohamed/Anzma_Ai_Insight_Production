@@ -1,4 +1,4 @@
-import { Activity, Bell, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, Plug, ScrollText, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, ClipboardList, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, Plug, ScrollText, Server, ShieldCheck, Ticket as TicketIcon, Users, UsersRound, type LucideIcon } from 'lucide-react'
 import type { MessageKey } from '@/lib/i18n'
 import type { ModuleId } from '@/lib/modules'
 
@@ -15,6 +15,8 @@ export const navGroups: NavGroup[] = [
       { to: '/alerts', label: 'nav.alerts', icon: Bell, module: 'alerts' },
       { to: '/incidents', label: 'nav.incidents', icon: Activity, module: 'incidents' },
       { to: '/analytics', label: 'nav.analytics', icon: FileBarChart, module: 'analytics' },
+      { to: '/tickets', label: 'nav.tickets', icon: TicketIcon, end: true, requiredPermission: 'tickets.view' },
+      { to: '/tickets/mine', label: 'nav.myTickets', icon: ClipboardList, requiredPermission: 'tickets.view' },
     ],
   },
   {
@@ -31,6 +33,7 @@ export const navGroups: NavGroup[] = [
       { to: '/connections', label: 'nav.connections', icon: Plug, requiredPermission: 'sources.view' },
       { to: '/admin/users', label: 'nav.users', icon: Users, requiredPermission: 'users.manage' },
       { to: '/admin/roles', label: 'nav.roles', icon: ShieldCheck, requiredPermission: 'roles.manage' },
+      { to: '/admin/teams', label: 'nav.teams', icon: UsersRound, requiredPermission: 'teams.manage' },
       { to: '/admin/audit', label: 'nav.audit', icon: ScrollText, requiredPermission: 'audit.view' },
     ],
   },

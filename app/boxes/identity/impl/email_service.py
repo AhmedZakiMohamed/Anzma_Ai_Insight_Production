@@ -95,7 +95,11 @@ class EmailService:
                    f"Hello {display_name or 'there'},\n\nA password reset was requested for your Anzma account. Set a new password using this link:\n{link}\n\nThis link expires {expiry}. If you did not request this, you can ignore this email.\n",
                    f"<p>Hello {safe_name},</p><p>A password reset was requested for your Anzma account. Set a new password using the link below.</p><p><a href=\"{html.escape(link, quote=True)}\">Reset password</a></p><p>This link expires {html.escape(expiry)}.</p><p>If you did not request this, you can ignore this email.</p>")
 
-    def _send(self, settings: MailSettings, recipient: str, subject: str, text_body: str, html_body: str) -> None:
+    def send_plain(self, recipient: str, subject: str, text_body: str, *, settings: MailSettings | None = None) -> None:
+        """A text-only message (ticket emails)."""
+        self._send(settings or self.settings(), recipient, subject, text_body, None)
+
+    def _send(self, settings: MailSettings, recipient: str, subject: str, text_body: str, html_body: str | None) -> None:
         parsed_name, parsed_email = parseaddr(recipient)
         if not parsed_email or not _EMAIL_RE.fullmatch(parsed_email) or parsed_email != recipient:
             raise EmailConfigurationError("The recipient address is invalid.")
@@ -106,7 +110,8 @@ class EmailService:
         message["To"] = recipient
         message["Subject"] = subject
         message.set_content(text_body)
-        message.add_alternative(html_body, subtype="html")
+        if html_body is not None:
+            message.add_alternative(html_body, subtype="html")
         try:
             self.transport.send(message, settings)
         except EmailConfigurationError:

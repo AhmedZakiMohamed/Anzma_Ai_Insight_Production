@@ -1,0 +1,78 @@
+// Written by hand from docs/plans/specs/tickets/API_STAGE1.md; NOT sample-verified and not in openapi.json yet.
+import type { TeamPerson } from './teams.ts'
+
+export type TicketStatus = 'new' | 'in_progress' | 'resolved'
+export type TicketPriority = 'urgent' | 'normal' | 'low'
+
+export interface Ticket {
+  id: number
+  number: string
+  title: string
+  kind: 'incident' | 'request'
+  status: TicketStatus
+  priority: TicketPriority
+  incident_id: number | null
+  building_id: number
+  building_code: string | null
+  system_type_code: string | null
+  equipment: string | null
+  team_id: number
+  team_name: string
+  owner: TeamPerson | null
+  created_at: string
+  due_at: string
+  resolved_at: string | null
+  email_not_sent: boolean
+}
+export interface TicketMessage {
+  id: number
+  kind: 'question' | 'answer'
+  text: string
+  author: TeamPerson | null
+  created_at: string
+}
+export interface TicketHistory {
+  id: number
+  action: string
+  /** Shape not fixed by the contract: rendered through SafeValue. */
+  detail: unknown
+  actor: TeamPerson | null
+  created_at: string
+}
+export interface TicketActions {
+  can_start: boolean
+  can_assign: boolean
+  can_resolve: boolean
+  can_reopen: boolean
+  can_ask: boolean
+  can_answer: boolean
+}
+export interface TicketDetail extends Ticket {
+  helpers: TeamPerson[]
+  notes: string | null
+  reason: string | null
+  resolved_by: TeamPerson | null
+  messages: TicketMessage[]
+  history: TicketHistory[]
+  assignable: TeamPerson[]
+  actions: TicketActions
+}
+export interface TicketList {
+  items: Ticket[]
+  total: number
+}
+/** GET /tickets/options (buildings and system_types as in /teams/options). */
+export interface TicketOptions {
+  teams: { id: number; name: string }[]
+  buildings: { building_id: number; building_code: string | null; name: string | null }[]
+  system_types: { code: string }[]
+}
+export interface TicketRequestBody {
+  title: string
+  building_id: number
+  system_type_code: string | null
+  equipment: string | null
+  priority: TicketPriority
+  team_id: number
+  notes: string
+}

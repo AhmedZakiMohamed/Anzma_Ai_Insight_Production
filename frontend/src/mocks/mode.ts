@@ -3,7 +3,7 @@
 //   2. VITE_MOCK_MODULES lists it (explicit dev override, comma separated, e.g. VITE_MOCK_MODULES=audit,roles).
 // There is no global mock flag. Production builds never serve mocks.
 
-export type MockModule = 'audit' | 'roles' | 'users' | 'dashboardBuilder' | 'analytics' | 'equipment' | 'alerts' | 'overview' | 'freshness' | 'incidents' | 'chat' | 'auth' | 'alertsWrites'
+export type MockModule = 'audit' | 'roles' | 'users' | 'dashboardBuilder' | 'analytics' | 'equipment' | 'alerts' | 'overview' | 'freshness' | 'incidents' | 'chat' | 'auth' | 'alertsWrites' | 'teams' | 'tickets'
 const KEY = 'anzma_mock_variant'
 
 /** The forced mock state (`error`, `slow`, `empty`, ...) or null. Reading it persists a ?mock value for the session. */

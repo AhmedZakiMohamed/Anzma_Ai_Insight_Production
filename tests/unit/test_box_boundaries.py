@@ -44,7 +44,7 @@ REPO = Path(__file__).resolve().parents[2]
 ALLOWLIST_FILE = Path(__file__).with_name("box_boundaries_allowlist.txt")
 
 TARGET_BOXES = ("config", "db", "model", "identity", "ingestion", "analytics", "alerts", "chat",
-                "dashboards", "discovery", "ui")
+                "dashboards", "discovery", "tickets", "ui")
 # Doc section 4 matrix: importer -> boxes whose API it may import (same box is always fine).
 ALLOWED = {
     "config": set(),
@@ -57,6 +57,7 @@ ALLOWED = {
     "chat": {"config", "model", "identity", "analytics"},
     "dashboards": {"config", "db", "identity", "analytics", "discovery"},
     "discovery": {"config", "db"},
+    "tickets": {"config", "db", "identity"},
 }
 DRIVERS = {"psycopg", "psycopg2", "psycopg_pool"}
 CONTAINER = "app/shell/container.py"
@@ -75,6 +76,7 @@ _M: dict[str, tuple[str, ...]] = {
     "chat": ("app/api/chat_lite.py",),
     "dashboards": ("app/api/dashboard_builder_api.py", "app/api/dashboard_sharing.py", "app/api/estate_api.py"),   # step 4.10: the estate routes (they read Ingestion for the source -> building scope)
     "discovery": ("app/api/discovery_api.py",),   # slice 4: its HTTP edge (a router: it also reads Ingestion for the source -> building scope)
+    "tickets": ("app/api/tickets_api.py",),   # ticket system (docs/plans/specs/tickets)
     # app/security.py = the CORS helpers left after the authentication half moved to Identity (doc 8: Config/shell, step 22).
     "shell": ("app/main.py", "app/security.py", "app/api/wire_validation.py",
               "app/api/response_models.py", "app/api/operational_response_models.py",

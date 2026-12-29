@@ -145,6 +145,14 @@ def _role_permissions_and_scopes(cur, role_id: int, authz):
             _validate_scopes(cur, [requested], authz)
         except IdentityRefusal:
             raise _refuse(403, "ROLE_SCOPE_ESCALATION", "You cannot assign a role containing scopes you do not hold.")
+    cur.execute("SELECT building_id,system_type_code FROM role_scopes WHERE role_id=%s", (role_id,))
+    _require_pairs(authz, codes, [(row["building_id"], row["system_type_code"]) for row in cur.fetchall()])
+
+
+def _require_pairs(authz, codes: list[str], scope_ids: list[tuple[int | None, str | None]]) -> None:
+    if not rbac.holds_pairs(authz, [(code, *scope) for code in codes for scope in scope_ids]):
+        raise _refuse(403, "ROLE_SCOPE_ESCALATION",
+                      "You cannot grant a permission in a building or system where you do not hold it.")
 
 
 def _active_admin_count(cur) -> int:
@@ -220,6 +228,78 @@ _USER_SELECT = """SELECT u.user_id,u.email,u.display_name,u.status,u.expires_at,
                                 ORDER BY al.occurred_at DESC,al.audit_id DESC LIMIT 1)
                               ELSE NULL END AS disabled_at
                      FROM users u"""
+
+
+def require_assignable_role(cur, actor, role_id: int):
+    """Whether the actor may hand out this role at all; returns the actor narrowed to their users.manage scopes."""
+    if not actor.allows("users.manage"):
+        raise _refuse(403, "AUTH_FORBIDDEN", "Giving or removing a role needs the permission to manage users.")
+    scoped = actor.for_permissions(["users.manage"])
+    _role_permissions_and_scopes(cur, role_id, scoped)
+    return scoped
+
+
+def lock_administrators(cur) -> None:
+    """Taken before any account row lock, the order the user screens use."""
+    cur.execute(_LAST_ADMIN_LOCK)
+
+
+def _guard_role_change(cur, actor, user_id: int, role_id: int):
+    """The checks of a role assignment through the user screens, for one role on the caller's own transaction."""
+    scoped = require_assignable_role(cur, actor, role_id)
+    cur.execute("SELECT user_id FROM users WHERE user_id=%s FOR UPDATE", (user_id,))
+    if cur.fetchone() is None:
+        raise _refuse(404, "USER_NOT_FOUND", "The user does not exist.")
+    if not rbac.target_within_actor(cur, user_id, scoped):
+        raise _refuse(403, "USER_TARGET_PRIVILEGED", "You cannot manage an account with permissions or scopes you do not hold.")
+
+
+def record_audit(cur, actor, *, action: str, target_type: str, target_id: int | str, detail: dict[str, Any],
+                 source_ip: str | None) -> None:
+    _audit(cur, actor, action=action, target_type=target_type, target_id=target_id, detail=detail, source_ip=source_ip)
+
+
+def grant_role(cur, actor, user_id: int, role_id: int, *, team_id: int | None = None, source_ip: str | None = None) -> bool:
+    """True when this call gave the role, False when the user already had it."""
+    _guard_role_change(cur, actor, user_id, role_id)
+    _set_audit_actor(cur, actor)
+    cur.execute("INSERT INTO user_roles(user_id,role_id,assigned_by) VALUES (%s,%s,%s) "
+                "ON CONFLICT DO NOTHING RETURNING user_id", (user_id, role_id, actor.user_id))
+    if cur.fetchone() is None:
+        return False
+    _audit(cur, actor, action="user.role_granted", target_type="user", target_id=user_id,
+           detail={"role_id": role_id, "team_id": team_id}, source_ip=source_ip)
+    return True
+
+
+def revoke_role(cur, actor, user_id: int, role_id: int, *, team_id: int | None = None, source_ip: str | None = None) -> None:
+    cur.execute(_LAST_ADMIN_LOCK)
+    _guard_role_change(cur, actor, user_id, role_id)
+    cur.execute("SELECT name,personal_user_id FROM roles WHERE role_id=%s", (role_id,))
+    if cur.fetchone()["name"] == "Administrator" and _is_admin(cur, user_id) and _active_admin_count(cur) <= 1:
+        raise _refuse(409, "LAST_ADMINISTRATOR", "The last active Administrator role cannot be removed.")
+    _set_audit_actor(cur, actor)
+    cur.execute("DELETE FROM user_roles WHERE user_id=%s AND role_id=%s RETURNING user_id", (user_id, role_id))
+    if cur.fetchone() is not None:
+        _audit(cur, actor, action="user.role_revoked", target_type="user", target_id=user_id,
+               detail={"role_id": role_id, "team_id": team_id}, source_ip=source_ip)
+
+
+def role_access(cur, role_id: int):
+    """What one assignable role allows, as an Authorization without a user; None = unknown or personal role."""
+    cur.execute("SELECT name,personal_user_id FROM roles WHERE role_id=%s", (role_id,))
+    role = cur.fetchone()
+    if role is None or role["personal_user_id"] is not None:
+        return None
+    permissions = frozenset(_permission_rows(cur, role_id))
+    cur.execute("SELECT building_id,system_type_code FROM role_scopes WHERE role_id=%s", (role_id,))
+    scopes = tuple(rbac.Scope(row["building_id"], row["system_type_code"]) for row in cur.fetchall())
+    return rbac.Authorization(0, "", permissions, scopes, (role["name"],))
+
+
+def role_names(cur) -> list[dict]:
+    cur.execute("SELECT role_id,name FROM roles WHERE personal_user_id IS NULL ORDER BY lower(name),role_id")
+    return [{"role_id": row["role_id"], "name": row["name"]} for row in cur.fetchall()]
 
 
 def list_permissions(connect) -> dict:
@@ -342,6 +422,11 @@ def update_role(connect, principal, authz, role_id: int, changes: dict, scopes: 
                     cur.execute("INSERT INTO role_scopes(role_id,building_id,system_type_code) VALUES (%s,%s,%s)",
                                 (role_id, building_id, system_code))
                 audit_detail["scopes"] = list(scopes_input)
+            if "permission_codes" in changes or "scopes" in changes:
+                # The role as it would now be: every permission must be held in every scope. Refusing here commits nothing.
+                cur.execute("SELECT building_id,system_type_code FROM role_scopes WHERE role_id=%s", (role_id,))
+                held = [(row["building_id"], row["system_type_code"]) for row in cur.fetchall()]
+                _require_pairs(authz, _permission_rows(cur, role_id), held)
             _audit(cur, principal, action="role.updated", target_type="role", target_id=role_id,
                    detail=audit_detail, source_ip=source_ip)
             cur.execute("SELECT role_id,name,description,is_system,created_at FROM roles WHERE role_id=%s", (role_id,))
@@ -386,10 +471,26 @@ def delete_role(connect, principal, role_id: int, source_ip: str | None) -> dict
     except Exception as exc:
         if conn is not None:
             conn.rollback()
+        # A ticket team's authority keeps the role (teams.role_id, migration 036).
+        if (getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)) == "23503":
+            raise _refuse(409, "ROLE_IN_USE", "A team uses this role. Choose another role for the team first.")
         raise _failure(exc)
     finally:
         if conn is not None:
             conn.close()
+
+
+def scope_choices(cur, authz) -> dict:
+    """The buildings and system types the caller's own scopes allow."""
+    cur.execute("SELECT building_id,building_code,name FROM buildings ORDER BY building_code,building_id")
+    buildings = [row for row in cur.fetchall()
+                 if any(scope.building_id is None or scope.building_id == row["building_id"]
+                        for scope in authz.scopes)]
+    cur.execute("SELECT code FROM system_types ORDER BY code")
+    systems = [row for row in cur.fetchall()
+               if any(scope.system_type_code is None or scope.system_type_code == row["code"]
+                      for scope in authz.scopes)]
+    return {"buildings": buildings, "system_types": systems}
 
 
 def scope_options(connect, authz) -> dict:
@@ -397,15 +498,7 @@ def scope_options(connect, authz) -> dict:
     try:
         conn = connect()
         with conn.cursor() as cur:
-            cur.execute("SELECT building_id,building_code,name FROM buildings ORDER BY building_code,building_id")
-            buildings = [row for row in cur.fetchall()
-                         if any(scope.building_id is None or scope.building_id == row["building_id"]
-                                for scope in authz.scopes)]
-            cur.execute("SELECT code FROM system_types ORDER BY code")
-            systems = [row for row in cur.fetchall()
-                       if any(scope.system_type_code is None or scope.system_type_code == row["code"]
-                              for scope in authz.scopes)]
-        return {"buildings": buildings, "system_types": systems}
+            return scope_choices(cur, authz)
     except IdentityRefusal:
         raise
     except Exception as exc:
@@ -460,6 +553,7 @@ def put_user_access(connect, principal, authz, user_id: int, role_ids: list[int]
 
             desired_permissions = _validate_permissions(cur, permission_codes, authz)
             desired_scopes = _validate_scopes(cur, scopes, authz)
+            _require_pairs(authz, desired_permissions, desired_scopes)
 
             cur.execute("SELECT role_id FROM roles WHERE personal_user_id=%s FOR UPDATE", (user_id,))
             personal_row = cur.fetchone()

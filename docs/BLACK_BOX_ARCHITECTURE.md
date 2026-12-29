@@ -18,10 +18,15 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.7.0 | alerts | 1.0.0 |
-| db | 4.4.0 | chat | 2.1.0 |
+| db | 4.5.0 | chat | 2.1.0 |
 | identity | 3.3.0 | dashboards | 3.0.0 |
 | model | 1.3.0 | ingestion | 1.9.0 |
 | analytics | 1.0.0 | discovery | 2.2.0 |
+| tickets | 1.1.0 | | |
+
+**Tickets box (2026-12-28; the newest box; design `docs/plans/specs/tickets/DESIGN.md`; DB 4.5.0; migration `036_tickets.sql`).** `app/boxes/tickets/{api.py, types.py, impl/}`, HTTP edge `app/api/tickets_api.py` (`/teams`, `/teams/people|roles|options`, `/tickets...`), SQL in `app/boxes/db/impl/ticket_rows.py`; may import config, db, identity. It holds ticket teams and tickets (`open_incident_tickets` waits for the timer of task 3). The shell hands `alerts_api` a lookup so an incident with an open ticket refuses a status change (409), and the routes resolve the incident through the Alerts API, so neither box imports the other. A team's authority is one existing role; roles are granted and revoked through the Identity box on the caller's cursor, only by an actor who may assign that role, and a team takes back only a role it gave (`team_members.role_granted`). Team changes are audited.
+
+**Access pairs (2026-12-28; behaviour change, owner approved).** Assigning a role or personal access, inviting, and acting on an account now require the actor to hold each permission in each scope it is handed out with (`rbac.holds_pairs`), not the permission and the scope separately. Editing a role's definition (`PATCH /admin/roles/{id}`) does not apply this yet.
 
 **Ingestion 1.8.0 / Discovery 2.2.0 / DB 4.3.0 (2026-12-26; charts stage 4; MINOR, additive; migration 035).** `asset_sync(db).replay_unresolved(source_code, accept_test_data=)` replays records refused as `ASSET_UNRESOLVED` whose id is linked now, through the normal ingestion checks, once each. Discovery calls it through the same port after a run or placement (not from `create_assets`, so the preview never replays). The two Alerts reads of a source's latest connector status skip the replay batches.
 

@@ -9,11 +9,14 @@
           "analytics.run",
           "chat.use",
           "dashboard.customize",
+          "dashboard.share",
           "dashboard.view",
           "equipment.view",
           "incidents.ack",
           "incidents.resolve",
-          "incidents.view"
+          "incidents.view",
+          "tickets.create",
+          "tickets.view"
         ],
         "scopes": [
           {

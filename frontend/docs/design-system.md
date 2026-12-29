@@ -107,7 +107,7 @@ src/
 ## 7. Vite dev proxy and SPA route collision
 SPA routes (`/`, `/alerts`, `/incidents`, `/chat`, `/admin`) share names with backend paths, and the backend also serves an old dashboard at `/` and `/dashboard`.
 - **Rule:** every proxy entry uses a `bypass` function that returns `/index.html` when the request `Accept` header includes `text/html`. Only fetch/XHR calls (JSON) reach the backend; browser navigations and reloads get the SPA.
-- Proxied prefixes: `/auth`, `/api`, `/dashboard`, `/alerts`, `/incidents`, `/chat`, `/ask`, `/admin`, plus `/` handled only via the same rule (no bare `/` proxy for HTML).
+- Proxied prefixes: `/auth`, `/api`, `/dashboard`, `/alerts`, `/incidents`, `/chat`, `/ask`, `/admin`, `/teams`, `/tickets`, plus `/` handled only via the same rule (no bare `/` proxy for HTML).
 - `/socket.io` is proxied with `ws: true` and `changeOrigin: false` (the backend rejects the connection when Host and Origin differ), no bypass.
 - All requests stay same-origin so the `anzma_session` cookie works.
 - **Production reverse proxy must apply the same rule:** requests with `Accept: text/html` on these paths serve the SPA `index.html`; everything else routes to the backend. `/socket.io` needs WebSocket upgrade enabled. Alternative if the backend can be changed: serve the API under one prefix and remove the collision.

@@ -1,0 +1,86 @@
+{
+  "admin": {
+    "body": {
+      "helps_with": "",
+      "is_default": true,
+      "leader": {
+        "email": "char-login@example.test",
+        "name": "Char Login",
+        "user_id": "<login>"
+      },
+      "leader_user_id": 4,
+      "low_hours": 72,
+      "manager": null,
+      "manager_user_id": null,
+      "members": [
+        {
+          "email": "char-login@example.test",
+          "name": "Char Login",
+          "user_id": "<login>"
+        }
+      ],
+      "name": "Char Mechanical",
+      "normal_hours": 24,
+      "notes": "night shift",
+      "on_duty_user_id": 4,
+      "role_id": 4,
+      "role_name": "Maintenance",
+      "rules": [
+        {
+          "building_code": "DATA-CENTER-ANNEX",
+          "min_severity": "warning",
+          "system_type_code": "HVAC"
+        }
+      ],
+      "team_id": 1,
+      "urgent_hours": 4,
+      "warnings": [
+        {
+          "code": "ROLE_CANNOT_SEE_INCIDENTS",
+          "message": "The team's role cannot see all the incidents this team receives."
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "forbidden-no-permission": {
+    "body": {
+      "detail": {
+        "code": "AUTH_FORBIDDEN",
+        "message": "This account does not have permission for this action."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  },
+  "no-credentials": {
+    "body": {
+      "detail": {
+        "code": "AUTH_MISSING",
+        "message": "Bearer credentials are required."
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "www-authenticate": "Bearer"
+    },
+    "status": 401
+  },
+  "unknown-team": {
+    "body": {
+      "detail": {
+        "code": "TEAM_NOT_FOUND",
+        "message": "The team does not exist."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

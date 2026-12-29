@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { usePermissions } from '@/api/hooks/usePermissions'
+import { useTickets } from '@/api/hooks/useTickets'
+import { openTicket, resolveBlocked } from '@/features/tickets/ticketLogic'
 import { useIncident, useIncidentEvidence, useIncidentStatus } from '@/api/hooks/useIncidents'
 import { isForbidden } from '@/api/errors'
 import type { Incident, IncidentDetail, IncidentTransition } from '@/api/normalize'
@@ -28,7 +32,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Evidence({ id }: { id: number }) {
+export function Evidence({ id }: { id: number }) {
   const q = useIncidentEvidence(id)
   if (q.isPending) return <LoadingSkeleton rows={3} />
   if (q.isError)
@@ -64,6 +68,11 @@ function Evidence({ id }: { id: number }) {
 
 function Body({ incident, onAnnounce }: { incident: IncidentDetail; onAnnounce: (text: string) => void }) {
   const m = useIncidentStatus()
+  const { can } = usePermissions()
+  // Without tickets.view the lookup is skipped; the server still refuses to resolve while a ticket is open (409).
+  const tickets = useTickets({ incident_id: incident.id, limit: 50 }, can('tickets.view'))
+  const ticket = openTicket(tickets.data?.items)
+  const linked = ticket ?? tickets.data?.items[0]
   const change = (to: IncidentTransition, done: () => void, failed: () => void) =>
     m.mutate(
       { id: incident.id, status: to, title: incident.title },
@@ -81,7 +90,16 @@ function Body({ incident, onAnnounce }: { incident: IncidentDetail; onAnnounce: 
         pendingTo={m.variables?.status}
         forbidden={isForbidden(m.error)}
         onChange={change}
+        resolveBlocked={
+          !resolveBlocked({ pending: tickets.isLoading, items: tickets.data?.items }) ? undefined
+            : ticket ? tf('incident.ticket.open', { number: ticket.number }) : t('incident.ticket.pending')
+        }
       />
+      {linked && (
+        <Link to={`/tickets?ticket=${linked.id}`} className="block text-sm text-primary underline">
+          {tf('incident.ticket.link', { number: linked.number })}
+        </Link>
+      )}
       <hr className="border-border" />
       <dl className={FIELDS}>
         <Field label={t('incident.field.location')}>{incident.building} · {incident.zone}</Field>

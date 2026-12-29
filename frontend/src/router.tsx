@@ -20,6 +20,9 @@ import { ConnectionDetailPage } from '@/features/connections/ConnectionDetailPag
 import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
 import { ConnectionWizardPage } from '@/features/connections/ConnectionWizardPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
+import { TeamsPage } from '@/features/teams/TeamsPage'
+import { MyTicketsPage } from '@/features/tickets/MyTicketsPage'
+import { TicketsPage } from '@/features/tickets/TicketsPage'
 import { ModuleGuard } from '@/features/shared/ModuleGuard'
 import { PlaceholderPage } from '@/features/shared/PlaceholderPage'
 
@@ -43,6 +46,8 @@ export const router = createBrowserRouter([
           { path: 'dashboards/:id', element: <OverviewPage /> },
           { path: 'alerts', element: <ModuleGuard module="alerts"><AlertsPage /></ModuleGuard> },
           { path: 'incidents', element: <ModuleGuard module="incidents"><IncidentsPage /></ModuleGuard> },
+          { path: 'tickets', element: <TicketsPage /> },
+          { path: 'tickets/mine', element: <MyTicketsPage /> },
           { path: 'equipment', element: <ModuleGuard module="equipment"><EquipmentPage /></ModuleGuard> },
           { path: 'freshness', element: <ModuleGuard module="freshness"><FreshnessPage /></ModuleGuard> },
           { path: 'analytics', element: <ModuleGuard module="analytics"><AnalyticsPage /></ModuleGuard> },
@@ -54,6 +59,7 @@ export const router = createBrowserRouter([
           { path: 'account', element: <AccountPage /> },
           { path: 'admin/users', element: <UsersPage /> },
           { path: 'admin/roles', element: <RolesPage /> },
+          { path: 'admin/teams', element: <TeamsPage /> },
           { path: 'admin/audit', element: <AuditPage /> },
           { path: '*', element: <PlaceholderPage title="page.notfound.title" empty="page.notfound.empty" /> },
         ],

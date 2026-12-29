@@ -15,7 +15,7 @@ const ACTIONS: { to: IncidentTransition; perm: string; label: MessageKey; notYet
 ]
 
 /** Three steps (Open, Acknowledged, Resolved). Only the next valid action is enabled. Acknowledge is immediate; Resolve asks first. */
-export function IncidentStatusStepper({ status, title, pending, pendingTo, forbidden, onChange }: {
+export function IncidentStatusStepper({ status, title, pending, pendingTo, forbidden, onChange, resolveBlocked }: {
   status: IncidentStatus
   title: string
   pending: boolean
@@ -23,6 +23,8 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
   /** The backend answered 403 to a status change: all actions are disabled with an explanation. */
   forbidden: boolean
   onChange: (to: IncidentTransition, done: () => void, failed: () => void) => void
+  /** Set = no direct resolve, because of the incident's ticket; the text says why. */
+  resolveBlocked?: string
 }) {
   const { can, denyReason } = usePermissions()
   const [confirming, setConfirming] = useState(false)
@@ -57,6 +59,10 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
 
       <div className="flex flex-wrap gap-2">
         {ACTIONS.map((a) => {
+          // While a ticket is open the incident is resolved on the ticket, so this button gives way to the explanation.
+          if (a.to === 'resolved' && resolveBlocked && status !== 'resolved') {
+            return <p key={a.to} role="status" className="self-center text-sm text-muted">{resolveBlocked}</p>
+          }
           // Missing permission disables the button BEFORE any request; a 403 from the server disables both afterwards.
           const missing = !can(a.perm)
           const enabled = next === a.to && !missing && !forbidden && !pending
@@ -93,7 +99,7 @@ export function IncidentStatusStepper({ status, title, pending, pendingTo, forbi
       </div>
 
       <ResolveConfirmDialog
-        open={confirming}
+        open={confirming && !resolveBlocked}
         pending={pending}
         title={title}
         onOpenChange={setConfirming}

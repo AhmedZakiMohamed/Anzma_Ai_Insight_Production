@@ -9,7 +9,7 @@ const latency = () => new Promise<void>((r) => setTimeout(r, 150))
 
 const ALL_PERMISSIONS = [
   'alerts.explain', 'alerts.run_detection', 'alerts.view', 'analytics.run', 'audit.view', 'chat.use', 'connectors.test', 'dashboard.customize',
-  'dashboard.view', 'equipment.view', 'incidents.ack', 'incidents.resolve', 'incidents.view', 'roles.manage', 'sources.manage', 'sources.view', 'users.manage',
+  'dashboard.view', 'equipment.view', 'incidents.ack', 'incidents.resolve', 'incidents.view', 'roles.manage', 'sources.manage', 'sources.view', 'teams.manage', 'tickets.create', 'tickets.view', 'users.manage',
 ]
 const RESTRICTED_OUT = ['roles.manage', 'dashboard.customize', 'users.manage']
 const ADMIN_SCOPES = [{ building_id: null, building_code: null, system_type_code: null }]

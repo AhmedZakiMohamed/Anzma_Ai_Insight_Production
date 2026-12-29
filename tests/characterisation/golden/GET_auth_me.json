@@ -12,6 +12,7 @@
           "chat.use",
           "connectors.test",
           "dashboard.customize",
+          "dashboard.share",
           "dashboard.view",
           "equipment.view",
           "incidents.ack",
@@ -20,6 +21,9 @@
           "roles.manage",
           "sources.manage",
           "sources.view",
+          "teams.manage",
+          "tickets.create",
+          "tickets.view",
           "users.manage"
         ],
         "scopes": [

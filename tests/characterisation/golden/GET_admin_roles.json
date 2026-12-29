@@ -17,6 +17,7 @@
             "chat.use",
             "connectors.test",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view",
             "equipment.view",
             "incidents.ack",
@@ -25,6 +26,9 @@
             "roles.manage",
             "sources.manage",
             "sources.view",
+            "teams.manage",
+            "tickets.create",
+            "tickets.view",
             "users.manage"
           ],
           "role_id": 1,
@@ -84,6 +88,7 @@
           "permission_codes": [
             "analytics.run",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view"
           ],
           "role_id": 6,
@@ -105,11 +110,14 @@
             "analytics.run",
             "chat.use",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view",
             "equipment.view",
             "incidents.ack",
             "incidents.resolve",
-            "incidents.view"
+            "incidents.view",
+            "tickets.create",
+            "tickets.view"
           ],
           "role_id": 4,
           "scopes": [
@@ -131,11 +139,14 @@
             "analytics.run",
             "chat.use",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view",
             "equipment.view",
             "incidents.ack",
             "incidents.resolve",
-            "incidents.view"
+            "incidents.view",
+            "tickets.create",
+            "tickets.view"
           ],
           "role_id": 2,
           "scopes": [
@@ -156,10 +167,12 @@
             "analytics.run",
             "chat.use",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view",
             "equipment.view",
             "incidents.ack",
-            "incidents.view"
+            "incidents.view",
+            "tickets.view"
           ],
           "role_id": 3,
           "scopes": [
@@ -185,10 +198,13 @@
             "chat.use",
             "connectors.test",
             "dashboard.customize",
+            "dashboard.share",
             "dashboard.view",
             "equipment.view",
             "incidents.view",
-            "sources.view"
+            "sources.view",
+            "tickets.create",
+            "tickets.view"
           ],
           "role_id": 5,
           "scopes": [
@@ -256,6 +272,12 @@
         },
         {
           "category": "dashboard",
+          "description": "Share own dashboards with users and roles (view or edit)",
+          "is_sensitive": false,
+          "permission_code": "dashboard.share"
+        },
+        {
+          "category": "dashboard",
           "description": "View the dashboard overview, trends and equipment health",
           "is_sensitive": false,
           "permission_code": "dashboard.view"
@@ -301,6 +323,24 @@
           "description": "View data sources and their freshness and liveness",
           "is_sensitive": false,
           "permission_code": "sources.view"
+        },
+        {
+          "category": "tickets",
+          "description": "Create and change ticket teams and who receives their tickets",
+          "is_sensitive": true,
+          "permission_code": "teams.manage"
+        },
+        {
+          "category": "tickets",
+          "description": "Open request tickets",
+          "is_sensitive": false,
+          "permission_code": "tickets.create"
+        },
+        {
+          "category": "tickets",
+          "description": "View tickets",
+          "is_sensitive": false,
+          "permission_code": "tickets.view"
         }
       ]
     },

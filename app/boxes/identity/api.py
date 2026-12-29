@@ -36,6 +36,73 @@ from app.boxes.identity.impl.security import SERVICE_PRINCIPAL, token_from_autho
 CONTRACT_VERSION = "3.3.0"   # 3.3.0 (2026-12-13): change_password added for POST /auth/change-password (MINOR). 3.2.0 (2026-12-13): Scope gained the optional display-only building_code, outside equality/hash/ordering, returned by GET /auth/me (MINOR). 3.1.0 (2026-12-13): admin_list_audit gained the optional exclude_actions (MINOR). 3.0.0 (step 22d): the identity routers' handlers moved into the box, 25 methods added, IdentityRefusal added, the transitional re-exports they needed removed (MAJOR). 2.1.0 (step 22c): building_id added (MINOR). 2.0.0 (step 12): R3-3 public names removed (MAJOR, doc section 6)
 
 
+# ---- one role on the caller's own cursor (ticket teams; outside CONTRACT_VERSION, G-70 style). ``actor`` is the signed-in user's
+# Authorization. The same guard as the user screens applies (users.manage, no escalation); a refusal is IdentityRefusal. No commit. ----
+def grant_role(cur: Any, actor: Authorization, user_id: int, role_id: int, *, team_id: int | None = None,
+               source_ip: str | None = None) -> bool:
+    """True when this call gave the role, False when the user already had it."""
+    from app.boxes.identity.impl import admin   # lazy: impl imports the types here
+    return admin.grant_role(cur, actor, user_id, role_id, team_id=team_id, source_ip=source_ip)
+
+
+def revoke_role(cur: Any, actor: Authorization, user_id: int, role_id: int, *, team_id: int | None = None,
+                source_ip: str | None = None) -> None:
+    from app.boxes.identity.impl import admin
+    admin.revoke_role(cur, actor, user_id, role_id, team_id=team_id, source_ip=source_ip)
+
+
+def require_assignable_role(cur: Any, actor: Authorization, role_id: int) -> None:
+    """Refuse (IdentityRefusal) a role the actor may not assign, before anyone receives it."""
+    from app.boxes.identity.impl import admin
+    admin.require_assignable_role(cur, actor, role_id)
+
+
+def lock_administrators(cur: Any) -> None:
+    """The last-administrator lock; take it before any account row lock in a transaction that may revoke a role."""
+    from app.boxes.identity.impl import admin
+    admin.lock_administrators(cur)
+
+
+def record_audit(cur: Any, actor: Authorization, *, action: str, target_type: str, target_id: int | str, detail: dict,
+                 source_ip: str | None) -> None:
+    """One ``audit_log`` row on the caller's cursor."""
+    from app.boxes.identity.impl import admin
+    admin.record_audit(cur, actor, action=action, target_type=target_type, target_id=target_id, detail=detail,
+                       source_ip=source_ip)
+
+
+def role_access(cur: Any, role_id: int) -> Authorization | None:
+    """The permissions and scopes of one role; None for an unknown or a personal role."""
+    from app.boxes.identity.impl import admin
+    return admin.role_access(cur, role_id)
+
+
+def scope_choices(cur: Any, actor: Authorization) -> dict:
+    """{"buildings": [{building_id, building_code, name}], "system_types": [{code}]} inside the actor's scopes. The caller
+    checks the permission."""
+    from app.boxes.identity.impl import admin
+    return admin.scope_choices(cur, actor)
+
+
+def role_names(cur: Any) -> list[dict]:
+    """{"role_id", "name"} of the assignable (not personal) roles, and nothing else about them. The caller checks the permission."""
+    from app.boxes.identity.impl import admin
+    return admin.role_names(cur)
+
+
+# ---- plain mail (ticket emails; outside CONTRACT_VERSION like the role functions above) ----
+def mail_settings() -> Any:
+    """The validated mail settings; raises the Config box's MailConfigurationError when they are missing or wrong."""
+    from app.boxes.identity.impl.email_service import email_service
+    return email_service.settings()
+
+
+def send_plain_email(recipient: str, subject: str, text: str, *, settings: Any) -> None:
+    """Send one text email now. Raises on a refused address or a failed delivery."""
+    from app.boxes.identity.impl.email_service import email_service
+    email_service.send_plain(recipient, subject, text, settings=settings)
+
+
 @dataclass(frozen=True)
 class AccessDecision:
     """Outcome of ``authorize_request``. ``denied`` None = granted. ``hidden`` = answer 404 (the record is out of scope, so its
