@@ -7,7 +7,7 @@ import type { ApiError } from '../errors'
 import { keys } from '../keys'
 import type { RawScopeOptions } from '../models/admin'
 import { normalizeScopeOptions } from '../normalize'
-import type { PeopleSearch, Team, TeamBody, TeamList, TeamPatch, TeamRoleList } from '../models/teams'
+import type { PeopleSearch, SetupStatus, Team, TeamBody, TeamList, TeamPatch, TeamRoleList } from '../models/teams'
 import { useAdminMutation } from './useRoles'
 
 /** The server's own maximum page; the screen says so when there are more. */
@@ -81,4 +81,14 @@ export function useDeleteTeam() {
     (v) => `${t('teams.done.delete')}: ${v.name}`,
     serverMessage,
   )
+}
+
+/** GET /teams/coverage (teams.manage). Keyed under the teams list, so saving a team refreshes it. */
+export function useSetupStatus(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.admin.teams, 'setup'],
+    queryFn: () => request<SetupStatus>('/teams/coverage'),
+    enabled,
+    refetchOnMount: 'always',
+  })
 }

@@ -87,6 +87,23 @@ def _default_owner(cur, team: dict, building_id: int, system: str | None, now: d
     return next((u for u in wanted if u in people and people[u]["active"]), None)
 
 
+def _incident_owner(cur, team: dict, building_id: int, system: str | None, now: datetime) -> tuple[int | None, str | None]:
+    """An automatic ticket goes to someone who can open it: the usual person, else the leader, a member, the manager or an
+    Administrator. Returns the owner and, when it is not the usual one, the reason for the history."""
+    usual = _default_owner(cur, team, building_id, system, now)
+    row = {"building_id": building_id, "system_type_code": system}
+    if usual is not None and mail._can_work(cur, usual, row):
+        return usual, None
+    own = [team["leader_user_id"], *(m["user_id"] for m in da.team_member_rows(cur, [team["team_id"]]))]
+    wanted = [u for u in (*own, team["manager_user_id"], *da.administrator_ids(cur)) if u is not None]
+    people = _people(cur, wanted)
+    able = next((u for u in wanted if u in people and people[u]["active"] and mail._can_work(cur, u, row)), None)
+    if able is None:
+        return usual, None
+    what = system or "this incident"
+    return able, (f"The usual person cannot open {what}" if able in own else f"Nobody in {team['name']} can open {what}")
+
+
 def _insert(cur, team: dict, values: dict, actor: int | None, now: datetime, *, owner: int | None = None,
             due: datetime | None = None) -> int | None:
     owner = owner or _default_owner(cur, team, values["building_id"], values["system_type_code"], now)
@@ -113,7 +130,12 @@ def open_incident_tickets(cur) -> int:
             continue
         values = {k: row[k] for k in ("incident_id", "title", "building_id", "system_type_code", "equipment")}
         values.update(kind="incident", priority=PRIORITY[row["severity"]])
-        opened += _insert(cur, teams[team_id], values, None, now) is not None
+        owner, why = _incident_owner(cur, teams[team_id], row["building_id"], row["system_type_code"], now)
+        ticket_id = _insert(cur, teams[team_id], values, None, now, owner=owner)
+        if ticket_id is not None:
+            opened += 1
+            if why:
+                da.insert_ticket_history(cur, ticket_id, "assigned", why, None)
     for row in da.outgrown_ticket_rows(cur):
         priority = PRIORITY[row["severity"]]
         due = min(row["due_at"], _due(teams[row["team_id"]], priority, row["created_at"]))

@@ -207,7 +207,7 @@ _POLICIES = (
     ("DELETE", re.compile(r"^/admin/users/\d+$"), "users.manage"),
     ("GET", re.compile(r"^/admin/audit$"), "audit.view"),
     ("GET", re.compile(r"^/teams/people$"), "teams.manage"),
-    ("GET", re.compile(r"^/teams(?:/(?:roles|options))?$"), "teams.manage"),
+    ("GET", re.compile(r"^/teams(?:/(?:roles|options|coverage))?$"), "teams.manage"),
     ("POST", re.compile(r"^/teams$"), "teams.manage"),
     ("PATCH", re.compile(r"^/teams/\d+$"), "teams.manage"),
     ("DELETE", re.compile(r"^/teams/\d+$"), "teams.manage"),

@@ -142,6 +142,12 @@ def create_router(db) -> APIRouter:
         with _transaction(db) as cur:
             return {"items": tickets.list_roles(cur, authz)}
 
+    @router.get("/coverage", summary="First-time setup: what is done and which buildings and systems have nobody")
+    def coverage(request: Request):
+        authz = _actor(request)
+        with _transaction(db) as cur:
+            return tickets.setup_status(cur, authz)
+
     @router.get("/options", summary="Buildings and systems for the team form's rules")
     def options(request: Request):
         authz = _actor(request)

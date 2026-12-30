@@ -124,9 +124,6 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
 - **Past solutions match the whole equipment text** (ignoring case): a solution on an incident ticket naming several devices
   ("A, B") does not show on a ticket for "A".
 - **A reopened ticket keeps its due time and escalated mark:** an overdue one gets no second due or escalation email.
-- **A team can be given a ticket its own owner cannot open:** an incident goes to the default or matching team even when
-  that team's role does not cover the system (seen: a camera incident given to an HVAC-only technician, who gets 404).
-  Requests are refused in this case; incident tickets are not.
 - **Not proven:** email never sent through a real server; ticket chat never tried with a real model; team, login and other screens are English only (the menu and ticket screens have Arabic, switched from the user menu).
 - **Windows-only test failures (they pass on Linux):** `test_chat_model_independence::test_no_chat_or_shell_code_names_a_model`,
   `test_core_runtime_operator_wiring::test_certificate_script_...`, three `test_ebo_digest` concurrency tests, two

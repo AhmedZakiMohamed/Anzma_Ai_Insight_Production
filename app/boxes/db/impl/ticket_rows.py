@@ -325,3 +325,34 @@ def finish_ticket_email(cur, email_id: int, status: str, attempts: int, sent_at=
 def block_ticket_emails(cur) -> None:
     """No mail settings: show "not sent" without using an attempt."""
     cur.execute("UPDATE ticket_emails SET status='unsent' WHERE status='pending'")
+
+
+# ---- first-time setup and the safety net ---------------------------------------------------------------------------------------
+def administrator_ids(cur) -> list[int]:
+    cur.execute("""SELECT DISTINCT u.user_id FROM users u JOIN user_roles ur ON ur.user_id = u.user_id
+                     JOIN roles r ON r.role_id = ur.role_id
+                    WHERE r.is_system AND r.name = 'Administrator' AND u.status = 'active'
+                      AND (u.expires_at IS NULL OR u.expires_at > now())
+                    ORDER BY u.user_id""")
+    return [r["user_id"] for r in cur.fetchall()]
+
+
+def setup_counts(cur) -> dict:
+    """Roles other than the Administrator that can work tickets, and the active people who hold one."""
+    cur.execute("""SELECT count(DISTINCT r.role_id) AS roles, count(DISTINCT u.user_id) AS people
+                     FROM roles r JOIN role_permissions rp ON rp.role_id = r.role_id AND rp.permission_code = 'tickets.work'
+                     LEFT JOIN user_roles ur ON ur.role_id = r.role_id
+                     LEFT JOIN users u ON u.user_id = ur.user_id AND u.status = 'active'
+                                      AND (u.expires_at IS NULL OR u.expires_at > now())
+                    WHERE NOT (r.is_system AND r.name = 'Administrator')""")
+    return cur.fetchone()
+
+
+def equipment_systems(cur) -> list[dict]:
+    """Each building and system that has equipment."""
+    cur.execute("""SELECT DISTINCT l.building_id, b.building_code, st.code AS system_type_code
+                     FROM assets a JOIN locations l ON l.location_id = a.location_id
+                     JOIN buildings b ON b.building_id = l.building_id
+                     JOIN system_types st ON st.system_type_id = a.system_type_id
+                    ORDER BY b.building_code, st.code""")
+    return cur.fetchall()

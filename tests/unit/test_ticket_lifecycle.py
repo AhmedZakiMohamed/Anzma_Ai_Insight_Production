@@ -132,6 +132,8 @@ def store(monkeypatch):
         "incidents_without_ticket": lambda cur: [i for i in s.incidents
                                                  if all(t["incident_id"] != i["incident_id"] for t in s.tickets.values())],
         "outgrown_ticket_rows": lambda cur: [],
+        "administrator_ids": lambda cur: [BOSS], "setup_counts": lambda cur: {"roles": 1, "people": 2},
+        "equipment_systems": lambda cur: [{"building_id": 1, "building_code": "B1", "system_type_code": "CCTV"}],
         "insert_ticket_email": s.queue, "pending_ticket_emails": s.pending, "claim_ticket_email": s.claim,
         "finish_ticket_email": s.finish, "block_ticket_emails": s.block,
     }
@@ -166,6 +168,25 @@ def test_incident_ticket_goes_to_the_on_duty_person_with_priority_and_due(store)
     assert (detail["number"], detail["priority"], detail["owner"]["user_id"]) == ("T-0001", "urgent", DUTY)
     assert datetime.fromisoformat(detail["due_at"]) > datetime.now(timezone.utc) + timedelta(hours=3)
     assert detail["email_not_sent"] is False
+
+
+@pytest.mark.parametrize("blind, owner", [([DUTY], LEAD), ([DUTY, LEAD], HELPER), ([DUTY, LEAD, HELPER], BOSS)])
+def test_automatic_ticket_goes_to_someone_who_can_open_it(store, blind, owner):
+    store.scopes = {u: (Scope(None, "CCTV"),) for u in blind}   # the incident is HVAC
+    tickets.open_incident_tickets(None)
+    assert store.tickets[1]["owner_user_id"] == owner
+    assert [h["action"] for h in store.history] == ["created", "assigned"] and "HVAC" in store.history[1]["detail"]
+
+
+def test_setup_lists_a_system_nobody_can_open(store):
+    admin = who(BOSS, permissions={"teams.manage"})
+    assert tickets.setup_status(None, admin)["steps"] == {"roles": True, "people": True, "teams": True, "coverage": True}
+    store.scopes = {u: (Scope(None, "HVAC"),) for u in (DUTY, LEAD, HELPER)}
+    status = tickets.setup_status(None, admin)
+    assert status["gaps"] == [{"building_code": "B1", "system_type_code": "CCTV", "team_name": "Mechanical"}]
+    assert status["steps"]["coverage"] is False
+    limited = who(BOSS, scopes=(Scope(None, "CCTV"),), permissions={"teams.manage"})   # cannot see the default team
+    assert tickets.setup_status(None, limited)["gaps"][0]["team_name"] is None
 
 
 def test_second_run_creates_no_duplicate(store):

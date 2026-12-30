@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { SetupPage } from '@/features/setup/SetupPage'
 import { RouteError } from '@/components/states'
 import { AppShell } from '@/components/shell/AppShell'
 import { AuditPage } from '@/features/admin/AuditPage'
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
           { path: 'admin/users', element: <UsersPage /> },
           { path: 'admin/roles', element: <RolesPage /> },
           { path: 'admin/teams', element: <TeamsPage /> },
+          { path: 'admin/setup', element: <SetupPage /> },
           { path: 'admin/audit', element: <AuditPage /> },
           { path: '*', element: <PlaceholderPage title="page.notfound.title" empty="page.notfound.empty" /> },
         ],

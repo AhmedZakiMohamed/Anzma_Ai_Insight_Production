@@ -32,6 +32,12 @@ def _sees(cur, user_id: int, row: dict) -> bool:
     return access.allows_scope(row["building_id"], row["system_type_code"])
 
 
+def _can_work(cur, user_id: int, row: dict) -> bool:
+    """Opens the ticket and may work on it."""
+    access = identity.rbac.load_authorization(cur, user_id).for_permissions(["tickets.work"])
+    return _sees(cur, user_id, row) and access.allows_scope(row["building_id"], row["system_type_code"])
+
+
 def _still_sees(cur, user_id: int, ticket_id: int) -> bool:
     """Whether the ticket would open for this person now: a queued email must not reach someone taken off it."""
     from app.boxes.tickets.impl.tickets import _visible   # lazy: tickets imports queue from here

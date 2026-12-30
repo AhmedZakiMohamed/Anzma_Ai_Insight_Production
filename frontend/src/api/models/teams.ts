@@ -79,3 +79,11 @@ export interface TeamBody {
   schedule: TeamSlot[]
 }
 export type TeamPatch = Partial<TeamBody> & { remove_role?: boolean }
+
+/** GET /teams/coverage: what the first-time setup still needs. */
+export interface SetupGap { building_code: string; system_type_code: string; team_name: string | null }
+export interface SetupStatus {
+  has_team: boolean
+  steps: { roles: boolean; people: boolean; teams: boolean; coverage: boolean }
+  gaps: SetupGap[]
+}
