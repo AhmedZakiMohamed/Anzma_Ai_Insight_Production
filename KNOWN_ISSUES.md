@@ -113,8 +113,6 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
 ## Ticket system and access checks (2026-12-29)
 - Upgrade note: migration 036 gives `tickets.create` to Operation, Maintenance and Technical. A custom manager role that lacks it can
   no longer manage users in those roles until an Administrator adds `tickets.create` to it.
-- A queued ticket email can reach someone no longer involved in the ticket: sending re-checks only `tickets.view` scope
-  (`app/boxes/tickets/impl/mail.py`, `_render`).
 - Resolving an incident that has an open ticket answers 409, with the ticket id, also to users who are not its owner or helper
   (`app/api/alerts_api.py`, `set_incident_status`).
 
@@ -126,7 +124,10 @@ Design and rollback: `docs/CHAT_CONVERSATION.md`. Not yet the default (`CHAT_MOD
 - **Past solutions match the whole equipment text** (ignoring case): a solution on an incident ticket naming several devices
   ("A, B") does not show on a ticket for "A".
 - **A reopened ticket keeps its due time and escalated mark:** an overdue one gets no second due or escalation email.
-- **Not proven:** email never sent through a real server; ticket chat never tried with a real model; ticket and team screens are English only.
+- **A team can be given a ticket its own owner cannot open:** an incident goes to the default or matching team even when
+  that team's role does not cover the system (seen: a camera incident given to an HVAC-only technician, who gets 404).
+  Requests are refused in this case; incident tickets are not.
+- **Not proven:** email never sent through a real server; ticket chat never tried with a real model; team, login and other screens are English only (the menu and ticket screens have Arabic, switched from the user menu).
 - **Windows-only test failures (they pass on Linux):** `test_chat_model_independence::test_no_chat_or_shell_code_names_a_model`,
   `test_core_runtime_operator_wiring::test_certificate_script_...`, three `test_ebo_digest` concurrency tests, two
   `test_discovery_private_tls` tests.

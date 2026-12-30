@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.boxes.db.api import INTEGRITY_ERRORS, OPERATIONAL_ERRORS, DbUnavailable
 from app.boxes.identity.api import IdentityRefusal
@@ -183,6 +183,8 @@ class RequestCreate(BaseModel):
     priority: str
     team_id: Id
     notes: str = ""
+    assignee_user_id: Id | None = None
+    due_at: AwareDatetime | None = None
 
 
 class Assignment(BaseModel):
@@ -194,6 +196,29 @@ class Assignment(BaseModel):
 class Resolution(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str
+
+
+class Due(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    due_at: AwareDatetime
+
+
+class HandOver(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner_user_id: Id
+    reason: str
+
+
+class Move(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    team_id: Id
+    reason: str
+
+
+class Confirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved: bool
+    note: str = ""
 
 
 class Reopening(BaseModel):
@@ -236,7 +261,7 @@ def create_ticket_router(db, alerts) -> APIRouter:
 
     @router.get("", summary="Tickets the caller may see")
     def list_tickets(request: Request, mine: bool = False,
-                     status: Literal["new", "in_progress", "resolved"] | None = None,
+                     status: Literal["new", "in_progress", "waiting", "resolved"] | None = None,
                      incident_id: int | None = Query(None, ge=1, le=2**62),
                      limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)):
         authz = _actor(request)
@@ -270,9 +295,29 @@ def create_ticket_router(db, alerts) -> APIRouter:
     def assign(request: Request, body: Assignment, ticket_id: int = TICKET_ID):
         return change(request, ticket_id, tickets.assign, body.owner_user_id, body.helper_user_ids)
 
-    @router.post("/{ticket_id}/resolve", summary="Resolve the ticket and its incident")
+    @router.post("/{ticket_id}/resolve", summary="Report the work done; the ticket waits for confirmation")
     def resolve(request: Request, body: Resolution, ticket_id: int = TICKET_ID):
-        return change(request, ticket_id, tickets.resolve, body.reason, resolve_incident=resolve_incident)
+        return change(request, ticket_id, tickets.resolve, body.reason)
+
+    @router.post("/{ticket_id}/confirm", summary="Confirm the fix (resolves the incident) or return it")
+    def confirm(request: Request, body: Confirmation, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.confirm, body.approved, body.note, resolve_incident=resolve_incident)
+
+    @router.post("/{ticket_id}/due", summary="Change the due time")
+    def due(request: Request, body: Due, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.change_due, body.due_at)
+
+    @router.post("/{ticket_id}/hand-over", summary="The owner gives the ticket to another team member")
+    def hand_over(request: Request, body: HandOver, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.hand_over, body.owner_user_id, body.reason)
+
+    @router.post("/{ticket_id}/send-back", summary="Return a ticket that is not yours to the team leader")
+    def send_back(request: Request, body: Reopening, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.send_back, body.note)
+
+    @router.post("/{ticket_id}/move", summary="Move the ticket to another team")
+    def move(request: Request, body: Move, ticket_id: int = TICKET_ID):
+        return change(request, ticket_id, tickets.move_team, body.team_id, body.reason)
 
     @router.post("/{ticket_id}/reopen", summary="Reopen a resolved ticket")
     def reopen(request: Request, body: Reopening, ticket_id: int = TICKET_ID):

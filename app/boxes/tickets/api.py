@@ -10,8 +10,9 @@ from __future__ import annotations
 from app.boxes.tickets.impl.mail import tick  # noqa: F401
 from app.boxes.tickets.impl.reads import TicketReads, ticket_reads  # noqa: F401
 from app.boxes.tickets.impl.teams import delete_team, list_options, list_roles, list_teams, save_team, search_people, update_team  # noqa: F401
-from app.boxes.tickets.impl.tickets import (add_message, approve_solution, assign, create_request, get_ticket, list_tickets, number,  # noqa: F401
-                                           open_incident_ticket, open_incident_tickets, reopen, request_options, resolve, start)
+from app.boxes.tickets.impl.tickets import (add_message, approve_solution, assign, change_due, confirm, create_request,  # noqa: F401
+                                           get_ticket, hand_over, list_tickets, move_team, number, open_incident_ticket,
+                                           open_incident_tickets, reopen, request_options, resolve, send_back, start)
 from app.boxes.tickets.types import TeamError, TeamInput  # noqa: F401
 
-CONTRACT_VERSION = "1.6.0"   # 1.6.0: request options building "any_system" (MINOR, additive). 1.5.0: approve_solution; ticket detail "solution_approved", "past_solutions", actions "can_approve" (MINOR, additive). 1.4.0: team escalation delay, on-duty schedule, rule "when"; ticket "escalated" (MINOR, additive). 1.3.0: ticket_reads (MINOR, additive)
+CONTRACT_VERSION = "2.0.0"   # 2.0.0: resolve now waits for confirm (status "waiting"); members without tickets.manage see only their own; due, hand over, send back, move, assignee. 1.6.0: request options building "any_system" (MINOR, additive). 1.5.0: approve_solution; ticket detail "solution_approved", "past_solutions", actions "can_approve" (MINOR, additive). 1.4.0: team escalation delay, on-duty schedule, rule "when"; ticket "escalated" (MINOR, additive). 1.3.0: ticket_reads (MINOR, additive)

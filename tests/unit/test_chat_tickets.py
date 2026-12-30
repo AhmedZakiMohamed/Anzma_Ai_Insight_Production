@@ -39,7 +39,7 @@ def ticket(ticket_id, **values):
            "team_name": "Mechanical", "leader_user_id": None, "manager_user_id": None, "created_by": None, "created_at": NOW,
            "due_at": datetime.now(timezone.utc) + timedelta(hours=3, minutes=20, seconds=20), "notes": "SECRET-NOTE", "reason": None, "resolved_by": None,
            "resolved_at": None, "owner_user_id": TECH, "owner_name": "Mona", "owner_email": "mona@x.test", "is_member": True,
-           "is_helper": False, "email_not_sent": False, "escalated_at": None, "solution_approved_at": None}
+           "is_helper": False, "email_not_sent": False, "escalated_at": None, "solution_approved_at": None, "handed_on": False, "validation": None, "validated_by": None}
     return {**row, **values}
 
 

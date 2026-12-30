@@ -15,6 +15,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
                      bms_connections_api, connector_status_api, dashboard_builder_api, discovery_api, estate_api, frontend_api, freshness_api, ingestion_api,
@@ -27,6 +28,20 @@ from app.boxes.tickets import api as tickets
 from app.security import configure_cors, socketio_cors_origins
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard", "static")
+# The React console, built by the Dockerfile (or `npm run build` in frontend/). Absent in a plain source checkout.
+CONSOLE_DIR = os.path.join(os.path.dirname(STATIC_DIR), os.pardir, os.pardir, "frontend", "dist")
+
+
+class ConsoleFiles(StaticFiles):
+    """The console is one page: any address that is not a file gets index.html, and the page picks the screen."""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or os.path.splitext(path)[1]:
+                raise
+            return await super().get_response("index.html", scope)
 logger = logging.getLogger("anzma")
 DISCOVERY_TICK_SECONDS = 60   # how often Discovery looks for sources that need an attempt (steps 2b.10 / 2b.11)
 TICKET_TICK_SECONDS = 60      # open tickets for new incidents, send ticket emails
@@ -103,7 +118,8 @@ class LiveAlerts:
         """One tick in a worker thread (SMTP blocks). Detection is not run here: the alerts feed already does it."""
         while True:
             try:
-                await asyncio.to_thread(tickets.tick, self.container.operational_db.connection, datetime.now(timezone.utc))
+                await asyncio.to_thread(tickets.tick, self.container.operational_db.connection, datetime.now(timezone.utc),
+                                        lambda i: self.container.alerts.set_incident_status(i, "resolved"))
             except Exception as exc:
                 logger.warning("ticket tick failed: %s", type(exc).__name__)
             await asyncio.sleep(TICKET_TICK_SECONDS)
@@ -131,6 +147,8 @@ def create_app(container) -> FastAPI:
     db_errors = (*da.OPERATIONAL_ERRORS, da.DbUnavailable)
 
     api.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    if os.path.isfile(os.path.join(CONSOLE_DIR, "index.html")):
+        api.mount("/console", ConsoleFiles(directory=CONSOLE_DIR, html=True), name="console")
     api.include_router(auth_api.create_router(container.identity))
     api.include_router(admin_api.create_router(container.identity))
 

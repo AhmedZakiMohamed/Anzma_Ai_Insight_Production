@@ -37,13 +37,15 @@ export function useTickets(query: TicketQuery, enabled = true) {
 export function useMyOpenTickets(limit: number) {
   const mock = isMock('tickets')
   return useQueries({
-    queries: (['new', 'in_progress'] as const).map((status) => listOptions({ mine: true, status, limit }, mock)),
-    combine: ([a, b]) => ({
-      data: a.data && b.data ? { items: [...a.data.items, ...b.data.items], total: a.data.total + b.data.total } : undefined,
-      isPending: a.isPending || b.isPending,
-      isFetching: a.isFetching || b.isFetching,
-      error: a.error ?? b.error,
-      refetch: () => { void a.refetch(); void b.refetch() },
+    queries: (['new', 'in_progress', 'waiting'] as const).map((status) => listOptions({ mine: true, status, limit }, mock)),
+    combine: (results) => ({
+      data: results.every((r) => r.data)
+        ? { items: results.flatMap((r) => r.data!.items), total: results.reduce((n, r) => n + r.data!.total, 0) }
+        : undefined,
+      isPending: results.some((r) => r.isPending),
+      isFetching: results.some((r) => r.isFetching),
+      error: results.find((r) => r.error)?.error ?? null,
+      refetch: () => { results.forEach((r) => void r.refetch()) },
     }),
   })
 }
@@ -72,10 +74,16 @@ export type TicketAction =
   | { action: 'assign'; body: { owner_user_id: number; helper_user_ids: number[] } }
   | { action: 'resolve'; body: { reason: string } }
   | { action: 'reopen'; body: { note: string } }
+  | { action: 'confirm'; body: { approved: boolean; note: string } }
+  | { action: 'due'; body: { due_at: string } }
+  | { action: 'hand-over'; body: { owner_user_id: number; reason: string } }
+  | { action: 'send-back'; body: { note: string } }
+  | { action: 'move'; body: { team_id: number; reason: string } }
   | { action: 'solution'; body: { approved: boolean; reason: string } }
   | { action: 'messages'; body: { kind: 'question' | 'answer'; text: string } }
 
-const DONE = { start: 'ticket.done.start', assign: 'ticket.done.assign', resolve: 'ticket.done.resolve', reopen: 'ticket.done.reopen' } as const
+const DONE = { start: 'ticket.done.start', assign: 'ticket.done.assign', resolve: 'ticket.done.resolve', reopen: 'ticket.done.reopen',
+  confirm: 'ticket.done.confirm', due: 'ticket.done.due', 'hand-over': 'ticket.done.handOver', 'send-back': 'ticket.done.sendBack', move: 'ticket.done.move' } as const
 
 /** Never optimistic. Resolving also resolves the incident, so those screens are refetched too. Refusals are shown as sent. */
 function useTicketMutation<V>(fn: (v: V) => Promise<TicketDetail>, done: (v: V, r: TicketDetail) => string) {

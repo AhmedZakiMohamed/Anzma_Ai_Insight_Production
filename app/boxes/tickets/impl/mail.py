@@ -32,6 +32,15 @@ def _sees(cur, user_id: int, row: dict) -> bool:
     return access.allows_scope(row["building_id"], row["system_type_code"])
 
 
+def _still_sees(cur, user_id: int, ticket_id: int) -> bool:
+    """Whether the ticket would open for this person now: a queued email must not reach someone taken off it."""
+    from app.boxes.tickets.impl.tickets import _visible   # lazy: tickets imports queue from here
+
+    row = next(iter(da.ticket_rows(cur, user_id, ticket_id=ticket_id)), None)
+    access = identity.rbac.load_authorization(cur, user_id).for_permissions(["tickets.view"])
+    return row is not None and _visible(row, access)
+
+
 def _escalate(cur, row: dict, now: datetime) -> None:
     """Once per ticket (``escalated_at``). No active manager who sees the ticket = not escalated, tried again next tick."""
     manager = row["manager_user_id"]
@@ -47,7 +56,7 @@ def _escalate(cur, row: dict, now: datetime) -> None:
 def _queue_due(cur, now: datetime) -> None:
     # shortcut: reads every ticket each tick; filter in SQL past a few thousand
     for row in da.ticket_rows(cur, None):
-        if row["status"] == "resolved" or now < row["due_at"] - DUE_SOON:
+        if row["status"] in ("resolved", "waiting") or now < row["due_at"] - DUE_SOON:
             continue
         kind, told = "due_soon", [row["owner_user_id"]]
         if now >= row["due_at"]:
@@ -69,30 +78,42 @@ def _render(cur, email: dict, now: datetime, frontend_url: str) -> tuple[str, st
     row = next(iter(da.ticket_rows(cur, None, ticket_id=email["ticket_id"])), None)
     if row is None:
         return None
-    kind, resolved = email["kind"], row["status"] == "resolved"
-    if (kind in ("due_soon", "due", "escalated") and resolved) or (kind == "due_soon" and now >= row["due_at"]):
+    kind, done = email["kind"], row["status"] in ("resolved", "waiting")
+    if ((kind in ("due_soon", "due", "escalated") and done) or (kind == "due_soon" and now >= row["due_at"])
+            or (kind == "validate" and row["status"] != "waiting")):
         return None
-    wanted = [email["recipient_user_id"], email["actor_user_id"], row["leader_user_id"], row["manager_user_id"]]
+    wanted = [email["recipient_user_id"], email["actor_user_id"], row["leader_user_id"], row["manager_user_id"],
+              row["validated_by"]]
     people = {p["user_id"]: p for p in da.team_people(cur, [u for u in wanted if u is not None])}
     reader = people.get(email["recipient_user_id"])
-    if reader is None or not _sees(cur, email["recipient_user_id"], row):
+    if reader is None or not _still_sees(cur, email["recipient_user_id"], row["ticket_id"]):
         return None
 
     zone = _zone(row["building_timezone"])
     due = row["due_at"].astimezone(zone)
     name, note = reader["display_name"], email["note"]
     head = (row["kind"], row["title"], f"T-{row['ticket_id']:04d}")
-    link = f"{frontend_url}/tickets?ticket={row['ticket_id']}"
+    access = identity.rbac.load_authorization(cur, email["recipient_user_id"])
+    page = "tickets" if access.allows("tickets.manage") else "tickets/mine"
+    link = f"{frontend_url}/{page}?ticket={row['ticket_id']}"
     actor = people.get(email["actor_user_id"], {"display_name": "Someone", "email": ""})
     if kind == "resolved":
         leader, manager = (people.get(row[k], {}).get("display_name") for k in ("leader_user_id", "manager_user_id"))
         happened = (row["incident_at"] or row["created_at"]).astimezone(zone)
+        confirmer = people.get(row["validated_by"], {"display_name": ""})["display_name"]
+        if row["validation"] == "system":
+            confirmer = "the system (the fault recovered)"
+        solved = (row["resolved_at"] or email["created_at"]).astimezone(zone)
         subject, body = notify.resolved_email(*head, leader, manager, happened, actor["display_name"], actor["email"],
-                                              email["created_at"].astimezone(zone), due, note)
+                                              solved, due, note, confirmer)
     elif kind == "question":
         subject, body = notify.question_email(*head, name, actor["display_name"], note, link)
     elif kind == "answer":
         subject, body = notify.answer_email(*head, name, note, link)
+    elif kind in ("handed_over", "sent_back", "validate", "returned"):
+        build = {"handed_over": notify.handed_over_email, "sent_back": notify.sent_back_email,
+                 "validate": notify.validate_email, "returned": notify.returned_email}[kind]
+        subject, body = build(*head, name, actor["display_name"], note, link)
     elif kind == "reopened":
         subject, body = notify.reopened_email(*head, name, note, link)
     else:
@@ -113,14 +134,20 @@ def _transaction(connect):
         conn.close()   # closing drops whatever was not committed
 
 
-def tick(connect, now: datetime) -> None:
+def tick(connect, now: datetime, resolve_incident=None) -> None:
     """Open tickets for new incidents, queue the due warnings, send what is waiting. ``connect`` returns a DB connection.
     Safe to run twice at once: the database keeps one ticket per incident, one row per email and one sender per row."""
-    from app.boxes.tickets.impl.tickets import open_incident_tickets   # lazy: tickets imports queue from here
+    from app.boxes.tickets.impl.tickets import confirm_recovered, open_incident_tickets   # lazy: tickets imports queue from here
 
     with _transaction(connect) as cur:
         open_incident_tickets(cur)
         _queue_due(cur, now)
+    if resolve_incident is not None:
+        with _transaction(connect) as cur:
+            waiting_check = da.waiting_incident_ticket_ids(cur)
+        for ticket_id in waiting_check:
+            with _transaction(connect) as cur:
+                confirm_recovered(cur, ticket_id, resolve_incident=resolve_incident)
     try:
         settings = identity.mail_settings()
     except MailConfigurationError as exc:

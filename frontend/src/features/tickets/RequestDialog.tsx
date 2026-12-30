@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { t, tf } from '@/lib/i18n'
+import { personName } from '../teams/teamLogic'
 import { emptyRequest, PRIORITIES, requestBody, requestErrors, type RequestDraft } from './ticketLogic'
 
 const NONE = '__none__'
@@ -58,6 +59,7 @@ function Form({ draft: d, set, onCancel, onCreated }: {
   const chosen = o?.buildings.filter((b) => !d.buildingId || String(b.building_id) === d.buildingId) ?? []
   const anySystem = chosen.every((b) => b.any_system)
   const system = d.system || (anySystem ? '' : o?.system_types[0]?.code ?? '')
+  const team = o?.teams.find((x) => String(x.id) === d.teamId)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
@@ -65,7 +67,7 @@ function Form({ draft: d, set, onCancel, onCreated }: {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
-    create.mutate(requestBody({ ...d, system }), { onSuccess: (r) => onCreated(r.id) })
+    create.mutate(requestBody(team?.can_direct ? { ...d, system } : { ...d, system, assignee: '', due: '' }), { onSuccess: (r) => onCreated(r.id) })
   }
   return (
     <form ref={form} onSubmit={submit} noValidate className="grid gap-4">
@@ -82,7 +84,7 @@ function Form({ draft: d, set, onCancel, onCreated }: {
       </Field>
       <Field id={`${id}-team`} label={t('ticket.field.team')} error={errors.team}>
         <Choice
-          id={`${id}-team`} value={d.teamId} onChange={(v) => set({ teamId: v })} placeholder={t('ticket.request.team')} invalid={!!errors.team}
+          id={`${id}-team`} value={d.teamId} onChange={(v) => set({ teamId: v, assignee: '' })} placeholder={t('ticket.request.team')} invalid={!!errors.team}
           options={o?.teams.map((x) => ({ value: String(x.id), label: x.name })) ?? []}
         />
       </Field>
@@ -100,6 +102,19 @@ function Form({ draft: d, set, onCancel, onCreated }: {
           />
         </Field>
       </div>
+      {team?.can_direct && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id={`${id}-assignee`} label={t('ticket.request.assignee')}>
+            <Choice
+              id={`${id}-assignee`} value={d.assignee || NONE} onChange={(v) => set({ assignee: v === NONE ? '' : v })}
+              options={[{ value: NONE, label: t('ticket.request.onDuty') }, ...team.members.map((p) => ({ value: String(p.user_id), label: `${personName(p)} · ${p.email}` }))]}
+            />
+          </Field>
+          <Field id={`${id}-due`} label={t('ticket.request.due')}>
+            <Input id={`${id}-due`} type="datetime-local" value={d.due ?? ''} onChange={(e) => set({ due: e.target.value })} />
+          </Field>
+        </div>
+      )}
       <Field id={`${id}-equipment`} label={t('ticket.field.equipment')}>
         <Input id={`${id}-equipment`} name="equipment" maxLength={200} autoComplete="off" value={d.equipment} onChange={(e) => set({ equipment: e.target.value })} />
       </Field>

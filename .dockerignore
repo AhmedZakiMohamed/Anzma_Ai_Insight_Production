@@ -13,3 +13,5 @@ anzma_backup_*.sql
 before*.txt
 after*.txt
 *.patch
+frontend/node_modules
+frontend/dist

@@ -1,4 +1,4 @@
-import { ArrowUpCircle, CircleAlert, CircleCheck, CircleDashed, CircleDot, MailWarning, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, CircleCheck, CircleDashed, CircleDot, Hourglass, MailWarning, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { TicketPriority, TicketStatus } from '@/api/models/tickets'
 import { formatDateTime, formatDuration } from '@/lib/format'
@@ -6,7 +6,7 @@ import { t, tf } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { dueState } from './ticketLogic'
 
-const STATUS_ICON: Record<TicketStatus, LucideIcon> = { new: CircleDashed, in_progress: CircleDot, resolved: CircleCheck }
+const STATUS_ICON: Record<TicketStatus, LucideIcon> = { new: CircleDashed, in_progress: CircleDot, waiting: Hourglass, resolved: CircleCheck }
 
 export function TicketStatusLabel({ status }: { status: TicketStatus }) {
   const Icon = STATUS_ICON[status] ?? CircleDashed

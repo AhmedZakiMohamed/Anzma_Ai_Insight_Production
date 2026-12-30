@@ -215,7 +215,7 @@ _POLICIES = (
     ("GET", re.compile(r"^/tickets(?:/\d+)?$"), "tickets.view"),
     ("POST", re.compile(r"^/tickets$"), "tickets.create"),
     # Who may do what on one ticket is the Tickets box's rule; resolving an incident ticket also checks incidents.resolve there.
-    ("POST", re.compile(r"^/tickets/\d+/(?:start|assign|resolve|reopen|solution|messages)$"), "tickets.view"),
+    ("POST", re.compile(r"^/tickets/\d+/(?:start|assign|resolve|confirm|due|hand-over|send-back|move|reopen|solution|messages)$"), "tickets.view"),
 )
 
 

@@ -23,14 +23,16 @@ const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
 const actions = (status: TicketStatus): TicketActions => ({
   can_start: status === 'new', can_assign: status !== 'resolved', can_resolve: status !== 'resolved',
   can_reopen: status === 'resolved', can_ask: status !== 'resolved', can_answer: status !== 'resolved', can_approve: status === 'resolved',
+  can_change_due: status !== 'resolved', can_move: false, can_hand_over: status !== 'resolved', can_send_back: false,
+  can_confirm: status === 'waiting',
 })
 function make(id: number, p: Partial<TicketDetail>): TicketDetail {
   const status = p.status ?? 'new'
   return {
     id, number: `T-${String(id).padStart(4, '0')}`, title: '', kind: 'request', status, priority: 'normal', incident_id: null,
     building_id: 1, building_code: 'B1', system_type_code: null, equipment: null, team_id: 1, team_name: TEAMS[0].name,
-    owner: PEOPLE[0], created_at: hours(-2), due_at: hours(22), resolved_at: null, email_not_sent: false, escalated: false,
-    helpers: [], notes: '', reason: null, solution_approved: false, past_solutions: [], resolved_by: null, messages: [], history: [], assignable: PEOPLE, actions: actions(status), ...p,
+    owner: PEOPLE[0], created_at: hours(-2), due_at: hours(22), resolved_at: null, validation: null, email_not_sent: false, escalated: false,
+    helpers: [], notes: '', reason: null, solution_approved: false, past_solutions: [], resolved_by: null, messages: [], history: [], assignable: PEOPLE, helper_candidates: PEOPLE, hand_over_to: [PEOPLE[1]], move_teams: [], actions: actions(status), ...p,
   }
 }
 let tickets: TicketDetail[] = [
@@ -57,12 +59,15 @@ export async function mockTicket(id: number): Promise<TicketDetail> {
 export async function mockTicketOptions(): Promise<TicketOptions> {
   await gate()
   const o = await mockScopeOptions()
-  return { teams: TEAMS, buildings: o.buildings.map((b) => ({ ...b, any_system: true })), system_types: o.system_types }
+  return { teams: TEAMS.map((x) => ({ ...x, can_direct: true, members: PEOPLE })), buildings: o.buildings.map((b) => ({ ...b, any_system: true })), system_types: o.system_types }
 }
 export async function mockCreateTicket(body: TicketRequestBody): Promise<TicketDetail> {
   await gate()
-  const { notes, ...rest } = body
-  const created = make(Math.max(0, ...tickets.map((t) => t.id)) + 1, { ...rest, notes, team_name: TEAMS[0].name })
+  const { notes, assignee_user_id, due_at, ...rest } = body
+  const created = make(Math.max(0, ...tickets.map((t) => t.id)) + 1, {
+    ...rest, notes, team_name: TEAMS[0].name,
+    ...(assignee_user_id ? { owner: PEOPLE.find((p) => p.user_id === assignee_user_id) ?? null } : {}), ...(due_at ? { due_at } : {}),
+  })
   tickets = [created, ...tickets]
   return created
 }
@@ -75,8 +80,11 @@ export async function mockTicketAction(id: number, action: string, body: Record<
     t.owner = PEOPLE.find((p) => p.user_id === body.owner_user_id) ?? null
     t.helpers = PEOPLE.filter((p) => (body.helper_user_ids as number[]).includes(p.user_id))
   }
-  if (action === 'resolve') Object.assign(t, { status: 'resolved', reason: String(body.reason), resolved_at: hours(0), resolved_by: PEOPLE[0] })
-  if (action === 'reopen') Object.assign(t, { status: 'in_progress', reason: null, resolved_at: null, resolved_by: null, solution_approved: false })
+  if (action === 'confirm') Object.assign(t, body.approved ? { status: 'resolved', validation: 'person' } : { status: 'in_progress', reason: null, resolved_at: null, resolved_by: null })
+  if (action === 'hand-over') t.owner = PEOPLE.find((p) => p.user_id === body.owner_user_id) ?? null
+  if (action === 'due') t.due_at = String(body.due_at)
+  if (action === 'resolve') Object.assign(t, { status: 'waiting', reason: String(body.reason), resolved_at: hours(0), resolved_by: PEOPLE[0] })
+  if (action === 'reopen') Object.assign(t, { status: 'in_progress', reason: null, resolved_at: null, resolved_by: null, validation: null, solution_approved: false })
   if (action === 'solution') t.solution_approved = Boolean(body.approved)
   if (action === 'messages') {
     t.messages = [...t.messages, { id: t.messages.length + 1, kind: body.kind as 'question' | 'answer', text, author: PEOPLE[0], created_at: hours(0) }]

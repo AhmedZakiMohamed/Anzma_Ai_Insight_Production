@@ -129,7 +129,8 @@ def search_active_people(cur, pattern: str, limit: int) -> list[dict]:
 _ACTIVE_USER = "SELECT user_id FROM users WHERE user_id={} AND status='active' AND (expires_at IS NULL OR expires_at > now())"
 _TICKET_COLUMNS = ("title", "kind", "status", "priority", "incident_id", "building_id", "system_type_code", "equipment",
                    "team_id", "owner_user_id", "created_by", "due_at", "notes", "reason", "resolved_by", "resolved_at",
-                   "solution_approved_by", "solution_approved_at")
+                   "solution_approved_by", "solution_approved_at",
+                   "validated_by", "validated_at", "validation")
 
 
 def ticket_rows(cur, user_id: int | None, ticket_id: int | None = None, incident_id: int | None = None) -> list[dict]:
@@ -138,9 +139,11 @@ def ticket_rows(cur, user_id: int | None, ticket_id: int | None = None, incident
     cur.execute(f"""SELECT t.ticket_id, t.title, t.kind, t.status, t.priority, t.incident_id, t.building_id, b.building_code,
                            t.system_type_code, t.equipment, t.team_id, tm.name AS team_name, tm.leader_user_id,
                            tm.manager_user_id, tm.escalate_after_hours, t.escalated_at, t.created_by, t.created_at, t.due_at, t.notes, t.reason, t.resolved_by,
-                           t.resolved_at, t.solution_approved_at, o.user_id AS owner_user_id, o.display_name AS owner_name, o.email AS owner_email,
+                           t.resolved_at, t.solution_approved_at, t.validation, t.validated_by, o.user_id AS owner_user_id, o.display_name AS owner_name, o.email AS owner_email,
                            EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.team_id AND m.user_id=%(u)s) AS is_member,
                            EXISTS (SELECT 1 FROM ticket_helpers h WHERE h.ticket_id=t.ticket_id AND h.user_id=%(u)s) AS is_helper,
+                           EXISTS (SELECT 1 FROM ticket_history p WHERE p.ticket_id=t.ticket_id AND p.actor_user_id=%(u)s
+                                      AND p.action IN ('handed_over','sent_back','moved_team')) AS handed_on,
                            b.timezone AS building_timezone, i.created_at AS incident_at,
                            EXISTS (SELECT 1 FROM ticket_emails e
                                     WHERE e.ticket_id=t.ticket_id AND e.status IN ('unsent','failed')) AS email_not_sent
@@ -252,6 +255,22 @@ def outgrown_ticket_rows(cur) -> list[dict]:
                       AND ((i.severity = 'critical' AND t.priority <> 'urgent')
                         OR (i.severity = 'warning' AND t.priority = 'low'))
                       FOR UPDATE OF t""")
+    return cur.fetchall()
+
+
+def waiting_incident_ticket_ids(cur) -> list[int]:
+    cur.execute("SELECT ticket_id FROM tickets WHERE status='waiting' AND incident_id IS NOT NULL ORDER BY ticket_id")
+    return [r["ticket_id"] for r in cur.fetchall()]
+
+
+def incident_recovery_rows(cur, incident_id: int) -> list[dict]:
+    """Each alert of the incident with the latest camera or link event of its asset since it started (None: no such event)."""
+    cur.execute("""SELECT al.rule_id,
+                          (SELECT upper(et.name) FROM event_records e JOIN event_types et USING (event_type_id)
+                            WHERE e.asset_id = al.asset_id AND e.ts >= al.first_ts
+                              AND upper(et.name) IN ('CAMERA_OFFLINE','CAMERA_ONLINE','LINK_DOWN','LINK_UP')
+                            ORDER BY e.ts DESC LIMIT 1) AS latest
+                     FROM alerts al WHERE al.incident_id=%s""", (incident_id,))
     return cur.fetchall()
 
 

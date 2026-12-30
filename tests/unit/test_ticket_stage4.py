@@ -7,7 +7,8 @@ from tests.unit.test_ticket_lifecycle import DUTY, LEAD, OUTSIDER, incident_tick
 
 
 def solve(ticket, reason="replaced the belt"):
-    tickets.resolve(None, ticket, reason, who(DUTY), resolve_incident=lambda i: None)
+    tickets.resolve(None, ticket, reason, who(DUTY))
+    tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=lambda i: None)
 
 
 def request(equipment="ch-1", **values):

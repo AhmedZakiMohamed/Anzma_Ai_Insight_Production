@@ -142,7 +142,9 @@ def test_ticket_actions_mail_the_right_people(store, mail):
         ("u2@x.test", "Question")]
     assert after(lambda: tickets.add_message(None, ticket, "answer", "B40", who(LEAD))) == [("u4@x.test", "Answer")]
     store.teams[7]["manager_user_id"] = BOSS
-    assert after(lambda: tickets.resolve(None, ticket, "new belt", who(HELPER), resolve_incident=lambda i: None)) == [
+    assert after(lambda: tickets.resolve(None, ticket, "new belt", who(HELPER))) == [
+        ("u1@x.test", "Please check"), ("u2@x.test", "Please check")]
+    assert after(lambda: tickets.confirm(None, ticket, True, "", who(BOSS), resolve_incident=lambda i: None)) == [
         ("u1@x.test", "Solved"), ("u2@x.test", "Solved")]
     body = mail.sent[0].get_content()
     assert "Dear u2 and u1," in body and "Solved by: u4 (u4@x.test)" in body and "Reason:    new belt" in body

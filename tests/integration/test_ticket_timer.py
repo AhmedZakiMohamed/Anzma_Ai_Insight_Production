@@ -89,3 +89,37 @@ def test_incident_ticket_severity_rise_and_one_escalation(cur):
     assert count("ticket_history", "action", "priority_raised") == 1
     assert count("ticket_emails", "kind", "escalated") == 1
     assert count("ticket_emails", "kind", "due") == 2    # the owner and the team leader
+
+
+def test_camera_back_online_confirms_the_waiting_ticket(cur):
+    """The real event names are lowercase (migration 014); the recovery check must still match them."""
+    tag = uuid4().hex[:8]
+    lead = user(cur, tag, "lead")
+    cur.execute("""INSERT INTO teams(name,role_id,leader_user_id,manager_user_id,on_duty_user_id,urgent_hours,normal_hours,
+                                     low_hours,is_default)
+                   SELECT %s, role_id, %s, %s, %s, 4, 24, 72, true FROM roles WHERE name='Maintenance'""",
+                (f"Camera {tag}", lead, lead, lead))
+    building = one(cur, "INSERT INTO buildings(name,building_code) VALUES (%s,%s) RETURNING building_id",
+                   f"Camera {tag}", f"CAM-{tag.upper()}")["building_id"]
+    location = one(cur, "INSERT INTO locations(building_id,floor,name) VALUES (%s,1,'Gate') RETURNING location_id",
+                   building)["location_id"]
+    cur.execute("INSERT INTO system_types(code) VALUES ('CCTV') ON CONFLICT (code) DO NOTHING")
+    asset = one(cur, """INSERT INTO assets(asset_code,name,asset_type,system_type_id,location_id)
+                        SELECT %s,'Gate camera','Camera',system_type_id,%s FROM system_types WHERE code='CCTV'
+                        RETURNING asset_id""", f"CAM-{tag}", location)["asset_id"]
+    incident = one(cur, """INSERT INTO incidents(location_id,title,severity,first_ts,last_ts)
+                           VALUES (%s,'Camera offline','warning',now(),now()) RETURNING incident_id""", location)["incident_id"]
+    cur.execute("""INSERT INTO alerts(rule_id,detection_method,severity,asset_id,title,summary,first_ts,last_ts,detected_ts,
+                                      evidence,incident_id)
+                   VALUES ('CCTV_OFFLINE_LONG','threshold','warning',%s,'Off','Off',now(),now(),now(),'{}',%s)""",
+                (asset, incident))
+    tickets.open_incident_tickets(cur)
+    ticket_id = one(cur, "SELECT ticket_id FROM tickets WHERE incident_id=%s", incident)["ticket_id"]
+    cur.execute("UPDATE tickets SET status='waiting', reason='Restarted', resolved_by=%s, resolved_at=now() WHERE ticket_id=%s",
+                (lead, ticket_id))
+    assert not tickets.confirm_recovered(cur, ticket_id, resolve_incident=lambda *a: None)
+    cur.execute("""INSERT INTO event_records(asset_id,event_type_id,ts,severity)
+                   SELECT %s, event_type_id, now() + interval '1 second', 'info' FROM event_types WHERE name='camera_online'""", (asset,))
+    assert tickets.confirm_recovered(cur, ticket_id, resolve_incident=lambda *a: None)
+    assert one(cur, "SELECT status, validation FROM tickets WHERE ticket_id=%s", ticket_id) == {
+        "status": "resolved", "validation": "system"}

@@ -1,7 +1,7 @@
 // Written by hand from docs/plans/specs/tickets/API_STAGE1.md; NOT sample-verified and not in openapi.json yet.
 import type { TeamPerson } from './teams.ts'
 
-export type TicketStatus = 'new' | 'in_progress' | 'resolved'
+export type TicketStatus = 'new' | 'in_progress' | 'waiting' | 'resolved'
 export type TicketPriority = 'urgent' | 'normal' | 'low'
 
 export interface Ticket {
@@ -22,6 +22,8 @@ export interface Ticket {
   created_at: string
   due_at: string
   resolved_at: string | null
+  /** Who confirmed the fix; null until confirmed. */
+  validation: 'person' | 'system' | null
   email_not_sent: boolean
   /** The team manager was told it is overdue. */
   escalated: boolean
@@ -50,6 +52,11 @@ export interface TicketActions {
   can_answer: boolean
   /** Approve the reason as a solution, or remove the approval. */
   can_approve: boolean
+  can_change_due: boolean
+  can_move: boolean
+  can_hand_over: boolean
+  can_send_back: boolean
+  can_confirm: boolean
 }
 export interface TicketDetail extends Ticket {
   helpers: TeamPerson[]
@@ -62,6 +69,9 @@ export interface TicketDetail extends Ticket {
   messages: TicketMessage[]
   history: TicketHistory[]
   assignable: TeamPerson[]
+  helper_candidates: TeamPerson[]
+  hand_over_to: TeamPerson[]
+  move_teams: { id: number; name: string }[]
   actions: TicketActions
 }
 export interface TicketList {
@@ -70,7 +80,8 @@ export interface TicketList {
 }
 /** GET /tickets/options (buildings and system_types as in /teams/options). */
 export interface TicketOptions {
-  teams: { id: number; name: string }[]
+  /** can_direct: may set who does the ticket and by when; members is empty otherwise. */
+  teams: { id: number; name: string; can_direct: boolean; members: TeamPerson[] }[]
   buildings: { building_id: number; building_code: string | null; name: string | null; any_system: boolean }[]
   system_types: { code: string }[]
 }
@@ -82,4 +93,6 @@ export interface TicketRequestBody {
   priority: TicketPriority
   team_id: number
   notes: string
+  assignee_user_id?: number
+  due_at?: string
 }

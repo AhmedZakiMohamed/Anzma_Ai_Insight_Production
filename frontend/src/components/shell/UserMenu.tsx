@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useMe } from '@/api/hooks/useMe'
 import { useLogout } from '@/api/hooks/useLogout'
-import { t } from '@/lib/i18n'
+import { t, switchLanguage } from '@/lib/i18n'
 
 export function UserMenu() {
   const { data: me } = useMe()
@@ -35,6 +35,7 @@ export function UserMenu() {
           <UserRound aria-hidden />
           {t('user.account')}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={switchLanguage}>{t('user.language')}</DropdownMenuItem>
         <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
           <LogOut aria-hidden />
           {logout.isPending ? t('user.loggingOut') : t('user.logout')}

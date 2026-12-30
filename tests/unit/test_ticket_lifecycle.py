@@ -14,10 +14,11 @@ from app.boxes.db import api as da
 from app.boxes.identity import api as identity
 from app.boxes.identity.api import Authorization, Scope
 from app.boxes.tickets import api as tickets
+from app.boxes.tickets.impl.tickets import confirm_recovered
 
 BOSS, LEAD, DUTY, HELPER, OUTSIDER = 1, 2, 3, 4, 5
 NOW = datetime(2026, 12, 28, 10, 0, tzinfo=timezone.utc)
-PERMS = {"tickets.view", "tickets.create", "incidents.resolve"}
+PERMS = {"tickets.view", "tickets.create", "incidents.resolve", "tickets.work", "tickets.manage"}
 
 
 class Store:
@@ -51,6 +52,8 @@ class Store:
                         "escalate_after_hours": team["escalate_after_hours"],
                         "owner_user_id": owner, "owner_name": f"u{owner}", "owner_email": f"u{owner}@x.test",
                         "is_member": user_id in self.members[t["team_id"]], "is_helper": user_id in self.helpers.get(i, []),
+                        "handed_on": any(h["ticket_id"] == i and h["user_id"] == user_id
+                                         and h["action"] in ("handed_over", "sent_back", "moved_team") for h in self.history),
                         "building_timezone": "Africa/Cairo", "incident_at": NOW if t["incident_id"] else None,
                         "email_not_sent": any(e["ticket_id"] == i and e["status"] in ("unsent", "failed")
                                               for e in self.emails)})
@@ -62,7 +65,7 @@ class Store:
         ticket_id = len(self.tickets) + 1
         self.tickets[ticket_id] = {"status": "new", "reason": None, "resolved_by": None, "resolved_at": None,
                                    "created_at": NOW, "incident_id": None, "notes": "", "equipment": None,
-                                   "escalated_at": None, "solution_approved_at": None, **values}
+                                   "escalated_at": None, "solution_approved_at": None, "validation": None, "validated_by": None, **values}
         return ticket_id
 
     def queue(self, cur, ticket_id, kind, recipient, event, note, actor, now):
@@ -135,6 +138,8 @@ def store(monkeypatch):
     monkeypatch.setattr(identity, "scope_choices", lambda cur, authz: {"buildings": [{"building_id": 1}, {"building_id": 2}]})
     for name, fake in fakes.items():
         monkeypatch.setattr(da, name, fake, raising=False)
+    s.recovery = []   # the incident's alerts with the latest camera / link event
+    monkeypatch.setattr(da, "incident_recovery_rows", lambda cur, i: s.recovery)
     s.scopes = {}   # user_id -> scopes; everyone sees everything unless a test narrows it
     monkeypatch.setattr(identity.rbac, "load_authorization",
                         lambda cur, user_id: who(user_id, scopes=s.scopes.get(user_id, (Scope(None, None),))))
@@ -186,7 +191,7 @@ def test_outside_scope_or_outside_team_is_not_found(store):
     ticket = incident_ticket(store)
     for authz in (who(DUTY, scopes=[Scope(2, None)]), who(OUTSIDER)):
         refused(404, lambda: tickets.get_ticket(None, ticket, authz))
-        refused(404, lambda: tickets.resolve(None, ticket, "x", authz, resolve_incident=lambda i: None))
+        refused(404, lambda: tickets.resolve(None, ticket, "x", authz))
         assert tickets.list_tickets(None, authz)["total"] == 0
     assert tickets.get_ticket(None, ticket, who(OUTSIDER, role="Administrator"))["actions"]["can_assign"]
 
@@ -228,22 +233,67 @@ def test_requester_sees_their_own_request(store):
 
 def test_resolve_needs_reason(store):
     ticket = incident_ticket(store)
-    refused(422, lambda: tickets.resolve(None, ticket, "   ", who(DUTY), resolve_incident=lambda i: None))
+    refused(422, lambda: tickets.resolve(None, ticket, "   ", who(DUTY)))
 
 
 def test_resolve_needs_incident_permission(store):
     ticket = incident_ticket(store)
-    authz = who(DUTY, permissions={"tickets.view"})
-    refused(403, lambda: tickets.resolve(None, ticket, "x", authz, resolve_incident=lambda i: None))
+    authz = who(DUTY, permissions={"tickets.view", "tickets.work"})
+    refused(403, lambda: tickets.resolve(None, ticket, "x", authz))
 
 
-def test_resolve_also_resolves_incident_and_reopen_leaves_it(store):
+def done(ticket, resolved, by=DUTY, checker=LEAD):
+    tickets.resolve(None, ticket, "replaced belt", who(by))
+    tickets.confirm(None, ticket, True, "", who(checker), resolve_incident=resolved.append)
+
+
+def test_resolve_waits_and_confirming_resolves_the_incident(store):
     ticket, resolved = incident_ticket(store), []
-    tickets.resolve(None, ticket, "replaced belt", who(DUTY), resolve_incident=resolved.append)
-    assert resolved == [50] and store.tickets[ticket]["status"] == "resolved"
+    tickets.resolve(None, ticket, "replaced belt", who(DUTY))
+    assert resolved == [] and store.tickets[ticket]["status"] == "waiting"
+    refused(403, lambda: tickets.confirm(None, ticket, True, "", who(DUTY), resolve_incident=resolved.append))
+    tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=resolved.append)
+    assert resolved == [50] and store.tickets[ticket]["validation"] == "person"
     refused(403, lambda: tickets.reopen(None, ticket, "again", who(DUTY)))
     tickets.reopen(None, ticket, "again", who(LEAD))
     assert resolved == [50] and store.tickets[ticket]["status"] == "in_progress" and store.tickets[ticket]["reason"] is None
+
+
+@pytest.mark.parametrize("worker", ["owner", "helper"])
+def test_nobody_who_did_the_work_confirms_it(store, worker):
+    ticket = incident_ticket(store)
+    if worker == "owner":
+        store.tickets[ticket]["owner_user_id"] = LEAD
+    else:
+        store.helpers[ticket] = [LEAD]
+    store.tickets[ticket].update(status="waiting", reason="done", resolved_by=DUTY)
+    refused(403, lambda: tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=lambda i: None))
+
+
+def test_returned_work_needs_a_note_and_is_never_closed_by_the_system(store):
+    ticket = incident_ticket(store)
+    store.recovery = [{"rule_id": "CCTV_OFFLINE_LONG", "latest": "CAMERA_ONLINE"}]
+    tickets.resolve(None, ticket, "done", who(DUTY))
+    refused(422, lambda: tickets.confirm(None, ticket, False, " ", who(LEAD), resolve_incident=lambda i: None))
+    tickets.confirm(None, ticket, False, "picture still bad", who(LEAD), resolve_incident=lambda i: None)
+    assert store.tickets[ticket]["status"] == "in_progress"
+    tickets.resolve(None, ticket, "done again", who(DUTY))
+    assert not confirm_recovered(None, ticket, resolve_incident=lambda i: None)
+
+
+@pytest.mark.parametrize("alerts,closes", [
+    ([{"rule_id": "CCTV_OFFLINE_LONG", "latest": "CAMERA_ONLINE"}], True),
+    ([{"rule_id": "CCTV_OFFLINE_LONG", "latest": "CAMERA_OFFLINE"}], False),
+    ([{"rule_id": "CCTV_OFFLINE_LONG", "latest": None}], False),
+    ([{"rule_id": "NET_LINK_DOWN", "latest": "LINK_UP"}], False),
+    ([], False),
+])
+def test_the_system_closes_only_a_camera_that_recovered(store, alerts, closes):
+    ticket, resolved = incident_ticket(store), []
+    store.recovery = alerts
+    tickets.resolve(None, ticket, "done", who(DUTY))
+    assert confirm_recovered(None, ticket, resolve_incident=resolved.append) is closes
+    assert resolved == ([50] if closes else [])
 
 
 def test_failure_after_the_incident_is_resolved_can_be_retried(store):
@@ -254,13 +304,58 @@ def test_failure_after_the_incident_is_resolved_can_be_retried(store):
         if len(calls) > 1:
             raise ValueError("cannot move incident 50 from resolved to resolved")
 
+    tickets.resolve(None, ticket, "done", who(DUTY))
     store.fail_save = True
     with pytest.raises(da.DbUnavailable):
-        tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
-    assert store.tickets[ticket]["status"] == "new"
+        tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=resolve_incident)
+    assert store.tickets[ticket]["status"] == "waiting"
     store.fail_save = False
-    tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
+    tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=resolve_incident)
     assert store.tickets[ticket]["status"] == "resolved"
+
+
+def test_member_without_manage_sees_only_their_own(store):
+    ticket = incident_ticket(store)
+    plain = {"tickets.view", "tickets.work"}
+    refused(404, lambda: tickets.get_ticket(None, ticket, who(HELPER, permissions=plain)))
+    assert tickets.list_tickets(None, who(HELPER, permissions=plain))["total"] == 0
+    assert tickets.list_tickets(None, who(HELPER))["total"] == 1
+
+
+def test_working_needs_tickets_work(store):
+    ticket = incident_ticket(store)
+    assert not tickets.get_ticket(None, ticket, who(DUTY, permissions={"tickets.view"}))["actions"]["can_start"]
+
+
+def test_owner_hands_over_and_keeps_reading(store):
+    ticket = incident_ticket(store)
+    plain = {"tickets.view", "tickets.work"}
+    refused(403, lambda: tickets.hand_over(None, ticket, HELPER, "busy", who(HELPER)))
+    refused(422, lambda: tickets.hand_over(None, ticket, OUTSIDER, "busy", who(DUTY)))
+    refused(422, lambda: tickets.hand_over(None, ticket, LEAD, "busy", who(DUTY)))   # leader, not a member
+    assert [p["user_id"] for p in tickets.get_ticket(None, ticket, who(DUTY))["hand_over_to"]] == [HELPER]
+    tickets.hand_over(None, ticket, HELPER, "needs a fitter", who(DUTY, permissions=plain))
+    assert store.tickets[ticket]["owner_user_id"] == HELPER
+    before = tickets.get_ticket(None, ticket, who(DUTY, permissions=plain))
+    assert not any(before["actions"].values())
+    assert {(e["kind"], e["recipient_user_id"]) for e in store.emails} >= {("assigned", HELPER), ("handed_over", LEAD)}
+
+
+def test_send_back_gives_it_to_the_leader(store):
+    ticket = incident_ticket(store)
+    tickets.send_back(None, ticket, "wrong team", who(DUTY))
+    assert store.tickets[ticket]["owner_user_id"] == LEAD
+
+
+def test_assignee_and_due_are_for_those_who_direct_the_team(store):
+    due = datetime.now(timezone.utc) + timedelta(days=2)
+    data = {"title": "Upgrade", "building_id": 1, "system_type_code": "HVAC", "equipment": None, "priority": "low",
+            "team_id": 7, "notes": "", "assignee_user_id": HELPER, "due_at": due}
+    refused(403, lambda: tickets.create_request(None, data, who(OUTSIDER)))
+    ticket = tickets.create_request(None, data, who(LEAD))
+    assert (store.tickets[ticket]["owner_user_id"], store.tickets[ticket]["due_at"]) == (HELPER, due)
+    refused(422, lambda: tickets.change_due(None, ticket, due - timedelta(days=30), who(LEAD)))
+    refused(403, lambda: tickets.change_due(None, ticket, due, who(HELPER)))
 
 
 def test_assign_start_and_messages(store):
@@ -311,7 +406,8 @@ def test_acknowledged_incident_can_be_resolved_from_its_ticket(store):
         assert "resolved" in TRANSITIONS[status[0]]
         status[0] = "resolved"
 
-    tickets.resolve(None, ticket, "done", who(DUTY), resolve_incident=resolve_incident)
+    tickets.resolve(None, ticket, "done", who(DUTY))
+    tickets.confirm(None, ticket, True, "", who(LEAD), resolve_incident=resolve_incident)
     assert status == ["resolved"] and store.tickets[ticket]["status"] == "resolved"
 
 

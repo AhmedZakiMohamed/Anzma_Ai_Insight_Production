@@ -11,7 +11,7 @@ export function useLogout() {
     mutationFn: () => (isMock('auth') ? mockLogout() : request<void>('/auth/logout', { method: 'POST' })),
     onSettled: () => {
       qc.clear()
-      window.location.assign('/login')
+      window.location.assign(`${import.meta.env.BASE_URL}login`)
     },
   })
 }

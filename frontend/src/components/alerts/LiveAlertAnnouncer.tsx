@@ -19,7 +19,7 @@ export function LiveAlertAnnouncer() {
     let timer: ReturnType<typeof setTimeout> | undefined
     // Keep other params (filters, paging) when the alerts screen is already open.
     const open = (params: Record<string, string>) => {
-      const sp = new URLSearchParams(window.location.pathname === '/alerts' ? window.location.search : '')
+      const sp = new URLSearchParams(window.location.pathname.endsWith('/alerts') ? window.location.search : '')
       for (const [k, v] of Object.entries(params)) sp.set(k, v)
       void navigate(`/alerts?${sp.toString()}`)
     }

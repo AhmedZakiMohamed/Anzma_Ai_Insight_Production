@@ -14,6 +14,10 @@ from app.boxes.tickets.types import TeamError
 
 SIMILAR = 3   # past solutions shown, on the ticket and in the chat
 _NOT_FOUND = (404, "TICKET_NOT_FOUND", "The ticket does not exist.")
+_OPEN = ("new", "in_progress")   # "waiting" = the work is reported done and not yet confirmed
+# the only faults the system can see recover: rule -> the event that shows it. Not network links: a switch has many ports
+# and recovery events are matched by asset, so another port coming up would pass for this one.
+_RECOVERY = {"CCTV_OFFLINE_LONG": "CAMERA_ONLINE"}
 
 
 def _invalid(message: str) -> TeamError:
@@ -83,10 +87,11 @@ def _default_owner(cur, team: dict, building_id: int, system: str | None, now: d
     return next((u for u in wanted if u in people and people[u]["active"]), None)
 
 
-def _insert(cur, team: dict, values: dict, actor: int | None, now: datetime) -> int | None:
-    owner = _default_owner(cur, team, values["building_id"], values["system_type_code"], now)
+def _insert(cur, team: dict, values: dict, actor: int | None, now: datetime, *, owner: int | None = None,
+            due: datetime | None = None) -> int | None:
+    owner = owner or _default_owner(cur, team, values["building_id"], values["system_type_code"], now)
     ticket_id = da.insert_ticket(cur, {**values, "team_id": team["team_id"], "owner_user_id": owner, "created_by": actor,
-                                       "due_at": _due(team, values["priority"], now)})
+                                       "due_at": due or _due(team, values["priority"], now)})
     if ticket_id is not None:
         da.insert_ticket_history(cur, ticket_id, "created", values["kind"], actor)
         mail.queue(cur, ticket_id, "assigned", [owner], actor)
@@ -144,7 +149,15 @@ def create_request(cur, data: dict, authz) -> int:
     if data["building_id"] not in {b["building_id"] for b in identity.scope_choices(cur, authz)["buildings"]}:
         raise _invalid("The selected building does not exist.")
     now = datetime.now(timezone.utc)
-    owner = _default_owner(cur, team, data["building_id"], system, now)
+    assignee, due = data.get("assignee_user_id"), data.get("due_at")
+    if (assignee or due) and not _directs(team, authz):
+        raise TeamError(403, "TICKET_NOT_ALLOWED",
+                        "Only the team's leader or manager, or an administrator, sets who does a ticket and by when.")
+    if due:
+        _future(due, now)
+    if assignee and assignee not in {p["user_id"] for p in _assignable(cur, team)}:
+        raise _invalid("The person assigned is an active member of the chosen team.")
+    owner = assignee or _default_owner(cur, team, data["building_id"], system, now)
     if owner is not None:   # an owner who cannot open the ticket would never hear of it
         access = identity.rbac.load_authorization(cur, owner).for_permissions(["tickets.view"])
         if not access.allows_scope(data["building_id"], system):
@@ -152,12 +165,24 @@ def create_request(cur, data: dict, authz) -> int:
                            "Choose a system or another team.")
     values = {"title": title, "kind": "request", "priority": data["priority"], "building_id": data["building_id"],
               "system_type_code": system, "equipment": equipment or None, "notes": notes}
-    return _insert(cur, team, values, authz.user_id, now)
+    return _insert(cur, team, values, authz.user_id, now, owner=assignee, due=due)
+
+
+def _directs(team: dict, authz) -> bool:
+    """``team``: a team or ticket row. The people who decide who does the work, and confirm it."""
+    return "Administrator" in authz.role_names or authz.user_id in (team["leader_user_id"], team["manager_user_id"])
+
+
+def _holds(authz, permission: str, row: dict) -> bool:
+    """The permission, and the ticket inside the scope of the roles that grant it."""
+    access = authz.for_permissions([permission])
+    return access.allows(permission) and access.allows_scope(row["building_id"], row["system_type_code"])
 
 
 def _visible(row: dict, authz) -> bool:
-    involved = (row["is_member"] or row["is_helper"] or "Administrator" in authz.role_names
-                or authz.user_id in (row["leader_user_id"], row["manager_user_id"], row["owner_user_id"], row["created_by"]))
+    involved = (row["is_helper"] or row["handed_on"] or _directs(row, authz)
+                or authz.user_id in (row["owner_user_id"], row["created_by"])
+                or (row["is_member"] and _holds(authz, "tickets.manage", row)))
     return involved and authz.allows_scope(row["building_id"], row["system_type_code"])
 
 
@@ -170,23 +195,34 @@ def _load(cur, ticket_id: int, authz, *, lock: bool = False) -> dict:
     return row
 
 
+def _may_resolve_incident(row: dict, authz) -> bool:
+    if row["incident_id"] is None:
+        return True
+    incidents = authz.for_permissions(["incidents.resolve"])
+    return incidents.allows("incidents.resolve") and incidents.allows_scope(row["building_id"], row["system_type_code"])
+
+
 def _actions(row: dict, authz) -> dict:
-    working = row["is_helper"] or authz.user_id == row["owner_user_id"]
+    mine = row["is_helper"] or authz.user_id == row["owner_user_id"]
+    working = mine and _holds(authz, "tickets.work", row)
+    owner = working and authz.user_id == row["owner_user_id"]
     leader = authz.user_id == row["leader_user_id"]
-    is_open = row["status"] != "resolved"
-    can_resolve = working and is_open
-    if can_resolve and row["incident_id"] is not None:   # resolving also resolves the incident: same permission and scope
-        incidents = authz.for_permissions(["incidents.resolve"])
-        can_resolve = (incidents.allows("incidents.resolve")
-                       and incidents.allows_scope(row["building_id"], row["system_type_code"]))
+    directs = _directs(row, authz)
+    is_open, resolved = row["status"] in _OPEN, row["status"] == "resolved"
     return {"can_start": working and row["status"] == "new",
-            "can_assign": is_open and (leader or authz.user_id == row["manager_user_id"]
-                                       or "Administrator" in authz.role_names),
-            "can_resolve": can_resolve,
-            "can_reopen": leader and not is_open,
+            "can_assign": is_open and directs,
+            "can_change_due": is_open and directs,
+            "can_move": is_open and directs,
+            "can_hand_over": is_open and owner,
+            "can_send_back": is_open and working and row["leader_user_id"] not in (None, authz.user_id),
+            # resolving also resolves the incident: same permission and scope
+            "can_resolve": is_open and working and _may_resolve_incident(row, authz),
+            "can_confirm": (row["status"] == "waiting" and directs and not mine and authz.user_id != row["resolved_by"]
+                            and _may_resolve_incident(row, authz)),
+            "can_reopen": leader and resolved,
             "can_ask": working and is_open,
             "can_answer": leader and is_open,
-            "can_approve": not is_open and bool(row["reason"]) and (leader or "Administrator" in authz.role_names)}
+            "can_approve": resolved and bool(row["reason"]) and (leader or "Administrator" in authz.role_names)}
 
 
 def _allow(row: dict, authz, action: str, *, status_ok: bool) -> None:
@@ -202,7 +238,7 @@ def _summary(row: dict) -> dict:
             **{k: row[k] for k in ("title", "kind", "status", "priority", "incident_id", "building_id", "building_code",
                                    "system_type_code", "equipment", "team_id", "team_name")},
             "owner": _person(owner), "created_at": _iso(row["created_at"]), "due_at": _iso(row["due_at"]),
-            "resolved_at": _iso(row["resolved_at"]), "email_not_sent": bool(row["email_not_sent"]),
+            "resolved_at": _iso(row["resolved_at"]), "validation": row["validation"], "email_not_sent": bool(row["email_not_sent"]),
             "escalated": row["escalated_at"] is not None}
 
 
@@ -215,6 +251,19 @@ def list_tickets(cur, authz, *, mine: bool = False, status: str | None = None, i
     return {"items": [_summary(r) for r in rows[offset:offset + limit]], "total": len(rows)}
 
 
+def _future(due: datetime, now: datetime) -> None:
+    if due.tzinfo is None or not now < due <= now + timedelta(days=365):
+        raise _invalid("The due time is in the future, within a year, and names its time zone.")
+
+
+def _helpable(cur, row: dict, authz) -> list[dict]:
+    """Members of any team who can open this ticket."""
+    ids = [m["user_id"] for m in da.team_member_rows(cur, [t["team_id"] for t in da.team_rows(cur)])]
+    people = _people(cur, ids)
+    return [_person(p) for u, p in sorted(people.items(), key=lambda i: i[1]["display_name"].lower())
+            if p["active"] and mail._sees(cur, u, row)]
+
+
 def _assignable(cur, row: dict) -> list[dict]:
     """Active members of the team, and its leader."""
     ids = [m["user_id"] for m in da.team_member_rows(cur, [row["team_id"]])]
@@ -222,6 +271,13 @@ def _assignable(cur, row: dict) -> list[dict]:
         ids.append(row["leader_user_id"])
     people = _people(cur, ids)
     return [_person(people[u]) for u in ids if u in people and people[u]["active"]]
+
+
+def _hand_over_to(cur, row: dict) -> list[dict]:
+    """The team's other members who can open this ticket. Not a leader outside the team: "send back" reaches them."""
+    members = {m["user_id"] for m in da.team_member_rows(cur, [row["team_id"]])}
+    return [p for p in _assignable(cur, row)
+            if p["user_id"] in members and p["user_id"] != row["owner_user_id"] and mail._sees(cur, p["user_id"], row)]
 
 
 def similar_tickets(cur, row: dict, authz) -> list[dict]:
@@ -232,7 +288,9 @@ def similar_tickets(cur, row: dict, authz) -> list[dict]:
     found = [r for r in da.ticket_rows(cur, authz.user_id)
              if r["ticket_id"] != row["ticket_id"] and r["status"] == "resolved" and r["reason"]
              and all(r[k] == row[k] for k in ("building_id", "system_type_code"))
-             and (r["equipment"] or "").casefold() == row["equipment"].casefold() and _visible(r, authz)]
+             and (r["equipment"] or "").casefold() == row["equipment"].casefold()
+             and (_visible(r, authz) or (r["is_member"] and r["solution_approved_at"] is not None
+                                         and authz.allows_scope(r["building_id"], r["system_type_code"])))]
     return sorted(found, key=lambda r: (r["solution_approved_at"] is not None, r["resolved_at"]), reverse=True)
 
 
@@ -256,7 +314,12 @@ def get_ticket(cur, ticket_id: int, authz) -> dict:
                           "created_at": _iso(m["created_at"])} for m in da.ticket_message_rows(cur, ticket_id)],
             "history": [{"id": h["id"], "action": h["action"], "detail": h["detail"], "actor": _person(h),
                          "created_at": _iso(h["created_at"])} for h in da.ticket_history_rows(cur, ticket_id)],
-            "assignable": _assignable(cur, row) if actions["can_assign"] else [], "actions": actions}
+            "assignable": _assignable(cur, row) if actions["can_assign"] else [],
+            "hand_over_to": _hand_over_to(cur, row) if actions["can_hand_over"] else [],
+            "helper_candidates": _helpable(cur, row, authz) if actions["can_assign"] else [],
+            "move_teams": ([{"id": t["team_id"], "name": t["name"]} for t in da.team_rows(cur) if t["team_id"] != row["team_id"]]
+                           if actions["can_move"] else []),
+            "actions": actions}
 
 
 def start(cur, ticket_id: int, authz) -> None:
@@ -268,13 +331,14 @@ def start(cur, ticket_id: int, authz) -> None:
 
 def assign(cur, ticket_id: int, owner: int, helpers: list[int], authz) -> None:
     row = _load(cur, ticket_id, authz, lock=True)
-    _allow(row, authz, "can_assign", status_ok=row["status"] != "resolved")
+    _allow(row, authz, "can_assign", status_ok=row["status"] in _OPEN)
     helpers = [u for u in dict.fromkeys(helpers) if u != owner]
-    allowed = {p["user_id"] for p in _assignable(cur, row)}
-    if not {owner, *helpers} <= allowed:
-        raise _invalid("The owner and helpers are active members of the ticket's team.")
-    # a new owner: tell the owner and every helper; the same owner: only the people added
+    if owner not in {p["user_id"] for p in _assignable(cur, row)} or not mail._sees(cur, owner, row):
+        raise _invalid("The owner is an active member of the ticket's team who can open this ticket.")
     before = {p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id)}
+    if not set(helpers) <= before | {p["user_id"] for p in _helpable(cur, row, authz)}:
+        raise _invalid("A helper is an active member of a team who can open this ticket.")
+    # a new owner: tell the owner and every helper; the same owner: only the people added
     told = [owner, *helpers] if owner != row["owner_user_id"] else [u for u in helpers if u not in before]
     mail.queue(cur, ticket_id, "assigned", told, authz.user_id)
     da.update_ticket(cur, ticket_id, {"owner_user_id": owner})
@@ -286,21 +350,113 @@ def assign(cur, ticket_id: int, owner: int, helpers: list[int], authz) -> None:
     da.insert_ticket_history(cur, ticket_id, "assigned", detail, authz.user_id)
 
 
-def resolve(cur, ticket_id: int, reason: str, authz, *, resolve_incident) -> None:
-    """``resolve_incident(incident_id)`` commits by itself, so it runs first: if saving the ticket then fails, the user
-    resolves again and the already-resolved incident is accepted."""
+def change_due(cur, ticket_id: int, due: datetime, authz) -> None:
+    row = _load(cur, ticket_id, authz, lock=True)
+    _allow(row, authz, "can_change_due", status_ok=row["status"] in _OPEN)
+    _future(due, datetime.now(timezone.utc))
+    da.update_ticket(cur, ticket_id, {"due_at": due})
+    da.insert_ticket_history(cur, ticket_id, "due_changed", _iso(due), authz.user_id)
+
+
+def hand_over(cur, ticket_id: int, owner: int, reason: str, authz) -> None:
+    """The owner gives the ticket to another member of the team."""
     row = _load(cur, ticket_id, authz, lock=True)
     reason = _text(reason, "The reason")
-    _allow(row, authz, "can_resolve", status_ok=row["status"] != "resolved")
+    _allow(row, authz, "can_hand_over", status_ok=row["status"] in _OPEN)
+    people = {p["user_id"]: p for p in _hand_over_to(cur, row)}
+    if owner not in people:
+        raise _invalid("Choose another member of the team who can open this ticket.")
+    da.update_ticket(cur, ticket_id, {"owner_user_id": owner})
+    da.set_ticket_helpers(cur, ticket_id, [p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id) if p["user_id"] != owner])
+    da.insert_ticket_history(cur, ticket_id, "handed_over", f"to {people[owner]['name']}: {reason}", authz.user_id)
+    mail.queue(cur, ticket_id, "assigned", [owner], authz.user_id)
+    mail.queue(cur, ticket_id, "handed_over", [row["leader_user_id"]], authz.user_id, reason)
+
+
+def send_back(cur, ticket_id: int, reason: str, authz) -> None:
+    """"Not mine": an owner's ticket goes to the team leader, a helper just leaves it."""
+    row = _load(cur, ticket_id, authz, lock=True)
+    reason = _text(reason, "The reason")
+    _allow(row, authz, "can_send_back", status_ok=row["status"] in _OPEN)
+    if authz.user_id == row["owner_user_id"]:
+        da.update_ticket(cur, ticket_id, {"owner_user_id": row["leader_user_id"]})
+    da.set_ticket_helpers(cur, ticket_id, [p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id)
+                                           if p["user_id"] not in (authz.user_id, row["leader_user_id"])])
+    da.insert_ticket_history(cur, ticket_id, "sent_back", reason, authz.user_id)
+    mail.queue(cur, ticket_id, "sent_back", [row["leader_user_id"]], authz.user_id, reason)
+
+
+def move_team(cur, ticket_id: int, team_id: int, reason: str, authz) -> None:
+    row = _load(cur, ticket_id, authz, lock=True)
+    reason = _text(reason, "The reason")
+    _allow(row, authz, "can_move", status_ok=row["status"] in _OPEN)
+    team = next(iter(da.team_rows(cur, team_id)), None)
+    if team is None or team_id == row["team_id"]:
+        raise _invalid("Choose another team.")
+    owner = _default_owner(cur, team, row["building_id"], row["system_type_code"], datetime.now(timezone.utc))
+    if owner is None or not mail._sees(cur, owner, row):
+        raise _invalid("Nobody in that team can open a ticket for this building and system.")
+    da.update_ticket(cur, ticket_id, {"team_id": team_id, "owner_user_id": owner})
+    da.set_ticket_helpers(cur, ticket_id, [])
+    da.insert_ticket_history(cur, ticket_id, "moved_team", f"to {team['name']}: {reason}", authz.user_id)
+    mail.queue(cur, ticket_id, "assigned", [owner], authz.user_id)
+
+
+def resolve(cur, ticket_id: int, reason: str, authz) -> None:
+    """The work is reported done. The ticket waits for confirmation and the incident stays open until then."""
+    row = _load(cur, ticket_id, authz, lock=True)
+    reason = _text(reason, "The reason")
+    _allow(row, authz, "can_resolve", status_ok=row["status"] in _OPEN)
+    da.update_ticket(cur, ticket_id, {"status": "waiting", "reason": reason, "resolved_by": authz.user_id,
+                                      "resolved_at": datetime.now(timezone.utc)})
+    da.insert_ticket_history(cur, ticket_id, "reported_done", reason, authz.user_id)
+    mail.queue(cur, ticket_id, "validate", [u for u in (row["leader_user_id"], row["manager_user_id"]) if u != authz.user_id],
+               authz.user_id, reason)
+
+
+def _close(cur, row: dict, method: str, actor: int | None, resolve_incident) -> None:
+    """``resolve_incident(incident_id)`` commits by itself, so it runs first: if saving the ticket then fails, confirming
+    again accepts the already-resolved incident."""
+    ticket_id = row["ticket_id"]
     if row["incident_id"] is not None:
         try:
             resolve_incident(row["incident_id"])
         except ValueError:   # the only illegal move to "resolved" is from "resolved"
             pass
-    da.update_ticket(cur, ticket_id, {"status": "resolved", "reason": reason, "resolved_by": authz.user_id,
-                                      "resolved_at": datetime.now(timezone.utc)})
-    da.insert_ticket_history(cur, ticket_id, "resolved", reason, authz.user_id)
-    mail.queue(cur, ticket_id, "resolved", [row["leader_user_id"], row["manager_user_id"]], authz.user_id, reason)
+    da.update_ticket(cur, ticket_id, {"status": "resolved", "validation": method, "validated_by": actor,
+                                      "validated_at": datetime.now(timezone.utc)})
+    da.insert_ticket_history(cur, ticket_id, "confirmed", method, actor)
+    mail.queue(cur, ticket_id, "resolved", [row["leader_user_id"], row["manager_user_id"]], row["resolved_by"], row["reason"])
+
+
+def confirm(cur, ticket_id: int, approved: bool, note: str, authz, *, resolve_incident) -> None:
+    """A leader, manager or administrator who did not do the work accepts it, or returns it with a note."""
+    row = _load(cur, ticket_id, authz, lock=True)
+    _allow(row, authz, "can_confirm", status_ok=row["status"] == "waiting")
+    if approved:
+        _close(cur, row, "person", authz.user_id, resolve_incident)
+        return
+    note = _text(note, "The note")
+    da.update_ticket(cur, ticket_id, {"status": "in_progress", "reason": None, "resolved_by": None, "resolved_at": None})
+    da.insert_ticket_history(cur, ticket_id, "returned", note, authz.user_id)
+    helpers = [p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id)]
+    mail.queue(cur, ticket_id, "returned", [row["owner_user_id"], *helpers], authz.user_id, note)
+
+
+def confirm_recovered(cur, ticket_id: int, *, resolve_incident) -> bool:
+    """Close a waiting incident ticket when every alert shows a recovery event and nothing went down again since.
+    No event, or a fault the system cannot see recover, leaves it for a person."""
+    da.lock_ticket(cur, ticket_id)
+    row = next(iter(da.ticket_rows(cur, None, ticket_id=ticket_id)), None)
+    if row is None or row["status"] != "waiting" or row["incident_id"] is None:
+        return False
+    if any(h["action"] in ("returned", "reopened") for h in da.ticket_history_rows(cur, ticket_id)):
+        return False   # a person said it was not done: the same old event must not overrule that
+    alerts = da.incident_recovery_rows(cur, row["incident_id"])
+    if not alerts or not all(a["rule_id"] in _RECOVERY and a["latest"] == _RECOVERY[a["rule_id"]] for a in alerts):
+        return False
+    _close(cur, row, "system", None, resolve_incident)
+    return True
 
 
 def reopen(cur, ticket_id: int, note: str, authz) -> None:
@@ -309,6 +465,7 @@ def reopen(cur, ticket_id: int, note: str, authz) -> None:
     note = _text(note, "The note")
     _allow(row, authz, "can_reopen", status_ok=row["status"] == "resolved")
     da.update_ticket(cur, ticket_id, {"status": "in_progress", "reason": None, "resolved_by": None, "resolved_at": None,
+                                      "validation": None, "validated_by": None, "validated_at": None,
                                       "solution_approved_by": None, "solution_approved_at": None})
     da.insert_ticket_history(cur, ticket_id, "reopened", note, authz.user_id)
     helpers = [p["user_id"] for p in da.ticket_helper_rows(cur, ticket_id)]
@@ -333,7 +490,7 @@ def add_message(cur, ticket_id: int, kind: str, text: str, authz) -> None:
     """``kind``: question (owner and helpers) or answer (team leader)."""
     row = _load(cur, ticket_id, authz, lock=True)
     text = _text(text, "The text")
-    _allow(row, authz, "can_ask" if kind == "question" else "can_answer", status_ok=row["status"] != "resolved")
+    _allow(row, authz, "can_ask" if kind == "question" else "can_answer", status_ok=row["status"] in _OPEN)
     if kind == "question":
         told = [row["leader_user_id"]]
     else:   # whoever asked last
@@ -342,11 +499,13 @@ def add_message(cur, ticket_id: int, kind: str, text: str, authz) -> None:
     mail.queue(cur, ticket_id, kind, told, authz.user_id, text)
 
 
-def request_options(cur, authz) -> dict:
+def request_options(cur, authz, *, with_teams: bool = True) -> dict:
     """The request form's choices: every team's id and name, buildings and systems inside the caller's scope. ``any_system``:
     whether a request for that building may name no system."""
     if not authz.allows("tickets.create"):
         raise _forbidden()
     choices = identity.scope_choices(cur, authz)
-    return {"teams": [{"id": t["team_id"], "name": t["name"]} for t in da.team_rows(cur)], **choices,
+    teams = [{"id": t["team_id"], "name": t["name"], "can_direct": _directs(t, authz),
+              "members": _assignable(cur, t) if _directs(t, authz) else []} for t in (da.team_rows(cur) if with_teams else [])]
+    return {"teams": teams, **choices,
             "buildings": [{**b, "any_system": authz.allows_scope(b["building_id"], None)} for b in choices["buildings"]]}

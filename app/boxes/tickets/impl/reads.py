@@ -133,7 +133,7 @@ class TicketReads:
     def request_choices(self, authz, *, building_code: str | None = None, system: str | None = None) -> dict:
         """The form values a request can start with: only what the request form itself would offer this caller."""
         with self._cursor() as cur:
-            options = request_options(cur, authz)
+            options = request_options(cur, authz, with_teams=False)
             buildings = options["buildings"]
             if building_code is not None:
                 buildings = [b for b in buildings if b["building_code"] == building_code]

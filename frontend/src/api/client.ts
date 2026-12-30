@@ -24,7 +24,8 @@ function redirectToLogin() {
   const { pathname, search } = window.location
   // Already on a public auth page: stay (no loop).
   if (/^\/(login|forgot-password|reset-password|accept-invite)(\/|$)/.test(pathname)) return
-  window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}`)
+  const base = import.meta.env?.BASE_URL ?? '/'  // '/console/' in the built product, '/' in dev
+  window.location.assign(`${base}login?next=${encodeURIComponent('/' + pathname.slice(base.length) + search)}`)
 }
 
 /** The only place that calls fetch. */

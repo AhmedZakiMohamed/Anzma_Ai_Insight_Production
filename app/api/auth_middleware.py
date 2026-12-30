@@ -42,7 +42,7 @@ def create_middleware(identity: IdentityAPI):
         if identity.auth_disabled:
             return await call_next(request)
         path = request.url.path
-        public = path in PUBLIC_PATHS or path.startswith("/static/")
+        public = path in PUBLIC_PATHS or path.startswith(("/static/", "/console/")) or path == "/console"
         is_ingestion = path.startswith("/api/v1/ingest/")
         if not public and not is_ingestion:
             authorization = request.headers.get("authorization")

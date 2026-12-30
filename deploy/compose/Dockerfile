@@ -1,4 +1,13 @@
 # syntax=docker/dockerfile:1
+# The React console, served by the app at /console.
+FROM node:22-slim AS console
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend .
+RUN npm run build
+
+
 FROM python:3.11-slim
 
 
@@ -18,6 +27,7 @@ RUN pip install --default-timeout=300 --retries=10 -r requirements.txt requests
 
 
 COPY . .
+COPY --from=console /build/dist /app/frontend/dist
 
 
 # Test image only (docker-compose.test.yml sets INSTALL_PG_CLIENT=1): psql/pg_dump/pg_restore 16 to match the postgres:16 server.

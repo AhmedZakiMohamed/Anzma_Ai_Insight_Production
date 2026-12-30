@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { useModules } from '@/api/hooks/useModules'
+import { useMe } from '@/api/hooks/useMe'
 import { usePermissions } from '@/api/hooks/usePermissions'
 import { navGroups, type NavItem } from './nav'
 
@@ -41,8 +42,10 @@ function RailLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
 export function SideRail({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { isModuleEnabled } = useModules()
   const { can } = usePermissions()
+  const roles = useMe().data?.roles ?? []
   const groups = navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => isModuleEnabled(i.module) && (!i.requiredPermission || can(i.requiredPermission))) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => isModuleEnabled(i.module) && (!i.requiredPermission || can(i.requiredPermission))
+      && !(i.hideForRole && roles.includes(i.hideForRole))) }))
     .filter((g) => g.items.length > 0)
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
   return (

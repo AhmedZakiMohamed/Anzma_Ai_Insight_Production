@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build --base=/console/",
     "lint": "oxlint",
     "check:appearance": "node --experimental-strip-types scripts/check-appearance.ts",
     "check:connections": "node --experimental-strip-types --test scripts/check-connections.ts",

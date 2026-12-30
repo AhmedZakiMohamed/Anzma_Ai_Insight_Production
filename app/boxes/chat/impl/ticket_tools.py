@@ -25,7 +25,7 @@ SPECS = {name: tool_router.ToolSpec(name, description, {}, scoped_ok=True) for n
 }.items()}
 DENIED = {"en": "Tickets are not available for your account.", "ar": "التذاكر غير متاحة لحسابك."}
 
-_STATUS = {"new": ("New", "جديدة"), "in_progress": ("In progress", "قيد التنفيذ"), "resolved": ("Resolved", "تم الحل")}
+_STATUS = {"new": ("New", "جديدة"), "in_progress": ("In progress", "قيد التنفيذ"), "waiting": ("Waiting for check", "بانتظار التأكيد"), "resolved": ("Resolved", "تم الحل")}
 _PRIORITY = {"urgent": ("Urgent", "عاجلة"), "normal": ("Normal", "عادية"), "low": ("Low", "منخفضة")}
 
 # ---- the user's words, matched on norm() text

@@ -2,7 +2,7 @@
 import type { RawRequestDraft } from '../../api/models/chat.ts'
 import type { Ticket, TicketPriority, TicketRequestBody } from '../../api/models/tickets.ts'
 
-export const TICKET_STATUSES = ['new', 'in_progress', 'resolved'] as const
+export const TICKET_STATUSES = ['new', 'in_progress', 'waiting', 'resolved'] as const
 export const PRIORITIES = ['urgent', 'normal', 'low'] as const
 
 /** Time left until due (or since it); for a resolved ticket, how early or late it was resolved. null = unreadable due time. */
@@ -32,6 +32,9 @@ export interface RequestDraft {
   priority: TicketPriority
   teamId: string
   notes: string
+  /** Both optional: empty means the on-duty person and the team's hours. */
+  assignee?: string
+  due?: string
 }
 export const emptyRequest = (): RequestDraft => ({ title: '', buildingId: '', system: '', equipment: '', priority: 'normal', teamId: '', notes: '' })
 
@@ -54,4 +57,7 @@ export function requestErrors(d: RequestDraft) {
 export const requestBody = (d: RequestDraft): TicketRequestBody => ({
   title: d.title.trim(), building_id: Number(d.buildingId), system_type_code: d.system || null,
   equipment: d.equipment.trim() || null, priority: d.priority, team_id: Number(d.teamId), notes: d.notes.trim(),
+  ...(d.assignee ? { assignee_user_id: Number(d.assignee) } : {}),
+  // the input gives local time; the server takes an instant
+  ...(d.due ? { due_at: new Date(d.due).toISOString() } : {}),
 })

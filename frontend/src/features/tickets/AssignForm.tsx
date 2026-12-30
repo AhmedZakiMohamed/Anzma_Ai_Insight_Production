@@ -15,8 +15,10 @@ export function AssignForm({ ticket, pending, onSave }: {
 }) {
   const id = useId()
   const known = new Set(ticket.assignable.map((p) => p.user_id))
+  const canHelp = new Set([...ticket.helper_candidates, ...ticket.helpers].map((p) => p.user_id))
+  const candidates = [...ticket.helper_candidates, ...ticket.helpers.filter((h) => !ticket.helper_candidates.some((c) => c.user_id === h.user_id))]
   const [owner, setOwner] = useState(() => (ticket.owner && known.has(ticket.owner.user_id) ? ticket.owner.user_id : undefined))
-  const [helpers, setHelpers] = useState(() => ticket.helpers.map((p) => p.user_id).filter((u) => known.has(u)))
+  const [helpers, setHelpers] = useState(() => ticket.helpers.map((p) => p.user_id).filter((u) => canHelp.has(u)))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (owner !== undefined) onSave(owner, helpers.filter((u) => u !== owner))
@@ -33,7 +35,7 @@ export function AssignForm({ ticket, pending, onSave }: {
       </div>
       <fieldset className="space-y-1">
         <legend className="text-sm font-medium">{t('ticket.field.helpers')}</legend>
-        {ticket.assignable.filter((p) => p.user_id !== owner).map((p) => (
+        {candidates.filter((p) => p.user_id !== owner).map((p) => (
           <label key={p.user_id} className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={helpers.includes(p.user_id)}

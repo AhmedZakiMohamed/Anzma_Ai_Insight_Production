@@ -15,6 +15,7 @@ import { formatDateTime } from '@/lib/format'
 import { t, tf } from '@/lib/i18n'
 import { personName } from '../teams/teamLogic'
 import { AssignForm } from './AssignForm'
+import { DueForm, PickReason } from './HandOn'
 import { TextAction } from './TextAction'
 import { DueCountdown, EmailNotSent, Escalated, PriorityLabel, TicketStatusLabel } from './TicketBits'
 
@@ -29,7 +30,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const Section = ({ children }: { children: ReactNode }) => <section className="space-y-3 border-t border-border pt-4">{children}</section>
 
-const when = (iso: string) => <time dateTime={iso} dir="ltr">{formatDateTime(iso)}</time>
+const when = (iso: string) => <time dateTime={iso} dir="auto">{formatDateTime(iso)}</time>
 
 /** Which actions exist is the server's decision (`ticket.actions`); nothing is derived from role or status here. */
 function Body({ ticket }: { ticket: TicketDetail }) {
@@ -55,6 +56,7 @@ function Body({ ticket }: { ticket: TicketDetail }) {
         {ticket.reason && <Field label={t('ticket.field.reason')}>{ticket.reason}</Field>}
         {ticket.resolved_by && <Field label={t('ticket.field.resolvedBy')}>{personName(ticket.resolved_by)}</Field>}
         {ticket.resolved_at && <Field label={t('ticket.field.resolvedAt')}>{when(ticket.resolved_at)}</Field>}
+        {ticket.validation && <Field label={t('ticket.field.confirmedBy')}>{t(`ticket.validation.${ticket.validation}`)}</Field>}
       </dl>
 
       {(ticket.solution_approved || a.can_approve) && (
@@ -95,6 +97,35 @@ function Body({ ticket }: { ticket: TicketDetail }) {
           />
         </Section>
       )}
+      {a.can_confirm && (
+        <Section>
+          <h2 className="text-base font-semibold">{t('ticket.confirm.title')}</h2>
+          <Button size="sm" disabled={m.isPending} aria-busy={busy('confirm')} onClick={() => m.mutate({ action: 'confirm', body: { approved: true, note: '' } })}>
+            {t('ticket.confirm.approve')}
+          </Button>
+          <TextAction
+            label={t('ticket.confirm.returnLabel')} button={t('ticket.confirm.return')} emptyReason={t('ticket.text.need')} pending={busy('confirm')}
+            onSend={(note) => m.mutate({ action: 'confirm', body: { approved: false, note } })}
+          />
+        </Section>
+      )}
+      {a.can_hand_over && ticket.hand_over_to.length > 0 && (
+        <Section>
+          <PickReason
+            title={t('ticket.handOver.title')} pickLabel={t('ticket.handOver.to')} button={t('ticket.handOver.button')} pending={busy('hand-over')}
+            options={ticket.hand_over_to.map((p) => ({ value: p.user_id, label: personName(p) }))}
+            onSend={(owner_user_id, reason) => m.mutate({ action: 'hand-over', body: { owner_user_id, reason } })}
+          />
+        </Section>
+      )}
+      {a.can_send_back && (
+        <Section>
+          <TextAction
+            label={t('ticket.sendBack.label')} button={t('ticket.sendBack.button')} emptyReason={t('ticket.text.need')} pending={busy('send-back')}
+            onSend={(note) => m.mutate({ action: 'send-back', body: { note } })}
+          />
+        </Section>
+      )}
       {a.can_reopen && (
         <Section>
           <TextAction
@@ -111,6 +142,21 @@ function Body({ ticket }: { ticket: TicketDetail }) {
             ticket={ticket}
             pending={m.isPending}
             onSave={(owner_user_id, helper_user_ids) => m.mutate({ action: 'assign', body: { owner_user_id, helper_user_ids } })}
+          />
+        </Section>
+      )}
+
+      {a.can_change_due && (
+        <Section>
+          <DueForm pending={m.isPending} onSave={(due_at) => m.mutate({ action: 'due', body: { due_at } })} />
+        </Section>
+      )}
+      {a.can_move && ticket.move_teams.length > 0 && (
+        <Section>
+          <PickReason
+            title={t('ticket.move.title')} pickLabel={t('ticket.field.team')} button={t('ticket.move.button')} pending={busy('move')}
+            options={ticket.move_teams.map((x) => ({ value: x.id, label: x.name }))}
+            onSend={(team_id, reason) => m.mutate({ action: 'move', body: { team_id, reason } })}
           />
         </Section>
       )}

@@ -45,7 +45,8 @@ from app.boxes.db.impl.ticket_rows import (  # noqa: F401  (re-exported: ticket 
     ticket_helper_rows, ticket_history_rows, ticket_message_rows, ticket_rows, update_ticket,
     block_ticket_emails, claim_ticket_email, finish_ticket_email, insert_ticket_email, pending_ticket_emails,
     begin_read_only, incident_alert_scopes,
-    building_schedule_rows, mark_ticket_escalated, set_team_schedule, team_schedule_rows)
+    building_schedule_rows, mark_ticket_escalated, set_team_schedule, team_schedule_rows,
+    incident_recovery_rows, waiting_incident_ticket_ids)
 from app.boxes.db.impl.dashboard_core import (  # noqa: F401  (re-exported: the cursor-style KPI core, step 20 slice 3)
     asset_status_rows, format_ts, get_dashboard_summary as core_dashboard_summary, open_readonly)
 from app.boxes.db.impl.equipment_health import EquipmentHealthData  # noqa: F401

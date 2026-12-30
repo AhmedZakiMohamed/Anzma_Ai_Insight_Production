@@ -3,7 +3,7 @@ import type { MessageKey } from '@/lib/i18n'
 import type { ModuleId } from '@/lib/modules'
 
 /** `requiredPermission`: the item is hidden when /auth/me lacks it (shown while loading). The server stays the authority: pages still render ForbiddenState on 403. Add `connectors.test` to the connectors item when it exists. */
-export interface NavItem { to: string; label: MessageKey; icon: LucideIcon; end?: boolean; requiredPermission?: string; module?: ModuleId }
+export interface NavItem { to: string; label: MessageKey; icon: LucideIcon; end?: boolean; requiredPermission?: string; module?: ModuleId; hideForRole?: string }
 export interface NavGroup { label: MessageKey; items: NavItem[] }
 
 export const navGroups: NavGroup[] = [
@@ -15,8 +15,7 @@ export const navGroups: NavGroup[] = [
       { to: '/alerts', label: 'nav.alerts', icon: Bell, module: 'alerts' },
       { to: '/incidents', label: 'nav.incidents', icon: Activity, module: 'incidents' },
       { to: '/analytics', label: 'nav.analytics', icon: FileBarChart, module: 'analytics' },
-      { to: '/tickets', label: 'nav.tickets', icon: TicketIcon, end: true, requiredPermission: 'tickets.view' },
-      { to: '/tickets/mine', label: 'nav.myTickets', icon: ClipboardList, requiredPermission: 'tickets.view' },
+      { to: '/tickets/mine', label: 'nav.myTickets', icon: ClipboardList, requiredPermission: 'tickets.work', hideForRole: 'Administrator' },
     ],
   },
   {
@@ -30,6 +29,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'nav.admin',
     items: [
+      { to: '/tickets', label: 'nav.tickets', icon: TicketIcon, end: true, requiredPermission: 'tickets.manage' },
       { to: '/connections', label: 'nav.connections', icon: Plug, requiredPermission: 'sources.view' },
       { to: '/admin/users', label: 'nav.users', icon: Users, requiredPermission: 'users.manage' },
       { to: '/admin/roles', label: 'nav.roles', icon: ShieldCheck, requiredPermission: 'roles.manage' },

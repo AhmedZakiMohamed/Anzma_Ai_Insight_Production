@@ -77,9 +77,31 @@ def reopened_email(kind: str, title: str, number: str, name: str, note: str, lin
     return _notice("Reopened", f"This {kind} was reopened.", kind, title, number, name, "Note", note, link)
 
 
+def handed_over_email(kind: str, title: str, number: str, name: str, actor: str, reason: str, link: str = ""):
+    """To the team leader."""
+    return _notice("Handed over", f"{_line(actor)} gave this {kind} to another person.", kind, title, number, name,
+                   "Reason", reason, link)
+
+
+def sent_back_email(kind: str, title: str, number: str, name: str, actor: str, reason: str, link: str = ""):
+    """To the team leader, who chooses who does it."""
+    return _notice("Sent back", f"{_line(actor)} sent this {kind} back.", kind, title, number, name, "Reason", reason, link)
+
+
+def validate_email(kind: str, title: str, number: str, name: str, actor: str, reason: str, link: str = ""):
+    """To the leader and manager."""
+    return _notice("Please check", f"{_line(actor)} reports this {kind} as done. Please check it.", kind, title, number,
+                   name, "Reason", reason, link)
+
+
+def returned_email(kind: str, title: str, number: str, name: str, actor: str, note: str, link: str = ""):
+    return _notice("Returned", f"{_line(actor)} returned this {kind}: it is not done yet.", kind, title, number, name,
+                   "Note", note, link)
+
+
 def resolved_email(kind: str, title: str, number: str, leader: str | None, manager: str | None,
                    happened: datetime, solver_name: str, solver_email: str, solved_at: datetime,
-                   due: datetime, reason: str) -> tuple[str, str]:
+                   due: datetime, reason: str, confirmed_by: str = "") -> tuple[str, str]:
     dear = " and ".join(dict.fromkeys(_line(n) for n in (leader, manager) if n)) or "team"
     fields = "\n".join((
         _field(kind.capitalize(), _line(title)),
@@ -88,4 +110,6 @@ def resolved_email(kind: str, title: str, number: str, leader: str | None, manag
         _field("Solved at", f"{_time(solved_at)}, {_timing(solved_at, due)}"),
         _field("Reason", reason),
     ))
+    if confirmed_by:
+        fields += f"\nConfirmed by: {_line(confirmed_by)}"
     return _mail("Solved", title, number, dear, f"The {kind} has been solved.", fields)
