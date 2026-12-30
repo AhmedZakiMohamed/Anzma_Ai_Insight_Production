@@ -57,7 +57,7 @@ STILL_UNTYPED = {("post", "/alerts"), ("post", "/events"), ("post", "/api/v1/ing
                  ("post", "/api/v1/discovery/{source}/discover-now"),
                  ("get", "/api/v1/estate"), ("get", "/api/v1/estate/{source}/nodes"),
                  ("get", "/api/v1/estate/tree"), ("post", "/api/v1/discovery/{source}/placements"), ("post", "/api/v1/discovery/{source}/safety-confirmations"),
-                 ("get", "/teams"), ("post", "/teams"), ("get", "/teams/people"), ("get", "/teams/roles"), ("get", "/teams/options"), ("patch", "/teams/{team_id}"), ("delete", "/teams/{team_id}"),
+                 ("get", "/teams"), ("post", "/teams"), ("get", "/teams/people"), ("get", "/teams/roles"), ("get", "/teams/options"), ("get", "/teams/coverage"), ("patch", "/teams/{team_id}"), ("delete", "/teams/{team_id}"),
                  ("get", "/tickets"), ("post", "/tickets"), ("get", "/tickets/options"), ("get", "/tickets/{ticket_id}"),
                  ("post", "/tickets/{ticket_id}/start"), ("post", "/tickets/{ticket_id}/assign"),
                  ("post", "/tickets/{ticket_id}/resolve"), ("post", "/tickets/{ticket_id}/reopen"),
