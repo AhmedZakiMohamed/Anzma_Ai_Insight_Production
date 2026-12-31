@@ -91,7 +91,7 @@ function ReviewForm({ id, disconnected, onDone }: { id: number; disconnected: bo
   )
 }
 
-/** One device: its last 90 days, earlier fixes, a ticket, and solve / remove. `item` is its row, gone once it leaves the list. */
+/** One device: all its disconnections, earlier fixes, a ticket, and solve / remove. `item` is its row, gone once it leaves the list. */
 export function DeviceDrawer({ id, item, onClose }: { id: number | undefined; item: DeviceProblem | SilentDevice | undefined; onClose: () => void }) {
   const q = useDeviceHistory(id)
   const canTicket = usePermissions().can('tickets.create')

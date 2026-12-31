@@ -59,7 +59,7 @@ class Listing(_Base):
     def test_disconnected_device_is_listed_with_down_since_and_repeated_alarm_is_one_drop(self):
         self.events = [event(1, 1, ago(days=2), True), event(2, 1, ago(days=1), True)]
         [row] = self.listed()
-        self.assertEqual((row["state"], row["down_since"], row["drops_7d"], row["advice"]),
+        self.assertEqual((row["state"], row["down_since"], row["disconnections"], row["advice"]),
                          ("disconnected", ago(days=2).isoformat(), 1, None))
         self.assertEqual(row["engineer"], "CCTV engineer")
 
@@ -70,7 +70,7 @@ class Listing(_Base):
     def test_three_drops_in_seven_days_is_unstable_and_back_online_stays_listed(self):
         self.events = [event(n, 1, ago(hours=30 - n), n % 2 == 1) for n in range(1, 7)]
         [row] = self.listed()
-        self.assertEqual((row["state"], row["down_since"], row["drops_7d"], row["advice"]),
+        self.assertEqual((row["state"], row["down_since"], row["disconnections"], row["advice"]),
                          ("back_online", None, 3, "repair"))
 
     def test_an_end_without_a_start_is_not_listed(self):
@@ -105,7 +105,7 @@ class Reviews(_Base):
         self.reviews = [review(1, "removed", ago(days=4), "decommissioned")]
         self.assertEqual(self.listed(), [])
         self.events += [event(2, 1, ago(days=3), False), event(3, 1, ago(days=1), True)]
-        self.assertEqual(self.listed()[0]["drops_7d"], 1)
+        self.assertEqual(self.listed()[0]["disconnections"], 1)
 
     def test_a_ticket_resolved_while_back_online_solves_it(self):
         self.events = [event(1, 1, ago(days=5), True), event(2, 1, ago(days=4), False)]
@@ -144,15 +144,12 @@ class Reviews(_Base):
 
 
 class History(_Base):
-    def test_history_is_the_last_90_days_plus_anything_still_open(self):
-        self.events = [event(1, 1, ago(days=200), True), event(2, 1, ago(days=199), False),
+    def test_history_reaches_back_to_the_first_disconnection(self):
+        self.events = [event(1, 1, ago(days=1100), True), event(2, 1, ago(days=1099), False),
                        event(3, 1, ago(days=100), True)]
-        result = analytics.device_history(None, None, 1, ticket_ids=lambda ids: [], now=NOW)
-        self.assertEqual([(o["start"], o["end"]) for o in result["outages"]], [(ago(days=100).isoformat(), None)])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        result = analytics.device_history(None, None, 1, ticket_ids=lambda ids: [])
+        self.assertEqual([(o["start"], o["end"]) for o in result["outages"]],
+                         [(ago(days=100).isoformat(), None), (ago(days=1100).isoformat(), ago(days=1099).isoformat())])
 
 
 # ---- cases from the security review ----
@@ -171,3 +168,17 @@ def test_one_sources_endless_outage_cannot_hide_later_drops_after_removal():
     from app.boxes.analytics.impl.device_problems import _current
     outages = [(_at(0), None), (_at(10), _at(11))]
     assert _current(outages, [{"action": "removed", "created_at": _at(5)}]) == [(_at(10), _at(11))]
+
+
+def test_disconnections_and_repair_advice_do_not_fade_with_time():
+    from app.boxes.analytics.impl.device_problems import _problem
+    asset = {"asset_id": 1, "asset_code": "A", "asset_name": "A", "building_code": "B", "system_code": "CCTV"}
+    old = [(_at(h), _at(h + 1)) for h in (0, 24, 48)]
+    row = _problem(asset, old, _at(24 * 365 * 3))
+    assert (row["disconnections"], row["advice"]) == (3, "repair")
+    spread = [(_at(h), _at(h + 1)) for h in (0, 24 * 30, 24 * 60)]
+    assert _problem(asset, spread, _at(24 * 365))["advice"] is None
+
+
+if __name__ == "__main__":
+    unittest.main()

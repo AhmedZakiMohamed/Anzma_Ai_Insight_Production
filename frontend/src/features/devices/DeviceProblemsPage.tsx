@@ -39,7 +39,7 @@ const problemColumns: Column<Row>[] = [
     },
   },
   { key: 'since', header: t('device.col.since'), cell: (r) => { const at = (r as DeviceProblem).down_since; return at ? formatDateTime(at) : t('common.dash') } },
-  { key: 'drops', header: t('device.col.drops'), cell: (r) => formatNumber((r as DeviceProblem).drops_7d) },
+  { key: 'drops', header: t('device.col.drops'), cell: (r) => formatNumber((r as DeviceProblem).disconnections) },
   { key: 'advice', header: t('device.col.advice'), cell: (r) => { const a = (r as DeviceProblem).advice; return a ? t(`device.advice.${a}`) : t('common.dash') } },
   ...tail,
 ]

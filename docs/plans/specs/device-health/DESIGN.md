@@ -22,7 +22,8 @@ exactly which devices and systems are affected, not only counts.
 | Remove | Needs a reason; history kept; records who; the device returns if it disconnects again |
 | Who | Client users see their own buildings and systems. Solve/remove: client admin and Anzma. A ticket resolved for a back-online device marks it solved |
 | Visit help | Engineer type from the system; earlier fixes from that device's tickets; create a ticket from a row; no spare-parts stock |
-| Live and history | Refresh about every 30 seconds; click a device for its last 90 days |
+| Live and history | Refresh about every 30 seconds; click a device for its whole history |
+| Count (Amr, 2026-12-31, replaces the 7-day column and 90-day history) | Every disconnection since monitoring started, until solved or removed. "Needs repair" (3 within 7 days) stays until then too |
 
 ## Approaches
 

@@ -12,7 +12,6 @@ from app.boxes.db import api as da
 LONG_OUTAGE = timedelta(days=7)
 UNSTABLE_WINDOW, UNSTABLE_DROPS = timedelta(days=7), 3
 SILENT_AFTER = timedelta(hours=24)
-HISTORY = timedelta(days=90)
 ENGINEERS = {"CCTV": "CCTV engineer", "NETWORKING": "Network engineer", "ACCESS_CONTROL": "Access control engineer",
              "HVAC": "HVAC engineer", "FIRE_ALARM": "Fire alarm engineer"}
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
@@ -87,10 +86,12 @@ def _row(asset: dict) -> dict:
 def _problem(asset: dict, outages: list, now: datetime) -> dict:
     start, end = outages[-1]
     down = end is None
-    drops = sum(1 for s, _ in outages if s >= now - UNSTABLE_WINDOW)
-    advice = "replace" if down and now - start >= LONG_OUTAGE else "repair" if drops >= UNSTABLE_DROPS else None
+    starts = [s for s, _ in outages]
+    # flagged once, stays flagged: any 3 within a week since the last solve / removal
+    unstable = any(b - a <= UNSTABLE_WINDOW for a, b in zip(starts, starts[UNSTABLE_DROPS - 1:]))
+    advice = "replace" if down and now - start >= LONG_OUTAGE else "repair" if unstable else None
     return {**_row(asset), "state": "disconnected" if down else "back_online", "down_since": _iso(start) if down else None,
-            "last_disconnected_at": _iso(start), "reconnected_at": _iso(end), "drops_7d": drops, "advice": advice}
+            "last_disconnected_at": _iso(start), "reconnected_at": _iso(end), "disconnections": len(outages), "advice": advice}
 
 
 def device_problems(cur, authz, *, view: str = "problems", building: str | None = None, system: str | None = None,
@@ -132,15 +133,12 @@ def device_problems(cur, authz, *, view: str = "problems", building: str | None 
             "buildings": sorted({a["building_code"] for a in scoped}), "systems": sorted({a["system_code"] for a in scoped})}
 
 
-def device_history(cur, authz, asset_id: int, *, ticket_ids, now: datetime | None = None) -> dict:
-    """The device's last 90 days, its reviews and the earlier fixes from its tickets. ``ticket_ids(ids)``: the visible
+def device_history(cur, authz, asset_id: int, *, ticket_ids) -> dict:
+    """All the device's outages since monitoring started, its reviews and the earlier fixes from its tickets. ``ticket_ids(ids)``: the visible
     tickets among the linked ids and the incident tickets that name the device."""
-    now = now or datetime.now(timezone.utc)
     asset = _asset(cur, authz, asset_id)
-    since = now - HISTORY
     reviews = da.device_review_rows(cur, [asset_id])
-    outages = [{"start": _iso(s), "end": _iso(e)} for s, e in reversed(_merge(_outages(cur, [asset_id]).get(asset_id, [])))
-               if e is None or e >= since]
+    outages = [{"start": _iso(s), "end": _iso(e)} for s, e in reversed(_merge(_outages(cur, [asset_id]).get(asset_id, [])))]
     return {**_row(asset), "outages": outages,
             "reviews": [{"action": r["action"], "reason": r["reason"], "by": r["user_name"], "at": _iso(r["created_at"])}
                         for r in reversed(reviews) if r["action"] != "ticket"],

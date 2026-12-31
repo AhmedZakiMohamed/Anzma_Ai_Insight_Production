@@ -16,7 +16,7 @@ export interface DeviceProblem extends DeviceRef {
   down_since: string | null
   last_disconnected_at: string
   reconnected_at: string | null
-  drops_7d: number
+  disconnections: number
   advice: 'replace' | 'repair' | null
 }
 

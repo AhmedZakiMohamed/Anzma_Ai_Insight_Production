@@ -79,7 +79,7 @@ def create_router(db) -> APIRouter:
             return analytics.device_problems(cur, authz, view=view, building=building, system=system, days=days,
                                              limit=limit, offset=offset, visible_tickets=visible(cur, authz))
 
-    @router.get("/{asset_id}/history", summary="One device: its last 90 days and earlier fixes")
+    @router.get("/{asset_id}/history", summary="One device: all its disconnections and earlier fixes")
     def history(request: Request, asset_id: int = ASSET_ID):
         authz = _authz(request)
         with _transaction(db) as cur:
