@@ -67,6 +67,11 @@ export const keys = {
     detail: (id: number, mock: boolean) => ['tickets', 'detail', id, mock ? 'mock' : 'real'] as const,
     options: (mock: boolean) => ['tickets', 'options', mock ? 'mock' : 'real'] as const,
   },
+  devices: {
+    all: ['devices'] as const,
+    list: (query: object) => ['devices', 'list', query] as const,
+    history: (id: number) => ['devices', 'history', id] as const,
+  },
   admin: {
     all: ['admin'] as const,
     users: (f: UserFilters) => ['admin', 'users', f] as const,

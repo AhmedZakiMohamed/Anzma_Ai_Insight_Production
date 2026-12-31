@@ -25,6 +25,15 @@ class AnalyticsDataUnavailable(RuntimeError):
     retryable = True
 
 
+class DeviceError(Exception):
+    """A refused Device problems request; ``status`` is the HTTP answer."""
+    retryable = False
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
 class ToolRegistryError(Exception):
     """A tool registry misuse (unknown or duplicate tool, incomplete default set): a caller bug, not model input."""
     code = "TOOL_REGISTRY_ERROR"

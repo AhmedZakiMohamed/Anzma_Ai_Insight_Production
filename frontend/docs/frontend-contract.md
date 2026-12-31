@@ -264,6 +264,12 @@ Paths, the **PUT** body and all responses are [from OpenAPI (typed)] (`Dashboard
 
 **POST /api/v1/analytics/execute** — Body: `{ analysis: "doors.after_hours" | "devices.offline_frequency", start_date: string, end_date: string, building_code?: string, after_local?: string }`. Response: _unknown_.
 
+### Device problems (`/devices/*`)
+- `GET /devices/problems?view=problems|silent&building=CODE&system=CODE&days=N&limit=1-200&offset=N` (`equipment.view`) -> `{items, total, buildings, systems}`. Shapes: `src/api/models/devices.ts`. `days` never hides a device that is still disconnected.
+- `GET /devices/{asset_id}/history` (`equipment.view`): last 90 days of outages, reviews, visible tickets.
+- `POST /devices/{asset_id}/review` `{action: solved|removed, reason}` (`tickets.manage`): 409 `DEVICE_STILL_DISCONNECTED` / `DEVICE_NOT_LISTED`, 422 `DEVICE_REASON_REQUIRED`.
+- `POST /devices/{asset_id}/ticket` `{title, team_id, priority, notes}` (`tickets.create`) -> 201 `{id, number}`: 409 `DEVICE_HAS_TICKET`.
+
 ## 2b. Not covered by the samples
 
 - Admin users: a single active user. No `pending` or `disabled` user, so `status`, `expires_at` and `disabled_at` non-null values, and `can_disable`/`can_delete` = true are unverified.

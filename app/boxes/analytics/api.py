@@ -16,7 +16,9 @@ from datetime import date, time
 from typing import Any, Callable, Collection, ContextManager, Mapping, Protocol, Sequence
 
 from app.boxes.analytics.errors import (AnalyticsAuthorizationError, AnalyticsBuildingNotFound,  # noqa: F401  (re-exported)
-                                        AnalyticsDataUnavailable, ToolRegistryError)
+                                        AnalyticsDataUnavailable, DeviceError, ToolRegistryError)
+from app.boxes.analytics.impl.device_problems import (device_for_ticket, device_history, device_problems,  # noqa: F401
+                                                      link_device_ticket, review_device)
 from app.boxes.analytics.impl.evidence.envelope_evidence import EnvelopeEvidenceResult  # noqa: F401  (re-exported)
 from app.boxes.analytics.impl.evidence.tool_answer_guard import GuardOutcome  # noqa: F401  (re-exported)
 from app.boxes.analytics.impl.evidence.validation import (COMPLETE, FAILED, GROUNDING_SUPPORTED, NO_DATA,  # noqa: F401  (re-exported)
@@ -31,7 +33,7 @@ BuildingIdLookup = Callable[[str], int | None]
 """A building code -> its id, or None when unknown. The Container hands the box Identity's ``building_id`` (Analytics may not import
 Identity, G-170); the optional factory argument is not part of ``AnalyticsAPI``, so ``CONTRACT_VERSION`` stays 1.0.0 (section 6)."""
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"   # 1.1.0: Device problems (device_problems, device_history, review_device, device_for_ticket, link_device_ticket, DeviceError; MINOR, additive)
 
 
 class AnalyticsAPI(Protocol):

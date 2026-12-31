@@ -69,7 +69,7 @@ _M: dict[str, tuple[str, ...]] = {
     "ingestion": ("app/api/ingestion_api.py", "app/api/connector_setup_api.py", "app/api/connector_status_api.py", "app/api/bms_connections_api.py"),
     # step 14: the rest of Analytics is under app/boxes/analytics/ (assigned by folder).
     # G-68: equipment_health.py is gone; its constants live in the Config box (reference_data).
-    "analytics": ("app/api/analytics_api.py",),
+    "analytics": ("app/api/analytics_api.py", "app/api/devices_api.py"),
     # step 15: the rest of Alerts (engines, pipeline, explanation, freshness, asset state) is under app/boxes/alerts/.
     "alerts": ("app/api/freshness_api.py", "app/api/alert_stream_api.py", "app/api/alerts_api.py"),
     # step 16: the Chat box is under app/boxes/chat/ (assigned by folder); chat_lite.py is its HTTP edge.

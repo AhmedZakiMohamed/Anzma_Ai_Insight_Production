@@ -9,7 +9,7 @@ const target = 'http://localhost:8000'
 const spaBypass: ProxyOptions['bypass'] = (req) =>
   req.headers.accept?.includes('text/html') ? '/index.html' : undefined
 
-const backendPaths = ['/auth', '/api', '/dashboard', '/alerts', '/incidents', '/chat', '/ask', '/admin', '/teams', '/tickets',
+const backendPaths = ['/auth', '/api', '/dashboard', '/alerts', '/incidents', '/chat', '/ask', '/admin', '/teams', '/tickets', '/devices',
   // The backend serves pages at these two paths; browser navigations must get the SPA (forgot-password has no backend page).
   '/accept-invite', '/reset-password']
 

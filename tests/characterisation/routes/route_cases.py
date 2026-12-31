@@ -513,4 +513,9 @@ CASES = [
     Case("POST /tickets/{ticket_id}/reopen", "forbidden-no-permission", "restricted", "POST", _ticket_url("/reopen"), 403, {"json": {"note": "noise is back"}}),
     Case("POST /tickets/{ticket_id}/reopen", "validation-empty", "admin", "POST", _ticket_url("/reopen"), 422, {"json": {"note": " "}}),
     Case("POST /tickets/{ticket_id}/reopen", "admin", "admin", "POST", _ticket_url("/reopen"), 200, {"json": {"note": "noise is back"}}),
+    # --- device problems; goldens are recorded inside the isolated runner, never by hand
+    Case("GET /devices/problems", "admin", "admin", "GET", "/devices/problems", 200, {}),
+    Case("GET /devices/{asset_id}/history", "unknown-device", "admin", "GET", "/devices/999999/history", 404, {}),
+    Case("POST /devices/{asset_id}/review", "unknown-device", "admin", "POST", "/devices/999999/review", 404, {"json": {"action": "solved"}}),
+    Case("POST /devices/{asset_id}/ticket", "forbidden-no-permission", "restricted", "POST", "/devices/999999/ticket", 403, {"json": {"title": "x", "team_id": 1, "priority": "normal"}}),
 ]

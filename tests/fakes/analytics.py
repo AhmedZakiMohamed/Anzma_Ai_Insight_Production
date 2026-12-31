@@ -10,7 +10,7 @@ from app.boxes.analytics.api import AuthContext
 from app.boxes.analytics.impl.tools.envelope import Limitation, LimitationCode, cannot_compute
 from . import wire_shapes
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 TOOLS = ["devices.offline_frequency", "doors.after_hours", "maintenance.candidates"]
 
 

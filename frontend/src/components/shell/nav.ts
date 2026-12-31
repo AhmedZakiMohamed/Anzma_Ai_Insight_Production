@@ -1,4 +1,4 @@
-import { Activity, Bell, ListChecks, LifeBuoy, ClipboardList, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, Plug, ScrollText, Server, ShieldCheck, Ticket as TicketIcon, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, ListChecks, LifeBuoy, ClipboardList, Clock, LayoutDashboard, LayoutGrid, FileBarChart, MessageSquare, Plug, ScrollText, Server, ShieldCheck, Ticket as TicketIcon, Users, UsersRound, Unplug, type LucideIcon } from 'lucide-react'
 import type { MessageKey } from '@/lib/i18n'
 import type { ModuleId } from '@/lib/modules'
 
@@ -22,6 +22,7 @@ export const navGroups: NavGroup[] = [
     label: 'nav.assets',
     items: [
       { to: '/equipment', label: 'nav.equipment', icon: Server, module: 'equipment' },
+      { to: '/device-problems', label: 'nav.deviceProblems', icon: Unplug, module: 'equipment' },
       { to: '/freshness', label: 'nav.freshness', icon: Clock, module: 'freshness' },
     ],
   },

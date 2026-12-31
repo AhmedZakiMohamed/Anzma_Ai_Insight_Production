@@ -212,6 +212,10 @@ _POLICIES = (
     ("POST", re.compile(r"^/teams$"), "teams.manage"),
     ("PATCH", re.compile(r"^/teams/\d+$"), "teams.manage"),
     ("DELETE", re.compile(r"^/teams/\d+$"), "teams.manage"),
+    # Device problems: reads are scoped per device by the handler's box; solve / remove is for administrators.
+    ("GET", re.compile(r"^/devices/(?:problems|\d+/history)$"), "equipment.view"),
+    ("POST", re.compile(r"^/devices/\d+/review$"), "tickets.manage"),
+    ("POST", re.compile(r"^/devices/\d+/ticket$"), "tickets.create"),
     ("GET", re.compile(r"^/tickets/options$"), "tickets.create"),
     ("GET", re.compile(r"^/tickets(?:/\d+)?$"), "tickets.view"),
     ("POST", re.compile(r"^/tickets$"), "tickets.create"),

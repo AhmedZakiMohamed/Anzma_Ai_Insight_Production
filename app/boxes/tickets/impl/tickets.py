@@ -273,6 +273,16 @@ def list_tickets(cur, authz, *, mine: bool = False, status: str | None = None, i
     return {"items": [_summary(r) for r in rows[offset:offset + limit]], "total": len(rows)}
 
 
+def tickets_by_id(cur, ids: list[int], authz) -> list[dict]:
+    """The tickets among ``ids`` that the caller may see, oldest first, each with its resolution text."""
+    if not ids or not authz.allows("tickets.view"):
+        return []
+    authz = authz.for_permissions(["tickets.view"])   # the calling route is narrowed to another permission's scopes
+    wanted = set(ids)
+    return [{**_summary(r), "reason": r["reason"]} for r in reversed(da.ticket_rows(cur, authz.user_id))
+            if r["ticket_id"] in wanted and _visible(r, authz)]
+
+
 def _future(due: datetime, now: datetime) -> None:
     if due.tzinfo is None or not now < due <= now + timedelta(days=365):
         raise _invalid("The due time is in the future, within a year, and names its time zone.")

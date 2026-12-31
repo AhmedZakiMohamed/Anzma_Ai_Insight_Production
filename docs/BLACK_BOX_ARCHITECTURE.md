@@ -18,11 +18,13 @@ This is the one place that says what the code is **now**; the sections below kee
 | Box | `CONTRACT_VERSION` | Box | `CONTRACT_VERSION` |
 |---|---|---|---|
 | config | 2.8.0 | alerts | 1.0.0 |
-| db | 4.8.0 | chat | 2.2.0 |
+| db | 4.9.0 | chat | 2.2.0 |
 | identity | 3.3.0 | dashboards | 3.0.0 |
 | model | 1.3.0 | ingestion | 1.9.0 |
-| analytics | 1.0.0 | discovery | 2.2.0 |
-| tickets | 1.6.0 | | |
+| analytics | 1.1.0 | discovery | 2.2.0 |
+| tickets | 2.2.0 | | |
+
+**Device problems (2026-12-31; design `docs/plans/specs/device-health/DESIGN.md`; Analytics 1.1.0, DB 4.9.0, Tickets 2.2.0; migration `051_device_reviews.sql`).** HTTP edge `app/api/devices_api.py`: `GET /devices/problems` (`view=problems|silent`, `building`, `system`, `days`, `limit` 1-200, `offset`) and `GET /devices/{asset_id}/history` (`equipment.view`), `POST /devices/{asset_id}/review` (`tickets.manage`), `POST /devices/{asset_id}/ticket` (`tickets.create`). Rules in `app/boxes/analytics/impl/device_problems.py`, SQL in `app/boxes/db/impl/device_rows.py`. The list is worked out from the stored events on each read; only reviews and device-ticket links are stored.
 
 **Tickets box (2026-12-28; the newest box; design `docs/plans/specs/tickets/DESIGN.md`; DB 4.5.0; migration `036_tickets.sql`).** `app/boxes/tickets/{api.py, types.py, impl/}`, HTTP edge `app/api/tickets_api.py` (`/teams`, `/teams/people|roles|options`, `/tickets...`), SQL in `app/boxes/db/impl/ticket_rows.py`; may import config, db, identity. It holds ticket teams and tickets (`open_incident_tickets` runs on the app's timer, `app/shell/app.py`). The shell hands `alerts_api` a lookup so an incident with an open ticket cannot be resolved (409), and the routes resolve the incident through the Alerts API, so neither box imports the other. A team's authority is one existing role; roles are granted and revoked through the Identity box on the caller's cursor, only by an actor who may assign that role, and a team takes back only a role it gave (`team_members.role_granted`). Team changes are audited.
 

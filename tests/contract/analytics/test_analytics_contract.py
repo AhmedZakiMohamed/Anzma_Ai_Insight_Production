@@ -40,7 +40,7 @@ def box(request):
 
 # ---- the contract itself ----
 def test_contract_version_and_protocol_shape():
-    assert api.CONTRACT_VERSION == "1.0.0"
+    assert api.CONTRACT_VERSION == "1.1.0"
     shape = {n: list(inspect.signature(getattr(api.AnalyticsAPI, n)).parameters)
              for n in ("execute", "equipment_health", "run_tool", "tool_names", "agent_tools", "alert_evidence",
                        "incident_evidence", "validate_envelope_evidence", "guard_tool_answer", "run_guarded_tool", "health")}
@@ -102,7 +102,7 @@ def test_tool_names_are_the_three_registered_tools_sorted(box):
 def test_health_is_plain_data_on_both(box):
     h = box.health()
     assert isinstance(h, dict) and h["box"] == "analytics" and h["status"] == "ok" and h["checks"][0]["ok"]
-    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == "1.0.0"
+    assert set(h) == {"box", "status", "contract_version", "checks"} and h["contract_version"] == api.CONTRACT_VERSION
     assert set(h["checks"][0]) == {"name", "ok", "latency_ms", "message"}
 
 

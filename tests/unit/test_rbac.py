@@ -78,7 +78,7 @@ class RoutePermissionMatrixTests(unittest.TestCase):
             concrete = (path.replace("{incident_id}", "1").replace("{alert_id}", "1")
                         .replace("{user_id}", "1").replace("{role_id}", "1").replace("{source}", "SRC")
                         .replace("{dashboard_id}", "1")
-                        .replace("{team_id}", "1").replace("{ticket_id}", "1")
+                        .replace("{team_id}", "1").replace("{ticket_id}", "1").replace("{asset_id}", "1")
                         .replace("{proposal_id}", "1")
                         .replace("{connection_id}", "00000000-0000-4000-8000-000000000001"))
             for method in getattr(route, "methods", set()) or set():

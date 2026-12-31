@@ -15,6 +15,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { SetPasswordPage } from '@/features/auth/SetPasswordPage'
 import { ChatPage } from '@/features/chat/ChatPage'
 import { FreshnessPage } from '@/features/freshness/FreshnessPage'
+import { DeviceProblemsPage } from '@/features/devices/DeviceProblemsPage'
 import { EquipmentPage } from '@/features/equipment/EquipmentPage'
 import { IncidentsPage } from '@/features/incidents/IncidentsPage'
 import { DashboardsPage } from '@/features/dashboards/DashboardsPage'
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
           { path: 'tickets', element: <TicketsPage /> },
           { path: 'tickets/mine', element: <MyTicketsPage /> },
           { path: 'equipment', element: <ModuleGuard module="equipment"><EquipmentPage /></ModuleGuard> },
+          { path: 'device-problems', element: <ModuleGuard module="equipment"><DeviceProblemsPage /></ModuleGuard> },
           { path: 'freshness', element: <ModuleGuard module="freshness"><FreshnessPage /></ModuleGuard> },
           { path: 'analytics', element: <ModuleGuard module="analytics"><AnalyticsPage /></ModuleGuard> },
           { path: 'chat', element: <ModuleGuard module="chat"><ChatPage /></ModuleGuard> },
