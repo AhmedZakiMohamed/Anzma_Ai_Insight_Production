@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (admin_api, alert_stream_api, alerts_api, analytics_api, auth_api, chat_lite, connector_setup_api,
                      bms_connections_api, connector_status_api, dashboard_builder_api, discovery_api, estate_api, frontend_api, freshness_api, ingestion_api,
-                     tickets_api)
+                     tickets_api, support_api)
 from app.api.auth_middleware import create_middleware
 from app.api.operational_response_models import HealthResponse, ReadyResponse
 from app.boxes.config.api import auth_off_warning, validate_security
@@ -150,6 +150,7 @@ def create_app(container) -> FastAPI:
     if os.path.isfile(os.path.join(CONSOLE_DIR, "index.html")):
         api.mount("/console", ConsoleFiles(directory=CONSOLE_DIR, html=True), name="console")
     api.include_router(auth_api.create_router(container.identity))
+    api.include_router(support_api.create_router(container.operational_db))
     api.include_router(admin_api.create_router(container.identity))
 
     @api.get("/", include_in_schema=False, dependencies=[])

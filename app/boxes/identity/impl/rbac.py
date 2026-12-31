@@ -139,6 +139,7 @@ _POLICIES = (
     ("POST", re.compile(r"^/auth/(?:accept-invite|reset-password|forgot-password)$"), None),
     ("GET", re.compile(r"^/auth/me$"), None),
     ("POST", re.compile(r"^/auth/change-password$"), None),   # any signed-in user, no permission (like /auth/me)
+    ("POST", re.compile(r"^/support/ask$"), None),            # "Ask Anzma": any signed-in user
     ("GET", re.compile(r"^/setup$"), "sources.manage"),
     ("GET", re.compile(r"^/dashboard/(?:filters|summary|overview|trends)$"), "dashboard.view"),
     ("GET", re.compile(r"^/dashboard/equipment-health$"), "equipment.view"),
@@ -224,14 +225,25 @@ def holds_pairs(authz: Authorization, pairs: Iterable[tuple[str, int | None, str
     return all(authz.for_permissions([code]).allows_scope(building_id, system) for code, building_id, system in pairs)
 
 
+def vendor_protected(cur, actor_id: int, target_user_id: int | None = None) -> bool:
+    """Whether the target (None = any account) is an Anzma support account and the actor is not one."""
+    cur.execute("""SELECT 1 AS protected FROM users t
+                    WHERE t.is_vendor AND t.user_id = COALESCE(%s, t.user_id)
+                      AND NOT EXISTS (SELECT 1 FROM users a WHERE a.user_id=%s AND a.is_vendor) LIMIT 1""",
+                (target_user_id, actor_id))
+    return cur.fetchone() is not None
+
+
 def target_within_actor(cur, target_user_id: int, authz: Authorization) -> bool:
     """Whether the actor already holds every permission and scope of the target account.
 
     Account actions such as password-reset links, invitation resends and profile edits
     must not let a delegated manager act on an account that outranks them. Every role the
     target holds counts, whatever the target's status, so a pending administrator is
-    protected too.
+    protected too. An Anzma support account is within reach of another one only.
     """
+    if vendor_protected(cur, authz.user_id, target_user_id):
+        return False
     cur.execute("""SELECT DISTINCT rp.permission_code
                      FROM user_roles ur JOIN role_permissions rp USING (role_id)
                     WHERE ur.user_id=%s""", (target_user_id,))

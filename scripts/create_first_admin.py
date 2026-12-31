@@ -52,7 +52,7 @@ def create_first_admin(cur, *, email: str, display_name: str, password_hash: str
     cur.execute(LOCK_SQL)  # serialize with other administrator changes and with a second copy of this script
     cur.execute("""SELECT count(*) AS n
                      FROM user_roles ur JOIN users u ON u.user_id = ur.user_id
-                    WHERE ur.role_id = %s AND u.status = 'active'""", (role_id,))
+                    WHERE ur.role_id = %s AND u.status = 'active' AND NOT u.is_vendor""", (role_id,))
     if cur.fetchone()["n"] > 0:
         raise FirstAdminError("An active administrator already exists. Create further users through the admin API/UI.")
     cur.execute("SELECT 1 AS x FROM users WHERE email = %s", (email,))

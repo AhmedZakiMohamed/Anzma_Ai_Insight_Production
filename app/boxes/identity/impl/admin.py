@@ -158,13 +158,15 @@ def _require_pairs(authz, codes: list[str], scope_ids: list[tuple[int | None, st
 def _active_admin_count(cur) -> int:
     cur.execute("""SELECT count(DISTINCT u.user_id) AS n
                      FROM users u JOIN user_roles ur USING(user_id) JOIN roles r USING(role_id)
-                    WHERE u.status='active' AND r.is_system AND r.name='Administrator'""")
+                    WHERE u.status='active' AND NOT u.is_vendor AND r.is_system AND r.name='Administrator'""")
     return cur.fetchone()["n"]
 
 
 def _is_admin(cur, user_id: int) -> bool:
-    cur.execute("""SELECT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r USING(role_id)
-                    WHERE ur.user_id=%s AND r.is_system AND r.name='Administrator') AS is_admin""", (user_id,))
+    """One of the client's own administrators (the last-administrator guard): Anzma accounts do not count."""
+    cur.execute("""SELECT EXISTS (SELECT 1 FROM user_roles ur JOIN users u USING(user_id) JOIN roles r USING(role_id)
+                    WHERE ur.user_id=%s AND NOT u.is_vendor AND r.is_system AND r.name='Administrator') AS is_admin""",
+                (user_id,))
     return bool(cur.fetchone()["is_admin"])
 
 
@@ -205,13 +207,14 @@ def _user_summary(cur, row: dict, *, actor_id: int, active_admin_count: int) -> 
                      FROM dashboards d WHERE d.owner_user_id=%s""", (row["user_id"],))
     dashboards = cur.fetchone()
     is_self = actor_id == row["user_id"]
+    manageable = not rbac.vendor_protected(cur, actor_id, row["user_id"])
     is_active_last_admin = (row["status"] == "active" and row["is_administrator"]
                             and active_admin_count <= 1)
     return {"user_id": row["user_id"], "email": row["email"], "display_name": row["display_name"],
             "status": row["status"], "expires_at": row["expires_at"], "created_at": row["created_at"],
             "last_login_at": row["last_login_at"], "roles": roles,
-            "can_disable": not is_self and row["status"] != "disabled" and not is_active_last_admin,
-            "can_delete": not is_self and row["status"] in {"disabled", "pending"},
+            "can_disable": manageable and not is_self and row["status"] != "disabled" and not is_active_last_admin,
+            "can_delete": manageable and not is_self and row["status"] in {"disabled", "pending"},
             # Deleting the account deletes these dashboards (and every share of them): shown to the administrator first.
             "dashboards_owned": dashboards["owned"], "dashboards_shared": dashboards["shared"],
             "disabled_at": row["disabled_at"] if row["status"] == "disabled" else None}
@@ -220,7 +223,7 @@ def _user_summary(cur, row: dict, *, actor_id: int, active_admin_count: int) -> 
 _USER_SELECT = """SELECT u.user_id,u.email,u.display_name,u.status,u.expires_at,u.created_at,u.last_login_at,
                           EXISTS (SELECT 1 FROM user_roles ur JOIN roles r USING(role_id)
                                    WHERE ur.user_id=u.user_id AND r.is_system AND r.name='Administrator')
-                              AS is_administrator,
+                              AND NOT u.is_vendor AS is_administrator,
                           CASE WHEN u.status='disabled' THEN
                               (SELECT al.occurred_at FROM audit_log al
                                 WHERE al.target_type='user' AND al.target_id=u.user_id::TEXT
@@ -409,6 +412,11 @@ def update_role(connect, principal, authz, role_id: int, changes: dict, scopes: 
                         "users.manage", "roles.manage"}.issubset(codes):
                     raise _refuse(409, "ADMIN_CORE_PERMISSION_REQUIRED",
                                   "The Administrator role must retain users.manage and roles.manage.")
+                # Anzma accounts hold this role, so taking a permission out of it acts on them.
+                if role["is_system"] and role["name"] == "Administrator" and set(_permission_rows(cur, role_id)) - set(codes) \
+                        and rbac.vendor_protected(cur, principal.user_id):
+                    raise _refuse(409, "SYSTEM_ROLE_PROTECTED",
+                                  "Permissions cannot be removed from this role: Anzma support accounts hold it.")
                 _set_audit_actor(cur, principal)
                 # Diff in place: database triggers reject removal of either
                 # Administrator safety permission, so preserving an unchanged
@@ -541,6 +549,7 @@ def put_user_access(connect, principal, authz, user_id: int, role_ids: list[int]
     try:
         conn = connect()
         with conn.cursor() as cur:
+            cur.execute(_LAST_ADMIN_LOCK)   # two demotions at once must not remove both client administrators
             cur.execute("SELECT user_id,status,email FROM users WHERE user_id=%s FOR UPDATE", (user_id,))
             target = cur.fetchone()
             if target is None:

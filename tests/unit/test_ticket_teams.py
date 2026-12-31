@@ -55,6 +55,8 @@ class Cursor:
         if q.startswith("SELECT DISTINCT rp.permission_code, rs.building_id"):
             self.rows = [{"permission_code": p, "building_id": b, "system_type_code": t}
                          for u, r in s.user_roles if u == params[0] for p in s.roles[r][1] for b, t in s.roles[r][2]]
+        elif q.startswith("SELECT 1 AS protected FROM users"):
+            self.rows = []      # no Anzma accounts here (test_vendor_accounts.py covers them)
         elif q.startswith("SELECT user_id FROM users WHERE user_id=%s"):
             self.rows = [{"user_id": params[0]}] if params[0] in s.users else []
         elif q.startswith("SELECT DISTINCT rp.permission_code"):

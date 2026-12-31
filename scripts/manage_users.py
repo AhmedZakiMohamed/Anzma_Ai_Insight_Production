@@ -46,13 +46,15 @@ def _audit(cur, *, actor: str, action: str, user_id: int, email: str, detail: di
 
 
 def _select_user(cur, email: str):
-    cur.execute("""SELECT u.user_id,u.email,u.display_name,u.status,
+    cur.execute("""SELECT u.user_id,u.email,u.display_name,u.status,u.is_vendor,
                           EXISTS (SELECT 1 FROM user_roles ur JOIN roles r USING(role_id)
                                    WHERE ur.user_id=u.user_id AND r.is_system AND r.name='Administrator') AS is_admin
                      FROM users u WHERE u.email=%s FOR UPDATE""", (email.strip().lower(),))
     row = cur.fetchone()
     if row is None:
         raise UserAdminError(f"No user found for {email.strip().lower()}.")
+    if row.get("is_vendor"):
+        raise UserAdminError("This is an Anzma support account; only an Anzma account can change it.")
     return row
 
 
@@ -73,7 +75,7 @@ def disable_user(cur, *, email: str, actor: str) -> tuple[int, int]:
     if user["status"] == "active" and user["is_admin"]:
         cur.execute("""SELECT count(*) AS n FROM users u JOIN user_roles ur USING(user_id)
                          JOIN roles r USING(role_id)
-                        WHERE r.is_system AND r.name='Administrator' AND u.status='active'""")
+                        WHERE r.is_system AND r.name='Administrator' AND u.status='active' AND NOT u.is_vendor""")
         if cur.fetchone()["n"] <= 1:
             raise LastAdministratorError(
                 "Cannot disable the last active Administrator. Activate another Administrator first."

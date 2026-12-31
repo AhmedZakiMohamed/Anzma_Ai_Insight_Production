@@ -331,7 +331,7 @@ def block_ticket_emails(cur) -> None:
 def administrator_ids(cur) -> list[int]:
     cur.execute("""SELECT DISTINCT u.user_id FROM users u JOIN user_roles ur ON ur.user_id = u.user_id
                      JOIN roles r ON r.role_id = ur.role_id
-                    WHERE r.is_system AND r.name = 'Administrator' AND u.status = 'active'
+                    WHERE r.is_system AND r.name = 'Administrator' AND u.status = 'active' AND NOT u.is_vendor
                       AND (u.expires_at IS NULL OR u.expires_at > now())
                     ORDER BY u.user_id""")
     return [r["user_id"] for r in cur.fetchall()]

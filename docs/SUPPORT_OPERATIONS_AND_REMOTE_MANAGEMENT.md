@@ -2,6 +2,8 @@
 
 **Status:** User-approved product direction, 30 November 2026. This is a project requirement from the work discussion, not a statement from the CEO source documents. The central Anzma Support Control Plane is to be built as part of this project; it is not implemented yet.
 
+**Interim exception (Amr, 2026-12-31):** until the control plane exists, engineers may use the client's own VPN or screen share with named, time-limited accounts. See `docs/plans/specs/support-access/DESIGN.md`.
+
 ## Product outcome
 
 Customers can receive timely support for operational problems, software defects, and upgrades without routinely arranging an on-site visit. This capability applies to the deployment and all supported connector categories.

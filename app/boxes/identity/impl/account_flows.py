@@ -137,11 +137,12 @@ def request_password_reset(connect, mailer, email: Any, source_ip: str | None) -
     try:
         conn = connect()
         with conn.cursor() as cur:
-            cur.execute("""SELECT user_id,email,display_name,status,auth_provider,password_hash,expires_at
+            cur.execute("""SELECT user_id,email,display_name,status,auth_provider,password_hash,expires_at,is_vendor
                              FROM users WHERE email=%s FOR UPDATE""", (email,))
             user = cur.fetchone()
             now = datetime.now(timezone.utc)
-            eligible = bool(user and user["status"] == "active" and user["auth_provider"] == "local"
+            # Never mail an Anzma reset link through the client's mail server: whoever reads it could sign in as Anzma.
+            eligible = bool(user and not user.get("is_vendor") and user["status"] == "active" and user["auth_provider"] == "local"
                             and user["password_hash"]
                             and (user["expires_at"] is None or user["expires_at"] > now))
             if eligible:
@@ -282,7 +283,7 @@ def issue_account_link(connect, mailer, principal, authz, user_id: int, *, purpo
     try:
         conn = connect()
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id,email,display_name,status FROM users WHERE user_id=%s FOR UPDATE", (user_id,))
+            cur.execute("SELECT user_id,email,display_name,status,is_vendor FROM users WHERE user_id=%s FOR UPDATE", (user_id,))
             user = cur.fetchone()
             expected_status = "pending" if purpose == "invite" else "active"
             if user is None or user["status"] != expected_status:
@@ -298,8 +299,11 @@ def issue_account_link(connect, mailer, principal, authz, user_id: int, *, purpo
         conn.commit()
         conn.close()
         conn = None
+        vendor = bool(user.get("is_vendor"))   # the link is shown to the Anzma person asking, never mailed
         try:
-            if purpose == "invite":
+            if vendor:
+                pass
+            elif purpose == "invite":
                 mailer.send_invitation(user["email"], user.get("display_name", ""),
                                        issued.raw_token, issued.expires_at)
             else:
@@ -309,7 +313,7 @@ def issue_account_link(connect, mailer, principal, authz, user_id: int, *, purpo
             raise _email_refusal(exc) from exc
         page = "/accept-invite" if purpose == "invite" else "/reset-password"
         return {"user_id": user_id, "status": user["status"], "url": _link(page, issued.raw_token),
-                "expires_at": issued.expires_at.isoformat(), "email_status": "sent"}
+                "expires_at": issued.expires_at.isoformat(), "email_status": "not_sent" if vendor else "sent"}
     except IdentityRefusal:
         raise
     except account_tokens.AccountTokenError as exc:

@@ -23,7 +23,7 @@ function redirectToLogin() {
   queryClient.setQueryData(keys.auth.me, null)
   const { pathname, search } = window.location
   // Already on a public auth page: stay (no loop).
-  if (/^\/(login|forgot-password|reset-password|accept-invite)(\/|$)/.test(pathname)) return
+  if (/^\/(login|forgot-password|reset-password|accept-invite|accept-invitation)(\/|$)/.test(pathname)) return
   const base = import.meta.env?.BASE_URL ?? '/'  // '/console/' in the built product, '/' in dev
   window.location.assign(`${base}login?next=${encodeURIComponent('/' + pathname.slice(base.length) + search)}`)
 }

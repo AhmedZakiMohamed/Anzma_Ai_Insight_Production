@@ -1,0 +1,25 @@
+# Optional: serve the dashboard over HTTPS for remote access. Add this file after docker-compose.yml:
+#   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.https.yml up -d
+# Set ANZMA_HOSTNAME (the name or IP address people type) and HTTPS_BIND_ADDRESS (the server's network address).
+# Keep API_BIND_ADDRESS on 127.0.0.1 so the plain http port stays private.
+services:
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      ANZMA_HOSTNAME: ${ANZMA_HOSTNAME:?set ANZMA_HOSTNAME to the name or address people will type}
+      ANZMA_UPSTREAM: ${ANZMA_UPSTREAM:-api:8000}
+    ports:
+      - "${HTTPS_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data   # holds the certificate authority; losing it means trusting a new one on every computer
+
+  api:
+    environment:
+      ANZMA_COOKIE_SECURE: "true"
+      # Believe the proxy about the visitor's address, so the audit log shows who connected. Safe while the API port is private.
+      FORWARDED_ALLOW_IPS: "*"
+
+volumes:
+  caddy_data:

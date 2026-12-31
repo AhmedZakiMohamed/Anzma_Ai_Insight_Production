@@ -1,0 +1,11 @@
+# HTTPS front for the dashboard (docker-compose.https.yml). Caddy signs the certificate with its own private authority,
+# which suits a system reached over a VPN with no public name. To use the client's own certificate instead, replace
+# "tls internal" with "tls /certs/server.pem /certs/server.key" and mount that folder.
+{$ANZMA_HOSTNAME} {
+	tls internal
+	# The app enforces its own 5 MiB limit and says why. This is only a backstop, so it sits above it.
+	request_body {
+		max_size 10MiB
+	}
+	reverse_proxy {$ANZMA_UPSTREAM:api:8000}
+}

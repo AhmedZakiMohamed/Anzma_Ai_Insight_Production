@@ -1,5 +1,17 @@
 // Tiny i18n: one English catalog, one active locale. Add catalogs (e.g. ar) later.
 const en = {
+  'nav.askAnzma': 'Ask Anzma',
+  'page.support.title': 'Ask Anzma',
+  'support.intro': 'Send a question or ask for a visit. Anzma receives it by email.',
+  'support.kind': 'Type of message',
+  'support.kind.question': 'Question',
+  'support.kind.visit': 'Visit request',
+  'support.subject': 'Subject',
+  'support.date': 'Preferred date',
+  'support.message': 'Message',
+  'support.send': 'Send',
+  'support.sent': 'Sent to Anzma.',
+  'support.failed': 'The message could not be sent. Email or call Anzma directly.',
   'nav.setup': 'Setup',
   'page.setup.title': 'Setup',
   'setup.intro': 'Four steps so every ticket reaches someone who can work it.',
@@ -1654,6 +1666,18 @@ export type MessageKey = keyof typeof en
 
 /** Arabic strings (partial; missing keys fall back to English). Used when locale.lang is 'ar'. */
 const ar: Partial<Record<MessageKey, string>> = {
+  'nav.askAnzma': 'اسأل أنزما',
+  'page.support.title': 'اسأل أنزما',
+  'support.intro': 'أرسل سؤالاً أو اطلب زيارة. تصل الرسالة إلى أنزما بالبريد الإلكتروني.',
+  'support.kind': 'نوع الرسالة',
+  'support.kind.question': 'سؤال',
+  'support.kind.visit': 'طلب زيارة',
+  'support.subject': 'الموضوع',
+  'support.date': 'التاريخ المفضل',
+  'support.message': 'الرسالة',
+  'support.send': 'إرسال',
+  'support.sent': 'تم الإرسال إلى أنزما.',
+  'support.failed': 'تعذر إرسال الرسالة. راسل أنزما أو اتصل بها مباشرة.',
   'nav.setup': 'الإعداد',
   'page.setup.title': 'الإعداد',
   'setup.intro': 'أربع خطوات حتى تصل كل تذكرة إلى من يستطيع تنفيذها.',
@@ -1856,16 +1880,8 @@ const ar: Partial<Record<MessageKey, string>> = {
 }
 const msg = (key: MessageKey): string => (locale.lang === 'ar' ? ar[key] : undefined) ?? en[key]
 
-// The saved choice; Arabic covers the menu and the ticket screens, other text falls back to English.
-const LANG_KEY = 'anzma_lang'
-const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(LANG_KEY)
-export const locale = saved === 'ar' ? { lang: 'ar', dir: 'rtl' as 'ltr' | 'rtl' } : { lang: 'en', dir: 'ltr' as 'ltr' | 'rtl' }
-
-/** Saves the other language and reloads, so every screen and date is drawn again. */
-export function switchLanguage() {
-  localStorage.setItem(LANG_KEY, locale.lang === 'ar' ? 'en' : 'ar')
-  window.location.reload()
-}
+// English only (Amr, 2026-12-31). The Arabic strings above stay unused; to offer them again, let `lang` be 'ar'.
+export const locale: { lang: 'en' | 'ar'; dir: 'ltr' | 'rtl' } = { lang: 'en', dir: 'ltr' }
 
 export function t(key: MessageKey): string {
   return msg(key)

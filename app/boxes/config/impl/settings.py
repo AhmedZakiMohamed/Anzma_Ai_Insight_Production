@@ -238,6 +238,7 @@ class MailSettings:
     invitation_accept_path: str
     password_reset_path: str
     environment: str
+    support_email: str = ""   # where "Ask Anzma" messages go; empty = the feature says it is not set up
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "MailSettings":
@@ -295,7 +296,8 @@ class MailSettings:
         if not 0 < timeout <= 120:
             raise MailConfigurationError("MAIL_TIMEOUT_SECONDS must be greater than zero and at most 120.")
         return cls(provider, host, port, username, password, security, from_email, from_name,
-                   timeout, frontend_url, invite_path, reset_path, environment)
+                   timeout, frontend_url, invite_path, reset_path, environment,
+                   str(values.get("ANZMA_SUPPORT_EMAIL", "")).strip())
 
 
 # ---------------------------------------------------------------- cors

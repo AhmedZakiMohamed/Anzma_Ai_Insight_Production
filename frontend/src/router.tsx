@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { AskAnzmaPage } from '@/features/support/AskAnzmaPage'
 import { SetupPage } from '@/features/setup/SetupPage'
 import { RouteError } from '@/components/states'
 import { AppShell } from '@/components/shell/AppShell'
@@ -36,6 +37,8 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <SetPasswordPage purpose="reset" /> },
   { path: '/accept-invite', element: <SetPasswordPage purpose="accept" /> },
+  // The address invitation emails use (INVITATION_ACCEPT_PATH default).
+  { path: '/accept-invitation', element: <SetPasswordPage purpose="accept" /> },
   {
     element: <AuthGuard />,
     children: [
@@ -57,6 +60,7 @@ export const router = createBrowserRouter([
           { path: 'connections/new', element: <ConnectionWizardPage /> },
           { path: 'connections/:id', element: <ConnectionDetailPage /> },
           { path: 'connections/:id/edit', element: <ConnectionWizardPage /> },
+          { path: 'support', element: <AskAnzmaPage /> },
           { path: 'account', element: <AccountPage /> },
           { path: 'admin/users', element: <UsersPage /> },
           { path: 'admin/roles', element: <RolesPage /> },

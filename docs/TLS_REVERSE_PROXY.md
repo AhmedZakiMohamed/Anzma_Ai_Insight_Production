@@ -2,6 +2,17 @@
 
 This guide describes placing a TLS-terminating reverse proxy in front of the API. The examples are starting points and are **NOT TESTED in this repository**.
 
+## Ready-made option
+
+`deploy/compose/docker-compose.https.yml` adds a Caddy HTTPS front to the standard install (see the comments at its top).
+Set `ANZMA_HOSTNAME`, `HTTPS_BIND_ADDRESS`, and `FRONTEND_URL=https://<name>/console`. Each computer that opens the
+dashboard must trust Caddy's root certificate once: copy `/data/caddy/pki/authorities/local/root.crt` out of the
+`https` container. The examples further down are for doing it by hand.
+
+Tried 2026-12-31 on one Windows PC with the app running outside Docker: certificate check, sign-in with a Secure cookie,
+Socket.IO polling and WebSocket upgrade, and an oversize body being refused. **Not tried:** the full compose install,
+access from a second computer or over a VPN, a client's own certificate.
+
 ## Why terminate TLS at the proxy
 
 TLS protects bearer credentials and API data while they cross the network. The browser session cookie is HttpOnly; set `ANZMA_COOKIE_SECURE=true` when the browser reaches the API through HTTPS so browsers send that cookie only over secure connections. Keep the proxy-to-API network private and restricted as well.
@@ -30,7 +41,7 @@ The repository starts Uvicorn with `uvicorn app.main:asgi_app --host 0.0.0.0 --p
 ```caddyfile
 api.example.test {
 	request_body {
-		max_size 5MB
+		max_size 5MiB
 	}
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8000 {
